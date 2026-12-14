@@ -93,12 +93,17 @@ MISSING: Any = object()
 # Pinned response schemas omit these unset values instead of returning JSON null.
 # serviceAddress is nullable in SubscriberCreate/Patch, suspendReason is cleared by
 # resume, and wifi_experience is nullable but omitted for wired DeviceClient records.
+# externalArmProfilePatch clears the two delays and the schedule with null, while the
+# externalArmProfile read types them as optional and never null: a clear reads omitted.
 # Scope exceptions to their schema/path; identical field names elsewhere stay strict.
 OMITTED_NULL_FIELDS: dict[tuple[str, str], frozenset[tuple[str, ...]]] = {
     ("carrier-fabric-1.0.0.json", "Subscriber"): frozenset(
         {("serviceAddress",), ("suspendReason",)}
     ),
     ("mobility-1.0.0.json", "DeviceClient"): frozenset({("wifi_experience",)}),
+    ("protect-7.4.114.json", "externalArmProfile"): frozenset(
+        {("activation_delay",), ("deactivation_delay",), ("schedule",)}
+    ),
 }
 
 

@@ -17,6 +17,8 @@ import extract_install_cases as extraction  # noqa: E402
 import gen_catalog_figures as figures  # noqa: E402
 from markdown_blocks import fenced_blocks  # noqa: E402
 
+from scripts import prepare_release  # noqa: E402
+
 #: Credentials that must never appear as a value on a documented command line: any local
 #: user can read a process's arguments, and an argument lands in shell history.
 CREDENTIALS = frozenset({"UNIFI_API_KEY", "UNIFI_API_KEYS", "MCP_BEARER_TOKEN"})
@@ -98,7 +100,7 @@ def _bundle(version: str) -> str:
 
 def test_claude_desktop_install_links_download_the_pinned_bundle():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    published = (ROOT / "scripts" / "published-version.txt").read_text().strip()
+    published = prepare_release.published_version(ROOT)
     badge = re.search(r'<a href="([^"]+)"><img [^>]*alt="Install in Claude Desktop"', readme)
     assert badge is not None
     assert badge[1] == _bundle(published)

@@ -16,8 +16,13 @@ ONE place that lists them, keyed by route + method, so every consumer agrees:
   uses :func:`request_secrets` / :func:`response_secrets` /
   :func:`tool_call_secrets` to extract the values, which the client chokepoint and the
   server's scrub middleware bind into the call's scrub scope (wired together with the
-  Matter commissioning and camera share-link tools). A successful (2xx) upstream body is
-  never altered by scrubbing.
+  Matter commissioning and camera share-link tools). These are per-call values, a
+  different class from the server's own configured secrets: with ``UNIFI_REDACT_SECRETS``
+  off (the default) no upstream response body, 2xx or error, is altered for them. With it
+  on they are scrubbed from a response at every status (``UniFiClient.request``) and the
+  listed fields of a 2xx body are masked (:func:`mask_response_body`). The configured
+  server secrets are scrubbed from every response at every status whatever the opt-in
+  (:mod:`unifi_fabric.secret_scrub`).
 
 ``tests/test_route_secrets.py`` iterates :data:`ROUTE_SECRETS`, proves every entry matches
 its own relay path and console path, extracts and masks synthetic sentinels only under the
@@ -43,7 +48,12 @@ from typing import Any
 
 from pydantic import SecretStr
 
-from .redaction import REDACTION_MASK
+from .redaction import (
+    REDACTION_MASK,
+    holds_private_key_block,
+    mask_private_key_blocks_in,
+    split_key_block_items,
+)
 from .secret_scrub import add_call_secrets, add_log_secrets
 
 #: Every method a route entry may name.
@@ -397,6 +407,28 @@ ROUTE_SECRETS: tuple[RouteSecret, ...] = (
         ),
     ),
     RouteSecret(
+        name="device-support-file-download",
+        route=r"network/v2/api/site/[^/]+/support/[^/]+/download",
+        methods=frozenset({"GET"}),
+        response_body=True,
+        relay_path="network/v2/api/site/{site}/support/aa:bb:cc:dd:ee:ff/download",
+        evidence=(
+            f"{_LEDGER} GET support/{{mac}}/download (get_support_file download=true); a "
+            "device support archive carries the device configuration and its keys (inferred)"
+        ),
+    ),
+    RouteSecret(
+        name="controller-backup-download",
+        route=r"network/dl/(?:auto)?backup/[^/]+",
+        methods=frozenset({"GET"}),
+        response_body=True,
+        relay_path="network/dl/backup/0.0.0.unf",
+        evidence=(
+            "create_backup returns the console path /dl/backup/{version}.unf; a controller "
+            "backup holds the whole configuration and its credentials (autobackup inferred)"
+        ),
+    ),
+    RouteSecret(
         name="wireguard-user-keys",
         route=r"network/v2/api/site/[^/]+/wireguard(?:/[^/]+)?/users(?:/batch|/batch_delete)?",
         methods=ALL_METHODS,
@@ -644,7 +676,7 @@ ROUTE_SECRETS: tuple[RouteSecret, ...] = (
         response_fields=("url", "directUrl", "alias"),
         response_headers=("location",),
         relay_path="protect/api/ws/livestream",
-        evidence=f"{_FE_PROTECT} getWSPath; GS3 P04 recorded stream responses "
+        evidence=f"{_FE_PROTECT} getWSPath; recorded stream responses "
         "contain url/directUrl or alias; stream redirects carry Location",
         verified=True,
     ),
@@ -673,6 +705,22 @@ ROUTE_SECRETS: tuple[RouteSecret, ...] = (
         ),
     ),
     RouteSecret(
+        name="external-arm-profile-pin",
+        route=r"protect/integration/v1/external/arm-profiles(?:/[^/]+)?",
+        methods=frozenset({"POST", "PATCH"}),
+        request_fields=("pin_code",),
+        tool_arguments={
+            "create_external_arm_profile": ("settings",),
+            "update_external_arm_profile": ("settings",),
+        },
+        relay_path="protect/integration/v1/external/arm-profiles",
+        evidence=(
+            "Protect 7.4.96 spec externalArmProfileRequest / externalArmProfilePatch pin_code "
+            "(pattern ^\\d{4,6}$); the profile response reports has_pin only"
+        ),
+        verified=True,
+    ),
+    RouteSecret(
         name="protect-rtsps-stream-url",
         route=r"protect/integration/v1/cameras/[^/]+/rtsps-stream",
         methods=frozenset({"GET", "POST", "DELETE"}),
@@ -683,7 +731,16 @@ ROUTE_SECRETS: tuple[RouteSecret, ...] = (
     ),
     RouteSecret(
         name="protect-backup-secrets",
-        route=r"protect/api/(?:backups(?:/[^/]+(?:/(?:restore|download|export))?)?|nvr/(?:backup|restore-database-backup))",
+        # Plural for the list, create and import routes; singular with an id for the
+        # stored-backup routes the delete and restore tools call (Protect answers 404 on
+        # the plural form of those).
+        route=(
+            r"protect/api/(?:"
+            r"backups(?:/[^/]+(?:/(?:restore|download|export))?)?"
+            r"|backup/[^/]+(?:/(?:restore|download|export))?"
+            r"|nvr/(?:backup|restore-database-backup)"
+            r")"
+        ),
         methods=ALL_METHODS,
         request_fields=(
             "credentials",
@@ -727,7 +784,11 @@ ROUTE_SECRETS: tuple[RouteSecret, ...] = (
         ),
         response_body=True,
         relay_path="protect/api/backups/import",
-        evidence=f"{_FE_PROTECT} backup import/export routes; secret field names inferred",
+        evidence=(
+            f"{_FE_PROTECT} backup import/export routes, and the singular backup/{{id}} "
+            "routes the stored-backup delete and restore tools send; secret field names "
+            "inferred"
+        ),
     ),
     RouteSecret(
         name="protect-cloud-archive-credentials",
@@ -751,7 +812,7 @@ ROUTE_SECRETS: tuple[RouteSecret, ...] = (
         relay_path="protect/api/third-party-cameras/adopt",
         evidence=(
             f"{_FE_PROTECT} POST third-party-cameras/adopt (body built at run time); the "
-            "camera login key names are inferred (GS3 P01 adopt_third_party_camera)"
+            "camera login key names are inferred (adopt_third_party_camera)"
         ),
     ),
     RouteSecret(
@@ -762,7 +823,7 @@ ROUTE_SECRETS: tuple[RouteSecret, ...] = (
         relay_path="protect/api/keyrings",
         evidence=(
             f"{_FE_PROTECT} GET keyrings (NFC card / fingerprint keyrings); the registryId "
-            "key name is inferred (GS3 P01 list_protect_keyrings)"
+            "key name is inferred (list_protect_keyrings)"
         ),
     ),
     RouteSecret(
@@ -833,10 +894,6 @@ def matching(method: str, path: str) -> tuple[RouteSecret, ...]:
 
     for argument, value in (("method", method), ("path", path)):
         if not isinstance(value, str):
-            # Client binds through this module; defer its shape helper to avoid
-            # a client-first import cycle during module initialization.
-            from .client import describe_shape
-
             raise ValueError(
                 f"Route secret matching: {argument} must be a string, got {describe_shape(value)}"
             )
@@ -958,24 +1015,49 @@ def mask_request_body(method: str, path: str, body: Any, /, *, redact_secrets: b
     return _mask(body, names) if names else body
 
 
+def masks_whole_body(method: str, path: str) -> bool:
+    """True when ``method`` + ``path`` is a ``response_body`` route (the body is the credential)."""
+    return any(entry.response_body for entry in matching(method, path))
+
+
+def _mask_key_block_values(body: Any) -> Any:
+    """``body`` with every string that holds a private-key block masked whole."""
+    if isinstance(body, str):
+        return MASK if holds_private_key_block(body) else body
+    if isinstance(body, Mapping):
+        return {key: _mask_key_block_values(item) for key, item in body.items()}
+    if isinstance(body, list):
+        continued = split_key_block_items(body)
+        return [
+            MASK if index in continued else _mask_key_block_values(item)
+            for index, item in enumerate(body)
+        ]
+    return body
+
+
 def mask_response_body(method: str, path: str, body: Any, /, *, redact_secrets: bool) -> Any:
     """``body`` with listed route-secret values masked only when ``redact_secrets`` is on.
 
     Both response fields and echoed request fields are route-secret values. A text body
-    on a ``response_body`` route is replaced by the mask under the opt-in. Off (the
+    on a ``response_body`` route is replaced by the mask under the opt-in, and so is any
+    string value of its JSON body that holds a private-key block, whatever its key. On
+    every other route, listed or not, each private-key block in a text body or a string
+    value is masked where it stands (:func:`redaction.mask_private_key_blocks`). Off (the
     default) returns ``body`` itself, unchanged.
     """
     if not redact_secrets:
         return body
     entries = matching(method, path)
     if not entries:
-        return body
-    if isinstance(body, str) and any(entry.response_body for entry in entries):
+        return mask_private_key_blocks_in(body)
+    whole_body = any(entry.response_body for entry in entries)
+    if isinstance(body, str) and whole_body:
         return MASK if body.strip() else body
     names = frozenset(
         name for entry in entries for name in (*entry.request_fields, *entry.response_fields)
     )
-    return _mask(body, names) if names else body
+    masked = _mask(body, names) if names else body
+    return _mask_key_block_values(masked) if whole_body else mask_private_key_blocks_in(masked)
 
 
 def _response_text(content: bytes, content_type: str | None) -> str | None:

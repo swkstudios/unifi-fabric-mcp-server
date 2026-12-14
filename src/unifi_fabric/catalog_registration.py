@@ -17,6 +17,7 @@ duplicate_emitted_name, missing_handler, invalid_signature). The catalog module 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 from .catalog import (
@@ -121,6 +122,7 @@ def validate_registration(
     *,
     checks: CatalogChecks | None = None,
     dependencies: Callable[[], Any] | None = None,
+    fixture_root: Path | None = None,
 ) -> dict[str, BoundHandler]:
     """Run the whole catalog through the registrar with a recording sink.
 
@@ -130,9 +132,12 @@ def validate_registration(
     for missing_handler and invalid_signature, including a HandlerRef symbol that is a
     valid name but not the spec's own adapter.
     """
-    from pathlib import Path
-
     from .shared_shapes._shared import require_dependencies
+
+    if fixture_root is None:
+        checkout = Path(__file__).resolve().parents[2]
+        if (checkout / "pyproject.toml").is_file() and (checkout / "src" / "unifi_fabric").is_dir():
+            fixture_root = checkout
 
     recorded: dict[str, BoundHandler] = {}
 
@@ -142,7 +147,7 @@ def validate_registration(
     registrar = ToolRegistrar(
         sink,
         checks=checks if checks is not None else catalog_checks(),
-        fixture_root=Path(__file__).resolve().parents[2],
+        fixture_root=fixture_root,
     )
     registrar.register_catalog(
         list(specs) if specs is not None else registration_specs(),

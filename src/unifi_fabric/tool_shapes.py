@@ -31,9 +31,15 @@ def install_tool_shapes(mcp: Any) -> int:
             prop["description"] = prop.get("description", "") + "\n" + shape["description"]
             if component.name in ("create_wifi_broadcast", "update_wifi_broadcast"):
                 prop["description"] += (
-                    "\nFor OPEN securityConfiguration, supply an explicit network reference: "
-                    'network: {type: "SPECIFIC", networkId: UUID from list_networks}. '
-                    "The live controller requires it although the spec marks network optional."
+                    "\nFor OPEN securityConfiguration, supply an explicit network reference. "
+                    'Use network: {type: "SPECIFIC", networkId: UUID from list_networks} '
+                    'for a non-default network. Verified live: network: {type: "NATIVE"} '
+                    "for the site's default network (create, update and delete; no residue). "
+                    "Live HTTP 400 api.wifi-broadcast.validation."
+                    "referencing-default-network-not-allowed refuses a SPECIFIC reference "
+                    "to that default network. "
+                    "The live controller requires a reference although the spec marks "
+                    "network optional."
                 )
             branch["properties"] = deepcopy(shape["properties"])
             branch["additionalProperties"] = True

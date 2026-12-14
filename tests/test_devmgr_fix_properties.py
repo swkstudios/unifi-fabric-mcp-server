@@ -12,6 +12,7 @@ from unifi_fabric.client import UniFiClient, UniFiConnectionError
 from unifi_fabric.config import Settings
 from unifi_fabric.families.devices import device_commands as commands
 from unifi_fabric.families.devices import device_mgmt, scheduled_tasks
+from unifi_fabric.families.devices import registrar as devices_registrar
 from unifi_fabric.families.network import network_services_proxy
 
 MAC = "02:00:5e:00:00:01"
@@ -320,7 +321,7 @@ async def test_scheduled_registered_docs_describe_actual_preview():
     from fastmcp import FastMCP
 
     mcp = FastMCP("scheduled-preview-docs")
-    scheduled_tasks.register(mcp, dependencies)
+    devices_registrar.register_3(mcp, dependencies)
     tools = await mcp.list_tools()
     assert {tool.name for tool in tools} == {
         "create_scheduled_task",
@@ -495,7 +496,7 @@ async def test_integration_physical_preview_tool_warning(monkeypatch, name):
 @pytest.mark.parametrize("representation", ["raw", "repr", "bytes-repr", "escaped"])
 @pytest.mark.parametrize("through_middleware", [False, True])
 async def test_stored_schedule_secret_error_scrubbed_before_scope_closes(
-    field, representation, through_middleware
+    field, representation, through_middleware, monkeypatch
 ):
     from unifi_fabric import server
     from unifi_fabric.secret_scrub import configured_secrets
@@ -508,6 +509,11 @@ async def test_stored_schedule_secret_error_scrubbed_before_scope_closes(
         "escaped": secret.encode("unicode_escape").decode(),
     }[representation]
     client, registry = dependencies()
+    # The opt-in comes from real Settings read from UNIFI_REDACT_SECRETS, not from an
+    # AsyncMock attribute (which is always truthy).
+    monkeypatch.setenv("UNIFI_REDACT_SECRETS", "on")
+    client._settings = Settings(api_key="synthetic-schedule-key")
+    assert client._settings.redact_secrets is True
     record = {
         "_id": TASK_ID,
         "name": "task",
@@ -556,6 +562,49 @@ async def test_stored_schedule_secret_error_scrubbed_before_scope_closes(
     assert decoded["data"] == []
     assert client.put.await_args.kwargs["json"]["future"][field] == secret
     assert secret not in configured_secrets()
+
+
+@pytest.mark.parametrize("field", ["password", "api_key", "token", "key"])
+@pytest.mark.parametrize("through_middleware", [False, True])
+async def test_stored_schedule_secret_error_verbatim_with_redaction_off(
+    field, through_middleware, monkeypatch
+):
+    """Negative control for the scrub above: with UNIFI_REDACT_SECRETS off (real Settings)
+    the same error carries the echoed stored secret verbatim, so the scrub is the setting's."""
+    from fastmcp.exceptions import ToolError
+
+    from unifi_fabric import server
+
+    secret = f"synthetic-stored-off-{field}"
+    client, registry = dependencies()
+    monkeypatch.setenv("UNIFI_REDACT_SECRETS", "off")
+    client._settings = Settings(api_key="synthetic-schedule-key")
+    assert client._settings.redact_secrets is False
+    record = {"_id": TASK_ID, "name": "task", "execute_only_once": False, "future": {field: secret}}
+    client.get.return_value = {"meta": {"rc": "ok"}, "data": [record]}
+    client.put.return_value = {"meta": {"rc": "error", "msg": secret}, "data": []}
+    patch_body = {"execute_only_once": True}
+
+    async def update(_=None):
+        return await scheduled_tasks._update_scheduled_task(
+            client, registry, "h", "s", TASK_ID, patch_body
+        )
+
+    async def framework_call(context):
+        try:
+            return await update(context)
+        except UniFiConnectionError as exc:
+            raise ToolError(str(exc)) from None
+
+    with pytest.raises((ToolError, UniFiConnectionError)) as raised:
+        if through_middleware:
+            context = SimpleNamespace(
+                message=SimpleNamespace(arguments={"task_id": TASK_ID, "task": patch_body})
+            )
+            await server.SecretScrubMiddleware().on_call_tool(context, framework_call)
+        else:
+            await update()
+    assert json.loads(str(raised.value))["meta"]["msg"] == secret
 
 
 @pytest.mark.parametrize("field", ["password", "api_key", "token", "key"])

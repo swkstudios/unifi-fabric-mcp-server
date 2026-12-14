@@ -1,8 +1,13 @@
-"""Protect request-body descriptions agree with the pinned Protect 7.3.74 spec.
+"""Protect request-body descriptions agree with the Protect spec of the version they name.
 
-Every Protect tool whose description carries a "Request body (Protect 7.3.74, METHOD
-path; ...)" block lists the body keys as ``- key: <type ...>``. For each listed key the
-spec documents:
+Every Protect tool whose description carries a "Request body (Protect <version>, METHOD
+path; ...)" block lists the body keys as ``- key: <type ...>``. Each block is checked
+against the spec of the version it names: 7.4.114 labels are checked against the pinned Protect
+spec (``fixtures/openapi/protect-7.4.114.json``); 7.3.74 is an earlier spec pinned
+before 7.4.96 (``fixtures/openapi_archive/protect-7.3.74.json``, archived when 7.4.96 was
+pinned, sha256
+e58f4bcc969e49ce4efe5d8db47ea6c55f6938979818ef92dc77e091a3fc1d3c as its manifest recorded).
+For each listed key the spec documents:
 
 * the stated type matches the spec type (``update_camera`` ``micVolume`` is a number
   1-100, not an object);
@@ -25,16 +30,20 @@ from typing import Any
 from tests._tool_catalog import lazy_parametrize
 from unifi_fabric import server
 
-SPEC = json.loads(
-    (Path(__file__).parent / "fixtures" / "openapi" / "protect-7.3.74.json").read_text()
-)
-_BLOCK_RE = re.compile(r"Request body \(Protect 7\.3\.\d+, (\w+) (\S+?);")
+_FIXTURES = Path(__file__).parent / "fixtures"
+_PROTECT_SPEC = json.loads((_FIXTURES / "openapi" / "protect-7.4.114.json").read_text())
+SPECS: dict[str, Any] = {
+    "7.4.114": _PROTECT_SPEC,
+    "7.3.74": json.loads((_FIXTURES / "openapi_archive" / "protect-7.3.74.json").read_text()),
+}
+SPEC = _PROTECT_SPEC
+_BLOCK_RE = re.compile(r"Request body \(Protect (7\.\d+\.\d+), (\w+) (\S+?);")
 
 
-def _resolve(node: Any) -> Any:
+def _resolve(node: Any, spec: Any = SPEC) -> Any:
     seen = 0
     while isinstance(node, dict) and "$ref" in node and seen < 20:
-        target: Any = SPEC
+        target: Any = spec
         for part in node["$ref"][2:].split("/"):
             target = target[part]
         node = {**target, **{k: v for k, v in node.items() if k != "$ref"}}
@@ -43,7 +52,7 @@ def _resolve(node: Any) -> Any:
         merged: dict[str, Any] = {k: v for k, v in node.items() if k != "allOf"}
         props: dict[str, Any] = {}
         for part in node["allOf"]:
-            part = _resolve(part)
+            part = _resolve(part, spec)
             props.update(part.get("properties", {}))
             for k, v in part.items():
                 if k != "properties":
@@ -58,8 +67,8 @@ def _tools() -> dict[str, Any]:
     return {t.name: t for t in asyncio.run(server.mcp.list_tools())}
 
 
-def _documented_bodies() -> list[tuple[str, dict[str, Any], dict[str, str]]]:
-    """(tool, spec body properties, {key: documented text}) for every Protect body block."""
+def _documented_bodies() -> list[tuple[str, str, dict[str, Any], dict[str, str]]]:
+    """(tool, spec version, spec body properties, {key: documented text}) per body block."""
     out = []
     from tests.test_spec_conformance import usage_section
 
@@ -71,10 +80,12 @@ def _documented_bodies() -> list[tuple[str, dict[str, Any], dict[str, str]]]:
         match = _BLOCK_RE.search(text)
         if not match:
             continue
-        method, path = match.group(1).lower(), match.group(2)
-        op = SPEC["paths"].get(path, {}).get(method)
-        assert op is not None and "requestBody" in op, (name, method, path)
-        body = _resolve(op["requestBody"]["content"]["application/json"]["schema"])
+        version, method, path = match.group(1), match.group(2).lower(), match.group(3)
+        assert version in SPECS, (name, version)
+        spec = SPECS[version]
+        op = spec["paths"].get(path, {}).get(method)
+        assert op is not None and "requestBody" in op, (name, version, method, path)
+        body = _resolve(op["requestBody"]["content"]["application/json"]["schema"], spec)
         documented: dict[str, str] = {}
         current: str | None = None
         for line in text[match.start() :].splitlines()[1:]:
@@ -86,17 +97,17 @@ def _documented_bodies() -> list[tuple[str, dict[str, Any], dict[str, str]]]:
                 documented[current] += " " + line.strip()
             elif not line.strip() and documented:
                 break
-        out.append((name, body.get("properties", {}), documented))
+        out.append((name, version, body.get("properties", {}), documented))
     return out
 
 
 @functools.cache
-def _bodies() -> list[tuple[str, dict[str, Any], dict[str, str]]]:
+def _bodies() -> list[tuple[str, str, dict[str, Any], dict[str, str]]]:
     return _documented_bodies()
 
 
-def _spec_kind(schema: Any) -> str:
-    schema = _resolve(schema)
+def _spec_kind(schema: Any, spec: Any = SPEC) -> str:
+    schema = _resolve(schema, spec)
     if "enum" in schema or "const" in schema:
         return "enum"
     kind = schema.get("type")
@@ -109,47 +120,54 @@ def _spec_kind(schema: Any) -> str:
     return "?"
 
 
-def _nested_object(schema: Any) -> dict[str, Any] | None:
-    schema = _resolve(schema)
+def _nested_object(schema: Any, spec: Any = SPEC) -> dict[str, Any] | None:
+    schema = _resolve(schema, spec)
     if schema.get("type") == "array":
-        schema = _resolve(schema.get("items", {}))
+        schema = _resolve(schema.get("items", {}), spec)
     return schema if schema.get("properties") else None
 
 
 def test_the_protect_body_blocks_are_found():
-    names = {name for name, _props, _doc in _bodies()}
+    names = {name for name, _version, _props, _doc in _bodies()}
     assert {"update_camera", "update_sensor", "update_light", "update_chime"} <= names
     assert len(_bodies()) >= 20
 
 
-@lazy_parametrize("tool", lambda: [name for name, _p, _d in _bodies()])
+def test_every_labelled_version_is_checked_against_its_own_spec():
+    """Blocks of both labels exist and each label has its own spec (none is skipped)."""
+    versions = {version for _name, version, _props, _doc in _bodies()}
+    assert versions == set(SPECS), versions
+
+
+@lazy_parametrize("tool", lambda: [name for name, _v, _p, _d in _bodies()])
 def test_documented_body_keys_match_the_spec(tool):
-    _name, props, documented = next(b for b in _bodies() if b[0] == tool)
+    _name, version, props, documented = next(b for b in _bodies() if b[0] == tool)
+    spec = SPECS[version]
     problems: list[str] = []
     for key, text in documented.items():
         if key not in props:
             problems.append(f"{key}: not in spec")
             continue
-        kind = _spec_kind(props[key])
+        kind = _spec_kind(props[key], spec)
         first = text.split(" ", 1)[0]
         if kind in {"number", "integer"} and not first.startswith(("number", "integer", "one")):
             problems.append(f"{key}: documented {first!r}, spec {kind}")
         if kind == "object" and not first.startswith("object"):
             problems.append(f"{key}: documented {first!r}, spec object")
-        nested = _nested_object(props[key])
+        nested = _nested_object(props[key], spec)
         if nested is not None:
             for sub, sub_schema in nested["properties"].items():
                 if not re.search(rf"\b{re.escape(sub)}\b", text):
                     problems.append(f"{key}.{sub}: not documented")
                     continue
-                sub_schema = _resolve(sub_schema)
+                sub_schema = _resolve(sub_schema, spec)
                 low, high = sub_schema.get("minimum"), sub_schema.get("maximum")
                 if low is not None and high is not None:
                     if f"{low}-{high}" not in text:
                         problems.append(f"{key}.{sub}: range {low}-{high} not documented")
                 elif low is not None and f">= {low}" not in text:
                     problems.append(f"{key}.{sub}: minimum {low} not documented")
-        own = _resolve(props[key])
+        own = _resolve(props[key], spec)
         low, high = own.get("minimum"), own.get("maximum")
         if low is not None and high is not None and f"{low}-{high}" not in text:
             problems.append(f"{key}: range {low}-{high} not documented")
@@ -161,7 +179,9 @@ def test_documented_body_keys_match_the_spec(tool):
                     after = text[start + len(sub) :]
                     later = [after.find(f" {o}:") for o in nested["properties"] if o != sub]
                     end = min([i for i in later if i >= 0], default=len(after))
-                    problems += _unit_problems(f"{key}.{sub}", _resolve(sub_schema), after[:end])
+                    problems += _unit_problems(
+                        f"{key}.{sub}", _resolve(sub_schema, spec), after[:end]
+                    )
     assert problems == []
 
 

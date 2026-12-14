@@ -34,7 +34,7 @@ def undated_in_flight(text: str) -> str:
     Tests that exercise folding into the in-flight section call this so they run against an
     undated section whether or not the tree has been dated for release: the fragment fold
     refuses to fold into a dated section, so without it they pass only until the dating commit
-    and then fail the release itself (CA-20261107-291, CA-20261107-293). On an undated tree the
+    and then fail the release itself. On an undated tree the
     first numbered heading has no date, so this returns ``text`` unchanged: only that heading
     is ever looked at, never an older released one further down.
     """

@@ -373,8 +373,12 @@ def test_instructions_and_descriptions_within_stated_limit() -> None:
     stated = re.search(r"within ([\d,]+) characters", TOOL_USAGE)
     assert stated, "docs/TOOL-USAGE.md no longer states a description limit"
     limit = int(stated.group(1).replace(",", ""))
-    assert limit == 2048
-    assert len(server.INSTRUCTIONS) <= limit
+    assert limit == 1200
+    instructions = re.search(r"Server instructions stay within ([\d,]+)\s+characters", TOOL_USAGE)
+    assert instructions, "docs/TOOL-USAGE.md no longer states an instruction budget"
+    instruction_limit = int(instructions.group(1).replace(",", ""))
+    assert instruction_limit == 2048
+    assert len(server.INSTRUCTIONS) <= instruction_limit
     over = {
         t.name: len(t.description or "")
         for t in asyncio.run(server.mcp.list_tools())

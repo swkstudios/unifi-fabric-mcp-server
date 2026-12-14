@@ -11,6 +11,7 @@ import re
 import sys
 import threading
 from pathlib import Path
+from queue import Queue
 
 import pytest
 
@@ -54,33 +55,57 @@ def _helper(tmp_path: Path, body: str) -> Path:
 
 
 @posix_only
-def test_a_background_child_holding_stdout_is_read_after_the_helper_exits(tmp_path):
-    """The read waits for end of file: output a child prints after the helper exited counts.
+def test_a_background_child_holding_stdout_is_read_after_the_helper_exits(tmp_path, monkeypatch):
+    """Read the child's output at EOF, strictly after the helper has exited.
 
-    The child blocks on ``gate`` while it holds the helper's standard output; the test opens
-    ``gate`` only after the helper reported its last line, so the child's ``TAIL`` is printed
-    when the helper has exited or is about to. Returning ``KEYTAIL`` shows the server did not
-    stop at the helper's exit. Nothing here measures elapsed time.
+    Keep the gate open until the runner finishes: closing its last descriptor before
+    the child opens the FIFO discards the queued release and strands the child.
+    Process wait, rather than a last-line notification, establishes the helper's exit.
+    Nothing here measures elapsed time.
     """
     gate = tmp_path / "gate"
-    exited = tmp_path / "exited"
     os.mkfifo(gate)
-    os.mkfifo(exited)
     key = "-".join(("synthetic", "docs", "key", "0" * 8))
     helper = _helper(
         tmp_path,
-        f"( read _ < '{gate}'; printf TAIL ) &\nprintf %s '{key}'\necho done > '{exited}'",
+        f"( read _ < '{gate}'; printf TAIL ) &\nprintf %s '{key}'",
     )
+    # O_RDWR opens without a partner and retains the release even if the child has
+    # not opened its read end yet. Do not close it until the child has consumed it.
+    gate_fd = os.open(gate, os.O_RDWR)
+    started = Queue()
+    popen = cp.subprocess.Popen
+
+    def observe_helper(*args, **kwargs):
+        proc = popen(*args, **kwargs)
+        started.put(proc)
+        return proc
+
+    monkeypatch.setattr(cp.subprocess, "Popen", observe_helper)
     result: list[str] = []
-    runner = threading.Thread(
-        target=lambda: result.append(cp._run_command("UNIFI_API_KEY_COMMAND", str(helper)))
-    )
+    errors: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            result.append(cp._run_command("UNIFI_API_KEY_COMMAND", str(helper)))
+        except BaseException as exc:  # also unblock the observer if startup failed
+            errors.append(exc)
+            started.put(exc)
+
+    runner = threading.Thread(target=run)
     runner.start()
-    with open(exited, encoding="utf-8") as seen:  # blocks until the helper's last line
-        seen.read()
-    with open(gate, "w", encoding="utf-8") as release:  # lets the lingering child print
-        release.write("go\n")
-    runner.join()
+    try:
+        proc = started.get()
+        if isinstance(proc, BaseException):
+            raise proc
+        # The child still owns stdout and is blocked on gate. Waiting on the helper
+        # is independent of the runner's read-to-EOF; joining the runner here is not.
+        assert proc.wait() == 0
+    finally:
+        os.write(gate_fd, b"go\n")
+        runner.join()
+        os.close(gate_fd)
+    assert not errors
     assert result == [key + "TAIL"]
 
 

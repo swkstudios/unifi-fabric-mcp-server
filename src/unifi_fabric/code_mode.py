@@ -296,9 +296,54 @@ def _surrogate_failure(exc: BaseException) -> bool:
     return False
 
 
+#: Why a value is not strict JSON, when its size is not the reason.
+_BIG_INTEGER: Final = "integer"
+_NON_FINITE: Final = "non_finite"
+_NOT_JSON: Final = "not_json"
+
+
+def _not_json_reason(kind: str) -> str:
+    """The words for one non-JSON cause, shared by the argument, value and response paths."""
+    if kind == _BIG_INTEGER:
+        return (
+            f"an integer of more than {sys.get_int_max_str_digits()} digits, which cannot "
+            "be written as a JSON number"
+        )
+    if kind == _NON_FINITE:
+        return "NaN or Infinity"
+    return "a value JSON cannot represent"
+
+
+def _serialization_failure(exc: ValueError) -> str:
+    """The cause of a failed strict ``json`` serialization, from the interpreter's error.
+
+    ``json`` raises ``ValueError`` for a non-finite float (``allow_nan=False``), for an
+    integer over the interpreter's digit limit and for a circular reference. An error
+    that is none of the three is reported without a guessed cause.
+    """
+    message = str(exc)
+    if "integer string conversion" in message:
+        return _not_json_reason(_BIG_INTEGER)
+    if "Out of range float values" in message:
+        return _not_json_reason(_NON_FINITE)
+    return _not_json_reason(_NOT_JSON)
+
+
+def _argument_refusal(arguments: object) -> str | None:
+    """Why ``arguments`` cannot be sent, or None when they are strict JSON within budget."""
+    reasons: list[str] = []
+    if _strict_argument_json_size(arguments or {}, MAX_RESULT_BYTES, reasons) is not None:
+        return None
+    if reasons:
+        return f"call_tool arguments hold {_not_json_reason(reasons[0])}; no request was sent."
+    return (
+        f"call_tool arguments serialize to more than {MAX_RESULT_BYTES} bytes; no request was sent."
+    )
+
+
 def _arguments_too_large(arguments: object) -> bool:
     """True when arguments are not strict JSON or exceed their byte budget."""
-    return _strict_argument_json_size(arguments or {}, MAX_RESULT_BYTES) is None
+    return _argument_refusal(arguments) is not None
 
 
 def _argument_hmac(key: bytes, arguments: object) -> str:
@@ -350,13 +395,23 @@ def _json_string_size(text: str, budget: int) -> int | None:
     return size
 
 
-def _strict_argument_json_size(value: object, budget: int) -> int | None:
+def _strict_argument_json_size(
+    value: object, budget: int, reasons: list[str] | None = None
+) -> int | None:
     """Exact strict compact-JSON byte size without recursion or large scalar encoding.
 
     Containers are revisited for shared logical references, as JSON serialization does,
     but every visit adds output bytes and work stops when ``budget`` is exceeded. Active
     container identities reject cycles. No escaped string or canonical JSON is built.
+
+    None means the value is over ``budget`` or is not strict JSON. For the second case
+    the cause is appended to ``reasons`` when given; it stays empty for a size refusal.
     """
+
+    def not_json(kind: str) -> None:
+        if reasons is not None:
+            reasons.append(kind)
+
     size = 0
     active: set[int] = set()
     stack: list[tuple[Any, ...]] = [("value", value)]
@@ -386,6 +441,7 @@ def _strict_argument_json_size(value: object, budget: int) -> int | None:
             except StopIteration:
                 continue
             if not isinstance(name, str):
+                not_json(_NOT_JSON)
                 return None
             if not first:
                 size += 1
@@ -411,9 +467,12 @@ def _strict_argument_json_size(value: object, budget: int) -> int | None:
             try:
                 width = len(str(item))
             except ValueError:
+                # Within the byte budget, but over the interpreter's digit limit.
+                not_json(_BIG_INTEGER)
                 return None
         elif isinstance(item, float):
             if not math.isfinite(item):
+                not_json(_NON_FINITE)
                 return None
             width = len(repr(item))
         elif isinstance(item, str):
@@ -424,6 +483,7 @@ def _strict_argument_json_size(value: object, budget: int) -> int | None:
         elif isinstance(item, list | dict):
             marker = id(item)
             if marker in active:
+                not_json(_NOT_JSON)
                 return None
             active.add(marker)
             size += 2  # both container delimiters
@@ -436,6 +496,7 @@ def _strict_argument_json_size(value: object, budget: int) -> int | None:
                 stack.append(("dict-items", iter(item.items()), True))
             continue
         else:
+            not_json(_NOT_JSON)
             return None
         size += width
         if size > budget:
@@ -532,9 +593,10 @@ def render_output(printed: str, value: Any) -> tuple[str, bool]:
         return printed + value, False
     try:
         text, cut = bounded_json(value, PRE_SCRUB_BYTES)
-    except ValueError:
+    except ValueError as exc:
         raise CodeModeError(
-            SCRIPT_ERROR, "The script's final value is not JSON-serializable (NaN or Infinity)."
+            SCRIPT_ERROR,
+            f"The script's final value is not JSON-serializable ({_serialization_failure(exc)}).",
         ) from None
     return printed + text, cut
 
@@ -621,14 +683,10 @@ class _Run:
                     "message": "call_tool arguments must be a dict of argument name to value.",
                 },
             }
-        elif _arguments_too_large(arguments):
+        elif (refused := _argument_refusal(arguments)) is not None:
             payload = {
                 "ok": False,
-                "error": {
-                    "code": "invalid_arguments",
-                    "message": f"call_tool arguments serialize to more than {MAX_RESULT_BYTES} "
-                    "bytes; no request was sent.",
-                },
+                "error": {"code": "invalid_arguments", "message": refused},
             }
         else:
             try:
@@ -668,11 +726,11 @@ class _Run:
             # The limits count the tool response itself (its result, or its error object),
             # serialized as below; the {"ok": ...} envelope Code Mode adds is not counted.
             response = _dumps(payload["result"] if payload.get("ok") else payload["error"])
-        except ValueError:
+        except ValueError as exc:
             self.abort(
                 CodeModeError(
                     INVALID_TEXT,
-                    f"{where}: the response is not strict JSON (NaN or Infinity); "
+                    f"{where}: the response is not strict JSON ({_serialization_failure(exc)}); "
                     "the script was ended and no answer is returned.",
                 )
             )

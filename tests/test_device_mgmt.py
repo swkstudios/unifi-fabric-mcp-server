@@ -5,8 +5,9 @@ from __future__ import annotations
 from unittest.mock import AsyncMock
 
 import pytest
+from fastmcp.exceptions import ToolError
 
-from unifi_fabric.client import UniFiConnectionError
+from unifi_fabric.client import UniFiConnectionError, WriteNotSentError
 from unifi_fabric.families.devices.device_mgmt import (
     _adopt_device as adopt_device,
 )
@@ -444,10 +445,14 @@ class TestMacCacheInvalidation:
                 "params": {"offset": request.kwargs["params"]["offset"], "limit": 200},
             }
 
-    async def test_failed_forget_still_drops_the_cached_id(self, client, registry):
-        """A 429 does not prove the controller did not act: the entry goes either way."""
+    @pytest.mark.parametrize("status", [429, 500])
+    async def test_failed_forget_still_drops_the_cached_id(self, client, registry, status):
+        """A failed forget (429 or 500) does not prove the controller did not act: the
+        entry goes either way."""
         await self._prime(client, registry)
-        client.post.side_effect = UniFiConnectionError("HTTP 500 from POST sitemgr: {}")
+        client.post.side_effect = UniFiConnectionError(
+            f"HTTP {status} from POST sitemgr: {{}}", status=status
+        )
         with pytest.raises(UniFiConnectionError):
             await forget_device(client, registry, "h", "s", self.MAC)
         assert not _mac_uuid_cache[client]
@@ -968,6 +973,26 @@ class TestForgetDevice:
         assert result["forgotten"] == ["aa:bb:cc:dd:ee:01"]
         assert result["errors"] == [{"mac": "02:de:ad:be:ef:02", "error": str(err)}]
         assert UNKNOWN_DEVICE in result["errors"][0]["error"]
+
+    async def test_later_refusal_reports_previous_and_unattempted_macs(self, client, slug_registry):
+        refusal = WriteNotSentError("refused before send: full diagnostic")
+        client.post.side_effect = [DEVMGR_OK, refusal]
+        macs = ["aa:bb:cc:dd:ee:01", "aa:bb:cc:dd:ee:02", "aa:bb:cc:dd:ee:03"]
+        with pytest.raises(ToolError) as caught:
+            await forget_device(client, slug_registry, "h", "s", macs)
+        assert not isinstance(caught.value, WriteNotSentError)
+        message = str(caught.value)
+        assert all(mac in message for mac in macs)
+        assert str(refusal) in message
+        assert client.post.await_count == 2
+
+    async def test_first_refusal_preserves_unsent(self, client, slug_registry):
+        client.post.side_effect = WriteNotSentError("refused before send")
+        with pytest.raises(WriteNotSentError):
+            await forget_device(
+                client, slug_registry, "h", "s", ["aa:bb:cc:dd:ee:01", "aa:bb:cc:dd:ee:02"]
+            )
+        assert client.post.await_count == 1
 
     async def test_every_mac_failing_raises_with_each_error(self, client, slug_registry):
         client.post.side_effect = [

@@ -2,8 +2,8 @@
 
 Covers the acceptance checks of the feature:
 
-* file and helper success with synthetic keys, including the whitespace rule (a trailing
-  line break and a BOM are removed, nothing else);
+* file and helper success with synthetic keys, including the whitespace rule (a leading
+  BOM and any run of trailing line breaks are removed, nothing else);
 * missing, unreadable, empty, non-regular and oversized files; malformed helper settings,
   helper failure and empty output, each an actionable error that names the setting and
   never shows a key, the content or the helper's arguments;

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
@@ -17,8 +19,8 @@ from unifi_fabric.families.site_manager.aggregation import (
     _list_api_keys,
     _search_device,
     _unwrap_ea_devices,
-    register,
 )
+from unifi_fabric.families.site_manager.registrar import register_2 as register
 from unifi_fabric.registry import Registry
 
 
@@ -204,10 +206,10 @@ class TestListAllClientsFleet:
 
         registry.get_sites = AsyncMock(side_effect=mock_get_sites)
 
-        client_data_s1 = [{"mac": "aa:bb:01", "name": "laptop-1"}]
+        client_data_s1 = [{"id": "client-1", "mac": "aa:bb:01", "name": "laptop-1"}]
         client_data_s2 = [
-            {"mac": "aa:bb:02", "name": "phone-1"},
-            {"mac": "aa:bb:03", "name": "phone-2"},
+            {"id": "client-2", "mac": "aa:bb:02", "name": "phone-1"},
+            {"id": "client-3", "mac": "aa:bb:03", "name": "phone-2"},
         ]
 
         async def mock_get(path, **kwargs):
@@ -580,6 +582,111 @@ class TestSearchDevice:
         assert result["_count"] == 1
         assert result["data"][0]["name"] == "ap-1"
 
+    @pytest.mark.parametrize(
+        "formatter",
+        [
+            lambda bare: ":".join(bare[i : i + 2] for i in range(0, 12, 2)).lower(),
+            lambda bare: ":".join(bare[i : i + 2] for i in range(0, 12, 2)).upper(),
+            lambda bare: "-".join(bare[i : i + 2] for i in range(0, 12, 2)).lower(),
+            lambda bare: ".".join(bare[i : i + 4] for i in range(0, 12, 4)).lower(),
+            str.lower,
+            str.upper,
+        ],
+        ids=[
+            "colon-lower",
+            "colon-upper",
+            "dash-lower",
+            "dotted-lower",
+            "bare-lower",
+            "bare-upper",
+        ],
+    )
+    async def test_search_recorded_v1_devices_by_mac_any_spelling(self, client, formatter):
+        """Regression: recorded /v1/devices bare MAC matches any common MAC spelling."""
+        fixture = Path(__file__).parent / "fixtures/recorded/site_manager/v1_devices.json"
+        body = json.loads(fixture.read_text())["body"]
+        first_device = body["data"][0]["devices"][0]
+        query = formatter(first_device["mac"])
+        client.paginate = AsyncMock(return_value=body["data"])
+
+        result = await _search_device(client, query)
+
+        assert result["_count"] == 1
+        assert result["data"][0]["mac"] == first_device["mac"]
+        assert result["data"][0]["name"] == first_device["name"]
+
+    async def test_search_reported_state_mac_any_spelling(self, client):
+        """Regression: reportedState.mac bare or formatted matches normalized MAC query."""
+        devices = [
+            {"name": "gw", "reportedState": {"mac": "02005E000130", "hostname": "gw"}},
+        ]
+        client.paginate = AsyncMock(return_value=devices)
+
+        result = await _search_device(client, "02-00-5e-00-01-30")
+
+        assert result["_count"] == 1
+        assert result["data"][0]["name"] == "gw"
+
+    async def test_search_padded_mac_not_normalized_and_non_mac_text_unchanged(self, client):
+        """Caller whitespace is not silently stripped (macs.py rule); non-MAC text unchanged."""
+        devices = [
+            {"name": "lobby-ap", "mac": "02005E000017", "model": "G4 Instant"},
+        ]
+        client.paginate = AsyncMock(return_value=devices)
+
+        padded = await _search_device(client, " 02:00:5e:00:00:17 ")
+        assert padded["_count"] == 0
+
+        text = await _search_device(client, "G4 Instant")
+        assert text["_count"] == 1
+        assert text["data"][0]["name"] == "lobby-ap"
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "02:00:5e",
+            "02:00:5E:",
+            "02:00:5e:0",
+            "02-00-5e",
+            "02-00-5E-",
+            "0200.5e",
+            "0200.5e00",
+            "02005e",
+            "02005E",
+        ],
+    )
+    async def test_search_device_mac_prefix_any_spelling(self, client, query):
+        """Regression: partial MAC prefix matches bare upstream MAC in any common spelling."""
+        devices = [
+            {"name": "ap-match", "mac": "02005E000017", "model": "U6-Pro"},
+            {"name": "ap-other", "mac": "02005F000017", "model": "U6-Pro"},
+        ]
+        client.paginate = AsyncMock(return_value=devices)
+
+        result = await _search_device(client, query)
+
+        assert result["_count"] == 1
+        assert result["data"][0]["name"] == "ap-match"
+
+    async def test_search_device_mac_prefix_recorded_fixture_and_non_mac_safety(self, client):
+        """Recorded /v1/devices bare MAC matches colon/dash/dotted prefixes; non-MACs stay safe."""
+        fixture = Path(__file__).parent / "fixtures/recorded/site_manager/v1_devices.json"
+        body = json.loads(fixture.read_text())["body"]
+        first_device = body["data"][0]["devices"][0]
+        bare = first_device["mac"]
+        colon_prefix = ":".join(bare[i : i + 2] for i in range(0, 10, 2)).lower()
+        client.paginate = AsyncMock(return_value=body["data"])
+
+        result = await _search_device(client, colon_prefix)
+
+        assert any(d["mac"] == bare for d in result["data"])
+
+        # Non-MAC text (short hex word, padded prefix, IPv4) does not falsely match MACs.
+        devices = [{"name": "ap-1", "mac": "CAFE00000001", "ip": "10.0.2.5"}]
+        client.paginate = AsyncMock(return_value=devices)
+        assert (await _search_device(client, " 02:00:5e "))["_count"] == 0
+        assert (await _search_device(client, "10.0.2."))["_count"] == 1
+
 
 # --- _list_api_keys / list_configured_api_keys (previously ZERO coverage) ---
 
@@ -651,7 +758,7 @@ class TestListAllClientsFleetPartialFailure:
             if (kwargs.get("params") or {}).get("offset"):
                 return []
             if _UUID_S1 in path:
-                return [{"mac": "aa:bb:01", "name": "laptop-1"}]
+                return [{"id": "client-1", "mac": "aa:bb:01", "name": "laptop-1"}]
             raise UniFiConnectionError("HTTP 401 from GET /clients")
 
         client.get = AsyncMock(side_effect=mock_get)

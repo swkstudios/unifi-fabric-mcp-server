@@ -50,6 +50,7 @@ __all__ = [
     "create_network_members_group",
     "create_ospf_router",
     "create_policy_engine_rule",
+    "create_port_automation",
     "create_port_forward",
     "create_port_profile",
     "create_power_supervisor",
@@ -61,6 +62,7 @@ __all__ = [
     "create_ssl_inspection_certificate",
     "create_ssl_inspection_profile",
     "create_static_route",
+    "create_stored_backup",
     "create_test_config",
     "create_traffic_matching_list",
     "create_traffic_route",
@@ -84,6 +86,7 @@ __all__ = [
     "delete_network_members_group",
     "delete_ospf_router",
     "delete_policy_engine_rule",
+    "delete_port_automation",
     "delete_port_forward",
     "delete_port_profile",
     "delete_power_supervisor",
@@ -103,6 +106,8 @@ __all__ = [
     "delete_wifi_broadcast",
     "detach_from_orchestration",
     "disconnect_remote_vpn_user",
+    "end_hotspot_guest_access",
+    "end_hotspot_guests_access",
     "exclude_network_on_port_profile",
     "export_traffic_flows",
     "generate_support_file",
@@ -130,6 +135,8 @@ __all__ = [
     "get_enriched_configuration",
     "get_first_system_event",
     "get_global_network_config",
+    "get_hotspot_guest",
+    "get_hotspot_guest_webhook_delivery",
     "get_hotspot_package",
     "get_hotspot_settings",
     "get_hotspot_voucher",
@@ -156,6 +163,7 @@ __all__ = [
     "get_packet_capture_status",
     "get_ping_test_results",
     "get_poe_info",
+    "get_port_automation",
     "get_port_forward_statistics",
     "get_port_history",
     "get_port_profile",
@@ -199,6 +207,7 @@ __all__ = [
     "get_wlan_group",
     "import_dhcp_reservations",
     "import_site_configuration",
+    "issue_hotspot_guest_password",
     "link_ubiquiti_sso_account",
     "list_accounts",
     "list_ap_groups",
@@ -218,6 +227,7 @@ __all__ = [
     "list_energy_saving_policies",
     "list_gateway_routes",
     "list_hotspot_authorizations",
+    "list_hotspot_guests",
     "list_hotspot_packages",
     "list_hotspot_payments",
     "list_hotspot_vouchers",
@@ -234,6 +244,7 @@ __all__ = [
     "list_networks",
     "list_policy_engine_rules",
     "list_port_anomalies",
+    "list_port_automations",
     "list_port_forwards",
     "list_port_profiles",
     "list_power_supervisors",
@@ -297,6 +308,7 @@ __all__ = [
     "reset_switch_port",
     "restore_controller_backup",
     "revoke_guest_access",
+    "revoke_hotspot_guest_password",
     "run_device_self_test",
     "send_test_email",
     "set_client_fingerprint_override",
@@ -337,6 +349,7 @@ __all__ = [
     "update_network_members_group",
     "update_ospf_router",
     "update_policy_engine_rule",
+    "update_port_automation",
     "update_port_forward",
     "update_port_profile",
     "update_power_supervisor",
@@ -678,6 +691,15 @@ async def create_policy_engine_rule(
     return await registered_wrapper("create_policy_engine_rule")(**validated_arguments)
 
 
+async def create_port_automation(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``create_port_automation``."""
+    return await registered_wrapper("create_port_automation")(**validated_arguments)
+
+
 async def create_port_forward(
     request_context: RequestContext,
     validated_arguments: Mapping[str, Any],
@@ -775,6 +797,15 @@ async def create_static_route(
 ) -> Any:
     """Adapter of ``create_static_route``."""
     return await registered_wrapper("create_static_route")(**validated_arguments)
+
+
+async def create_stored_backup(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``create_stored_backup``."""
+    return await registered_wrapper("create_stored_backup")(**validated_arguments)
 
 
 async def create_test_config(
@@ -984,6 +1015,15 @@ async def delete_policy_engine_rule(
     return await registered_wrapper("delete_policy_engine_rule")(**validated_arguments)
 
 
+async def delete_port_automation(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``delete_port_automation``."""
+    return await registered_wrapper("delete_port_automation")(**validated_arguments)
+
+
 async def delete_port_forward(
     request_context: RequestContext,
     validated_arguments: Mapping[str, Any],
@@ -1153,6 +1193,24 @@ async def disconnect_remote_vpn_user(
 ) -> Any:
     """Adapter of ``disconnect_remote_vpn_user``."""
     return await registered_wrapper("disconnect_remote_vpn_user")(**validated_arguments)
+
+
+async def end_hotspot_guest_access(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``end_hotspot_guest_access``."""
+    return await registered_wrapper("end_hotspot_guest_access")(**validated_arguments)
+
+
+async def end_hotspot_guests_access(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``end_hotspot_guests_access``."""
+    return await registered_wrapper("end_hotspot_guests_access")(**validated_arguments)
 
 
 async def exclude_network_on_port_profile(
@@ -1398,6 +1456,24 @@ async def get_global_network_config(
     return await registered_wrapper("get_global_network_config")(**validated_arguments)
 
 
+async def get_hotspot_guest(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``get_hotspot_guest``."""
+    return await registered_wrapper("get_hotspot_guest")(**validated_arguments)
+
+
+async def get_hotspot_guest_webhook_delivery(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``get_hotspot_guest_webhook_delivery``."""
+    return await registered_wrapper("get_hotspot_guest_webhook_delivery")(**validated_arguments)
+
+
 async def get_hotspot_package(
     request_context: RequestContext,
     validated_arguments: Mapping[str, Any],
@@ -1630,6 +1706,15 @@ async def get_poe_info(
 ) -> Any:
     """Adapter of ``get_poe_info``."""
     return await registered_wrapper("get_poe_info")(**validated_arguments)
+
+
+async def get_port_automation(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``get_port_automation``."""
+    return await registered_wrapper("get_port_automation")(**validated_arguments)
 
 
 async def get_port_forward_statistics(
@@ -2019,6 +2104,15 @@ async def import_site_configuration(
     return await registered_wrapper("import_site_configuration")(**validated_arguments)
 
 
+async def issue_hotspot_guest_password(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``issue_hotspot_guest_password``."""
+    return await registered_wrapper("issue_hotspot_guest_password")(**validated_arguments)
+
+
 async def link_ubiquiti_sso_account(
     request_context: RequestContext,
     validated_arguments: Mapping[str, Any],
@@ -2190,6 +2284,15 @@ async def list_hotspot_authorizations(
     return await registered_wrapper("list_hotspot_authorizations")(**validated_arguments)
 
 
+async def list_hotspot_guests(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``list_hotspot_guests``."""
+    return await registered_wrapper("list_hotspot_guests")(**validated_arguments)
+
+
 async def list_hotspot_packages(
     request_context: RequestContext,
     validated_arguments: Mapping[str, Any],
@@ -2332,6 +2435,15 @@ async def list_port_anomalies(
 ) -> Any:
     """Adapter of ``list_port_anomalies``."""
     return await registered_wrapper("list_port_anomalies")(**validated_arguments)
+
+
+async def list_port_automations(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``list_port_automations``."""
+    return await registered_wrapper("list_port_automations")(**validated_arguments)
 
 
 async def list_port_forwards(
@@ -2901,6 +3013,15 @@ async def revoke_guest_access(
     return await registered_wrapper("revoke_guest_access")(**validated_arguments)
 
 
+async def revoke_hotspot_guest_password(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``revoke_hotspot_guest_password``."""
+    return await registered_wrapper("revoke_hotspot_guest_password")(**validated_arguments)
+
+
 async def run_device_self_test(
     request_context: RequestContext,
     validated_arguments: Mapping[str, Any],
@@ -3259,6 +3380,15 @@ async def update_policy_engine_rule(
 ) -> Any:
     """Adapter of ``update_policy_engine_rule``."""
     return await registered_wrapper("update_policy_engine_rule")(**validated_arguments)
+
+
+async def update_port_automation(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``update_port_automation``."""
+    return await registered_wrapper("update_port_automation")(**validated_arguments)
 
 
 async def update_port_forward(

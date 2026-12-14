@@ -559,6 +559,47 @@ def console_route(con: dict, rest: str):
             ]
         ),
         "network/api/s/default/stat/sta": classic(con["clients"]),
+        "network/api/s/default/stat/alluser": classic(
+            con["clients"]
+            + [
+                {"_id": object_id(1, 0x501), "mac": "02:00:00:00:00:01", "name": "Demo guest"},
+                {"_id": object_id(1, 0x502), "mac": "aa:bb:cc:dd:ee:ff", "name": "Demo client"},
+            ]
+        ),
+        "network/api/s/default/rest/dhcpoption": classic(
+            [
+                {
+                    "_id": "000000000000000000000107",
+                    "name": "tftp",
+                    "code": 66,
+                    "signed": False,
+                    "site_id": "000000000000000000000001",
+                    "type": "text",
+                }
+            ]
+        ),
+        "network/api/s/default/rest/hotspotpackage": classic(
+            [{"_id": "000000000000000000000107", "name": "Demo", "amount": 5, "currency": "USD"}]
+        ),
+        "network/api/s/default/rest/networkconf": classic(
+            [
+                {
+                    "_id": "000000000000000000000108",
+                    "external_id": DOC_UUID,
+                    "name": "Internet",
+                    "purpose": "wan",
+                    "wan_load_balance_weight": 100,
+                }
+            ]
+        ),
+        "network/v2/api/site/default/observability/client/aa%3Abb%3Acc%3Add%3Aee%3Aff/timeline": [
+            {
+                "id": "e1",
+                "mac": "aa:bb:cc:dd:ee:ff",
+                "timestamp": 1760000000000,
+                "type": "CONNECTED",
+            }
+        ],
         "network/api/s/default/stat/device": classic(con["classic_devices"]),
         "network/api/s/default/stat/rogueap": classic(con["neighbors"]),
         "network/api/s/default/stat/health": classic(con["health"]),
@@ -667,6 +708,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, list(self.requests))
         with self.lock:
             self.requests.append({"method": self.command, "path": path})
+            del self.requests[:-10000]
             self.entry = self.requests[-1]
         if self.headers.get("X-API-KEY") != API_KEY:
             return self._send(401, {"code": "unauthorized", "message": "invalid API key"})
@@ -710,6 +752,7 @@ def main() -> None:
     args = ap.parse_args()
     Handler.state = build(json.loads(FIXTURES.read_text()))
     Handler.snapshot = snapshot_image()
+    Handler.requests = []
     ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
 
 

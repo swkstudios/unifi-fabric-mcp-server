@@ -73,41 +73,41 @@ class Refusal:
 #: Body fields (or a query parameter) a create / action tool refuses to send without, each
 #: REQUIRED by the pinned spec's request schema of the operation the tool calls:
 #: {label: (tool, fields, citation)}, keyed by the label the tool passes to
-#: ``tools._payload.require_fields`` (which refuses only for these labels). A tool without
+#: ``shared_shapes._payload.require_fields`` (which refuses only for these labels). A tool without
 #: a published request schema passes its body through and appends the documented guidance
-#: to an upstream error instead (``tools._payload.missing_fields_hint``).
+#: to an upstream error instead (``shared_shapes._payload.missing_fields_hint``).
 SPEC_REQUIRED_FIELDS: dict[str, tuple[str, frozenset[str], str]] = {
     "create_network": (
         "create_network",
         frozenset({"management"}),
-        "network-11.0.97 POST /v1/sites/{siteId}/networks: required management "
+        "network-11.1.61 POST /v1/sites/{siteId}/networks: required management "
         "(the discriminator of the Network create schema)",
     ),
     "create_wifi_broadcast": (
         "create_wifi_broadcast",
         frozenset({"type"}),
-        "network-11.0.97 POST /v1/sites/{siteId}/wifi/broadcasts: required type (discriminator)",
+        "network-11.1.61 POST /v1/sites/{siteId}/wifi/broadcasts: required type (discriminator)",
     ),
     "create_dns_policy": (
         "create_dns_policy",
         frozenset({"type"}),
-        "network-11.0.97 POST /v1/sites/{siteId}/dns/policies: required type (discriminator)",
+        "network-11.1.61 POST /v1/sites/{siteId}/dns/policies: required type (discriminator)",
     ),
     "create_traffic_matching_list": (
         "create_traffic_matching_list",
         frozenset({"type"}),
-        "network-11.0.97 POST /v1/sites/{siteId}/traffic-matching-lists: required type "
+        "network-11.1.61 POST /v1/sites/{siteId}/traffic-matching-lists: required type "
         "(discriminator)",
     ),
     "create_hotspot_vouchers": (
         "create_hotspot_vouchers",
         frozenset({"name", "timeLimitMinutes"}),
-        "network-11.0.97 POST /v1/sites/{siteId}/hotspot/vouchers: required name, timeLimitMinutes",
+        "network-11.1.61 POST /v1/sites/{siteId}/hotspot/vouchers: required name, timeLimitMinutes",
     ),
     "bulk_delete_hotspot_vouchers filter_params": (
         "bulk_delete_hotspot_vouchers",
         frozenset({"filter"}),
-        "network-11.0.97 DELETE /v1/sites/{siteId}/hotspot/vouchers: query filter required: true",
+        "network-11.1.61 DELETE /v1/sites/{siteId}/hotspot/vouchers: query filter required: true",
     ),
     "create_firewall_policy": (
         "create_firewall_policy",
@@ -115,18 +115,18 @@ SPEC_REQUIRED_FIELDS: dict[str, tuple[str, frozenset[str], str]] = {
             {"action", "destination", "enabled", "ipProtocolScope", "loggingEnabled", "name"}
             | {"source"}
         ),
-        "network-11.0.97 POST /v1/sites/{siteId}/firewall/policies: required action, "
+        "network-11.1.61 POST /v1/sites/{siteId}/firewall/policies: required action, "
         "destination, enabled, ipProtocolScope, loggingEnabled, name, source",
     ),
     "create_firewall_zone": (
         "create_firewall_zone_proxy",
         frozenset({"name", "networkIds"}),
-        "network-11.0.97 POST /v1/sites/{siteId}/firewall/zones: required name, networkIds",
+        "network-11.1.61 POST /v1/sites/{siteId}/firewall/zones: required name, networkIds",
     ),
     "create_acl_rule": (
         "create_acl_rule",
         frozenset({"type"}),
-        "network-11.0.97 POST /v1/sites/{siteId}/acl-rules: required type (discriminator)",
+        "network-11.1.61 POST /v1/sites/{siteId}/acl-rules: required type (discriminator)",
     ),
 }
 
@@ -138,6 +138,22 @@ _NETWORK_PROBE = "live probe, Network 11.0.81 (kept by the refusal policy)"
 
 REFUSALS: tuple[Refusal, ...] = (
     Refusal(
+        "network-ssh-session-action",
+        SELECTOR_SYNTAX,
+        "The SSH-session tool selects only its three session commands and their aliases; "
+        "other device commands belong to dedicated tools with their own policy controls.",
+        r"^action must be build, sdp_answer or close",
+        ("families/network/network_device_operations.py:manage_device_ssh_session",),
+    ),
+    Refusal(
+        "traffic-window-grammar",
+        SELECTOR_SYNTAX,
+        "The local window shorthand is a finite number with an s/m/h/d/w suffix, "
+        "converted to epoch-millisecond bounds rather than forwarded upstream.",
+        r"^window must be a finite duration such as 5m$",
+        ("families/network/network_nat_qos_traffic.py:_traffic_flow_body",),
+    ),
+    Refusal(
         "incident-evidence-window",
         SELECTOR_SYNTAX,
         "the incident-evidence collectors' own argument grammar: the window is integer epoch "
@@ -145,15 +161,24 @@ REFUSALS: tuple[Refusal, ...] = (
         "empty window names nothing; a negative or millisecond-size bound is not refused, it "
         "is sent with a warning), and a source list (log_classes, cameras, types) is a list "
         "of strings naming at least one source "
-        "(the Network collector's log_classes may name only a class on the read-POST allowlist)",
-        r"^collect_(?:network|protect)_incident_evidence (?:window: |\w+ names no source"
-        r"|\w+ must be a list of strings|log_classes may name only a read-allowlisted)",
+        "(the Network collector's log_classes, and the log_class of the system-log readers, "
+        "may name only a class on the read-POST allowlist)",
+        r"^(?:collect_(?:network|protect)_incident_evidence (?:window: |\w+ names no source"
+        r"|\w+ must be a list of strings|log_classes may name only a read-allowlisted)"
+        r"|log_class may name only a read-allowlisted)",
         (
             "shared_shapes/_incident_document.py:evidence_window",
             "shared_shapes/_incident_document.py:evidence_selectors",
-            "families/statistics/system_log.py:_collect_network_incident_evidence",
+            "families/statistics/system_log.py:require_read_class",
         ),
-        tools=frozenset({"collect_network_incident_evidence", "collect_protect_incident_evidence"}),
+        tools=frozenset(
+            {
+                "collect_network_incident_evidence",
+                "collect_protect_incident_evidence",
+                "get_system_log",
+                "list_network_events",
+            }
+        ),
     ),
     Refusal(
         "event-stream-site-selector",
@@ -200,6 +225,13 @@ REFUSALS: tuple[Refusal, ...] = (
         ("families/network/network_clients_guests.py:_validate_json_body",),
     ),
     Refusal(
+        "protect-assets-multipart-headers",
+        SELECTOR_SYNTAX,
+        "Server multipart part-header grammar: filename and content_type cannot contain CR or LF",
+        r"^(filename must be a string|content_type must be a MIME type) without CR or LF$",
+        ("families/protect/protect_users_assets.py:upload_ringtone",),
+    ),
+    Refusal(
         "protect-assets-json-types",
         JSON_VALIDITY,
         "Protect assets tool declared JSON argument types: object, boolean, integer, string",
@@ -230,6 +262,35 @@ REFUSALS: tuple[Refusal, ...] = (
         r"^Unknown Protect .*valid choices:",
         ("families/protect/protect_users_assets.py:_find",),
         upstream_reason="missing-target",
+    ),
+    Refusal(
+        "protect-settings-digest",
+        SELECTOR_SYNTAX,
+        "The optional Protect PATCH settings precondition is a lowercase SHA-256 hex digest.",
+        r"expected_settings_digest must be a lowercase SHA-256 hex digest",
+        ("families/protect/protect_users_assets.py:_patch_record",),
+        frozenset({"update_protect_user", "update_protect_user_group"}),
+    ),
+    Refusal(
+        "protect-tamper-bound-target",
+        UPSTREAM_JUDGED,
+        "The exact-target tamper guard compares the requested IDs with the resolved targets.",
+        r"^Guard requires the resolved (console|sensor) ID$",
+        (
+            "families/protect/protect_private.py:clear_sensor_tamper",
+            "families/connector/connector.py:connector_write",
+        ),
+        frozenset({"clear_sensor_tamper"}),
+        upstream_reason="target-mismatch",
+    ),
+    Refusal(
+        "protect-tamper-clear-state",
+        UPSTREAM_JUDGED,
+        "A guarded tamper POST needs fresh clear-state evidence from the bound sensor.",
+        r"^Guard requires a fresh clear tamper state on the resolved sensor$",
+        ("families/connector/connector.py:connector_write",),
+        frozenset({"clear_sensor_tamper"}),
+        upstream_reason="state-mismatch",
     ),
     Refusal(
         "protect-lock-lookup",
@@ -288,9 +349,134 @@ REFUSALS: tuple[Refusal, ...] = (
             "families/devices/switch_port_overrides.py:_check_against_device",
             "families/devices/switch_port_overrides.py:_check_networks",
             "families/devices/switch_port_overrides.py:_overrides",
-            "families/devices/switch_port_overrides.py:_update_switch_port_overrides",
+            "families/devices/switch_port_overrides.py:_edit_switch_port_overrides",
         ),
         upstream_reason="the selection is checked against the switch read from the upstream",
+    ),
+    Refusal(
+        "fixed-ip-admitted-selector",
+        SELECTOR_SYNTAX,
+        "The fixed-IP guard binds the requested Classic user, LAN, address and site",
+        r"^Fixed-IP request must use the admitted user, network and address",
+        ("families/clients/client_records.py:_set_client_fixed_ip",),
+        frozenset({"set_client_fixed_ip"}),
+    ),
+    Refusal(
+        "fixed-ip-admitted-scope",
+        UPSTREAM_JUDGED,
+        "The fixed-IP guard binds the site resolution to the admitted console and site",
+        r"^Fixed-IP console or site changed after admission",
+        ("families/clients/client_records.py:_set_client_fixed_ip",),
+        frozenset({"set_client_fixed_ip"}),
+        upstream_reason="the canonical console and site may need registry resolution",
+    ),
+    Refusal(
+        "classic-client-owned-selector",
+        SELECTOR_SYNTAX,
+        "The optional ownership guard binds a single Classic client and its site",
+        r"^Forget request must use the owned client MAC"
+        r"|^Removal request must use the owned Classic client ID",
+        (
+            "families/clients/client_records.py:_forget_client",
+            "families/clients/client_records.py:_remove_client_fixed_ip",
+        ),
+        frozenset({"forget_client", "remove_client_fixed_ip"}),
+    ),
+    Refusal(
+        "classic-client-owned-scope",
+        UPSTREAM_JUDGED,
+        "The ownership guard checks the resolved console and Classic site",
+        r"^Classic client ownership scope changed",
+        (
+            "families/clients/client_records.py:_forget_client",
+            "families/clients/client_records.py:_remove_client_fixed_ip",
+        ),
+        frozenset({"forget_client", "remove_client_fixed_ip"}),
+        upstream_reason="the canonical console and site may need registry resolution",
+    ),
+    Refusal(
+        "classic-client-create-route",
+        UPSTREAM_JUDGED,
+        "The optional create guard binds the Classic client to its journaled console and site",
+        r"^Classic client creation route changed after admission",
+        ("families/clients/client_records.py:_create_client_reservation",),
+        frozenset({"create_client_reservation"}),
+        upstream_reason="the canonical console and site may need registry resolution",
+    ),
+    Refusal(
+        "switch-port-admitted-selector",
+        SELECTOR_SYNTAX,
+        "A switch-port guard must bind the console, the Classic site, and one port operation",
+        r"^Switch port precondition failed before send: "
+        r"(device selector does not identify the admitted MAC"
+        r"|request differs from the admitted port operation|reset request differs"
+        r"|reset requires device and ports)",
+        (
+            "families/network/network_device_operations.py:reset_switch_port",
+            "families/network/registrar.py:register_17.reset_switch_port",
+            "shared_shapes/_switch_port_precondition.py:SwitchPortPrecondition.require_selector",
+            "shared_shapes/_switch_port_precondition.py:OverridePortPrecondition.require_request",
+        ),
+        frozenset({"reset_switch_port", "update_switch_port_overrides"}),
+    ),
+    Refusal(
+        "switch-port-admitted-scope",
+        UPSTREAM_JUDGED,
+        "The switch-port guard checks the resolved console and Classic site",
+        r"^Switch port precondition failed before send: console or site changed",
+        ("shared_shapes/_switch_port_precondition.py:SwitchPortPrecondition.require_scope",),
+        frozenset({"reset_switch_port", "update_switch_port_overrides"}),
+        upstream_reason="the canonical console and site may need registry resolution",
+    ),
+    Refusal(
+        "switch-port-current-state",
+        UPSTREAM_JUDGED,
+        "Guarded port mutations require a complete Classic device read and the admitted port state",
+        r"^Switch port precondition failed before send: "
+        r"(incomplete switch read|switch identity|port is missing|port override state changed"
+        r"|missing port admission|switch override body changed)",
+        (
+            "families/devices/switch_port_overrides.py:_edit_switch_port_overrides.validate_send",
+            "shared_shapes/_switch_port_precondition.py:require_complete_switch_read",
+            "shared_shapes/_switch_port_precondition.py:SwitchPortPrecondition.select_record",
+            "shared_shapes/_switch_port_precondition.py:SwitchPortPrecondition.require_record",
+            "shared_shapes/_switch_port_precondition.py:OverridePortPrecondition.require_overrides",
+        ),
+        upstream_reason="the controller's current Classic device state is checked before sending",
+    ),
+    Refusal(
+        "complete-collection-evidence",
+        UPSTREAM_JUDGED,
+        "Switch and client admission prove collection completeness from native response layers",
+        r"^(incomplete or unsuccessful Classic collection|connected-client conflict scan is "
+        r"incomplete|connected-client page has an invalid total|connected-client page has "
+        r"contradictory or incomplete evidence|connected-client pages repeat a native "
+        r"record identity|connected-client page has a row without a non-empty string id"
+        r"|connected-client page is empty after an affirmative continuation"
+        r"|Connected-client envelope uses the reserved _drain(?:Complete|NextOffset) key)",
+        (
+            "shared_shapes/_collection_completeness.py:complete_classic_rows",
+            "shared_shapes/_collection_completeness.py:complete_connected_rows",
+            "shared_shapes/_collection_completeness.py:connected_page_total",
+            "shared_shapes/_collection_completeness.py:connected_page_boundary",
+            "shared_shapes/_collection_completeness.py:require_distinct_connected_ids",
+            "shared_shapes/_keys.py:require_unreserved_connected_drain_metadata",
+        ),
+        upstream_reason="meta, totals and continuations come from live inventory reads",
+    ),
+    Refusal(
+        "fixed-ip-current-state",
+        UPSTREAM_JUDGED,
+        "Fixed-IP admission checks the controller's LAN, DHCP pool and client inventories",
+        r"^(reserved address (network is not|must be|conflicts with)|DHCP pool bounds are unproven"
+        r"|client conflict scan returned an invalid address field"
+        r"|Classic client ownership is unproven)",
+        (
+            "shared_shapes/_fixed_ip_precondition.py:validate_fixed_ip_lan",
+            "shared_shapes/_fixed_ip_precondition.py:require_free_fixed_ip",
+            "shared_shapes/_fixed_ip_precondition.py:ClassicClientOwnership.select",
+        ),
+        upstream_reason="the decision needs the current controller network or client records",
     ),
     # ------------------------------------------------------------ 1. selector syntax
     Refusal(
@@ -413,13 +599,13 @@ REFUSALS: tuple[Refusal, ...] = (
         r"[Cc]onnector path |resolved path |^'path' must not be empty|site placeholder "
         r"|^Invalid scope |^scope=|connector_write does not handle|Unresolved placeholder",
         (
-            "families/connector/connector.py:_check_raw_charset",
-            "families/connector/connector.py:_check_placeholders",
+            "relay_policy.py:_check_raw_charset",
+            "relay_policy.py:_check_placeholders",
             "families/connector/connector.py:_check_final_charset",
-            "families/connector/connector.py:_validate_relay_path",
-            "families/connector/connector.py:_check_site_given",
+            "relay_policy.py:_validate_relay_path",
+            "relay_policy.py:_check_site_given",
             "families/connector/connector.py:_substitute_site",
-            "families/connector/connector.py:_check_scope",
+            "relay_policy.py:_check_scope",
             "families/connector/connector.py:connector_write",
         ),
     ),
@@ -434,18 +620,19 @@ REFUSALS: tuple[Refusal, ...] = (
         r"mutually exclusive|^client_type must be one of|belongs to API key .*omit key_label"
         r"|reads one page of ONE key's listing|organization is ambiguous: pass key_label"
         r"| source must be one of | source conflict: |^list_network_events scope conflict: "
-        r"|^get_scoped_system_log scope must be one of ",
+        r"|^get_scoped_system_log scope must be one of |'title' was given twice",
         (
-            "families/clients/clients.py:resolve_list_source",
+            "families/protect/protect.py:create_external_arm_profile",
+            "shared_shapes/_clients_shared.py:resolve_list_source",
             "families/clients/client_records.py:_guest_source",
             "families/statistics/system_log.py:_vpn_user_connection_log",
             "families/statistics/system_log.py:_get_scoped_system_log",
             "families/statistics/statistics.py:_get_client_link_diagnostics",
             "families/site_manager/site_manager.py:validate_isp_sites",
             "families/protect/protect.py:_body_with_name",
-            "families/carrier/carrier_fabric.py:register.update_carrier_subscriber",
+            "families/carrier/registrar.py:register.update_carrier_subscriber",
             "families/clients/clients.py:_resolve_client_filter",
-            "families/site_manager/site_manager.py:list_devices",
+            "shared_shapes/_site_manager_shared.py:list_devices",
             "shared_shapes/_keys.py:page_mode_scope",
             "families/carrier/carrier_fabric.py:_create_key",
         ),
@@ -582,7 +769,7 @@ REFUSALS: tuple[Refusal, ...] = (
         "spec-required-body-keys",
         SPEC,
         "write_body.REQUIRED_BODY_KEYS: orderedAclRuleIds / orderedFirewallPolicyIds, "
-        "required by the full-replace ordering operations (network-11.0.97)",
+        "required by the full-replace ordering operations (network-11.1.61)",
         r"^Missing required field\(s\) .* the published request schema requires",
         ("write_body.py:EmptyUpdateMiddleware.on_call_tool",),
     ),
@@ -616,7 +803,7 @@ REFUSALS: tuple[Refusal, ...] = (
             "families/carrier/carrier_fabric.py:_validate_metadata",
             "families/carrier/carrier_fabric.py:update_carrier_subscriber",
             "families/carrier/carrier_fabric.py:list_carrier_subscribers",
-            "families/carrier/carrier_fabric.py:register.update_carrier_subscriber",
+            "families/carrier/registrar.py:register.update_carrier_subscriber",
         ),
     ),
     Refusal(
@@ -637,18 +824,20 @@ REFUSALS: tuple[Refusal, ...] = (
     Refusal(
         "protect-request-fields",
         SPEC,
-        "protect-7.3.74: posTransactionRequest required [type, externalId, amount], type "
+        "protect-7.4.114: posTransactionRequest required [type, externalId, amount], type "
         "enum [sale, refund], externalId minLength 1, amount minimum 0; createArmProfile "
         "name minLength 1; RTSPS qualities minItems 1 (create body, delete query); "
         "{outputId} type integer; POST /v1/files/{fileType} accepted media types "
         "(the upload extension check is kept by the refusal policy)",
         r"^'transaction' must be a posTransactionRequest|^transaction '\w+' (must|is "
-        r"required)|^'name' must not be empty$|^'qualities' (must be a non-empty list|entries "
+        r"required)|^'name' must not be empty$|^'title' must not be empty$|"
+        r"^'qualities' (must be a non-empty list|entries "
         r"must be non-empty)|^'output_id' must be an integer|^content_type must be a MIME "
         r"type|^Cannot tell the upload's MIME type|^file_content_base64 is not valid base64",
         (
             "families/protect/protect.py:pos_ingest_transaction",
             "families/protect/protect.py:create_arm_profile",
+            "families/protect/protect.py:create_external_arm_profile",
             "families/protect/protect.py:require_nonempty_qualities",
             "families/protect/protect.py:_output_channel",
             "families/protect/protect.py:upload_content_type",
@@ -659,7 +848,7 @@ REFUSALS: tuple[Refusal, ...] = (
     Refusal(
         "client-action",
         SPEC,
-        "network-11.0.97 executeConnectedClientAction: the action discriminator "
+        "network-11.1.61 executeConnectedClientAction: the action discriminator "
         "[AUTHORIZE_GUEST_ACCESS, UNAUTHORIZE_GUEST_ACCESS]",
         r"^action\.action must be one of ",
         ("families/clients/clients.py:_check_client_action",),
@@ -727,8 +916,8 @@ REFUSALS: tuple[Refusal, ...] = (
         r"^Invalid arguments for tool |^Text arguments must be strings\.$",
         (
             "argument_errors.py:ArgumentErrorMiddleware.on_call_tool",
-            "families/devices/device_radios.py:RadioChanges._no_null_fields",
-            "families/devices/switch_port_overrides.py:PortOverrideChange._fields_present",
+            "families/devices/schemas.py:RadioChanges._no_null_fields",
+            "families/devices/schemas.py:PortOverrideChange._fields_present",
             "families/protect/protect_automation_backup.py:_text",
         ),
     ),
@@ -822,6 +1011,15 @@ REFUSALS: tuple[Refusal, ...] = (
         ("families/network/network_switching_power.py:query_switch_mac_tables",),
     ),
     Refusal(
+        "mac-table-query-dry-run",
+        SELECTOR_SYNTAX,
+        "query_switch_mac_tables with dry_run inside query or a queries item: dry_run is the "
+        "tool's own argument, honoured by the server, and the route's body is the web app's "
+        "[{mac, ports}], so the same argument would be named twice and the nested copy sent",
+        r"^'query(\[\d+\])?' carries dry_run, which is this tool's own argument",
+        ("families/network/network_switching_power.py:_refuse_nested_dry_run",),
+    ),
+    Refusal(
         "port-reset-list",
         JSON_VALIDITY,
         "reset_switch_port with ports that is not a non-empty JSON array of {port_idx, "
@@ -872,12 +1070,27 @@ REFUSALS: tuple[Refusal, ...] = (
         ("families/devices/device_radios.py:_validate_channel",),
     ),
     Refusal(
+        "wifi-diagnosis-thresholds",
+        SELECTOR_SYNTAX,
+        "diagnose_wifi's own arguments (the thresholds object and window_hours): a known "
+        "threshold name with a number inside its documented range, and a whole number of "
+        "hours from 1 to 168, checked before any request; the tool has no upstream schema "
+        "for them",
+        r"^('thresholds' must be an object|'window_hours' must be |"
+        r"'[a-z0-9_]+' must be (a number|between))",
+        (
+            "families/devices/wifi_diagnosis.py:validate_thresholds",
+            "families/devices/wifi_diagnosis.py:validate_window_hours",
+        ),
+        frozenset({"diagnose_wifi"}),
+    ),
+    Refusal(
         "collector-control-bounds",
         RULED_KEEP,
-        "Collectors validate positive poll counts, finite nonnegative pacing and positive "
+        "Collectors validate poll counts from 1 to 100, finite nonnegative pacing and positive "
         "optional result limits (max_events / max_changes; None collects every result) "
         "before I/O",
-        r"^(poll_count must be a positive integer|"
+        r"^(poll_count must be (a positive integer|at most \d+)|"
         r"poll_interval_seconds must be (a finite number|at least 0 seconds)|"
         r"(max_events|max_changes) must be a positive integer or None)",
         (
@@ -920,7 +1133,7 @@ REFUSALS: tuple[Refusal, ...] = (
         "(relay design, families/connector/connector.py); GETs, and "
         "mutations with no opt-out set, relay",
         r"unclassified route is refused while a per-area write opt-out is active",
-        ("families/connector/connector.py:_check_unclassified_mutation",),
+        ("relay_policy.py:_check_unclassified_mutation",),
     ),
     Refusal(
         "area-write-opt-out",
@@ -935,7 +1148,7 @@ REFUSALS: tuple[Refusal, ...] = (
             "read_only_tools.py:AreaOptOutMiddleware.on_call_tool",
             "read_only.py:guard_area_write",
             "read_only.py:guard_tool_write",
-            "families/connector/connector.py:_check_area_opt_out",
+            "relay_policy.py:_check_area_opt_out",
             "families/connector/connector.py:connector_get",
             "families/carrier/carrier_fabric.py:_require_writes",
             "families/mobility/mobility.py:_require_writes",
@@ -945,6 +1158,19 @@ REFUSALS: tuple[Refusal, ...] = (
             "families/network/network_wifi_radio.py:start_spectrum_scan",
             "families/network/network_wifi_radio.py:configure_wifi_wan",
             "families/network/matter.py:_write_guard",
+        ),
+    ),
+    Refusal(
+        "family-load-failed",
+        RULED_KEEP,
+        "public #41 lazy loading: a tool family whose step failed to import or register, "
+        "or whose registered tools differ from the generated snapshot, refuses its calls "
+        "before anything runs (fail closed; other families are unaffected; "
+        "docs/CONFIGURATION.md, Startup loading)",
+        r"family_load_failed|could not be loaded \(step ",
+        (
+            "catalog/deferred.py:Controller.swap",
+            "catalog/deferred.py:DeferredTool._backstop",
         ),
     ),
     Refusal(
@@ -1073,6 +1299,7 @@ REFUSALS: tuple[Refusal, ...] = (
             "families/network/network_device_operations.py:_match_device",
             "families/vpn/vpn.py:_select_by_id",
             "families/vpn/network_vpn_dns.py:_select_users",
+            "families/vpn/network_vpn_dns.py:_require_vpn_type",
             "families/network/network_services_proxy.py:get_traffic_route",
             "families/network/network_services_proxy.py:get_wlan_group",
             "families/network/network_services_proxy.py:_mutate_port_profile_exclusion",
@@ -1106,7 +1333,7 @@ REFUSALS: tuple[Refusal, ...] = (
             "families/clients/client_records.py:_resolve_network_id",
             "families/clients/client_records.py:_extend_guest",
             "families/network/site_admin.py:_select_site",
-            "families/network/site_config.py:_select_config_record",
+            "shared_shapes/_site_config_shared.py:_select_config_record",
             "families/network/site_config.py:_set_client_user_group",
         ),
         upstream_reason="Selector lookup requires upstream records and valid choices.",
@@ -1120,9 +1347,23 @@ REFUSALS: tuple[Refusal, ...] = (
         r"body _id .* does not match the resolved record _id ",
         (
             "families/devices/device_mgmt.py:_update_device_tag",
-            "families/network/site_config.py:_addressed_config_body",
+            "shared_shapes/_site_config_shared.py:_addressed_config_body",
         ),
         upstream_reason="The body _id is compared with the record resolved upstream.",
+    ),
+    Refusal(
+        "masked-element-unmatched",
+        UPSTREAM_JUDGED,
+        "under UNIFI_REDACT_SECRETS, a whole-record write whose caller passed back a list "
+        "element holding the redaction mask that matches no single element of the record "
+        "the tool READ (removed, reordered without ids, edited, ambiguous, something of "
+        "another type stored there, or a mask that is itself a list element; a masked field "
+        "in an element of a list with nothing stored is dropped and reported, not refused): "
+        "its stored secret cannot be kept, dropping the mask would clear it on a "
+        "replace route, and the mask string must never be sent",
+        r"the redaction mask .* in a list element matches no single stored element",
+        ("client.py:keep_stored_secrets",),
+        upstream_reason="The element is matched against the record read from the upstream.",
     ),
     Refusal(
         "matter-node-selection",
@@ -1360,6 +1601,56 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
     ),
     Refusal(
+        "stored-backup-integer-type",
+        JSON_VALIDITY,
+        "create_stored_backup declares integer days; JSON booleans and non-integers do not "
+        "match that type. The controller judges the integer's value.",
+        r"^'days' must be an integer$",
+        ("families/network/network_controller_admin.py:create_stored_backup",),
+        frozenset({"create_stored_backup"}),
+    ),
+    Refusal(
+        "stored-backup-work-bound",
+        RULED_KEEP,
+        "create_stored_backup's poll_count (1 to 100) and poll_interval_seconds (finite, "
+        "at least 0) bound only the server's own listing reads after the write; exhausted "
+        "polls report settled:false.",
+        r"^'poll_count' must be an integer from 1 to 100$"
+        r"|^'poll_interval_seconds' must be a finite number of at least 0$",
+        ("families/network/network_controller_admin.py:create_stored_backup",),
+        frozenset({"create_stored_backup"}),
+    ),
+    Refusal(
+        "stored-backup-retention",
+        UPSTREAM_JUDGED,
+        "The stored-backup listing and super_mgmt.autobackup_max_files are read before the "
+        "write; an unknown or full limit cannot establish room for one more backup.",
+        r"^Stored-backup retention guard:",
+        ("families/network/network_controller_admin.py:create_stored_backup",),
+        frozenset({"create_stored_backup"}),
+        upstream_reason="the backup names and retention limit are read from the console",
+    ),
+    Refusal(
+        "stored-backup-list-shape",
+        UPSTREAM_JUDGED,
+        "list-backups metadata must name each file uniquely before it can establish "
+        "retention capacity or a changed listing; malformed rows never imply an empty list.",
+        r"^Invalid stored-backup listing:",
+        ("families/network/network_controller_admin.py:_stored_backup_listing",),
+        frozenset({"create_stored_backup"}),
+        upstream_reason="the stored-backup rows are read from the controller",
+    ),
+    Refusal(
+        "arm-readback-shape",
+        UPSTREAM_JUDGED,
+        "enable_arm and disable_arm read the NVR back after the write; an answer with no "
+        "armMode object is reported as an unverified result (readAfterError), never raised "
+        "to the caller and never read as verified",
+        r"^Read-after GET .* armMode: expected an object",
+        ("families/protect/protect.py:_arm_action._read",),
+        upstream_reason="the arm state is read from the upstream NVR answer",
+    ),
+    Refusal(
         "n01-upstream-record-selection",
         UPSTREAM_JUDGED,
         (
@@ -1455,7 +1746,7 @@ REFUSALS: tuple[Refusal, ...] = (
     Refusal(
         "device-operations-argument-type",
         JSON_VALIDITY,
-        "a GS3 N03 device-operation argument of the wrong JSON type for its declared schema "
+        "a device-operation argument of the wrong JSON type for its declared schema "
         "(integer, boolean, string, object, array); checked again on the direct call path",
         r"^'[\w\[\]]+' must be (an integer|a boolean|a string|an object \(mapping\)|an "
         r"array), got ",
@@ -1471,7 +1762,7 @@ REFUSALS: tuple[Refusal, ...] = (
     Refusal(
         "device-operations-argument-grammar",
         SELECTOR_SYNTAX,
-        "combinations of the GS3 N03 device-operation tools' own arguments that name "
+        "combinations of the device-operation tools' own arguments that name "
         "nothing or contradict each other (unit_id without port_idx, prefer1/prefer2 when "
         "clearing, estimate_body without time_estimate, an outlet index given twice, an empty "
         "battery_ids list, an empty bulk payload list)",

@@ -19,10 +19,27 @@ from unifi_fabric.config import Settings
 from unifi_fabric.transport_security import capped_jwks_client
 
 ROOT = Path(__file__).resolve().parents[1]
+_SCRIPT_IMPORTS: list[tuple[str, object]] = []
+_ABSENT = object()
+
+
+@pytest.fixture(autouse=True)
+def restore_script_imports():
+    original_path = sys.path[:]
+    _SCRIPT_IMPORTS.clear()
+    yield
+    sys.path[:] = original_path
+    for name, previous in reversed(_SCRIPT_IMPORTS):
+        if previous is _ABSENT:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = previous
+    _SCRIPT_IMPORTS.clear()
 
 
 def script(name, relative):
     sys.path.insert(0, str(ROOT / "scripts"))
+    _SCRIPT_IMPORTS.append((name, sys.modules.get(name, _ABSENT)))
     spec = importlib.util.spec_from_file_location(name, ROOT / relative)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)

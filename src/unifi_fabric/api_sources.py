@@ -1,8 +1,9 @@
 """API-source metadata and source selectors for UNIFI_EXCLUDE.
 
 Each tool carries an internal metadata ID ``<app>/<source>/<access>``. Exclusion
-configuration uses ``source:<app>`` or ``source:<app>/<source>``; the access
-component is metadata, not accepted exclusion syntax. The components are:
+configuration uses ``source:<app>`` or ``source:<app>/<source>``, either of which may end
+in ``/read`` or ``/write`` to select one access level (:func:`_parse_selector`). The
+components are:
 
 * **app** - the product surface: ``network``, ``protect``, ``innerspace``,
   ``site_manager``, ``mobility``, ``carrier_fabric``, ``console`` (any other console
@@ -47,7 +48,9 @@ Manager is shared infrastructure, not the tool's surface).
 ``UNIFI_EXCLUDE`` (opt-in; default unset) accepts comma-separated selectors:
 ``family:<id>``, ``tool:<name>``, ``source:<selector>`` and ``unofficial``.
 Source selectors identify an app or app/source pair, for example ``source:network``
-or ``source:network/private``; access-level selectors are not accepted. A matching
+or ``source:network/private``, optionally narrowed to one access level with a trailing
+``/read`` or ``/write`` (``source:network/write``, ``source:network/private/read``,
+``source:*/write``). A matching
 private pair or tracked substantive official dependency can also exclude a tool.
 Use ``UNIFI_WRITE_POLICY`` or ``UNIFI_WRITE_EXCEPTIONS`` to control writes.
 The helper filter functions in this module are test oracles; production uses policy.is_exposed.

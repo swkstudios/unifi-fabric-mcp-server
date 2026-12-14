@@ -110,7 +110,9 @@ _EA_SITE = {"hostId": HOST, "siteId": "ea-1", "meta": {"name": "default", "desc"
 
 @respx.mock
 async def test_get_site_inventory_drains_devices_and_clients(client):
-    clients = [{"mac": f"0a:00:00:00:{i // 256:02x}:{i % 256:02x}"} for i in range(250)]
+    clients = [
+        {"id": f"c{i}", "mac": f"0a:00:00:00:{i // 256:02x}:{i % 256:02x}"} for i in range(250)
+    ]
     devices = [{"id": f"d{i}"} for i in range(30)]
     respx.get(f"{PROXY}/sites/{SITE_UUID}/clients").mock(side_effect=_offset_pager(clients))
     respx.get(f"{PROXY}/sites/{SITE_UUID}/devices").mock(side_effect=_offset_pager(devices))
@@ -124,7 +126,9 @@ async def test_get_site_inventory_drains_devices_and_clients(client):
 
 @respx.mock
 async def test_search_across_sites_finds_a_client_beyond_the_first_page(client):
-    clients = [{"name": f"c{i}", "mac": "", "ip": "", "hostname": ""} for i in range(240)]
+    clients = [
+        {"id": f"c{i}", "name": f"c{i}", "mac": "", "ip": "", "hostname": ""} for i in range(240)
+    ]
     clients[230]["hostname"] = "needle-laptop"
     respx.get(f"{PROXY}/sites/{SITE_UUID}/clients").mock(side_effect=_offset_pager(clients))
     respx.get(f"{PROXY}/sites/{SITE_UUID}/devices").mock(side_effect=_offset_pager([]))
@@ -224,7 +228,15 @@ def _devices_by_key(request: Request) -> Response:
         return Response(500, json={"error": "beta down"})
     return Response(
         200,
-        json={"data": [{"hostId": "ha", "hostName": "gw-a", "devices": [{"id": "d1"}]}]},
+        json={
+            "data": [
+                {
+                    "hostId": "ha",
+                    "hostName": "gw-a",
+                    "devices": [{"id": "d1", "name": "switch-d1"}],
+                }
+            ]
+        },
     )
 
 
@@ -239,7 +251,9 @@ async def test_multikey_fleet_tools_cover_every_key_and_report_failures():
     assert devices["_key_labels"] == ["alpha"]
     assert devices["errors"] and devices["errors"][0].startswith("beta:")
     search = await aggregation._search_device(mk, "d1")
-    assert search["_count"] == 0 or search["matches"][0]["_keyLabel"] == "alpha"
+    # The alpha device matches by name; the failed beta key is reported, not hidden.
+    assert search["_count"] == 1
+    assert [match["_keyLabel"] for match in search["data"]] == ["alpha"]
     assert search["errors"]
 
 

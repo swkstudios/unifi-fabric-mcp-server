@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# CI steps of the sharded full suites (the ci.yml test-*, test-locked-* and scrub-oracle-*
-# jobs).
+# CI steps of the sharded full suites (the ci.yml test-*, newest-dependencies-* and
+# scrub-oracle-* jobs).
 #
 #   scripts/shard_ci.sh plan N
 #       Print the GITHUB_OUTPUT lines shards=N and list=[1,...,N]. N is 1..256 (the
@@ -8,31 +8,29 @@
 #   scripts/shard_ci.sh record
 #       Print where this job runs: runner name, CPUs, memory, load, CPU model and the
 #       names (never the values) of its environment variables.
-#   scripts/shard_ci.sh anchor PYTHON [--locked]
+#   scripts/shard_ci.sh anchor PYTHON
 #       The prep job's plain collection through scripts/run_full_suite.sh --collect-only:
 #       the anchor list (what an unsharded run executes) goes to $RUNNER_TEMP/anchor/anchor.txt
 #       and the behaviour-derived selection it computes stays in the selection cache for the
-#       shards. --locked also records the environment identity (anchor-identity.json).
+#       shards.
 #   scripts/shard_ci.sh selection PYTHON
 #       Print the selection cache entries this job holds (tests/_selection_cache.py) and a
-#       digest of each part of the fingerprint (interpreter, distributions, each environment
-#       name with an 8-character digest of its value, files), so two jobs' parts can be
+#       digest of each part of the fingerprint (interpreter, distributions, file contents), so two jobs' parts can be
 #       compared when a shard collects cold. No value is printed. The suite's own fingerprint
 #       also includes what tests/conftest.py sets before collection, so it is not computed
 #       here.
 #   scripts/shard_ci.sh check K N JOB_TOTAL
 #       Fail unless the matrix has exactly N jobs (strategy.job-total) and 1 <= K <= N;
 #       then create $RUNNER_TEMP/shard-out for the shard's report and coverage data.
-#   scripts/shard_ci.sh aggregate SUITE PYTHON N PLANNED [--locked]
-#       The aggregate job of SUITE (test, test-locked). N comes from the TEST_SHARDS
-#       constant (or the dispatch input), never from the shards; PLANNED is the count the
+#   scripts/shard_ci.sh aggregate SUITE PYTHON N PLANNED
+#       The aggregate job of SUITE (test or newest-dependencies). N comes from the
+#       TEST_SHARDS constant (or the dispatch input), never from the shards; PLANNED is the count the
 #       suite's prep job gave the matrix, and must equal N. It reads the prep job's anchor
 #       from $RUNNER_TEMP/anchor, keeps this run's newest artifact
 #       per shard (shard_partition.py select-artifacts), proves the shards against the
 #       anchor (shard_partition.py verify, with the jobs' results from $SHARD_NEEDS), then
 #       combines the coverage data and applies the one threshold (run_full_suite.sh
-#       --combine). --locked requires every shard to carry the anchor's environment
-#       identity, equal to the lock. Artifacts are read from $RUNNER_TEMP/shards; the proof,
+#       --combine). Artifacts are read from $RUNNER_TEMP/shards; the proof,
 #       anchor and coverage summary go to $RUNNER_TEMP/proof.
 #   scripts/shard_ci.sh scrub-aggregate PYTHON N PLANNED
 #       The scrub-oracle aggregate. N comes from the SCRUB_ORACLE_SHARDS constant; PLANNED
@@ -46,7 +44,7 @@
 set -euo pipefail
 
 usage() {
-  sed -n '2,45p' "$0" >&2
+  sed -n "2,43p" "$0" >&2
   exit 2
 }
 
@@ -82,15 +80,11 @@ case "$command" in
     fi
     ;;
   anchor)
-    [ "$#" -ge 1 ] && [ "$#" -le 2 ] || usage
+    [ "$#" -eq 1 ] || usage
     python="$1"
     out="${RUNNER_TEMP:?}/anchor"
     mkdir -p "$out"
-    collect=(bash scripts/run_full_suite.sh "$python" --collect-only)
-    if [ "$#" -eq 2 ]; then
-      [ "$2" = "--locked" ] || usage
-      collect+=(--identity-out "$out/anchor-identity.json")
-    fi
+    collect=(bash scripts/run_full_suite.sh "$python" --collect-only --identity-out "$out/identity.json")
     cd "$root"
     start=$SECONDS
     "${collect[@]}" > "$out/anchor.txt"
@@ -118,7 +112,7 @@ dists = sorted(f"{d.metadata['Name']}=={d.version}" for d in importlib.metadata.
 files = cache._files()
 print(f"selection parts: python {digest(sys.version)}, {len(dists)} dists {digest(chr(10).join(dists))},"
       f" {len(files)} files {digest(chr(10).join(files))}")
-print("selection env: " + " ".join(f"{k}={digest(v)}" for k, v in cache._fingerprint_env()))
+print("selection environment: value diagnostics retired; cache fingerprints remain unchanged")
 PY
     ;;
   check)
@@ -140,14 +134,9 @@ PY
     echo "shard $k of $n"
     ;;
   aggregate)
-    [ "$#" -ge 4 ] && [ "$#" -le 5 ] || usage
+    [ "$#" -eq 4 ] || usage
     suite="$1" python="$2" n="$3" planned="$4"
-    locked=false
-    if [ "$#" -eq 5 ]; then
-      [ "$5" = "--locked" ] || usage
-      locked=true
-    fi
-    case "$suite" in test | test-locked) ;; *) usage ;; esac
+    case "$suite" in test | newest-dependencies) ;; *) usage ;; esac
     if ! is_count "$n"; then
       echo "shard_ci: shard count '$n' is not a positive integer" >&2
       exit 1
@@ -168,23 +157,13 @@ PY
     anchor="$RUNNER_TEMP/anchor"
     [ -s "$anchor/anchor.txt" ] || { echo "shard_ci: no anchor list from $suite-prep" >&2; exit 1; }
     cp "$anchor/anchor.txt" "$proof/anchor.txt"
-    verify_locked=()
-    if [ "$locked" = true ]; then
-      [ -s "$anchor/anchor-identity.json" ] || {
-        echo "shard_ci: no anchor identity from $suite-prep" >&2
-        exit 1
-      }
-      cp "$anchor/anchor-identity.json" "$proof/anchor-identity.json"
-      verify_locked=(--locked --anchor-identity "$proof/anchor-identity.json")
-    fi
     "$python" scripts/shard_partition.py select-artifacts --root "$RUNNER_TEMP/shards" \
       --prefix "$suite-shard" --run-id "$GITHUB_RUN_ID" --shards "$n" --out "$selected"
     status=0
     "$python" scripts/shard_partition.py verify --anchor "$proof/anchor.txt" \
       --reports "$selected" --shards "$n" --suite "$suite" --run-id "$GITHUB_RUN_ID" \
       --commit "$GITHUB_SHA" --coverage "$selected" --needs "$proof/needs.json" \
-      --require "$SHARD_REQUIRE" --proof "$proof/proof.json" \
-      ${verify_locked[@]+"${verify_locked[@]}"} || status=$?
+      --require "$SHARD_REQUIRE" --proof "$proof/proof.json" || status=$?
     if [ "$status" -eq 0 ]; then
       bash scripts/run_full_suite.sh "$python" --combine "$selected" --shards "$n" \
         --summary "$proof/coverage.json" || status=$?
@@ -227,16 +206,28 @@ PY
       --commit "$GITHUB_SHA" --needs "$proof/needs.json" \
       --require "$SHARD_REQUIRE" \
       --proof "$proof/proof.json" || status=$?
-    # The split differential's slow cases ran in the shards too (verify proved every anchor id
-    # passed exactly once). Fewer than the floor means the file left the selection.
-    child_floor=24
-    child=$(grep -c '^tests/test_secret_scrub_child_breaks_split\.py::' "$proof/anchor.txt" || true)
-    if [ "$status" -eq 0 ] && [ "${child:-0}" -lt "$child_floor" ]; then
-      echo "shard_ci: only ${child:-0} split-differential slow cases were collected, the floor is $child_floor" >&2
-      status=1
-    fi
-    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-      echo "scrub split-differential slow cases proven: ${child:-0} (floor $child_floor)" >> "$GITHUB_STEP_SUMMARY"
+    # Verify proves exactly-once execution, but allows skips for general tests.
+    # The split differential must instead pass every case and meet its passed floor.
+    if [ "$status" -eq 0 ]; then
+      "$python" - "$selected" 24 <<'PYPROOF' || status=$?
+# BEGIN split passed proof
+import json
+import sys
+from pathlib import Path
+
+prefix = "tests/test_secret_scrub_child_breaks_split.py::"
+outcomes = [
+    outcome
+    for report in Path(sys.argv[1]).glob("*/report.json")
+    for node, outcome in json.loads(report.read_text())["outcomes"].items()
+    if node.startswith(prefix)
+]
+passed = outcomes.count("passed")
+print(f"scrub split-differential slow cases passed: {passed} (floor {sys.argv[2]})")
+if passed < int(sys.argv[2]) or passed != len(outcomes):
+    raise SystemExit("split-differential cases must all pass and meet the passed floor")
+# END split passed proof
+PYPROOF
     fi
     if [ "$status" -eq 0 ]; then
       "$python" scripts/shard_partition.py scrub-evidence --shards-dir "$selected" \

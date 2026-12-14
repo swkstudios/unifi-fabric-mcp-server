@@ -134,7 +134,7 @@ async def test_masked_secret_roundtrip_keeps_stored_value_and_return_shape(coll,
         assert isinstance(out, dict)
         returned = out
     assert returned["x_password"] == (REDACTION_MASK if redact else record["x_password"])
-    expected = ["x_password", "radius.x_secret"] if nested else ["x_password"]
+    expected = ["x_password", "<key>.x_secret"] if nested else ["x_password"]
     if redact:
         assert returned[MASKED_FIELDS_KEY] == expected
     else:

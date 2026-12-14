@@ -27,8 +27,9 @@ import logging
 import math
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import unquote
 
 import httpx
 import pytest
@@ -124,7 +125,7 @@ async def test_ea_explicit_empty_list_reaches_upstream_or_is_a_registered_refusa
         assert up.served == []
         if name == "batch_delete_firewall_policies":
             result = uh.result_payload(result)
-            assert result["deleted"] is True
+            assert result["deleted"] is False
             assert result["response"] == []
             assert result["message"] == "No firewall policy ids supplied; no writes sent."
         elif name in ("batch_delete_acl_rules", "batch_delete_firewall_zones"):
@@ -241,7 +242,7 @@ async def test_eb_pos_amount_non_finite_is_refused_in_the_tool_too(amount):
 
 # =========================================================================== (ec)
 def _spec_device_families() -> set[str]:
-    spec = json.loads((_OPENAPI / "protect-7.3.74.json").read_text())
+    spec = json.loads((_OPENAPI / "protect-7.4.114.json").read_text())
     out: set[str] = set()
     for route, ops in spec["paths"].items():
         get = ops.get("get")
@@ -301,6 +302,7 @@ async def test_ec_every_family_is_polled_and_a_new_siren_is_a_change(monkeypatch
 
 # =========================================================================== (db) path ids
 _SELECTORS = {"host", "site", "key_label"}
+_PATH_ID_OPERATIONS: dict[tuple[str, str], set[tuple[str, str, str]]] = {}
 #: Path parameters whose published schema is a plain string but whose spec DESCRIPTION
 #: names the exact values; the tool validates those values (documented on the tool).
 _DESCRIBED_VALUES = {
@@ -374,11 +376,29 @@ async def _path_id_cases() -> list[tuple[str, str, dict[str, Any]]]:
                     for pname, pvalue in values.items():
                         matched = [a for a, v in strings.items() if v == pvalue]
                         if len(matched) > 1:
-                            # Two arguments share a generated value: the one named like the
-                            # parameter, else the ones no other parameter is named after.
+                            # Generated placeholders can make a body ID equal a path ID.
+                            # Bind a generic {id} to the resource named immediately before
+                            # it in the actual matched route, e.g. /subscribers/{id} maps
+                            # subscriber_id rather than a same-valued plan_id body field.
                             named = [a for a in matched if _camel(a) == pname]
+                            if not named and pname == "id":
+                                resource = template.split("{", 1)[0].rstrip("/").rsplit("/", 1)[-1]
+                                resource = resource.replace("-", "_")
+                                singular = (
+                                    resource[:-3] + "y"
+                                    if resource.endswith("ies")
+                                    else resource.removesuffix("s")
+                                )
+                                named = [
+                                    a
+                                    for a in matched
+                                    if a == singular or a.startswith(singular + "_")
+                                ]
                             matched = named or [a for a in matched if _camel(a) not in values]
                         for arg in matched:
+                            _PATH_ID_OPERATIONS.setdefault((name, arg), set()).add(
+                                (fam, s.method, template)
+                            )
                             schema = _path_param_schema(spec, template, s.method, pname)
                             if (name, arg, schema) not in out:
                                 out.append((name, arg, schema))
@@ -469,21 +489,103 @@ async def _check_path_id_case(monkeypatch, name, arg, schema):
     assert (name, arg) not in _DESCRIBED_VALUES, "inapplicable path case reached execution"
     for probe in _probes(schema):
         up = uh.FakeUpstream()
+        refused = False
         try:
             await _call(monkeypatch, name, up, _args(name, **{arg: probe}))
         except ToolError as exc:
+            refused = True
             msg = str(exc)
             assert (
                 any(not request.resolution for request in up.served)
                 or refusals.classify(msg) is None
             ), f"{name}.{arg}={probe!r}: a spec-valid path id was refused: {msg}"
-        encoded = quote(probe, safe="")
-        primary = [s for s in up.served if not s.resolution]
-        for s in primary:
-            segments = s.raw_path.split("/")
-            if any(probe in seg or encoded in seg for seg in segments if seg != encoded):
-                pytest.fail(f"{name}.{arg}={probe!r}: not one encoded segment in {s.raw_path}")
-        assert "x=1" not in "".join(s.query for s in primary)
+        primary = [sent for sent in up.served if not sent.resolution]
+        # A successful call must send the value; a lookup that cannot find a
+        # synthetic ID may fail before its detail request, which is not a path
+        # encoding failure.
+        # Keep changed-case candidates even on refused calls; this is selection,
+        # not acceptance. The guard below compares generic string IDs exactly.
+        if not refused or any(
+            probe.casefold() in unquote(sent.raw_path).casefold() for sent in primary
+        ):
+            _assert_path_id_sent(primary, probe, name, arg, schema=schema)
+        else:
+            _assert_refused_target_paths(primary, probe, name, arg, schema)
+
+
+def _assert_refused_target_paths(primary, probe, name, arg, schema):
+    """Check target operations even when they rewrote the probe; permit pre-detail lookups."""
+    _assert_query_not_injected(primary, name, arg, probe)
+    operations = _PATH_ID_OPERATIONS.get((name, arg), set())
+    targets = []
+    for sent in primary:
+        fam, inner = sc.route(sent.path)
+        specs = (
+            [sc.specs()[key] for key in sc.DIRECT_SPECS]
+            if fam == "direct"
+            else [sc.specs()[fam]]
+            if fam in sc.specs()
+            else []
+        )
+        for spec in specs:
+            hit = sc._match(spec, inner)
+            if hit and (fam, sent.method, hit[0]) in operations:
+                targets.append(sent)
+                break
+            if hit is None:
+                for family, method, template in operations:
+                    if (family, method) != (fam, sent.method):
+                        continue
+                    pieces = re.split(r"(\{[^{}]+\})", template)
+                    pattern = "".join(
+                        r"[^/]+(?:/[^/]+)*" if part.startswith("{") else re.escape(part)
+                        for part in pieces
+                    )
+                    if re.fullmatch(pattern, inner):
+                        targets.append(sent)
+                        break
+                if targets and targets[-1] is sent:
+                    break
+    if targets:
+        _assert_path_id_sent(targets, probe, name, arg, schema=schema)
+
+
+def _assert_query_not_injected(primary, name: str, arg: str, probe: str) -> None:
+    if probe == "x?y=1#z":
+        assert all("y=1" not in sent.query for sent in primary), (
+            f"{name}.{arg}={probe!r}: path id injected a query"
+        )
+
+
+def _assert_path_id_sent(
+    primary, probe: str, name: str, arg: str, *, schema: dict[str, Any] | None = None
+) -> None:
+    _assert_query_not_injected(primary, name, arg, probe)
+    # Case-insensitive selection includes changed-case requests so the exact check
+    # below rejects them, including when the tool refused after sending the request.
+    candidate_paths = [
+        sent.raw_path for sent in primary if probe.casefold() in unquote(sent.raw_path).casefold()
+    ]
+    assert candidate_paths, f"{name}.{arg}={probe!r}: path value was not sent"
+    for raw_path in candidate_paths:
+        segments = raw_path.split("/")
+        matching = [seg for seg in segments if unquote(seg) == probe]
+        if schema is not None and schema.get("format") == "uuid":
+            # UUID hex case is not significant; generic string IDs keep exact case.
+            matching = [seg for seg in segments if unquote(seg).lower() == probe.lower()]
+        assert len(matching) == 1, f"{name}.{arg}={probe!r}: not one encoded segment in {raw_path}"
+
+
+def test_db_path_id_sent_value_and_query_guards_have_negative_controls() -> None:
+    slash_split = SimpleNamespace(raw_path="/site/a/b", query="")
+    with pytest.raises(AssertionError, match="not one encoded segment"):
+        _assert_path_id_sent([slash_split], "a/b", "tool", "id")
+    unsent = SimpleNamespace(raw_path="/site/other-id", query="")
+    with pytest.raises(AssertionError, match="path value was not sent"):
+        _assert_path_id_sent([unsent], "a/b", "tool", "id")
+    query_injected = SimpleNamespace(raw_path="/site/x%3Fy%3D1%23z", query="y=1")
+    with pytest.raises(AssertionError, match="injected a query"):
+        _assert_path_id_sent([query_injected], "x?y=1#z", "tool", "id")
 
 
 _TRAVERSAL_PROBES = ["..", ".", "../x", "x/..", "%2e%2e"]
@@ -788,3 +890,56 @@ async def test_subscriber_number_is_trimmed_only_on_update(monkeypatch):
             uh.FakeUpstream(),
             _args("update_carrier_subscriber", subscriber_number="   "),
         )
+
+
+def test_path_guard_rejects_changed_case_in_string_id():
+    with pytest.raises(AssertionError):
+        _assert_path_id_sent(
+            [SimpleNamespace(raw_path="/site/caf%C3%A9", query="")], "Café", "tool", "id"
+        )
+
+
+@pytest.mark.parametrize("refused", [False, True])
+async def test_path_guard_rejects_lowercased_id_mutation(monkeypatch, refused):
+    original_call = _call
+
+    async def lowercase_id(mp, name, up, args):
+        result = await original_call(
+            mp, name, up, {**args, "webhook_id": args["webhook_id"].lower()}
+        )
+        if refused:
+            raise ToolError("synthetic failure after sending the mutated ID")
+        return result
+
+    monkeypatch.setitem(globals(), "_call", lowercase_id)
+    with pytest.raises(AssertionError, match="not one encoded segment"):
+        await _check_path_id_case(
+            monkeypatch, "trigger_alarm_webhook", "webhook_id", {"type": "string"}
+        )
+
+
+@pytest.mark.parametrize("raw_path", ["/site/Caf%C3%A9", "/site/%43af%C3%A9"])
+def test_path_guard_accepts_exact_decoded_string_id(raw_path):
+    _assert_path_id_sent([SimpleNamespace(raw_path=raw_path, query="")], "Café", "tool", "id")
+
+
+def test_path_guard_uuid_case_normalization_requires_uuid_schema():
+    requested = "3FA85F64-5717-4562-B3FC-2C963F66AFA6"
+    sent = [SimpleNamespace(raw_path="/site/" + requested.lower(), query="")]
+    with pytest.raises(AssertionError):
+        _assert_path_id_sent(sent, requested, "tool", "id")
+    _assert_path_id_sent(sent, requested, "tool", "id", schema={"type": "string", "format": "uuid"})
+
+
+def test_refused_split_target_path_is_not_mistaken_for_lookup(monkeypatch):
+    monkeypatch.setitem(_PATH_ID_OPERATIONS, ("demo", "id"), {("direct", "GET", "/v1/hosts/{id}")})
+    split = SimpleNamespace(
+        path="/v1/hosts/rewritten/extra",
+        raw_path="/v1/hosts/rewritten/extra",
+        method="GET",
+        query="",
+    )
+    with pytest.raises(AssertionError, match="path value was not sent"):
+        _assert_refused_target_paths([split], "a/b", "demo", "id", {"type": "string"})
+    lookup = SimpleNamespace(path="/v1/hosts", raw_path="/v1/hosts", method="GET", query="")
+    _assert_refused_target_paths([lookup], "a/b", "demo", "id", {"type": "string"})

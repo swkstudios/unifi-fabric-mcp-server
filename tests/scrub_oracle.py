@@ -7,15 +7,59 @@ the forms (no product code)."""
 from __future__ import annotations
 
 import codecs
+import hashlib
 import html
+import json
 import re
 import warnings
 from array import array
 from functools import lru_cache
+from pathlib import Path
 from struct import Struct
+from types import MappingProxyType
 from urllib.parse import unquote_to_bytes
 
-from unifi_fabric.secret_scrub import _fragments, secret_forms
+
+@lru_cache(maxsize=1)
+def _product_references():
+    """Snapshot existing product form helpers once when an oracle worker initializes."""
+    from unifi_fabric.secret_scrub import _fragments, secret_forms
+
+    return _fragments, secret_forms
+
+
+def _fragments(values):
+    return _product_references()[0](values)
+
+
+def secret_forms(value):
+    return _product_references()[1](value)
+
+
+CORPUS_FIELDS = ("seed", "source_seed", "start", "cases", "case_digest")
+
+
+def corpus_manifest_digest(chunks):
+    """Bind actual input identities independently of artifact arrival order."""
+    rows = sorted([chunk[key] for key in CORPUS_FIELDS] for chunk in chunks)
+    return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
+
+
+def _freeze_reference(value):
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze_reference(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze_reference(item) for item in value)
+    return value
+
+
+@lru_cache(maxsize=1)
+def reference_data():
+    """Load unchanged fixture data once in each worker; case state lives elsewhere."""
+    _product_references()
+    path = Path(__file__).with_name("scrub_spec_v2_cases.json")
+    return _freeze_reference(json.loads(path.read_text()))
+
 
 WORD = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
 PATTERNS = (
@@ -43,12 +87,21 @@ def token_decode(token: str) -> str | None:
         return None
 
 
+@lru_cache(maxsize=8192)
+def _decode_cached(token: str) -> str | None:
+    """``token_decode`` for a token seen again. The oracle's own stdlib decoder, a pure
+    function of the token string (its complete semantic key), so reusing its result changes
+    nothing; the same bounded cache as the packed decoder below. Nothing from the product."""
+    return token_decode(token)
+
+
 def decode_view(view, kind):
     text, spans = view
     parts, mapped = [], []
     pos = 0
     for match in PATTERNS[kind].finditer(text):
-        decoded = token_decode(match.group())
+        token = match.group()
+        decoded = _decode_cached(token) if len(token) <= 16 else token_decode(token)
         if decoded is None:
             continue
         a, b = match.span()
@@ -62,6 +115,19 @@ def decode_view(view, kind):
 
 
 def views(text):
+    """Every distinct decoded view of ``text`` in BFS order. The enumeration is a pure
+    function of the text, and one corpus case asks for it several times (the reference
+    scrub rounds, the leak checks), so the last few texts are kept; the views are immutable
+    tuples, and a different text is a different key."""
+    return iter(_all_views(text))
+
+
+@lru_cache(maxsize=16)
+def _all_views(text):
+    return tuple(_enumerate_views(text))
+
+
+def _enumerate_views(text):
     raw = text, tuple((i, i + 1) for i in range(len(text)))
     pending, seen = [(raw, 0)], {raw}
     for view, depth in pending:
@@ -206,7 +272,9 @@ def bound_components(text, limit=None):
     return merge(found)
 
 
+@lru_cache(maxsize=128)
 def forms(value):
+    """Immutable pure forms keyed by the entire secret, reused within a worker."""
     result = secret_forms(value)
     for base in (value, value.strip()):
         if not base.strip():
@@ -218,32 +286,42 @@ def forms(value):
                 chr(int.from_bytes(units[i : i + 2], "little")) for i in range(0, len(units), 2)
             )
         )
-    return result
+    return frozenset(result)
 
 
 def reference_spans(source, secrets):
     found = []
+    # Per call, not per view: the forms of a secret and its length class do not depend on
+    # the view (pure functions of the secret), so they are computed once for this call.
+    live = {}
+    for secret in secrets:
+        if secret.strip() and secret not in live:
+            live[secret] = (len(secret.strip()) >= 12, forms(secret))
+    fragments = None
     for text, spans in views(source):
         for secret in secrets:
             if not secret.strip():
                 continue
-            for form in forms(secret):
+            long_secret, secret_forms_ = live[secret]
+            for form in secret_forms_:
                 pos = 0
                 while (i := text.find(form, pos)) >= 0:
                     j = i + len(form)
                     a, b = spans[i][0], spans[j - 1][1]
                     left = (
-                        len(secret.strip()) >= 12
+                        long_secret
                         or i == 0
                         or text[i - 1] not in WORD
                         or spans[i - 1][1] - spans[i - 1][0] > 1
                     )
-                    right = len(secret.strip()) >= 12 or b == len(source) or source[b] not in WORD
+                    right = long_secret or b == len(source) or source[b] not in WORD
                     if left and right:
                         found.append((a, b))
                     pos = i + 1
         for run in re.finditer(r"[A-Za-z0-9+/_-]+=*", text):
-            if any(fragment in run.group() for fragment in _fragments(tuple(secrets))):
+            if fragments is None:
+                fragments = _fragments(tuple(secrets))
+            if any(fragment in run.group() for fragment in fragments):
                 found.append((spans[run.start()][0], spans[run.end() - 1][1]))
     return merge(found)
 

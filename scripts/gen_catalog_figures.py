@@ -25,8 +25,9 @@ measures the running server and rewrites these figures in place:
   ``tools/list`` result bytes for ``UNIFI_TOOL_MODE=full`` and ``discovery``;
 * the pinned-spec body-shape figures (shaped count, free-form count, compact bytes), in
   docs/CATALOG.md, the CHANGELOG and docs/MIGRATING-0.7.md;
-* the installation versions (package pins, image tags, release bundle links and the encoded
-  install-badge pins) in README.md, docs/DOCKER.md and the Claude Desktop bundle README;
+* the installation versions (package pins, image tags, release bundle links, the encoded
+  install-badge pins and the pins named in prose) in every file of the release corpus
+  (``prepare_release.pin_files``: the documents, the client manifests, the issue templates);
 * the catalog and ignored-confirm parameter counts in docs/COVERAGE.md;
 * the read-only and write annotation counts in CHANGELOG and the migration guide;
 * the official-only figures, wherever AGENTS.md, llms.txt and docs/CONFIGURATION.md state
@@ -62,17 +63,20 @@ import base64
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
+import tempfile
+import threading
 import tomllib
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 # Installation examples track the published release until the next release ships.
-PUBLISHED_VERSION = (ROOT / "scripts" / "published-version.txt").read_text().strip()
 README = ROOT / "README.md"
 CHANGELOG = ROOT / "CHANGELOG.md"
 MIGRATING = ROOT / "docs" / "MIGRATING-0.7.md"
@@ -162,6 +166,51 @@ def _measure(
     return len(result["tools"]), size
 
 
+_ACTIVE_PEERS = {}
+_MEASURE_STOPPED = False
+
+
+def _peer_error(proc, context, stderr):
+    proc.kill()
+    proc.wait()
+    try:
+        stderr.seek(0)
+        diagnostic = stderr.read().decode("utf-8", "replace")
+    except (OSError, ValueError):
+        # A worker may have completed and closed its capture as interruption arrived.
+        diagnostic = "peer capture already closed"
+    return f"{context}: {diagnostic}"
+
+
+@contextmanager
+def _interruptible_peers():
+    """Interrupt all measurement peers, including those running in worker threads."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def interrupted(signum, frame):
+        global _MEASURE_STOPPED
+        _MEASURE_STOPPED = True
+        for proc, (context, stderr) in list(_ACTIVE_PEERS.items()):
+            # A signal can interrupt a buffered stderr write. Bypass its lock while
+            # preserving the full diagnostic even when the descriptor writes partially.
+            diagnostic = memoryview((_peer_error(proc, context, stderr) + "\n").encode("utf-8"))
+            while diagnostic:
+                written = os.write(2, diagnostic)
+                if written == 0:
+                    raise OSError("stderr closed during interruption diagnostic")
+                diagnostic = diagnostic[written:]
+        raise SystemExit(128 + signum)
+
+    saved = {sig: signal.signal(sig, interrupted) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        yield
+    finally:
+        for sig, handler in saved.items():
+            signal.signal(sig, handler)
+
+
 def _tools_list(
     families: str | None,
     mode: str = "full",
@@ -180,14 +229,48 @@ def _tools_list(
         env["UNIFI_EXCLUDE"] = exclude
     if write_policy is not None:
         env["UNIFI_WRITE_POLICY"] = write_policy
-    proc = subprocess.Popen(  # noqa: S603 - this interpreter running the package's entry point
-        [sys.executable, "-c", "from unifi_fabric.entrypoint import main; main()"],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        env=env,
-    )
+    if _MEASURE_STOPPED:
+        raise RuntimeError("catalog measurements interrupted")
+    stderr = tempfile.TemporaryFile()
+    interruptible = _interruptible_peers()
+    interruptible.__enter__()
+    # Defer main-thread delivery until the child is registered and cleanup is active.
+    mask = getattr(signal, "pthread_sigmask", None)
+    saved_mask = mask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM}) if mask else None
+    proc = None
     try:
+        proc = subprocess.Popen(  # noqa: S603 - this interpreter running the package's entry point
+            [
+                sys.executable,
+                "-c",
+                "import signal; "
+                "unblock = getattr(signal, 'pthread_sigmask', None); "
+                "unblock and unblock(signal.SIG_UNBLOCK, {signal.SIGINT, signal.SIGTERM}); "
+                "from unifi_fabric.entrypoint import main; main()",
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=stderr,
+            env=env,
+        )
+        peer = getattr(proc, "pid", "unknown")
+        context = f"catalog peer {peer} awaiting request 1"
+        _ACTIVE_PEERS[proc] = (context, stderr)
+    except BaseException:
+        if proc is not None:
+            proc.kill()
+            proc.wait()
+            _ACTIVE_PEERS.pop(proc, None)
+        stderr.close()
+        interruptible.__exit__(None, None, None)
+        if mask:
+            mask(signal.SIG_SETMASK, saved_mask)
+        raise
+    try:
+        if mask:
+            mask(signal.SIG_SETMASK, saved_mask)
+        if _MEASURE_STOPPED:
+            raise RuntimeError("catalog measurements interrupted")
         if proc.stdin is None or proc.stdout is None:
             raise RuntimeError("stdio pipes were not created")
 
@@ -196,11 +279,18 @@ def _tools_list(
             proc.stdin.flush()
 
         def reply(want: int) -> bytes:
-            for line in iter(proc.stdout.readline, b""):
+            nonlocal context
+            context = f"catalog peer {peer} awaiting request {want}"
+            _ACTIVE_PEERS[proc] = (context, stderr)
+            while True:
+                print(context, file=sys.stderr, flush=True)
+                line = proc.stdout.readline()
+                if not line:
+                    raise RuntimeError(_peer_error(proc, context, stderr))
                 if json.loads(line).get("id") == want:
                     return line.rstrip(b"\n")
-            raise RuntimeError(f"server exited before answering request {want}")
 
+        print(f"catalog peer {peer} sending request 1 initialize", file=sys.stderr, flush=True)
         send(
             {
                 "jsonrpc": "2.0",
@@ -217,9 +307,14 @@ def _tools_list(
         send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         send({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
         line = reply(2)
+    except (BrokenPipeError, OSError) as exc:
+        raise RuntimeError(_peer_error(proc, context, stderr)) from exc
     finally:
         proc.kill()
         proc.wait()
+        _ACTIVE_PEERS.pop(proc, None)
+        stderr.close()
+        interruptible.__exit__(None, None, None)
     result = json.loads(line)["result"]
     if result.get("nextCursor") is not None:
         raise RuntimeError("tools/list is paginated; measure every page")
@@ -353,6 +448,7 @@ DOMAINS: tuple[Domain, ...] = (
             "get_wlan_group",
             "get_channel_plan",
             "list_rogue_aps",
+            "diagnose_wifi",
         ),
     ),
     Domain("Mobile & WAN", modules=("network_mobile_wan",)),
@@ -444,6 +540,12 @@ DOMAINS: tuple[Domain, ...] = (
         "Hotspot",
         modules=("hotspot",),
         names=(
+            "list_hotspot_guests",
+            "end_hotspot_guests_access",
+            "get_hotspot_guest",
+            "end_hotspot_guest_access",
+            "issue_hotspot_guest_password",
+            "revoke_hotspot_guest_password",
             "list_hotspot_vouchers",
             "create_hotspot_vouchers",
             "get_hotspot_voucher",
@@ -512,11 +614,14 @@ def tool_inventory() -> list[tuple[str, str, str | None]]:
 
     sys.path.insert(0, str(ROOT / "src"))
     import unifi_fabric.server as server
-    from unifi_fabric.families import build_module_index
+    from unifi_fabric.catalog.deferred import load_all
+    from unifi_fabric.families import build_module_index, tool_function_module
 
+    load_all(server.mcp)  # each tool's ``fn`` is read below (public #41)
     modules = build_module_index()
     tools = asyncio.run(server.mcp.list_tools())
-    return [(t.name, t.fn.__module__.rsplit(".", 1)[-1], modules.get(t.name)) for t in tools]
+    # A tool moved into a family layout module keeps the module it is indexed under.
+    return [(t.name, tool_function_module(t.fn), modules.get(t.name)) for t in tools]
 
 
 def annotation_counts() -> tuple[int, int]:
@@ -861,9 +966,7 @@ def render_official_only(
     return text
 
 
-CURSOR_DEEPLINK_RE = re.compile(
-    r"(cursor\.com/en/install-mcp\?[^\"\s]*?config=)([A-Za-z0-9_+/-]+=*)"
-)
+CURSOR_DEEPLINK_RE = re.compile(r"(cursor\.com/install-mcp\?[^\"\s]*?config=)([A-Za-z0-9_+/-]+=*)")
 # A pin is X.Y.Z plus any suffix (rc1, .post1, .1, -dev.1, +local, %2Blocal in a URL). The
 # whole token is replaced, so a hand-edited suffixed pin is re-rendered and fails --check
 # instead of surviving it. Every pin position below uses this one tail.
@@ -888,6 +991,15 @@ PIN_KINDS = (
     ),
     ("release download link (releases/download/vVERSION)", r"(releases/download/v)" + PIN_BODY),
     (
+        "published release in prose (published X.Y.Z release)",
+        r"(\bpublished )" + PIN_BODY + r"(?= release\b)",
+    ),
+    (
+        "pinned package in prose (pinned `unifi-fabric-mcp-server` X.Y.Z package)",
+        r"(pinned `unifi-fabric-mcp-server` )" + PIN_BODY + r"(?= package\b)",
+    ),
+    ("version example in the bug template (e.g. vX.Y.Z)", r"(e\.g\. v)" + PIN_BODY),
+    (
         "extension bundle file name (unifi-fabric-VERSION.mcpb)",
         r"(/unifi-fabric-)" + PIN_BODY + r"(?=\.mcpb)",
     ),
@@ -899,6 +1011,13 @@ PIN_KINDS = (
 VSCODE_BADGE_RE = (
     r"(?i)(?:vscode(?:-insiders)?\.dev/redirect/mcp/install|vscode(?:-insiders)?:mcp/install)\?"
     r"[^\"\s<>]*?unifi-fabric-mcp-server%3D%3D" + PIN_BODY
+)
+#: The install badge as a real link (an ``<a href`` or a Markdown link): the pin token alone,
+#: or the URL as plain text, is not an install badge.
+VSCODE_INSTALL_LINK_RE = (
+    r"(?i)(?:href=\"|\]\()"
+    r"(?:https://(?:insiders\.)?vscode\.dev/redirect/mcp/install|vscode(?:-insiders)?:mcp/install)\?"
+    r"[^\"\s<>)]*?unifi-fabric-mcp-server%3D%3D" + PIN_BODY
 )
 
 
@@ -949,6 +1068,125 @@ def render_install_versions(text: str, version: str) -> str:
     return text
 
 
+def mark_install_pin_regions(text: str) -> str:
+    """Place pin-bearing prose units inside generator markers, outside code fences.
+
+    Existing generator regions are kept intact. Whole tables and fences stay whole so
+    marker comments never become commands or split Markdown table rows.
+    """
+    release = _release()
+    # Keep generated pin comments outside complete Markdown paragraphs and notes.
+    text = re.sub(
+        r"> \[!NOTE\]\n(<!-- BEGIN GENERATED: install-pins-4 -->)\n"
+        r"(> The package commands[^\n]*\n)<!-- END GENERATED -->\n"
+        r"(> describes[^\n]*\n> Upgrading[^\n]*\n> settings\.\n)",
+        r"\1\n> [!NOTE]\n\2\3<!-- END GENERATED -->\n",
+        text,
+    )
+    text = re.sub(
+        r"(<!-- BEGIN GENERATED: install-pins-7 -->\nAlternatively,[^\n]*\n)"
+        r"<!-- END GENERATED -->\n(and open it;[^\n]*\n)",
+        r"\1\2<!-- END GENERATED -->\n",
+        text,
+    )
+    text = re.sub(
+        r"(Prefer a one-time install with `pipx install [^`]+`) or\n",
+        r"Install once with \1.\n",
+        text,
+    )
+    text = text.replace(
+        "Install once with Prefer a one-time install with ", "Prefer a one-time install with "
+    )
+    text = re.sub(
+        r"(`uv tool install [^`]+`), then use\n", r"Alternatively, install once with \1.\n", text
+    )
+    text = re.sub(
+        r'(?m)^(?:Use )*`"command": "unifi-fabric-mcp"` with no `args`\.',
+        'Use `"command": "unifi-fabric-mcp"` with no `args`.',
+        text,
+    )
+    lines = text.splitlines(keepends=True)
+    output: list[str] = []
+    index = 0
+    number = max(
+        (int(value) for value in re.findall(r"BEGIN GENERATED: install-pins-(\d+)", text)),
+        default=0,
+    )
+    while index < len(lines):
+        line = lines[index]
+        if re.match(r"^\s*<!-- BEGIN GENERATED:", line):
+            end = index + 1
+            while end < len(lines) and not re.match(r"^\s*<!-- END GENERATED -->", lines[end]):
+                end += 1
+            if end == len(lines):
+                raise MarkerError("unclosed generated region while marking install pins")
+            block = lines[index : end + 1]
+            for item in block:
+                match = re.match(r"^\s*<!-- BEGIN GENERATED: install-pins-(\d+) -->", item)
+                if match:
+                    number = max(number, int(match[1]))
+            output.extend(block)
+            index = end + 1
+            continue
+        end = index + 1
+        fence = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if fence:
+            closing = re.compile(
+                r"^\s*" + re.escape(fence[1][0]) + "{" + str(len(fence[1])) + r",}\s*$"
+            )
+            while end < len(lines) and not closing.match(lines[end].rstrip("\n")):
+                end += 1
+            if end == len(lines):
+                raise MarkerError("unclosed code fence while marking install pins")
+            end += 1
+        elif line.lstrip().startswith("|"):
+            while end < len(lines) and lines[end].lstrip().startswith("|"):
+                end += 1
+        elif list_item := re.match(r"^([ \t]*)(?:[-*+]|\d+[.)])[ \t]+", line):
+            base_indent = len(list_item[1].expandtabs(4))
+            while end < len(lines):
+                candidate = lines[end]
+                item = re.match(r"^([ \t]*)(?:[-*+]|\d+[.)])[ \t]+", candidate)
+                indent = len(
+                    candidate[: len(candidate) - len(candidate.lstrip(" \t"))].expandtabs(4)
+                )
+                if candidate.strip() and (indent > base_indent or (item and indent >= base_indent)):
+                    end += 1
+                    continue
+                if not candidate.strip():
+                    following = end + 1
+                    while following < len(lines) and not lines[following].strip():
+                        following += 1
+                    if following < len(lines):
+                        next_item = re.match(r"^([ \t]*)(?:[-*+]|\d+[.)])[ \t]+", lines[following])
+                        following_line = lines[following]
+                        following_indent = len(
+                            following_line[
+                                : len(following_line) - len(following_line.lstrip(" \t"))
+                            ].expandtabs(4)
+                        )
+                        if following_indent > base_indent or (
+                            next_item and following_indent >= base_indent
+                        ):
+                            end = following
+                            continue
+                break
+        unit = "".join(lines[index:end])
+        already_marked = any(
+            re.match(r"^\s*<!-- (?:BEGIN|END) GENERATED", item) for item in lines[index:end]
+        )
+        if release.has_install_pin(unit) and not already_marked:
+            number += 1
+            output.extend([f"<!-- BEGIN GENERATED: install-pins-{number} -->\n", unit])
+            if not unit.endswith("\n"):
+                output.append("\n")
+            output.append("<!-- END GENERATED -->\n")
+        else:
+            output.append(unit)
+        index = end
+    return "".join(output)
+
+
 def pin_findings(text: str, version: str, where: str) -> list[str]:
     """One line per pin in ``text`` that is not ``version``: ``where:LINE: WHAT is X, expected
     Y``. The Cursor badge is named too (it is base64, so a diff of it shows nothing a reader
@@ -986,13 +1224,13 @@ def require_install_badges(text: str, where: str) -> None:
     does not decode, or a config with no pin would otherwise pass ``--check`` and be caught only
     by the test suite."""
     problems: list[str] = []
-    if not re.search(VSCODE_BADGE_RE, text):
+    if not re.search(VSCODE_INSTALL_LINK_RE, text):
         problems.append(
             "no VS Code install badge with a pin (unifi-fabric-mcp-server%3D%3DVERSION)"
         )
     cursor = list(CURSOR_DEEPLINK_RE.finditer(text))
     if not cursor:
-        problems.append("no Cursor install badge (cursor.com/en/install-mcp?...&config=...)")
+        problems.append("no Cursor install badge (cursor.com/install-mcp?...&config=...)")
     for m in cursor:
         decoded = _decode_cursor_payload(m[2])
         line = text.count("\n", 0, m.start()) + 1
@@ -1105,6 +1343,17 @@ def readme_blocks(fig: Figures) -> dict[str, Callable[[], str]]:
     }
 
 
+def install_pin_blocks(text: str, version: str) -> dict[str, Callable[[], str]]:
+    """Pin callbacks omit the final delimiter newline that doc_blocks.fill supplies."""
+    return {
+        match["name"]: lambda body=match["body"]: (
+            _release().render_doc_pins(body, version).removesuffix("\n")
+        )
+        for match in _doc_blocks().BLOCK_RE.finditer(text)
+        if match["name"].startswith("install-pins-")
+    }
+
+
 def render_readme(text: str, fig: Figures) -> str:
     """README.md: the install pins (``published-version.txt``) and this generator's blocks.
 
@@ -1112,8 +1361,9 @@ def render_readme(text: str, fig: Figures) -> str:
     prose (tests/test_docs_currency.py holds any "N tools" there to the registry).
     """
     require_install_badges(text, "README.md")
-    text = render_install_versions(text, PUBLISHED_VERSION)
-    return fill_blocks(README, text, readme_blocks(fig))
+    return fill_blocks(
+        README, text, {**readme_blocks(fig), **install_pin_blocks(text, _published_version())}
+    )
 
 
 def render_catalog(text: str, fig: Figures) -> str:
@@ -1158,6 +1408,60 @@ def render_annotations(text: str, fig: Figures, where: str, *, required: bool = 
     )
 
 
+def _render_lead(section: str, tools: int, delta: tuple[int, int] | None) -> str:
+    """``section`` with its ``Highlights: N tools (A added, R removed)`` lead rewritten."""
+    highlights = f"Highlights: {tools} tools"
+    if delta is not None:
+        added, removed = delta
+        highlights += f" ({added} added, {removed} removed)"
+    return _sub(
+        section,
+        CHANGELOG_FIGURE_PATTERNS[0],
+        lambda m: (
+            highlights if delta is not None else re.sub(r"^Highlights: \d+ tools", highlights, m[0])
+        ),
+        "CHANGELOG",
+    )
+
+
+def lead_figures() -> tuple[int, tuple[int, int]]:
+    """The tool count and the (added, removed) pair the in-flight Highlights lead states.
+
+    The count is the catalog's own: ``tools/list`` of the stdio entry point in full mode,
+    the figure every other generated count is measured on (:func:`measure`). The pair
+    compares the registered tools with the previous release's schema snapshot
+    (:func:`catalog_delta`). Both must describe the same catalog, so a count that differs
+    from the registry fails instead of printing a lead whose parts disagree.
+    """
+    tools = _measure(None)[0]
+    registered = len(tool_inventory())
+    if tools != registered:
+        raise RuntimeError(
+            f"tools/list lists {tools} tools but the registry holds {registered}; "
+            "the Highlights lead would state two different catalogs"
+        )
+    return tools, catalog_delta()
+
+
+def render_lead(text: str, tools: int, delta: tuple[int, int] | None) -> str:
+    """Rewrite only the Highlights lead of the in-flight (first numbered) release section.
+
+    A dated first section has shipped and stays verbatim. The release fold calls this
+    (``scripts/regenerate_changelog.py``), so the lead is true on the fold commit and does
+    not wait for the dating commit: while fragments are pending :func:`render_outputs`
+    leaves the whole CHANGELOG alone, so every lane that adds a tool would otherwise
+    rewrite the same lead line.
+    """
+    headings = list(_RELEASE_RE.finditer(text))
+    if not headings:
+        raise RuntimeError("CHANGELOG has no numbered release section")
+    if _DATED_RE.match(text, headings[0].start()):
+        return text
+    start = headings[0].start()
+    end = headings[1].start() if len(headings) > 1 else len(text)
+    return text[:start] + _render_lead(text[start:end], tools, delta) + text[end:]
+
+
 def render_changelog(text: str, fig: Figures) -> str:
     """Rewrite figures in the current (first numbered) release section only.
 
@@ -1175,22 +1479,8 @@ def render_changelog(text: str, fig: Figures) -> str:
         return text  # the first numbered section has shipped; its figures stay verbatim
     start = headings[0].start()
     end = headings[1].start() if len(headings) > 1 else len(text)
-    section = text[start:end]
+    section = _render_lead(text[start:end], fig.tools, fig.catalog_delta)
     t = str(fig.tools)
-    highlights = f"Highlights: {t} tools"
-    if fig.catalog_delta is not None:
-        added, removed = fig.catalog_delta
-        highlights += f" ({added} added, {removed} removed)"
-    section = _sub(
-        section,
-        CHANGELOG_FIGURE_PATTERNS[0],
-        lambda m: (
-            highlights
-            if fig.catalog_delta is not None
-            else re.sub(r"^Highlights: \d+ tools", highlights, m[0])
-        ),
-        "CHANGELOG",
-    )
     section = _sub(
         section,
         CHANGELOG_FIGURE_PATTERNS[1],
@@ -1230,6 +1520,19 @@ def render_migrating(text: str, fig: Figures) -> str:
     )
 
 
+def render_deny_sentence(text: str, fig: Figures) -> str:
+    """The sentence under the opt-out table: how many write-annotated tools
+    ``UNIFI_WRITE_POLICY=deny`` hides, of how many (the one left, the mixed
+    ``fabric_connector_get`` relay, stays listed)."""
+    writes = sum(write_tools for _tools, write_tools in fig.family_counts.values())
+    return _sub(
+        text,
+        r"(`UNIFI_WRITE_POLICY=deny`,\s+)\d+(\s+of\s+the\s+)\d+(\s+write-annotated\s+tools)",
+        lambda m: f"{m[1]}{fig.hidden['UNIFI_WRITE_POLICY=deny']}{m[2]}{writes}{m[3]}",
+        "CONFIGURATION",
+    )
+
+
 def render_configuration(text: str, fig: Figures) -> str:
     """Rewrite the tools and write tools of each family in docs/CONFIGURATION.md."""
     start, end = _table_block(text, FAMILY_COUNT_HEADER)
@@ -1247,6 +1550,7 @@ def render_configuration(text: str, fig: Figures) -> str:
     block = _FAMILY_COUNT_ROW_RE.sub(family_count_row, text[start:end])
     text = text[:start] + block + text[end:]
     text = render_switch_table(text, fig, "CONFIGURATION")
+    text = render_deny_sentence(text, fig)
 
     return render_official_only(text, fig, "CONFIGURATION", relays=True, deny=True)
 
@@ -1327,7 +1631,7 @@ def main() -> int:
         if stale:
             for path in stale:
                 for finding in pin_findings(
-                    path.read_text(), PUBLISHED_VERSION, path.relative_to(ROOT).as_posix()
+                    path.read_text(), _published_version(), path.relative_to(ROOT).as_posix()
                 ):
                     print(f"stale pin: {finding}", file=sys.stderr)
                 print_diff(path, outputs[path])
@@ -1346,16 +1650,36 @@ def main() -> int:
     return 0
 
 
+def _release():
+    """scripts/prepare_release.py, loaded by path: it owns the release corpus and the
+    line-aware pin renderer (this module runs as a script and is also imported by path)."""
+    import hashlib
+    import importlib.util
+
+    path = Path(__file__).resolve().with_name("prepare_release.py")
+    name = "prepare_release_corpus_" + hashlib.sha256(str(path).encode()).hexdigest()
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, path)
+        if spec is None or spec.loader is None:
+            raise RuntimeError("scripts/prepare_release.py is missing")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            sys.modules.pop(name, None)
+            raise
+    return sys.modules[name]
+
+
 def render_outputs() -> tuple[dict[Path, str], Figures]:
     """Every output file rendered in memory; nothing is written until all of them succeed."""
-    readme, changelog = README.read_text(), CHANGELOG.read_text()
+    readme, changelog = mark_install_pin_regions(README.read_text()), CHANGELOG.read_text()
     fig = measure(CATALOG.read_text())
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     outputs = {
         README: render_readme(readme, fig),
         CATALOG: render_catalog(CATALOG.read_text(), fig),
-        DOCKER: render_install_versions(DOCKER.read_text(), PUBLISHED_VERSION),
-        BUNDLE_README: render_install_versions(BUNDLE_README.read_text(), PUBLISHED_VERSION),
         # Pending fragments belong to the next fold; keep the folded release unchanged.
         CHANGELOG: changelog
         if any(
@@ -1370,8 +1694,36 @@ def render_outputs() -> tuple[dict[Path, str], Figures]:
         LLMS: render_official_only(LLMS.read_text(), fig, "llms.txt"),
         SITE_STATS: render_site_stats(version, fig.tools, COVERAGE.read_text()),
     }
+    # Every install pin of the release corpus (documents, client manifests, issue templates),
+    # from published-version.txt: the one renderer prepare_release.py also runs at a release.
+    release = _release()
+    published = _published_version()
+    for rel in release.pin_files(ROOT):
+        path = ROOT / rel
+        text = outputs[path] if path in outputs else path.read_text()
+        outputs[path] = release.render_doc_pins(text, published)
+    for rel in release.pin_documents(ROOT):
+        path = ROOT / rel
+        text = outputs.get(path, path.read_text())
+        outputs[path] = release.render_marked_doc_pins(
+            mark_install_pin_regions(text), published, rel
+        )
     return outputs, fig
 
 
+def _published_version() -> str:
+    """Resolve the dated release when pins render, honoring an explicit caller override."""
+    override = globals().get("PUBLISHED_VERSION")
+    return override if isinstance(override, str) else _release().published_version(ROOT)
+
+
+def __getattr__(name: str) -> str:
+    """Keep the public version attribute for callers without loading release tooling at import."""
+    if name == "PUBLISHED_VERSION":
+        return _published_version()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    with _interruptible_peers():
+        raise SystemExit(main())

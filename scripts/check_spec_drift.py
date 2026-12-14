@@ -40,6 +40,7 @@ observation in the baseline (refreshed estate-side, out of band).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from copy import deepcopy
@@ -225,8 +226,26 @@ def hydrate_pinned_baseline(baseline: SpecSnapshot) -> SpecSnapshot:
             raise ValueError(
                 f"pinned baseline contract changed for {name}; raw evidence unavailable"
             )
-        services[name] = hydrated
+        services[name] = replace(hydrated, archived=saved.archived)
     return replace(baseline, services=services)
+
+
+def archived_fixture(service):
+    """Read an archived pin only after verifying its committed manifest and bytes."""
+    directory = ROOT / "tests" / "fixtures" / "openapi"
+    entry = json.loads((directory / "manifest.json").read_text())[service.name]
+    if entry["version"] != service.version or entry["source_url"] != service.spec_url:
+        raise ValueError(f"archived manifest mismatch: {service.name}")
+    path = (directory / entry["file"]).resolve()
+    if not path.is_relative_to(directory.resolve()):
+        raise ValueError(f"invalid archived fixture path: {service.name}")
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != entry["file_sha256"]:
+        raise ValueError(f"archived fixture hash mismatch: {service.name}")
+    doc = json.loads(raw)
+    if extract_service_endpoints(doc) != service.endpoints:
+        raise ValueError(f"archived fixture endpoints mismatch: {service.name}")
+    return doc
 
 
 def fetch_pinned_schema_keywords(baseline: SpecSnapshot) -> set[str]:
@@ -236,13 +255,58 @@ def fetch_pinned_schema_keywords(baseline: SpecSnapshot) -> set[str]:
     keywords: set[str] = set()
     with httpx.Client(timeout=None, follow_redirects=True) as client:  # noqa: S113 -- await HTTP completion
         for service in baseline.services.values():
-            response = client.get(service.spec_url)
-            response.raise_for_status()
-            document = response.json()
+            if service.archived:
+                document = archived_fixture(service)
+            else:
+                response = client.get(service.spec_url)
+                response.raise_for_status()
+                document = response.json()
             if not extract_service_endpoints(document):
                 raise ValueError(f"pinned spec has no endpoints: {service.name}")
             keywords.update(spec_schema_keywords(document))
     return keywords
+
+
+def spec_coverage_lines(
+    tool_sources: dict[str, tuple[str, ...]] | None = None,
+) -> list[str]:
+    """Say honestly which tool routes this check can compare with a published spec.
+
+    Derived from the generated API-source table (never typed): a tool whose pairs are all
+    official is checked against the published specs; a tool that also calls a private route
+    (``private`` or ``private.<sub>``) has that part unchecked here, because no published spec
+    describes it. Server-local tools and the generic relays are named separately. The private
+    routes are watched separately, by private-route baselines kept outside this script.
+    """
+    from unifi_fabric.api_sources import is_private
+
+    if tool_sources is None:
+        from unifi_fabric.generated_api_facts._api_source_table import TOOL_API_SOURCES
+
+        tool_sources = TOOL_API_SOURCES
+    published = private = neither = 0
+    by_pair: dict[str, int] = {}
+    for pairs in tool_sources.values():
+        private_pairs = [p for p in pairs if is_private(p.split("/", 1)[1])]
+        if private_pairs:
+            private += 1
+            for pair in private_pairs:
+                by_pair[pair] = by_pair.get(pair, 0) + 1
+        elif any(p.endswith("/official") for p in pairs):
+            published += 1
+        else:
+            neither += 1
+    breakdown = ", ".join(f"{pair}={count}" for pair, count in sorted(by_pair.items()))
+    return [
+        f"spec coverage ({len(tool_sources)} tools, by the routes each calls):",
+        f"  {published} reach only published routes: compared with the published specs here",
+        f"  {private} reach at least one private route: that part is NOT compared here "
+        "(no published spec describes it)",
+        f"    private routes by source (tools): {breakdown}",
+        f"  {neither} call no published or private route (server-local tools, generic relays)",
+        "  private routes are watched separately by route baselines kept outside this script; "
+        "response shapes and behaviour are not covered by either check",
+    ]
 
 
 def _emit(baseline: SpecSnapshot) -> int:
@@ -268,6 +332,7 @@ def _emit(baseline: SpecSnapshot) -> int:
         else:
             count = len(baseline.services[name].endpoints)
             print(f"  coverage [{name}]: all {count} published endpoints implemented")
+    print("\n".join(spec_coverage_lines()))
     return 0
 
 
@@ -303,6 +368,9 @@ def main(argv: list[str] | None = None) -> int:
         help="Regenerate the schema keyword inventory from every baseline-pinned raw spec.",
     )
     args = parser.parse_args(argv)
+    if args.update_baseline and not (args.live or args.snapshot):
+        print("ERROR: --update-baseline requires --live or --snapshot", file=sys.stderr)
+        return 2
 
     try:
         baseline = load_snapshot_file(args.baseline)
@@ -356,9 +424,19 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     report = diff_snapshot(baseline, current)
     print(report.summary())
+    print("\n".join(spec_coverage_lines()))
 
     if args.update_baseline:
-        removed = set(baseline.services) - set(current.services)
+        archived = {name: spec for name, spec in baseline.services.items() if spec.archived}
+        reappeared = set(archived) & set(current.services)
+        if reappeared:
+            print(
+                "ERROR: refusing baseline update after archived service reappeared: "
+                + ", ".join(sorted(reappeared)),
+                file=sys.stderr,
+            )
+            return 1
+        removed = set(baseline.services) - set(current.services) - set(archived)
         if removed:
             print(
                 "ERROR: refusing baseline update after service removal: "
@@ -370,10 +448,16 @@ def main(argv: list[str] | None = None) -> int:
         # baseline. write_snapshot_file then NORMALISES every console version (keep if it
         # equals published, else replace with the synthetic), so no real, distinct estate
         # build is persisted regardless of what current/baseline carried.
+        try:
+            for spec in archived.values():
+                archived_fixture(spec)
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"ERROR: invalid archived fixture: {exc}", file=sys.stderr)
+            return 2
         merged_console = dict(baseline.console_versions)
         merged_console.update(current.console_versions)
         merged = SpecSnapshot(
-            services=current.services,
+            services={**current.services, **archived},
             console_versions=merged_console,
             captured_at=current.captured_at,
         )

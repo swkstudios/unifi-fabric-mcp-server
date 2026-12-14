@@ -1,0 +1,6 @@
+name: Sanitizer-aware Python code scanning
+# The suite retains every default query, replacing exactly three with copies that
+# import the reviewed sanitizer subclasses. Other languages use their default suite.
+disable-default-queries: true
+queries:
+  - uses: ./.github/codeql/sanitizers/sanitizers.qls

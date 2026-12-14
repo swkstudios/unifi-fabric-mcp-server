@@ -4,19 +4,21 @@ This folder holds the manifest for a Claude Desktop extension bundle (`.mcpb`). 
 
 ## What it runs
 
-`uvx --from unifi-fabric-mcp-server==0.7.2 unifi-fabric-mcp` over stdio, so [uv](https://docs.astral.sh/uv/) must be installed. The bundle contains the manifest and this README; uv downloads the pinned release from PyPI on first start.
+<!-- BEGIN GENERATED: install-pins-1 -->
+`uvx --from unifi-fabric-mcp-server==0.7.3 unifi-fabric-mcp` over stdio, so [uv](https://docs.astral.sh/uv/) must be installed. The bundle contains the manifest and this README; uv downloads the pinned release from PyPI on first start.
+<!-- END GENERATED -->
 
 ## Build and install
 
-<!-- doc-provenance: source=file:plugins/claude-desktop/manifest.json@sha256:77dafd00e15b4fb34b5095ec8b1e6cc7e102adf5586e39463eba68cb09845e89 support=0.7.2 citation=file:plugins/claude-desktop/manifest.json@sha256:77dafd00e15b4fb34b5095ec8b1e6cc7e102adf5586e39463eba68cb09845e89 -->
+<!-- doc-provenance: source=file:plugins/claude-desktop/manifest.json@sha256:2d2e5b48307d0e9d0bab1b5827c5a2fd79af933c314e8336ad27a516aa44e165 citation=file:plugins/claude-desktop/manifest.json@sha256:2d2e5b48307d0e9d0bab1b5827c5a2fd79af933c314e8336ad27a516aa44e165 -->
 <!-- install-case: claude-desktop-readme-1 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 npx -y @anthropic-ai/mcpb@2.1.2 pack plugins/claude-desktop unifi-fabric.mcpb
 ```
 
-Then double-click `unifi-fabric.mcpb`, drag it onto Claude Desktop, or use **Settings > Extensions > Advanced > Install Extension**. Enter your API key when asked. The optional **Write policy** setting is `allow` by default (writes on); `deny` hides every write and action tool and refuses any call to one before anything is sent to UniFi, and `dry-run` previews every write without sending it. The optional **Tool mode** setting defaults to `discovery` (meta-tools that search, describe and call tools; the write dispatcher is hidden under the `deny` write policy); enter `full` to advertise every tool.
+Then double-click `unifi-fabric.mcpb`, drag it onto Claude Desktop, or use **Settings > Extensions > Advanced > Install Extension**. Enter your API key when asked. The optional **Write policy** setting is `allow` by default (writes on); `deny` hides every write and action tool and refuses any call to one before anything is sent to UniFi, and `dry-run` previews every write without sending it. The optional **Tool mode** setting defaults to `discovery` (meta-tools that search, describe and call tools; the write dispatcher is hidden under the `deny` write policy); enter `full` to advertise every tool, or `codemode` for the experimental, read-only [Code Mode](../../docs/CONFIGURATION.md#code-mode-experimental), which does not start without the **Audit HMAC key** setting (`UNIFI_AUDIT_HMAC_KEY`: a per-installation key, canonical unpadded base64url of exactly 32 bytes; create one in a macOS or Linux terminal with `openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`). Leave **Audit HMAC key** blank in the other modes.
 
-Some tools depend on console-internal paths that Ubiquiti can restrict without notice. Set `UNIFI_EXCLUDE=unofficial,source:relay` for a published-API-only profile.
+Some tools depend on console-internal paths that Ubiquiti can restrict without notice. The bundle has no setting for `UNIFI_EXCLUDE` (the server refuses an empty value, so a blank option cannot carry it). For a published-API-only profile, use the [manual Claude Desktop configuration](../../docs/CLIENT-SETUP.md#use-with-claude-desktop) and add `"UNIFI_EXCLUDE": "unofficial,source:relay"` to its `env`.
 
 The same bundle supports macOS and Windows. Install uv before opening the bundle, and ensure `uvx` is available to Claude Desktop.
 

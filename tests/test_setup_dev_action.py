@@ -21,7 +21,7 @@ ACTION_USES = "./.github/actions/setup-dev"
 ACTION = local_action(ACTION_USES)
 SHA_PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
 LOCKED_INSTALL = '"$DEV_VENV/bin/python" -m pip install --require-hashes -r requirements.lock'
-EDITABLE_INSTALL = '"$DEV_VENV/bin/python" -m pip install --no-deps -e .'
+EDITABLE_INSTALL = '"$DEV_VENV/bin/python" -m pip install --no-deps --no-build-isolation -e .'
 #: A step that builds the shared venv itself instead of calling the action. A job that
 #: installs the locked requirements into its own separate venv (conformance.yml builds
 #: the server into $RUNNER_TEMP) is not on the shared environment.
@@ -130,7 +130,7 @@ def test_the_action_owns_the_key_the_restore_and_the_locked_install():
     # The key: OS, fixed venv path, exact interpreter, ISO week, project inputs.
     assert key["env"] == {
         "PYTHON_VERSION": "${{ inputs.python-version }}",
-        "PROJECT_HASH": "${{ hashFiles('pyproject.toml', 'requirements.lock') }}",
+        "PROJECT_HASH": "${{ hashFiles('requirements.lock') }}",
     }
     assert 'week="$(date -u +%G-W%V)"' in key["run"]
     assert (

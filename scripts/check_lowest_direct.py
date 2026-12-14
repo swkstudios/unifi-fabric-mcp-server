@@ -50,7 +50,6 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     with tempfile.TemporaryDirectory(prefix="lowest-direct-") as work:
         venv = Path(work) / "venv"
-        bindir = venv / ("Scripts" if (venv / "Scripts").exists() else "bin")
         req_file = Path(work) / "requirements.in"
         req_file.write_text("\n".join(requirements) + "\n")
         steps = [
@@ -59,7 +58,11 @@ def main(argv: list[str] | None = None) -> int:
         for step in steps:
             if run(step):
                 return 1
-        python = str((venv / "Scripts" if (venv / "Scripts").exists() else venv / "bin") / "python")
+        # uv has now created the environment, so its platform layout is observable.
+        windows = (venv / "Scripts").is_dir()
+        bindir = venv / ("Scripts" if windows else "bin")
+        suffix = ".exe" if windows else ""
+        python = str(bindir / f"python{suffix}")
         steps = [
             [
                 args.uv,
@@ -74,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
             ],
             [args.uv, "pip", "install", "--python", python, "--no-deps", str(args.wheel)],
             [python, "-c", SMOKE_IMPORT],
-            [str(bindir / "unifi-fabric-mcp"), "--version"],
+            [str(bindir / f"unifi-fabric-mcp{suffix}"), "--version"],
         ]
         for step in steps:
             if run(step):

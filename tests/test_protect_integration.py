@@ -251,7 +251,8 @@ class TestGetRtspsStreamIntegration:
 # real pan/tilt/zoom MOVE command that physically drives the camera head to preset
 # slot 0; it is NOT a read-only probe and there is no "no movement" guard. It only
 # appears harmless today because the test estate has no PTZ-capable camera, so the test
-# skips — that is incidental, not a safety guard. Marked mutating and excluded from the
+# fails (pytest.fail) before moving anything — that is incidental, not a safety guard.
+# Marked mutating and excluded from the
 # unattended canary (deselected by marker: `-m 'integration and not mutating'`).
 # ---------------------------------------------------------------------------
 
@@ -259,7 +260,7 @@ class TestGetRtspsStreamIntegration:
 @pytest.mark.mutating
 class TestPtzIntegration:
     async def _first_ptz_camera(self, client, registry):
-        """Return the first camera that advertises PTZ support, or skip."""
+        """Return the first camera that advertises PTZ support, or None (the test fails)."""
         result = await list_cameras(client, registry, _TEST_HOST)
         for cam in _cameras(result):
             feature_flags = cam.get("featureFlags") or {}

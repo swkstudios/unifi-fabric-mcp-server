@@ -1,0 +1,9 @@
+- description: Default Python scanning with sanitizer-aware replacements
+- from: codeql/python-queries
+  apply: codeql-suites/python-code-scanning.qls
+- exclude:
+    query path:
+      - Security/CWE-312/CleartextLogging.ql
+      - Security/CWE-312/CleartextStorage.ql
+      - Security/CWE-327/WeakSensitiveDataHashing.ql
+- queries: queries

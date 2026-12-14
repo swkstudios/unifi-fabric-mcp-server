@@ -18,11 +18,13 @@ fails on a field none of these describe and on a ``FIELD_NOTES`` entry nothing u
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import inspect
 import json
 import os
 import re
+import runpy
 import sys
 import typing
 from collections import Counter
@@ -95,6 +97,9 @@ FIELD_NOTES: dict[tuple[str, str, str], str] = {
     ("protect", "PATCH /v1/sensors/{id}", "hasCustomSensitivityWhenArmed"): (
         "#/components/schemas/sensorHasCustomSensitivityWhenArmed"
     ),
+    ("protect", "#/components/schemas/externalArmProfileRequest", "title"): (
+        "Title of the external arm profile."
+    ),
 }
 
 
@@ -103,7 +108,6 @@ DESCRIPTION_OVERRIDES = {
         "Transaction time in epoch milliseconds; within the past 24 hours and no more than "
         "5 minutes in the future."
     ),
-    "Mic volume: a number from 0-100.": "Mic volume: 1-100; mute with isMicEnabled.",
 }
 
 
@@ -760,9 +764,50 @@ def require_clean_environment() -> None:
         raise RuntimeError("ambient server settings must be cleared before generating shapes")
 
 
-if __name__ == "__main__":
+def install_instant_pacing() -> None:
+    """Put the connector pacer on a clock whose sleep advances it instantly.
+
+    Deriving the table calls every tool against one synthetic console. On the real clock the
+    pacer waits out a minute after 95 sends; the suite avoids that in tests/conftest.py,
+    and the command line needs the same clock.
+    """
+    from unifi_fabric import pacing
+
+    state = {"now": 1000.0}
+
+    def clock() -> float:
+        return state["now"]
+
+    async def sleep(seconds: float) -> None:
+        state["now"] += max(seconds, 0.0)
+
+    pacing.reset_registry()
+    pacing.set_time_source(clock, sleep)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--write", action="store_true")
+    action.add_argument("--check", action="store_true")
+    args = parser.parse_args()
     require_clean_environment()
+    install_instant_pacing()
     table, inventory = derive()
-    if "--write" in sys.argv:
+    if args.write:
         OUTPUT.write_text(render(table, inventory))
+    elif args.check:
+        saved = runpy.run_path(str(OUTPUT)) if OUTPUT.is_file() else {}
+        if (saved.get("TOOL_SHAPES"), saved.get("SHAPE_SOURCES")) != (table, inventory):
+            print(
+                "Body shapes are stale. Run python -m tests.tool_shapes_gen --write.",
+                file=sys.stderr,
+            )
+            return 1
+        return 0
     print(json.dumps(inventory, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

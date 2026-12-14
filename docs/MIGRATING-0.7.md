@@ -2,7 +2,7 @@
 
 This guide preserves the complete 0.7.0 behaviour and compatibility notes. Each entry records the former behaviour, the new behaviour, affected tools, and the caller action where applicable.
 
-0.7.1 replaced the 0.7.0 write and exposure settings with `UNIFI_WRITE_POLICY`, `UNIFI_WRITE_EXCEPTIONS`, `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE`, without aliases. This guide names each 0.7.0 setting by its 0.7.1 replacement. Upgrading from 0.7.0: the old names, the exact mapping and a one-command migrator are in [MIGRATING-0.7.1.md](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.1/docs/MIGRATING-0.7.1.md).
+0.7.1 replaced the 0.7.0 write and exposure settings with `UNIFI_WRITE_POLICY`, `UNIFI_WRITE_EXCEPTIONS`, `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE`, without aliases. This guide names each 0.7.0 setting by its 0.7.1 replacement. Upgrading from 0.7.0: the old names, the exact mapping and a one-command migrator are in [MIGRATING-0.7.1.md](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.1/docs/MIGRATING-0.7.1.md). Upgrading to 0.7.2 or later: also see [MIGRATING-0.7.2.md](MIGRATING-0.7.2.md).
 
 ## Tool discovery default
 
@@ -49,7 +49,7 @@ restored exactly only with read-only mode off.
   refusal contract, and each discriminated body variant lists the keys it requires.
   Server instructions and every tool description fit Claude Code's 2,048-character
   default, including `fabric_connector_put` and `fabric_connector_patch` (2,022 characters
-  each after argument documentation is extracted into parameter descriptions); full workflow guidance lives in `docs/TOOL-USAGE.md` and body shapes remain in
+  each at 0.7.0 after argument documentation is extracted into parameter descriptions); full workflow guidance lives in `docs/TOOL-USAGE.md` and body shapes remain in
   parameter descriptions.
 
 ### change-005
@@ -94,7 +94,7 @@ restored exactly only with read-only mode off.
     `family:protect=deny`, `family:mobility=deny`, `family:carrier=deny` and
     `family:innerspace=deny`; all five areas default to on); then it is refused, naming every active opt-out,
     because the path cannot be shown to lie outside the opted-out area.
-  - `create_port_forward`, `create_traffic_rule` and `create_traffic_route` send a body
+  - `create_port_forward`, `create_traffic_rule` (removed in 0.7.2; see [MIGRATING-0.7.2.md](MIGRATING-0.7.2.md#network-traffic-rule-changes)) and `create_traffic_route` send a body
     without a documented field as given (these Classic / v2 endpoints publish no request
     schema); 0.6.2 refused it. The fields stay documented, and an upstream error gets a
     hint naming the missing ones. Writes whose published schema requires a field keep
@@ -170,14 +170,14 @@ restored exactly only with read-only mode off.
 
 ### change-019
 
-- Tool input schemas describe 40 pinned-spec body shapes. Each body's top-level fields
+- Tool input schemas describe 42 pinned-spec body shapes. Each body's top-level fields
   carry an advisory type and a one-line spec note (enum values, required keys, and the
   discriminator values with each variant's fields); nested fields are summarised as a
   compact TypeScript-like outline in the field description, for example
   `{zoneId:string(uuid),trafficFilter?:...}`. Local aliases such as `T1` refer to
   definitions in the outline's trailing `where T1=...` clause. Unknown fields remain allowed;
-  no new validation constraints are added. The other 187 object parameters are
-  explicitly described as free-form. The shapes are 69,295 bytes of compact JSON, and a
+  no new validation constraints are added. The other 190 object parameters are
+  explicitly described as free-form. The shapes are 71,833 bytes of compact JSON, and a
   size-budget test (`tests/test_catalog_size_budget.py`) holds the catalog to an average
   of 2,400 bytes per tool, any one tool's input schema to 10,000 bytes, the shapes to an
   average of 2,000 bytes and any one shape to 10,000 bytes.
@@ -379,7 +379,7 @@ restored exactly only with read-only mode off.
   `delete_wifi_broadcast`, `delete_firewall_policy`, `delete_firewall_zone_proxy`,
   `delete_acl_rule`, `delete_dns_policy`, `delete_traffic_matching_list`,
   `delete_hotspot_voucher`, `bulk_delete_hotspot_vouchers`, `delete_rtsps_stream`,
-  `delete_port_forward`, `delete_traffic_rule`, `delete_traffic_route`,
+  `delete_port_forward`, `delete_traffic_rule` (removed in 0.7.2), `delete_traffic_route`,
   `unadopt_device`, `delete_vpn_server` and `delete_hotspot_operator`;
   `delete_device_tag` returned `{deleted, tagId}`, `delete_site_to_site_tunnel`
   `{deleted, tunnelId}` and `delete_arm_profile` `{status: "deleted", id}`.
@@ -414,7 +414,7 @@ restored exactly only with read-only mode off.
   returned the PATCH body and always sent it). The verified updates and
   `update_arm_profile` / `update_arm_profile_settings` include the PATCH body under
   `response`, and `update_arm_profile_settings` reports its no-op object under `resource`
-  (was `arm_mode`).
+  (was the `armMode` key).
 
   Affected tools: `update_alarm_hub`, `update_arm_profile`, `update_arm_profile_settings`,
   `update_bridge`, `update_camera`, `update_chime`, `update_fob`, `update_light`,
@@ -632,7 +632,7 @@ restored exactly only with read-only mode off.
 ### change-051
 
 - **Breaking (tool inputs): input schemas compared with 0.6.2.** The catalog grows from
-  283 to 786 tools (504 additions listed under Added; `reject_pending_device` removed). Added is the 0.7.0 section of `CHANGELOG.md` that lists them.
+  283 to 786 tools (504 additions listed under Added; `reject_pending_device` removed). This is the catalog at 0.7.0. Added is the 0.7.0 section of `CHANGELOG.md` that lists them.
   97 of the 282 tools in both catalogs change their input schema (descriptions aside):
   `adopt_device`, `alarm_hub_trigger_output`, `approve_pending_device`,
   `bulk_delete_hotspot_vouchers`, `create_acl_rule`, `create_arm_profile`,
@@ -731,13 +731,13 @@ restored exactly only with read-only mode off.
   `create_firewall_policy`, `create_firewall_zone_proxy`, `create_hotspot_operator`,
   `create_hotspot_vouchers`, `create_liveview`, `create_network`, `create_port_forward`,
   `create_radius_profile`, `create_rtsps_stream`, `create_site_to_site_tunnel`,
-  `create_traffic_matching_list`, `create_traffic_route`, `create_traffic_rule`,
+  `create_traffic_matching_list`, `create_traffic_route`, `create_traffic_rule` (removed in 0.7.2),
   `create_vpn_server`, `create_wifi_broadcast`, `delete_acl_rule`, `delete_arm_profile`,
   `delete_device_tag`, `delete_dns_policy`, `delete_firewall_policy`,
   `delete_firewall_zone_proxy`, `delete_hotspot_operator`, `delete_hotspot_voucher`,
   `delete_network`, `delete_port_forward`, `delete_rtsps_stream`,
   `delete_site_to_site_tunnel`, `delete_traffic_matching_list`, `delete_traffic_route`,
-  `delete_traffic_rule`, `delete_vpn_server`, `delete_wifi_broadcast`,
+  `delete_traffic_rule` (removed in 0.7.2), `delete_vpn_server`, `delete_wifi_broadcast`,
   `detach_carrier_subscriber_host`, `disable_arm`, `disable_camera_mic_permanently`,
   `enable_arm`, `exclude_network_on_port_profile`, `execute_client_action`,
   `execute_device_action`, `execute_port_action`, `fabric_connector_delete`,
@@ -758,7 +758,7 @@ restored exactly only with read-only mode off.
   `update_mobility_device_wireless`, `update_network`, `update_port_forward`,
   `update_port_profile`, `update_relay`, `update_sensor`, `update_setting`,
   `update_siren`, `update_site_to_site_tunnel`, `update_speaker`,
-  `update_traffic_matching_list`, `update_traffic_route`, `update_traffic_rule`,
+  `update_traffic_matching_list`, `update_traffic_route`, `update_traffic_rule` (removed in 0.7.2),
   `update_user`, `update_viewer`, `update_vpn_server`, `update_wan_interface`,
   `update_wifi_broadcast`, `update_wlan_config`, `upgrade_device`, `upload_protect_file`.
 
@@ -836,7 +836,7 @@ restored exactly only with read-only mode off.
   console UUID and got an empty result), resolves a console name in raw `sites[]`, and
   rejects an unknown `siteId`.
 
-  Affected tools: `adopt_device`, `alarm_hub_trigger_output`, `allow_network_on_port_profile`, `approve_pending_device`, `assign_carrier_subscriber_plan`, `attach_carrier_subscriber_host`, `block_client`, `bulk_delete_hotspot_vouchers`, `compare_site_performance`, `create_acl_rule`, `create_arm_profile`, `create_carrier_subscriber`, `create_device_tag`, `create_dns_policy`, `create_firewall_policy`, `create_firewall_zone_proxy`, `create_hotspot_operator`, `create_hotspot_vouchers`, `create_liveview`, `create_network`, `create_port_forward`, `create_radius_profile`, `create_rtsps_stream`, `create_site_to_site_tunnel`, `create_traffic_matching_list`, `create_traffic_route`, `create_traffic_rule`, `create_vpn_server`, `create_wifi_broadcast`, `delete_acl_rule`, `delete_arm_profile`, `delete_device_tag`, `delete_dns_policy`, `delete_firewall_policy`, `delete_firewall_zone_proxy`, `delete_hotspot_operator`, `delete_hotspot_voucher`, `delete_network`, `delete_port_forward`, `delete_rtsps_stream`, `delete_site_to_site_tunnel`, `delete_traffic_matching_list`, `delete_traffic_route`, `delete_traffic_rule`, `delete_vpn_server`, `delete_wifi_broadcast`, `detach_carrier_subscriber_host`, `disable_arm`, `disable_camera_mic_permanently`, `enable_arm`, `exclude_network_on_port_profile`, `execute_client_action`, `execute_device_action`, `execute_port_action`, `fabric_connector_delete`, `fabric_connector_get`, `fabric_connector_patch`, `fabric_connector_post`, `fabric_connector_put`, `get_account`, `get_acl_rule`, `get_acl_rule_ordering`, `get_alarm_hub`, `get_arm_profile`, `get_bridge`, `get_camera`, `get_camera_snapshot`, `get_carrier_service_plan`, `get_carrier_subscriber`, `get_channel_plan`, `get_chime`, `get_client`, `get_client_link_diagnostics`, `get_device`, `get_device_port_state`, `get_device_statistics`, `get_device_stp_state`, `get_dns_policy`, `get_dynamic_dns`, `get_firewall_group`, `get_firewall_policy`, `get_firewall_policy_ordering`, `get_firewall_rule`, `get_firewall_zone_proxy`, `get_fleet_summary`, `get_fob`, `get_historical_stats`, `get_host`, `get_hotspot_package`, `get_hotspot_voucher`, `get_innerspace_asset`, `get_innerspace_project`, `get_innerspace_summary`, `get_lag`, `get_light`, `get_link_station`, `get_liveview`, `get_mc_lag_domain`, `get_mobility_device`, `get_network`, `get_network_application_info`, `get_network_references`, `get_nvr`, `get_port_profile`, `get_protect_application_info`, `get_protect_user`, `get_radius_profile`, `get_recognition_group_counts`, `get_recognition_group_image`, `get_relay`, `get_rtsps_stream`, `get_scheduled_task`, `get_sensor`, `get_setting`, `get_siren`, `get_site_health_summary`, `get_site_inventory`, `get_site_statistics`, `get_speaker`, `get_switch_stack`, `get_system_info`, `get_thumbnail`, `get_traffic_matching_list`, `get_traffic_route`, `get_ulp_user`, `get_user`, `get_viewer`, `get_vpn_server`, `get_wifi_broadcast`, `get_wlan_config`, `get_wlan_group`, `list_accounts`, `list_acl_rules`, `list_active_clients_stats`, `list_alarm_hubs`, `list_all_clients`, `list_all_devices`, `list_arm_profiles`, `list_bridges`, `list_cameras`, `list_carrier_service_plans`, `list_carrier_subscribers`, `list_chimes`, `list_client_sessions`, `list_clients`, `list_countries`, `list_device_stats`, `list_device_tags`, `list_devices`, `list_dns_policies`, `list_dpi_applications`, `list_dpi_categories`, `list_dynamic_dns`, `list_firewall_groups`, `list_firewall_policies`, `list_firewall_rules`, `list_firewall_zones_proxy`, `list_fobs`, `list_hosts`, `list_hotspot_operators`, `list_hotspot_packages`, `list_hotspot_vouchers`, `list_innerspace_access_points`, `list_innerspace_devices`, `list_innerspace_floor_plans`, `list_innerspace_inventory`, `list_innerspace_switches`, `list_known_clients`, `list_lags`, `list_lights`, `list_link_stations`, `list_liveviews`, `list_local_sites`, `list_mc_lag_domains`, `list_mobility_admins`, `list_mobility_clients`, `list_mobility_devices`, `list_mobility_workspaces`, `list_networks`, `list_pending_devices`, `list_port_forwards`, `list_port_profiles`, `list_protect_events`, `list_protect_files`, `list_protect_users`, `list_radius_profiles`, `list_recognition_detections`, `list_recognition_groups`, `list_relays`, `list_rogue_aps`, `list_routing_entries`, `list_scheduled_tasks`, `list_sdwan_configs`, `list_sensors`, `list_settings`, `list_sirens`, `list_site_devices`, `list_site_to_site_tunnels`, `list_sites`, `list_speakers`, `list_switch_stacks`, `list_traffic_matching_lists`, `list_traffic_routes`, `list_traffic_rules`, `list_ulp_users`, `list_users`, `list_viewers`, `list_vpn_servers`, `list_wan_interfaces`, `list_wifi_broadcasts`, `list_wlan_configs`, `list_wlan_groups`, `locate_device`, `patch_firewall_policy`, `pos_ingest_transaction`, `ptz_goto_preset`, `ptz_patrol_start`, `ptz_patrol_stop`, `query_isp_metrics`, `reconnect_client`, `relay_activate_output`, `restart_device`, `resume_carrier_subscriber`, `search_device_fleet`, `set_acl_rule_ordering`, `set_firewall_policy_ordering`, `siren_play`, `siren_stop`, `siren_test_sound`, `speaker_test_sound`, `start_talkback_session`, `suspend_carrier_subscriber`, `trigger_alarm_webhook`, `unadopt_device`, `unblock_client`, `update_acl_rule`, `update_alarm_hub`, `update_arm_profile`, `update_arm_profile_settings`, `update_bridge`, `update_camera`, `update_carrier_subscriber`, `update_chime`, `update_device_tag`, `update_dns_policy`, `update_dynamic_dns`, `update_firewall_policy`, `update_firewall_zone_proxy`, `update_fob`, `update_hotspot_operator`, `update_light`, `update_link_station`, `update_liveview`, `update_mobility_device_name`, `update_mobility_device_network`, `update_mobility_device_wireless`, `update_network`, `update_port_forward`, `update_port_profile`, `update_relay`, `update_sensor`, `update_setting`, `update_siren`, `update_site_to_site_tunnel`, `update_speaker`, `update_traffic_matching_list`, `update_traffic_route`, `update_traffic_rule`, `update_user`, `update_viewer`, `update_vpn_server`, `update_wan_interface`, `update_wifi_broadcast`, `update_wlan_config`, `upgrade_device`, `upload_protect_file`.
+  Affected tools: `adopt_device`, `alarm_hub_trigger_output`, `allow_network_on_port_profile`, `approve_pending_device`, `assign_carrier_subscriber_plan`, `attach_carrier_subscriber_host`, `block_client`, `bulk_delete_hotspot_vouchers`, `compare_site_performance`, `create_acl_rule`, `create_arm_profile`, `create_carrier_subscriber`, `create_device_tag`, `create_dns_policy`, `create_firewall_policy`, `create_firewall_zone_proxy`, `create_hotspot_operator`, `create_hotspot_vouchers`, `create_liveview`, `create_network`, `create_port_forward`, `create_radius_profile`, `create_rtsps_stream`, `create_site_to_site_tunnel`, `create_traffic_matching_list`, `create_traffic_route`, `create_traffic_rule` (removed in 0.7.2), `create_vpn_server`, `create_wifi_broadcast`, `delete_acl_rule`, `delete_arm_profile`, `delete_device_tag`, `delete_dns_policy`, `delete_firewall_policy`, `delete_firewall_zone_proxy`, `delete_hotspot_operator`, `delete_hotspot_voucher`, `delete_network`, `delete_port_forward`, `delete_rtsps_stream`, `delete_site_to_site_tunnel`, `delete_traffic_matching_list`, `delete_traffic_route`, `delete_traffic_rule` (removed in 0.7.2), `delete_vpn_server`, `delete_wifi_broadcast`, `detach_carrier_subscriber_host`, `disable_arm`, `disable_camera_mic_permanently`, `enable_arm`, `exclude_network_on_port_profile`, `execute_client_action`, `execute_device_action`, `execute_port_action`, `fabric_connector_delete`, `fabric_connector_get`, `fabric_connector_patch`, `fabric_connector_post`, `fabric_connector_put`, `get_account`, `get_acl_rule`, `get_acl_rule_ordering`, `get_alarm_hub`, `get_arm_profile`, `get_bridge`, `get_camera`, `get_camera_snapshot`, `get_carrier_service_plan`, `get_carrier_subscriber`, `get_channel_plan`, `get_chime`, `get_client`, `get_client_link_diagnostics`, `get_device`, `get_device_port_state`, `get_device_statistics`, `get_device_stp_state`, `get_dns_policy`, `get_dynamic_dns`, `get_firewall_group`, `get_firewall_policy`, `get_firewall_policy_ordering`, `get_firewall_rule`, `get_firewall_zone_proxy`, `get_fleet_summary`, `get_fob`, `get_historical_stats`, `get_host`, `get_hotspot_package`, `get_hotspot_voucher`, `get_innerspace_asset`, `get_innerspace_project`, `get_innerspace_summary`, `get_lag`, `get_light`, `get_link_station`, `get_liveview`, `get_mc_lag_domain`, `get_mobility_device`, `get_network`, `get_network_application_info`, `get_network_references`, `get_nvr`, `get_port_profile`, `get_protect_application_info`, `get_protect_user`, `get_radius_profile`, `get_recognition_group_counts`, `get_recognition_group_image`, `get_relay`, `get_rtsps_stream`, `get_scheduled_task`, `get_sensor`, `get_setting`, `get_siren`, `get_site_health_summary`, `get_site_inventory`, `get_site_statistics`, `get_speaker`, `get_switch_stack`, `get_system_info`, `get_thumbnail`, `get_traffic_matching_list`, `get_traffic_route`, `get_ulp_user`, `get_user`, `get_viewer`, `get_vpn_server`, `get_wifi_broadcast`, `get_wlan_config`, `get_wlan_group`, `list_accounts`, `list_acl_rules`, `list_active_clients_stats`, `list_alarm_hubs`, `list_all_clients`, `list_all_devices`, `list_arm_profiles`, `list_bridges`, `list_cameras`, `list_carrier_service_plans`, `list_carrier_subscribers`, `list_chimes`, `list_client_sessions`, `list_clients`, `list_countries`, `list_device_stats`, `list_device_tags`, `list_devices`, `list_dns_policies`, `list_dpi_applications`, `list_dpi_categories`, `list_dynamic_dns`, `list_firewall_groups`, `list_firewall_policies`, `list_firewall_rules`, `list_firewall_zones_proxy`, `list_fobs`, `list_hosts`, `list_hotspot_operators`, `list_hotspot_packages`, `list_hotspot_vouchers`, `list_innerspace_access_points`, `list_innerspace_devices`, `list_innerspace_floor_plans`, `list_innerspace_inventory`, `list_innerspace_switches`, `list_known_clients`, `list_lags`, `list_lights`, `list_link_stations`, `list_liveviews`, `list_local_sites`, `list_mc_lag_domains`, `list_mobility_admins`, `list_mobility_clients`, `list_mobility_devices`, `list_mobility_workspaces`, `list_networks`, `list_pending_devices`, `list_port_forwards`, `list_port_profiles`, `list_protect_events`, `list_protect_files`, `list_protect_users`, `list_radius_profiles`, `list_recognition_detections`, `list_recognition_groups`, `list_relays`, `list_rogue_aps`, `list_routing_entries`, `list_scheduled_tasks`, `list_sdwan_configs`, `list_sensors`, `list_settings`, `list_sirens`, `list_site_devices`, `list_site_to_site_tunnels`, `list_sites`, `list_speakers`, `list_switch_stacks`, `list_traffic_matching_lists`, `list_traffic_routes`, `list_traffic_rules`, `list_ulp_users`, `list_users`, `list_viewers`, `list_vpn_servers`, `list_wan_interfaces`, `list_wifi_broadcasts`, `list_wlan_configs`, `list_wlan_groups`, `locate_device`, `patch_firewall_policy`, `pos_ingest_transaction`, `ptz_goto_preset`, `ptz_patrol_start`, `ptz_patrol_stop`, `query_isp_metrics`, `reconnect_client`, `relay_activate_output`, `restart_device`, `resume_carrier_subscriber`, `search_device_fleet`, `set_acl_rule_ordering`, `set_firewall_policy_ordering`, `siren_play`, `siren_stop`, `siren_test_sound`, `speaker_test_sound`, `start_talkback_session`, `suspend_carrier_subscriber`, `trigger_alarm_webhook`, `unadopt_device`, `unblock_client`, `update_acl_rule`, `update_alarm_hub`, `update_arm_profile`, `update_arm_profile_settings`, `update_bridge`, `update_camera`, `update_carrier_subscriber`, `update_chime`, `update_device_tag`, `update_dns_policy`, `update_dynamic_dns`, `update_firewall_policy`, `update_firewall_zone_proxy`, `update_fob`, `update_hotspot_operator`, `update_light`, `update_link_station`, `update_liveview`, `update_mobility_device_name`, `update_mobility_device_network`, `update_mobility_device_wireless`, `update_network`, `update_port_forward`, `update_port_profile`, `update_relay`, `update_sensor`, `update_setting`, `update_siren`, `update_site_to_site_tunnel`, `update_speaker`, `update_traffic_matching_list`, `update_traffic_route`, `update_traffic_rule` (removed in 0.7.2), `update_user`, `update_viewer`, `update_vpn_server`, `update_wan_interface`, `update_wifi_broadcast`, `update_wlan_config`, `upgrade_device`, `upload_protect_file`.
 
 ### change-061
 
@@ -894,7 +894,7 @@ restored exactly only with read-only mode off.
   `create_arm_profile`, `create_device_tag`, `create_dns_policy`,
   `create_firewall_policy`, `create_firewall_zone_proxy`, `create_hotspot_vouchers`,
   `create_network`, `create_port_forward`, `create_site_to_site_tunnel`,
-  `create_traffic_matching_list`, `create_traffic_route`, `create_traffic_rule`,
+  `create_traffic_matching_list`, `create_traffic_route`, `create_traffic_rule` (removed in 0.7.2),
   `create_wifi_broadcast`, `execute_client_action`, `execute_device_action`,
   `execute_port_action`, `patch_firewall_policy`, `pos_ingest_transaction`,
   `set_acl_rule_ordering`, `set_firewall_policy_ordering`, `update_acl_rule`,
@@ -905,7 +905,7 @@ restored exactly only with read-only mode off.
   `update_liveview`, `update_mobility_device_network`, `update_network`,
   `update_port_forward`, `update_port_profile`, `update_relay`, `update_sensor`,
   `update_setting`, `update_siren`, `update_site_to_site_tunnel`, `update_speaker`,
-  `update_traffic_matching_list`, `update_traffic_route`, `update_traffic_rule`,
+  `update_traffic_matching_list`, `update_traffic_route`, `update_traffic_rule` (removed in 0.7.2),
   `update_user`, `update_viewer`, `update_vpn_server`, `update_wan_interface`,
   `update_wifi_broadcast`, `update_wlan_config`.
 
@@ -989,7 +989,7 @@ restored exactly only with read-only mode off.
   never re-sent elsewhere and the key never leaves the configured origin. The connector
   relay still returns a 3xx for inspection, with its response headers (`Location`
   included, cookies and credentials excluded) under `headers`. A redirected write is
-  audited as `http_3xx`.
+  audited as `http_<status>` (for example `http_302`).
 
 ### Protect collector completion
 
@@ -1067,16 +1067,25 @@ changes.
 
 ### change-073
 
-- Tool annotations: the 343 read-only tools advertise `readOnlyHint: true` and
-  `destructiveHint: false`; the 455 write tools advertise `readOnlyHint: false` and
-  `destructiveHint: true`. 0.6.2 sent none, so clients showed every tool as a
-  destructive write. Fifteen tools with read-style names are still annotated as writes
-  because their upstream route is a POST not yet proven read-only: `get_inactive_sim_slot`,
+- Tool annotations: the 352 read-only tools advertise `readOnlyHint: true` and
+  `destructiveHint: false`; the 469 write tools advertise `readOnlyHint: false` and
+  `destructiveHint: true`. These figures describe the current catalog. 0.6.2 sent none, so clients showed every tool as a
+  destructive write. At 0.7.0, fifteen tools with read-style names were annotated as writes
+  because their upstream route was a POST not yet proven read-only; three (`get_system_log`,
+  `list_ips_events` and `list_network_events`) are now allowlisted reads, leaving twelve
+  from that set. Including two firmware-check tools, fourteen read-style tools remain
+  annotated as writes:
+  `check_controller_firmware_update`, `check_protect_firmware_updates`, `get_inactive_sim_slot`,
   `get_lte_subscription_status`, `get_multicast_insights`,
   `get_remote_access_turn_credentials`, `get_rolling_upgrade_plan`, `get_sites_overview`,
-  `get_system_log`, `list_guests`, `list_ips_events`, `list_network_events`,
+  `list_guests`,
   `query_app_traffic_rates`, `query_port_system_logs`, `query_power_supervisor_logs`,
   `query_switch_mac_tables` and `query_teleport_invitations`.
+- Since 0.7.3, `export_edge_recording` and `export_protect_case` are write tools: they
+  advertise `readOnlyHint: false` and `destructiveHint: true` and follow
+  `UNIFI_WRITE_POLICY` and `UNIFI_WRITE_EXCEPTIONS` like every other write. Both prepare an
+  export on the console. Their new `confirm` argument is accepted and ignored. The 469
+  write tools above count them, two more than when they were annotated as reads.
 
 ### change-074
 
@@ -1087,7 +1096,7 @@ changes.
 
 ### change-075
 
-- FastMCP 4.1.4 (MCP SDK 2.3.0; `fastmcp` range `>=4.0,<5.0`, 3.x unsupported). The
+- FastMCP 4.1.4 (MCP SDK 2.3.0; `fastmcp` range `>=4.0,<5.0`, 3.x unsupported). At 0.7.0, the
   server supports MCP protocol 2026-07-28 and still accepts 2024-11-05 through 2025-11-25.
   Visible differences: each tool has a display `title`; `serverInfo.version` is the
   package version; older-protocol `initialize` capabilities drop the empty `experimental`
@@ -1124,7 +1133,7 @@ changes.
   `create_acl_rule`, `create_device_tag`, `create_dns_policy`, `create_firewall_policy`,
   `create_firewall_zone_proxy`, `create_hotspot_operator`, `create_hotspot_vouchers`,
   `create_network`, `create_port_forward`, `create_radius_profile`,
-  `create_site_to_site_tunnel`, `create_traffic_matching_list`, `create_traffic_rule`,
+  `create_site_to_site_tunnel`, `create_traffic_matching_list`, `create_traffic_rule` (removed in 0.7.2),
   `create_vpn_server`, `create_wifi_broadcast`, `exclude_network_on_port_profile`,
   `execute_client_action`, `execute_device_action`, `execute_port_action`, `get_acl_rule`, `get_acl_rule_ordering`,
   `get_camera_snapshot`, `get_client`, `get_device`, `get_device_statistics`,
@@ -1139,7 +1148,7 @@ changes.
   `update_device_tag`, `update_dns_policy`, `update_firewall_policy`,
   `update_firewall_zone_proxy`, `update_hotspot_operator`, `update_network`,
   `update_port_forward`, `update_site_to_site_tunnel`, `update_traffic_matching_list`,
-  `update_traffic_rule`, `update_vpn_server`, `update_wan_interface`,
+  `update_traffic_rule` (removed in 0.7.2), `update_vpn_server`, `update_wan_interface`,
   `update_wifi_broadcast`, `upgrade_device`.
 
 ### change-078
@@ -1149,7 +1158,7 @@ changes.
 
 ### change-079
 
-- Dependencies (`requirements-runtime.lock`, installed by the image): 64 hash-locked packages, the server's runtime dependencies only. The `dev`
+- Dependencies (`requirements-runtime.lock`, installed by the image at 0.7.0): 64 hash-locked packages, the server's runtime dependencies only. The `dev`
   extra's test, lint and type-check packages (pytest, mypy, ruff, hypothesis, coverage,
   respx, trustme and the rest) are not installed by the image; they are
   pinned in `requirements.lock`, the development and test environment, which carries the
@@ -1207,8 +1216,8 @@ changes.
   never the raw one. The limit table is generated from the specs and test-pinned.
   The 68 tools: `alarm_hub_trigger_output`, `attach_carrier_subscriber_host`, `create_acl_rule`, `create_arm_profile`, `create_carrier_subscriber`, `create_firewall_policy`, `create_hotspot_vouchers`, `create_liveview`, `create_network`, `create_rtsps_stream`, `create_traffic_matching_list`, `create_wifi_broadcast`, `delete_rtsps_stream`, `get_camera_snapshot`, `get_innerspace_asset`, `list_acl_rules`, `list_carrier_subscribers`, `list_clients`, `list_countries`, `list_dns_policies`, `list_dpi_applications`, `list_dpi_categories`, `list_firewall_policies`, `list_firewall_zones_proxy`, `list_hotspot_vouchers`, `list_lags`, `list_local_sites`, `list_mc_lag_domains`, `list_mobility_clients`, `list_mobility_devices`, `list_networks`, `list_pending_devices`, `list_protect_files`, `list_radius_profiles`, `list_site_devices`, `list_site_to_site_tunnels`, `list_switch_stacks`, `list_traffic_matching_lists`, `list_vpn_servers`, `list_wan_interfaces`, `list_wifi_broadcasts`, `pos_ingest_transaction`, `ptz_goto_preset`, `ptz_patrol_start`, `relay_activate_output`, `siren_play`, `siren_test_sound`, `speaker_test_sound`, `suspend_carrier_subscriber`, `update_acl_rule`, `update_arm_profile`, `update_camera`, `update_carrier_subscriber`, `update_chime`, `update_firewall_policy`, `update_light`, `update_liveview`, `update_mobility_device_name`, `update_mobility_device_network`, `update_mobility_device_wireless`, `update_network`, `update_predefined_firewall_policy`, `update_sensor`, `update_siren`, `update_speaker`, `update_traffic_matching_list`, `update_wifi_broadcast`, `upload_protect_file`.
 
-  Additional tools in 0.7.1: `list_integration_device_tags`. The 68-tool list above
-  records the 0.7.0 release; the current spec-limit table covers 69 tools.
+  Additional tools: `list_integration_device_tags` (0.7.1), `create_external_arm_profile` and `update_external_arm_profile` (0.7.3), and `list_hotspot_guests` (0.7.3). The 68-tool list above
+  records the 0.7.0 release; the current spec-limit table covers 72 tools.
 
 ### change-086
 
@@ -1221,10 +1230,12 @@ changes.
 
 ### change-088
 
-- `list_guests`, `list_clients` and `list_known_clients` accept an optional `source`:
-  `classic` (default) or `v2` for `list_guests` and `list_known_clients`, `integration`
-  (default) or `v2` for `list_clients`; arguments that apply to only one source select it
-  and conflict with the other. `list_network_events` accepts `view` (the system-log class,
+- At 0.7.0, `list_guests`, `list_clients` and `list_known_clients` accepted an optional
+  `source` (`classic` or `v2` for `list_guests` and `list_known_clients`; `integration` or
+  `v2` for `list_clients`). In 0.7.1, `source` was removed from `list_clients` (use
+  `list_active_clients` for the private v2 active-client route); `list_guests` and
+  `list_known_clients` still accept `source`, and arguments that apply to only one source
+  select it and conflict with the other. `list_network_events` accepts `view` (the system-log class,
   default `all`) and `vpn_user_id` (that VPN user's connection log, which takes no `view`
   or time window).
 

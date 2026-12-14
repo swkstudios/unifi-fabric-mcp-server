@@ -7,7 +7,8 @@ from unittest.mock import AsyncMock, call
 import pytest
 
 from tests.conftest import MULTIKEY_HOSTS_BY_LABEL
-from unifi_fabric.client import UniFiConnectionError
+from unifi_fabric.client import UniFiClient, UniFiConnectionError
+from unifi_fabric.config import Settings
 from unifi_fabric.families.clients.clients import _CLASSIC_CMD_BASE
 from unifi_fabric.families.clients.clients import (
     _block_client as block_client,
@@ -31,6 +32,7 @@ from unifi_fabric.families.clients.clients import (
     _unblock_client as unblock_client,
 )
 from unifi_fabric.families.network.network import PROXY_BASE
+from unifi_fabric.refusals import classify
 
 HOST_ID = "host-001"
 SITE_ID = "11111111-0000-0000-0000-000000000001"
@@ -47,6 +49,16 @@ def client():
     c.paginate_max_pages = None
     c.post = AsyncMock()
     return c
+
+
+@pytest.fixture()
+async def sdk_client(monkeypatch):
+    client = UniFiClient(Settings(api_key="synthetic-test-key"))
+    monkeypatch.setattr(client, "get", AsyncMock())
+    try:
+        yield client
+    finally:
+        await client.close()
 
 
 @pytest.fixture()
@@ -79,6 +91,7 @@ class TestListClients:
                 {"id": "cl-2"},
             ],
             "totalCount": 2,
+            "_drainComplete": True,
         }
 
     async def test_resolves_names(self, client, registry):
@@ -87,7 +100,9 @@ class TestListClients:
         registry.resolve_host_id.assert_called_once_with("UDM-Pro", key=None)
         registry.resolve_site_id.assert_called_once_with("Office", HOST_ID, key=None)
 
-    async def test_explicit_offset_and_limit_gathers_requested_total(self, client, registry):
+    async def test_limit_alone_gathers_a_total_and_explicit_offset_sends_one_page(
+        self, client, registry
+    ):
         # The old offset+limit batching assertion encoded extra requests for a manual page.
         # Ruling 3 reserves batching for limit alone; keep its exact count and order checks.
         rows = [{"id": f"cl-{index}"} for index in range(51)]
@@ -95,7 +110,12 @@ class TestListClients:
         async def get(path, *, key=None, params):
             offset = params.get("offset", 0)
             size = min(params["limit"], 10)
-            return {"data": rows[offset : offset + size], "limit": size, "totalCount": 51}
+            return {
+                "data": rows[offset : offset + size],
+                "limit": size,
+                "totalCount": 51,
+                "_nextOffset": offset + size,
+            }
 
         client.get.side_effect = get
         result = await list_clients(client, registry, "h", "s", limit=25)
@@ -106,13 +126,16 @@ class TestListClients:
         client.paginate_offset.assert_not_called()
         assert result == {
             "data": rows[:25],
+            "limit": 10,
             "totalCount": 51,
             "_pageSize": {"requested": 25, "sent": [25, 10, 5], "effective": 10, "returned": 25},
-            "_nextOffset": 25,
+            "_nextOffset": 10,
+            "_drainNextOffset": 25,
+            "_drainComplete": False,
         }
         client.get.reset_mock()
         next_page = await list_clients(
-            client, registry, "h", "s", offset=result["_nextOffset"], limit=25
+            client, registry, "h", "s", offset=result["_drainNextOffset"], limit=25
         )
         client.get.assert_awaited_once_with(
             f"{BASE}/sites/{SITE_ID}/clients", key=None, params={"offset": 25, "limit": 25}
@@ -121,9 +144,93 @@ class TestListClients:
             "data": rows[25:35],
             "limit": 10,
             "totalCount": 51,
+            "_nextOffset": 35,
             "_pageSize": {"requested": 25, "sent": [25], "effective": 10, "returned": 10},
         }
         assert result["data"] + next_page["data"] == rows[:35]
+
+    @pytest.mark.parametrize("duplicate", [False, True])
+    async def test_requested_total_rejects_bad_native_count_or_id(
+        self, client, registry, duplicate
+    ):
+        rows = [{"id": "fixture-client"}]
+        if duplicate:
+            rows.append({"id": "fixture-client", "name": "second row"})
+        client.get.return_value = {
+            "data": rows,
+            "count": 2,
+            "pagination": {"nextOffset": None, "hasMore": False},
+        }
+        result = await list_clients(client, registry, "h", "s", limit=2)
+        assert result["incomplete"] is True
+        assert result["data"] == []
+        assert result["count"] == 2
+        assert result["pagination"] == client.get.return_value["pagination"]
+        client.get.assert_awaited_once()
+
+    async def test_requested_total_rejects_empty_probe_with_remaining_native_total(
+        self, client, registry
+    ):
+        client.get.side_effect = [
+            {"data": [{"id": "fixture-client"}], "_nextOffset": 1},
+            {"data": [], "pagination": {"totalCount": 2}},
+        ]
+        result = await list_clients(client, registry, "h", "s", limit=1)
+        assert result["incomplete"] is True
+        assert result["_nextOffset"] == 1
+        assert result["_drainComplete"] is False
+        assert "_drainNextOffset" not in result
+        assert "_wrapperFields" not in result
+
+    @pytest.mark.parametrize("reserved", ["_drainComplete", "_drainNextOffset"])
+    @pytest.mark.parametrize(
+        "limit, where",
+        [
+            pytest.param(None, "first", id="completed-default"),
+            pytest.param(None, "later", id="aborted-default"),
+            pytest.param(1, "first", id="completed-bounded"),
+            pytest.param(1, "later", id="aborted-probe"),
+            pytest.param(2, "later", id="aborted-bounded"),
+        ],
+    )
+    async def test_gather_refuses_native_collision_with_reserved_resume_key(
+        self, sdk_client, registry, reserved, limit, where
+    ):
+        record = {"id": "fixture-client"}
+        if where == "first":
+            pages = [{"data": [record], "totalCount": 1, reserved: True}]
+        else:
+            pages = [
+                {"data": [record], "_nextOffset": 1},
+                {"data": [], "meta": {"pagination": {reserved: True}}},
+            ]
+        sdk_client.get.side_effect = pages
+        with pytest.raises(UniFiConnectionError, match=f"reserved {reserved}") as caught:
+            await list_clients(sdk_client, registry, "h", "s", limit=limit)
+        assert sdk_client.get.await_count == len(pages)
+        refusal = classify(str(caught.value))
+        assert refusal is not None and refusal.id == "complete-collection-evidence"
+
+    @pytest.mark.parametrize("limit", [None, 3])
+    async def test_gather_clears_continuation_claim_when_the_next_page_returns_rows(
+        self, sdk_client, registry, limit
+    ):
+        rows = [
+            {"id": "fixture-first", "_drainComplete": True},
+            {"id": "fixture-second", "_drainNextOffset": 10},
+        ]
+        sdk_client.get.side_effect = [
+            {"data": rows[:1], "_nextOffset": 1},
+            {"data": rows[1:]},
+            {"data": [], "count": 0, "offset": 2, "totalCount": 2},
+        ]
+        result = await list_clients(sdk_client, registry, "h", "s", limit=limit)
+        assert result["data"] == rows
+        assert result["_nextOffset"] == 1
+        assert result["_drainComplete"] is True
+        assert "_drainNextOffset" not in result
+        assert "incomplete" not in result
+        assert sdk_client.get.await_count == 3
 
     async def test_client_type_wireless_translated_to_filter(self, client, registry):
         # client_type is translated into the upstream type.eq(...) filter — the raw

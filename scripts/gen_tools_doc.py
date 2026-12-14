@@ -215,8 +215,12 @@ async def _runtime_tools() -> list[Any]:
     # The reference documents every domain tool regardless of the caller's settings.
     sys.path.insert(0, str(SRC))
     with complete_catalog_env():
+        from unifi_fabric.catalog.deferred import load_all
         from unifi_fabric.server import mcp
 
+        # Every deferred step is loaded first: the reference reads each tool's return type
+        # (public #41).
+        load_all(mcp)
         return sorted(await mcp.list_tools(), key=_tool_name)
 
 
@@ -353,9 +357,9 @@ def _access_index_section(tools: list[Any]) -> list[str]:
         "",
         (
             "Every tool with its family (the ID `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` "
-            "take) and its access: `read` tools make no "
-            "change upstream (`readOnlyHint` true, or the mixed `fabric_connector_get` relay, "
-            "which is selected as read) and stay available in read-only mode "
+            "take) and its access: `read` tools with `readOnlyHint` true make no "
+            "change upstream. The mixed `fabric_connector_get` relay is selected as read "
+            "but can reach state-changing GET routes. Both stay available in read-only mode "
             "(`UNIFI_WRITE_POLICY=deny`); `write` tools change state and are enabled by default."
         ),
         "",
@@ -494,8 +498,8 @@ def render_markdown(tools: list[Any]) -> str:
             "connector relay mutation tools (`fabric_connector_post`, "
             "`fabric_connector_put`, `fabric_connector_patch`, "
             "`fabric_connector_delete`), a `fabric_connector_get` call to a known "
-            "state-changing GET route (Protect camera `enable-control` / "
-            "`disable-control`), and these typed tools: "
+            "state-changing GET route (see `fabric_connector_get` for all four registered "
+            "action GETs), and these typed tools: "
             f"{_code_list(_connector_typed_writes(tools, families))}. Each typed tool also "
             "follows its own area's entry. Ordinary GET "
             "reads through `fabric_connector_get` stay available. "

@@ -104,11 +104,18 @@ async def test_in_bound_target_is_scrubbed_by_existing_record_factory(caplog, mo
     marker = "phase1-test-secret"
     monkeypatch.setattr(secret_scrub, "_provider", lambda: (marker,))
     caplog.set_level(logging.INFO)
-    called, messages = await exercise(("/in-bound?token=" + marker).encode())
+    # The middleware itself masks the query, so only the path reaches the record with the
+    # marker in it: the record factory is the one thing that removes it there.
+    called, messages = await exercise(("/in-bound/" + marker + "?token=" + marker).encode())
     assert called and messages[0]["status"] == 404
-    assert "***" in caplog.text
-    for record in caplog.records:
-        assert marker not in str(record.msg) + repr(record.args)
+    (record,) = [r for r in caplog.records if r.name == "unifi_fabric.access"]
+    raw = str(record.msg) + repr(record.args)
+    assert marker not in raw
+    assert marker not in record.getMessage()
+    assert "/in-bound/" in record.getMessage()
+    assert "***" in record.getMessage()
+    for other in caplog.records:
+        assert marker not in str(other.msg) + repr(other.args)
 
 
 async def test_non_http_passes_through_without_logging(caplog):

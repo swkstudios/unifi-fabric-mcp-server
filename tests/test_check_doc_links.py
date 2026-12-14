@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import io
+import json
 import sys
 import tomllib
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 import pytest
 
@@ -148,9 +151,161 @@ def test_rendered_release_and_pypi_docs_have_valid_current_release_links():
 
 
 def _http_error(url: str, code: int):
-    from urllib.error import HTTPError
-
     return HTTPError(url, code, "status", {}, None)
+
+
+def _response(url: str, **body):
+    response = io.BytesIO(json.dumps(body).encode())
+    response.geturl = lambda: url
+    response.status = 200
+    return response
+
+
+def test_github_topics_url_is_checked_on_the_web(monkeypatch):
+    monkeypatch.setenv("DOC_LINKS_GITHUB_TOKEN", "test-token")
+    url = "https://github.com/topics/python"
+    with patch.object(links, "urlopen", return_value=_response(url)) as opener:
+        assert links.probe(url) == {
+            "url": url,
+            "status": 200,
+            "ok": True,
+            "moved": False,
+            "destination": url,
+        }
+    request = opener.call_args.args[0]
+    assert request.full_url == url
+    assert request.get_header("Authorization") is None
+    opener.assert_called_once()
+
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_github_web_retry_honors_retry_after_and_keeps_redirects(monkeypatch, status):
+    monkeypatch.setenv("DOC_LINKS_GITHUB_TOKEN", "test-token")
+    url = "https://github.com/python/cpython/tree/main/LICENSE"
+    destination = "https://github.com/python/cpython/blob/main/LICENSE"
+    error = HTTPError(url, status, "transient", {"Retry-After": "7"}, None)
+
+    def open_web(request, **_kwargs):
+        assert request.full_url == url
+        if opener.call_count == 1:
+            raise error
+        links._hops.codes.append(302)
+        return _response(destination)
+
+    with (
+        patch.object(links, "urlopen", side_effect=open_web) as opener,
+        patch.object(links.time, "sleep") as sleep,
+    ):
+        assert links.probe(url) == {
+            "url": url,
+            "status": 200,
+            "ok": True,
+            "moved": True,
+            "destination": destination,
+        }
+    assert opener.call_count == 2
+    sleep.assert_called_once_with(7)
+
+
+@pytest.mark.parametrize(
+    ("kind", "path", "api_type", "destination_kind"),
+    [
+        ("blob", "docs/Guide%20space.md", "file", "blob"),
+        ("tree", "LICENSE", "file", "blob"),
+        ("blob", "Tools", "dir", "tree"),
+    ],
+)
+def test_exhausted_github_web_503_tries_authenticated_contents_once(
+    monkeypatch, kind, path, api_type, destination_kind
+):
+    monkeypatch.setenv("DOC_LINKS_GITHUB_TOKEN", "test-token")
+    repo = "https://github.com/python/cpython"
+    target = f"{repo}/{kind}/main/{path}"
+    url = target + "#section"
+    api = f"https://api.github.com/repos/python/cpython/contents/{path}?ref=main"
+    destination = f"{repo}/{destination_kind}/main/{path}"
+    web_error = _http_error(target, 503)
+    with (
+        patch.object(
+            links, "urlopen", side_effect=[web_error] * 3 + [_response(api, type=api_type)]
+        ) as opener,
+        patch.object(links.time, "sleep") as sleep,
+    ):
+        assert links.probe(url) == {
+            "url": url,
+            "status": 200,
+            "ok": True,
+            "moved": destination_kind != kind,
+            "destination": destination,
+        }
+    requests = [call.args[0] for call in opener.call_args_list]
+    assert [request.full_url for request in requests] == [target] * 3 + [api]
+    assert [request.get_header("Authorization") for request in requests] == [
+        None,
+        None,
+        None,
+        "Bearer test-token",
+    ]
+    redirect = links._RecordingRedirects().redirect_request(
+        requests[-1], None, 302, "moved", {}, "https://external.example/"
+    )
+    assert redirect.get_header("Authorization") is None
+    assert [call.args[0] for call in sleep.call_args_list] == [1, 2]
+
+
+@pytest.mark.parametrize("web_status", [404, 503])
+def test_genuinely_missing_github_file_fails(project, monkeypatch, capsys, web_status):
+    monkeypatch.setenv("DOC_LINKS_GITHUB_TOKEN", "test-token")
+    monkeypatch.setattr(links, "ROOT", project)
+    url = "https://github.com/python/cpython/blob/main/missing.md"
+    api = "https://api.github.com/repos/python/cpython/contents/missing.md?ref=main"
+    (project / "README.md").write_text(f"[missing]({url})\n")
+    responses = (
+        [_http_error(url, 404)]
+        if web_status == 404
+        else [_http_error(url, 503)] * 3 + [_http_error(api, 404)]
+    )
+    with (
+        patch.object(links, "urlopen", side_effect=responses) as opener,
+        patch.object(links.time, "sleep") as sleep,
+    ):
+        assert links.main(["--external"]) == 1
+    assert [call.args[0].full_url for call in opener.call_args_list] == (
+        [url] if web_status == 404 else [url] * 3 + [api]
+    )
+    assert sleep.call_count == (0 if web_status == 404 else 2)
+    assert f"broken external link: {url} (status 404)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("url", "failure_url", "status", "token"),
+    [
+        ("https://github.com/topics/python", None, 503, "test-token"),
+        ("https://github.com/python/cpython", None, 503, "test-token"),
+        ("https://github.com/python/cpython/tree/main", None, 503, "test-token"),
+        ("https://github.com/python/cpython/blob/main/LICENSE", None, 429, "test-token"),
+        ("https://github.com/python/cpython/blob/main/LICENSE", None, 503, ""),
+        (
+            "https://github.com/python/cpython/blob/main/LICENSE",
+            "https://raw.githubusercontent.com/python/cpython/main/LICENSE",
+            503,
+            "test-token",
+        ),
+        ("https://github.com.example/python/cpython/blob/main/LICENSE", None, 503, "test-token"),
+    ],
+)
+def test_github_fallback_is_limited_to_eligible_503s(monkeypatch, url, failure_url, status, token):
+    monkeypatch.setenv("DOC_LINKS_GITHUB_TOKEN", token)
+    with (
+        patch.object(
+            links, "urlopen", side_effect=_http_error(failure_url or url, status)
+        ) as opener,
+        patch.object(links.time, "sleep"),
+    ):
+        result = links.probe(url)
+    assert result["ok"] is False
+    assert result["status"] == status
+    assert [call.args[0].full_url for call in opener.call_args_list] == [url] * 3
 
 
 def test_rate_limit_on_every_attempt_is_not_tested_rather_than_passed(capsys):
@@ -195,3 +350,41 @@ def test_markdown_link_followed_by_colon_is_discovered_once(project):
     url = "https://www.conventionalcommits.org/"
     (project / "CONTRIBUTING.md").write_text(f"See [conventions]({url}): details.\n")
     assert links.urls(project) == [url]
+
+
+def _redirect_server(status: int):
+    import http.server
+    import threading
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/versioned":
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"ok")
+            else:
+                self.send_response(status)
+                self.send_header("Location", "/versioned")
+                self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+@pytest.mark.parametrize("status, moved", [(307, False), (302, True), (301, True), (308, True)])
+def test_probe_accepts_307_and_still_reports_other_redirects(status, moved):
+    """developer.ui.com answers 307: the stable URL stays, so it is not reported as moved."""
+    server = _redirect_server(status)
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/stable"
+        result = links.probe(url)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert result["ok"] is True and result["status"] == 200
+    assert result["moved"] is moved
+    assert result["destination"].endswith("/versioned")

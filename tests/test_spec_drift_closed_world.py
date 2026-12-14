@@ -280,8 +280,14 @@ def test_keyword_fetch_visits_every_pinned_service(monkeypatch):
     monkeypatch.setattr(
         httpx, "Client", lambda **kwargs: client_type(transport=transport, **kwargs)
     )
-    assert script.fetch_pinned_schema_keywords(baseline) == {"type", "prefixItems"}
-    assert sorted(visited) == sorted(service.spec_url for service in baseline.services.values())
+    keywords = script.fetch_pinned_schema_keywords(baseline)
+    assert {"type", "prefixItems"} <= keywords
+    assert sorted(visited) == sorted(
+        service.spec_url for service in baseline.services.values() if not service.archived
+    )
+    for service in baseline.services.values():
+        if service.archived:
+            assert script.spec_schema_keywords(script.archived_fixture(service)) <= keywords
 
 
 @pytest.mark.parametrize("location", ["request", "response", "parameter", "header"])
@@ -434,6 +440,7 @@ _DIRECTIONAL_KEYWORDS = {
     "maximum": ({"maximum": 2}, {"maximum": 1}, (True, False)),
     "minItems": ({"minItems": 1}, {"minItems": 2}, (True, False)),
     "minLength": ({"minLength": 1}, {"minLength": 2}, (True, False)),
+    "minProperties": ({"minProperties": 1}, {"minProperties": 2}, (True, False)),
     "minimum": ({"minimum": 1}, {"minimum": 2}, (True, False)),
     "nullable": (
         {"type": "string", "nullable": True},

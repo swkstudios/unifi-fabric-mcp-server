@@ -1,0 +1,16 @@
+{
+  "source_revision": "08e7673a",
+  "encoding": "sha256 of UTF-8 json.dumps(steps, sort_keys=True, separators=(\",\", \":\"))",
+  "workflows": {
+    "public-release.yml": {
+      "evidence": "91bbed01861a82b6a6517577e5569bc11ca836313851bfb23b574b5e69070ebf"
+    },
+    "public-artifact-dry-run.yml": {
+      "classify": "d38859c48fadaf2e65a5244dc0dbf423651db58303e529877fb24ec821ce795e",
+      "public-artifact-dry-run": "547ae408af1e765c09042936b5d47843ebe46e3750c2d27eb97be89d4b659c89",
+      "public-tests": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "public-retransform-check": "6bf4982499adf46cb46ec81c142856fc711fbc2f1c945316849fa8cada20cc2e",
+      "release-evidence": "513bdddc13eb4f7518cf82cc49f4c50df05188cb71b944394fe09e61b085dd50"
+    }
+  }
+}

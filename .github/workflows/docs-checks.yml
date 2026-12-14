@@ -12,7 +12,7 @@ permissions:
 
 # Rendered by scripts/gen_workflow_headers.py from .github/workflow-headers.toml.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-{1}-{2}-{3}', github.workflow, github.event_name, github.sha, github.run_id) }}
+  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', 'docs-checks', github.event.pull_request.number) || format('{0}-{1}-{2}-{3}', 'docs-checks', github.event_name, github.sha, github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -36,6 +36,8 @@ jobs:
       - name: Mutation checks (no development installation)
         run: python tests/test_doc_provenance.py
       - name: External reference links
+        env:
+          DOC_LINKS_GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/check_doc_links.py
       - name: Build artifacts
         run: |
@@ -76,6 +78,8 @@ jobs:
         with:
           python-version-file: .python-version
       - run: python scripts/check_doc_links.py --report reference-report.json
+        env:
+          DOC_LINKS_GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

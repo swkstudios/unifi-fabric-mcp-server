@@ -99,5 +99,6 @@ def test_network_references_states_its_result_keys_as_claims():
     text = _flat(tool.description)
     for value in ("CLIENT", "DEVICE", "STATIC_ROUTE", "OSPF_ROUTE", "NEXT_AI", "WIFI"):
         assert value in text
-    assert "NAT_RULE or SD_WAN" in text
+    # Network 11.1.61 adds WAN to the resourceType enum.
+    assert "NAT_RULE, SD_WAN or WAN" in text
     assert len(tool.description or "") <= 2048

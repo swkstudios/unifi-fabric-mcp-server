@@ -8,6 +8,7 @@ import pytest
 
 from scripts.check_no_timeouts import (
     ALLOWLIST,
+    AWAIT_PATH,
     check_allowlist,
     repository_findings,
     scan_text,
@@ -19,12 +20,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_allowlist_contains_only_the_approved_entries():
     entries = json.loads((ROOT / ALLOWLIST).read_text())
+    # The release approval await (a source-repository workflow) raises GitHub's 360-minute
+    # job default; its entry exists exactly while that workflow does.
+    conditional = {e["path"] for e in entries if e["class"] == "platform-default-raised"}
+    assert len(conditional) <= 1
+    assert all((ROOT / path).is_file() for path in conditional)
     assert {entry["path"] for entry in entries} == {
         "Dockerfile",
         "docs/TLS.md",
         "src/unifi_fabric/code_mode.py",
+        "src/unifi_fabric/client.py",
+        *conditional,
     }
     assert [e["class"] for e in entries].count("sandbox-interpreter-cpu") == 1
+    assert [e["class"] for e in entries].count("console-pre-handoff-capacity") == 1
     assert all(
         set(entry) == {"path", "pattern", "class", "citation", "verdict", "added"}
         for entry in entries
@@ -32,18 +41,55 @@ def test_allowlist_contains_only_the_approved_entries():
     assert check_allowlist(ROOT) == []
 
 
-def test_allowlist_rejects_unrecognized_private_verdict(tmp_path):
-    entries = json.loads((ROOT / ALLOWLIST).read_text())
-    entries[0]["verdict"] = "unrecognised-verdict-for-this-class"
-    target = tmp_path / ALLOWLIST
-    target.parent.mkdir(parents=True)
+def _write_allowlist_tree(root, entries):
+    """Write ``entries`` as the allowlist of a scratch tree.
+
+    The release-await workflow is created only when its entry is listed, because that
+    entry is approved only while the workflow exists. The tree otherwise holds nothing,
+    so a failing ``check_allowlist`` can only come from the entries themselves.
+    """
+    target = root / ALLOWLIST
+    target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(entries))
-    assert check_allowlist(tmp_path)
+    workflow = root / AWAIT_PATH
+    if any(entry.get("path") == AWAIT_PATH for entry in entries):
+        workflow.parent.mkdir(parents=True, exist_ok=True)
+        workflow.write_text("jobs: {}\n")
+    elif workflow.exists():
+        workflow.unlink()
+
+
+def test_allowlist_rejects_unrecognized_verdict_on_every_entry(tmp_path):
+    entries = json.loads((ROOT / ALLOWLIST).read_text())
+    # Negative control: the shipped entries pass in this scratch tree, so the verdict
+    # edit below is the only thing that can make ``check_allowlist`` report a finding.
+    _write_allowlist_tree(tmp_path, entries)
+    assert check_allowlist(tmp_path) == []
+    for index, entry in enumerate(entries):
+        changed = {**entry, "verdict": "unrecognised-verdict-for-this-class"}
+        _write_allowlist_tree(tmp_path, [*entries[:index], changed, *entries[index + 1 :]])
+        assert check_allowlist(tmp_path) == [
+            f"{ALLOWLIST}[{index}]: entry does not match an approved exception"
+        ], entry["path"]
+    # The public-tree spellings of the recognised verdicts are accepted.
+    public = {
+        "platform-mandated-maximum": "public-platform-healthcheck",
+        "sandbox-interpreter-cpu": "public-code-mode-interpreter-cpu",
+    }
+    renamed = [{**e, "verdict": public.get(e["class"], e["verdict"])} for e in entries]
+    _write_allowlist_tree(tmp_path, renamed)
+    assert check_allowlist(tmp_path) == []
 
 
 def test_allowlist_rejects_stale_or_malformed_exceptions(tmp_path):
     (tmp_path / "docs").mkdir()
-    entries = json.loads((ROOT / ALLOWLIST).read_text())
+    # The await exception is approved only while its workflow exists; this tree has none,
+    # so it carries the unconditional entries.
+    entries = [
+        e
+        for e in json.loads((ROOT / ALLOWLIST).read_text())
+        if e["class"] != "platform-default-raised"
+    ]
     (tmp_path / ALLOWLIST).parent.mkdir(parents=True, exist_ok=True)
     (tmp_path / ALLOWLIST).write_text(json.dumps(entries))
     (tmp_path / "Dockerfile").write_text(
@@ -57,6 +103,9 @@ def test_allowlist_rejects_stale_or_malformed_exceptions(tmp_path):
     (tmp_path / "src/unifi_fabric").mkdir(parents=True)
     (tmp_path / "src/unifi_fabric/code_mode.py").write_text(
         'LIMITS = {\n    "max_feed_duration_secs": CPU_SECONDS_LIMIT,\n}\n'
+    )
+    (tmp_path / "src/unifi_fabric/client.py").write_text(
+        "import asyncio\nscope = asyncio.timeout(GUARD_CAPACITY_SECONDS)\n"
     )
     subprocess.run(  # noqa: S607 - fixed executable; no user input is passed
         ["git", "init", "--quiet"],  # noqa: S607 - fixed executable, no user input
@@ -225,14 +274,20 @@ def test_hypothesis_disabled_deadline_is_unbounded_but_other_values_are_reported
 
 def test_allowlist_rejects_a_changed_or_second_cpu_exception(tmp_path):
     entries = json.loads((ROOT / ALLOWLIST).read_text())
-    target = tmp_path / ALLOWLIST
-    target.parent.mkdir(parents=True)
-    cpu = next(e for e in entries if e["class"] == "sandbox-interpreter-cpu")
+    cpu_index = next(i for i, e in enumerate(entries) if e["class"] == "sandbox-interpreter-cpu")
+    cpu = entries[cpu_index]
+    # Negative control: the shipped entries pass here, so each edit below is what fails.
+    _write_allowlist_tree(tmp_path, entries)
+    assert check_allowlist(tmp_path) == []
+    rejected = [f"{ALLOWLIST}[{cpu_index}]: entry does not match an approved exception"]
     for change in ({"pattern": cpu["pattern"] + " "}, {"path": "src/unifi_fabric/other.py"}):
-        target.write_text(json.dumps([*entries[:-1], {**cpu, **change}]))
-        assert check_allowlist(tmp_path)
-    target.write_text(json.dumps([*entries, dict(cpu)]))
-    assert check_allowlist(tmp_path)
+        changed = [*entries[:cpu_index], {**cpu, **change}, *entries[cpu_index + 1 :]]
+        _write_allowlist_tree(tmp_path, changed)
+        assert check_allowlist(tmp_path) == rejected, change
+    _write_allowlist_tree(tmp_path, [*entries, dict(cpu)])
+    assert check_allowlist(tmp_path) == [
+        f"{ALLOWLIST}[{len(entries)}]: entry does not match an approved exception"
+    ]
 
 
 def test_scope_alarm_socket_and_pytest_timeout_caps_are_reported():

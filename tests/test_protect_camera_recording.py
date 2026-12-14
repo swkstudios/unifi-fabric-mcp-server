@@ -1,4 +1,4 @@
-"""Protect camera controls, camera WiFi and edge (on-camera) recording storage (GS3 P03).
+"""Protect camera controls, camera WiFi and edge (on-camera) recording storage.
 
 Every tool is exercised against the real ``UniFiClient`` with only the HTTP transport
 mocked: the route, method, query parameters and body sent, verbatim pass-through, binary
@@ -41,6 +41,7 @@ from unifi_fabric.client import (
 )
 from unifi_fabric.config import APIKeyConfig, Settings
 from unifi_fabric.families.protect import protect_camera_recording as pcr
+from unifi_fabric.families.protect import registrar as protect_registrar
 
 HOST = "console-p03"
 BASE = f"/v1/connector/consoles/{HOST}/proxy/protect/api"
@@ -53,9 +54,9 @@ READ_TOOLS = {
     "get_camera_lux",
     "get_camera_playback_history",
     "get_camera_wifi_networks",
-    "export_edge_recording",
 }
 WRITE_TOOLS = {
+    "export_edge_recording",  # CD-L25: prepare creates a console export job.
     "set_camera_control_enabled",
     "set_camera_door_lock",
     "reset_camera_image_settings",
@@ -110,11 +111,11 @@ CALLS: dict[str, tuple[Any, tuple[Any, ...], dict[str, Any], str, str, dict[str,
     ),
     "export_edge_recording": (
         pcr.export_edge_recording,
-        (CAMERA, "download"),
-        {"filename": "edge-export.mp4"},
+        (CAMERA, "prepare"),
+        {"filename": "edge-export.mp4", "start": START, "end": END},
         "GET",
-        f"{BASE}/edge-recording/{CAMERA}/download",
-        {"filename": "edge-export.mp4"},
+        f"{BASE}/edge-recording/{CAMERA}/prepare",
+        {"filename": "edge-export.mp4", "start": str(START * 1000), "end": str(END * 1000)},
         None,
     ),
     "set_camera_control_enabled": (
@@ -302,8 +303,11 @@ async def test_write_tools_write_and_read_tools_only_read(name):
     up = Upstream()
     await call(name, up)
     methods = {r.method for r in up.seen}
-    if name in WRITE_TOOLS and name != "set_camera_control_enabled":
-        assert methods - {"GET"}, f"{name} sent no write"
+    from unifi_fabric.read_only import is_write_request
+
+    # CD-L25: method alone does not distinguish ordinary reads from action GETs.
+    if name in WRITE_TOOLS:
+        assert any(is_write_request(r.method, str(r.url)) for r in up.seen), name
     else:
         assert methods == {"GET"}, name
 
@@ -409,8 +413,12 @@ async def test_read_bodies_are_returned_verbatim(name):
 async def test_write_results_carry_the_upstream_body_verbatim(name):
     body = {"success": True, "unknownFuture": {"kept": [1, None]}}
     result = await call(name, Upstream(body))
-    assert result["response"] == body
-    assert set(result) == {"status", "response"}
+    if name == "export_edge_recording":  # CD-L25: write-class, verbatim job response.
+        assert result == body
+        assert set(result) == set(body)
+    else:
+        assert result["response"] == body
+        assert set(result) == {"status", "response"}
 
 
 async def test_delete_recordings_has_the_status_response_shape():
@@ -877,13 +885,13 @@ async def test_wifi_setup_dry_run_masks_the_password_only_under_opt_in(monkeypat
 
 def _registered() -> dict[str, Any]:
     mcp = FastMCP("p03-test")
-    pcr.register(mcp, lambda: (None, None))
+    protect_registrar.register_2(mcp, lambda: (None, None))
     res = mcp.list_tools()
     tools = asyncio.run(res) if inspect.isawaitable(res) else res
     return {t.name: t for t in tools}
 
 
-def test_register_adds_exactly_the_eighteen_tools():
+def test_register_adds_exactly_the_seventeen_tools():
     assert set(_registered()) == READ_TOOLS | WRITE_TOOLS
 
 
@@ -925,7 +933,25 @@ def test_write_descriptions_state_consequence_and_dry_run_preview():
     for name in WRITE_TOOLS:
         desc = tools[name].description
         assert "Consequence:" in desc, name
-        assert "returns a dry-run preview" in desc, name
+        # CD-L25: export preparation documents the full preview object explicitly.
+        assert "returns a dry-run preview" in desc or (
+            name == "export_edge_recording"
+            and all(
+                part in desc
+                for part in (
+                    "dry-run policy",
+                    '"dry_run"',
+                    "dryRun",
+                    "sent",
+                    "message",
+                    "preview",
+                    "method",
+                    "path",
+                    "params",
+                    "body",
+                )
+            )
+        ), name
         assert "simulat" not in desc.lower(), name
     for name in ("reformat_edge_storage", "delete_recordings", "transfer_camera_management"):
         assert "irreversible" in tools[name].description, name
@@ -973,23 +999,27 @@ async def test_nvr_mac_selector_grammar_fails_before_any_request(bad):
     assert up.seen == []
 
 
-async def test_edge_export_prepare_executes_in_read_only_and_dry_run(monkeypatch):
+async def test_edge_export_prepare_refused_in_read_only_and_previewed_in_dry_run(monkeypatch):
     monkeypatch.setenv("UNIFI_WRITE_POLICY", "deny")
     up = Upstream()
-    await run(up, pcr.export_edge_recording, CAMERA, "prepare")
-    assert len(up.seen) == 1
-    assert up.seen[0].method == "GET" and up.seen[0].url.path.endswith("/prepare")
+    from unifi_fabric.read_only import ReadOnlyModeError, is_write_request
+
+    # CD-L25: a prepare GET is a write, even though configuration is unchanged.
+    with pytest.raises(ReadOnlyModeError, match="GET refused"):
+        await run(up, pcr.export_edge_recording, CAMERA, "prepare")
+    assert len(up.seen) == 0
+    assert not any(is_write_request(req.method, str(req.url)) for req in up.seen)
     monkeypatch.setenv("UNIFI_WRITE_POLICY", "dry-run")
     up = Upstream()
-    await run(up, pcr.export_edge_recording, CAMERA, "prepare")
-    assert len(up.seen) == 1
-    assert up.seen[0].method == "GET" and up.seen[0].url.path.endswith("/prepare")
+    result = await run(up, pcr.export_edge_recording, CAMERA, "prepare")
+    assert len(up.seen) == 0
+    assert result["preview"]["method"] == "GET" and result["preview"]["path"].endswith("/prepare")
 
 
-def test_edge_export_prepare_is_annotated_read_only():
+def test_edge_export_prepare_is_annotated_as_write():
     assert (
         _registered()["export_edge_recording"].annotations.model_dump(by_alias=True)["readOnlyHint"]
-        is True
+        is False  # CD-L25
     )
 
 

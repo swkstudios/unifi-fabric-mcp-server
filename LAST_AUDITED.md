@@ -10,10 +10,10 @@ baseline.
 
 | Surface | Audited version | Audit date | Notes |
 |---------|-----------------|------------|-------|
-| Network Integration API | 11.0.97 | 2026-11-03 | All implemented endpoints verified against spec |
-| Protect | 7.3.74 | 2026-11-03 | All implemented endpoints verified against spec |
+| Network Integration API | 11.1.61 | 2026-12-06 | Every operation compared with the audited 11.0.97: firewall policy bodies add the source DOMAIN filter and network references add WAN, both documented; six new hotspot guest operations have no typed tool yet and are reachable through the connector relay |
+| Protect | 7.4.114 | 2026-12-06 | Every operation compared with the audited 7.4.102: external arm profile writes add `pin_codes` (documented; read back as `has_pin`); the added read fields (arm profile PIN flags, fob keypad indicators) are returned unchanged |
 | InnerSpace | 1.3.23 | 2026-10-07 | GET surface fully covered; write surface absent from published spec |
-| Carrier Fabric | 1.0.0 | 2026-10-07 | Spec-conformance only — not testable against live hardware |
+| Carrier Fabric | 1.0.0 (archived pin) | 2026-10-07 | Removed from Ubiquiti's published index (observed 2026-12-03); checked against the committed last-published copy; not live-verified |
 | Site Manager | 1.0.0 | 2026-10-07 | Stable `/v1/` surface; EA (`/ea/`) endpoints listed below as unaudited |
 | Mobility | 1.0.0 | 2026-10-07 | All implemented endpoints verified against spec |
 

@@ -72,10 +72,12 @@ WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 #: a NEW endpoint on a covered service is flagged as an unimplemented capability.
 #:
 #: InnerSpace is declared in full — its published v1.3.23 surface is exactly six GET
-#: endpoints, all read-only, and our five list/get tools plus ``get_innerspace_project``
-#: cover every one. Services without an entry here are still fully drift-checked (version,
-#: new/changed/removed endpoints, new-service); they simply are not yet annotated with an
-#: implemented/unimplemented verdict. Extend this map as typed coverage is added.
+#: endpoints, all read-only, and six tools cover them one each: ``get_innerspace_project``,
+#: the four ``list_innerspace_*`` tools (floor plans, access points, switches, inventory)
+#: and ``get_innerspace_asset``. Services without an entry here are still fully
+#: drift-checked (version, new/changed/removed endpoints, new-service); they simply are not
+#: yet annotated with an implemented/unimplemented verdict. Extend this map as typed
+#: coverage is added.
 SPEC_COVERAGE: dict[str, frozenset[str]] = {
     "innerspace": frozenset(
         {
@@ -163,6 +165,11 @@ def strip_example_annotations(value: object, parent_key: str | None = None) -> o
     enum/const/default values remain literal data, so a property named ``example`` and
     an enum object containing that key are never mistaken for annotations.
 
+    What a key means is decided by its position, never by its spelling alone: the
+    members of a name map are user-chosen names, and the object under each name starts
+    again as an ordinary object. A schema property called ``content`` or ``headers`` is
+    therefore a schema, whose ``example`` is an annotation and is removed.
+
     Iterate rather than recurse: public specs can legitimately exceed Python's recursion
     limit through nested Link Objects or schema property maps.
     """
@@ -178,14 +185,16 @@ def strip_example_annotations(value: object, parent_key: str | None = None) -> o
                 if not in_name_map and key in _EXAMPLE_ANNOTATIONS:
                     continue
                 literal = not in_name_map and key in _EXAMPLE_LITERAL_VALUES
+                # A name-map member's key is a name: what it holds is not that keyword.
+                position = None if in_name_map else str(key)
                 if isinstance(child, Mapping) and not literal:
                     copied: object = {}
                     target[key] = copied
-                    pending.append((child, copied, str(key)))
+                    pending.append((child, copied, position))
                 elif isinstance(child, list) and not literal:
                     copied = []
                     target[key] = copied
-                    pending.append((child, copied, str(key)))
+                    pending.append((child, copied, position))
                 else:
                     target[key] = child
         elif isinstance(source, list) and isinstance(target, list):
@@ -426,6 +435,7 @@ SUPPORTED_KEYWORDS = frozenset(
         "maximum",
         "minItems",
         "minLength",
+        "minProperties",
         "minimum",
         "nullable",
         "oneOf",
@@ -1395,6 +1405,7 @@ class ServiceSpec:
     endpoint_contracts: dict[str, object] = field(default_factory=dict)
     info_version: str | None = None
     raw_document: object = None
+    archived: dict[str, str] | None = None
 
 
 def build_service_spec(name: str, version: str, spec_url: str, openapi_doc: object) -> ServiceSpec:
@@ -1444,6 +1455,7 @@ def snapshot_to_dict(snapshot: SpecSnapshot) -> dict:
                 "endpoints": dict(sorted(spec.endpoints.items())),
                 "endpoint_contracts": dict(sorted(spec.endpoint_contracts.items())),
                 "info_version": spec.info_version,
+                **({"archived": spec.archived} if spec.archived is not None else {}),
                 **({"raw_document": spec.raw_document} if spec.raw_document is not None else {}),
             }
             for name, spec in sorted(snapshot.services.items())
@@ -1469,6 +1481,15 @@ def snapshot_from_dict(payload: object) -> SpecSnapshot:
         contracts = body.get("endpoint_contracts", {})
         if not isinstance(contracts, Mapping):
             raise ValueError(f"service {name!r} has non-object endpoint_contracts")
+        archive = body.get("archived")
+        if archive is not None and (
+            not isinstance(archive, Mapping)
+            or any(
+                not isinstance(archive.get(k), str) or not archive[k].strip()
+                for k in ("since", "verdict", "evidence")
+            )
+        ):
+            raise ValueError(f"service {name!r} has invalid archive disposition")
         services[str(name).lower()] = ServiceSpec(
             name=str(name).lower(),
             version=str(body.get("version", "")),
@@ -1476,6 +1497,7 @@ def snapshot_from_dict(payload: object) -> SpecSnapshot:
             endpoints={str(k): str(v) for k, v in endpoints.items()},
             endpoint_contracts={str(k): v for k, v in contracts.items()},
             raw_document=_copy_json(body.get("raw_document")),
+            archived=dict(archive) if archive is not None else None,
             info_version=(
                 str(body["info_version"]) if body.get("info_version") is not None else None
             ),
@@ -1519,6 +1541,8 @@ class ServiceDiff:
     service_added: bool = False
     service_removed: bool = False
     info_version: str | None = None
+    archived_absent: bool = False
+    archived_reappeared: bool = False
 
     @property
     def version_changed(self) -> bool:
@@ -1556,6 +1580,7 @@ class ServiceDiff:
             or self.version_changed
             or self.service_added
             or self.service_removed
+            or self.archived_reappeared
         )
 
     def _by_kind(self, kind: str) -> list[EndpointFinding]:
@@ -2198,6 +2223,22 @@ def diff_service(
 ) -> ServiceDiff:
     """Diff one service's baseline spec against its current spec."""
     implemented = (coverage or SPEC_COVERAGE).get(name, frozenset())
+    if old and old.archived and new is None:
+        return ServiceDiff(
+            name=name,
+            old_version=old.version,
+            new_version=None,
+            console_version=console_version,
+            archived_absent=True,
+        )
+    if old and old.archived and new is not None and not new.archived:
+        return ServiceDiff(
+            name=name,
+            old_version=old.version,
+            new_version=new.version,
+            console_version=console_version,
+            archived_reappeared=True,
+        )
     try:
         findings = _endpoint_findings(old, new, implemented)
     except RecursionError:
@@ -2278,14 +2319,27 @@ class SpecDriftReport:
 
     def summary(self) -> str:
         if self.is_clean:
-            n = len(self.service_diffs)
+            n = sum(not d.archived_absent for d in self.service_diffs)
             head = f"spec in sync: {n} published service(s) match the recorded baseline."
-            gap_lines = [*self._spec_version_lines(), *self._console_gap_lines()]
+            gap_lines = [
+                *[
+                    f"  [{d.name}] ARCHIVED_SERVICE v{d.old_version} absent from index"
+                    for d in self.service_diffs
+                    if d.archived_absent
+                ],
+                *self._spec_version_lines(),
+                *self._console_gap_lines(),
+            ]
             return "\n".join([head, *gap_lines]) if gap_lines else head
         lines = [
             f"SPEC DRIFT: {len(self.drifted)} of {len(self.service_diffs)} service(s) drifted."
         ]
         for d in sorted(self.drifted, key=lambda x: x.name):
+            if d.archived_reappeared:
+                lines.append(
+                    f"  [{d.name}] ARCHIVED_SERVICE reappeared in root index; review required."
+                )
+                continue
             if d.service_added:
                 lines.append(
                     f"  [{d.name}] NEW SERVICE in root index (v{d.new_version}) — "
@@ -2316,6 +2370,11 @@ class SpecDriftReport:
             for f in d.removed_endpoints:
                 tag = " (BREAKAGE: implemented)" if f.breakage else ""
                 lines.append(f"      REMOVED  {f.endpoint}{tag}")
+        lines.extend(
+            f"  [{d.name}] ARCHIVED_SERVICE v{d.old_version} absent from index"
+            for d in self.service_diffs
+            if d.archived_absent
+        )
         lines.extend(self._spec_version_lines())
         lines.extend(self._console_gap_lines())
         return "\n".join(lines)

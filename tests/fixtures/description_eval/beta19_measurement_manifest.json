@@ -1,0 +1,198 @@
+{
+  "model": "claude-haiku-5-5",
+  "cli_version": "2.1.326",
+  "protocol_sha256": "0d8bad74633a691c99f4752af8e9754a9b346981827ffb941e8b333b83f08dd8",
+  "before_protocol_sha256": "a0de4573bec3e702f0ad3b54df7dc0cb44266029c5922ab7a3b5360fd39a879b",
+  "after_protocol_sha256": "0d8bad74633a691c99f4752af8e9754a9b346981827ffb941e8b333b83f08dd8",
+  "tasks_sha256": "2478907676e4e93ce6f9f1b833418d70f3ea826aee7972960c1c3cdc193b3225",
+  "before_source": "64a30f103dbe4dc8966c47bd96aa8ecd31729f34",
+  "before_catalog_sha256": "e4050241e778be53f482da90fa9f69a8b5f4aa947155f5d295e8ee9bca032109",
+  "after_source": "199fc35d915fbe2e6e933f7059bd8778e8c436e8",
+  "after_source_dirty": false,
+  "after_catalog_sha256": "fcd079bf7af785eff1e2d0082cff2f988bc9d6be0f8326ad23558b5acc00b88d",
+  "validated_source_head": "199fc35d915fbe2e6e933f7059bd8778e8c436e8",
+  "runs": 3,
+  "main_tasks": 120,
+  "supplemental_tasks": 17,
+  "modes_measured": [
+    "full"
+  ],
+  "method": "One fresh full-mode wave on the clean measured source. Historical search and degraded-control outcomes were not remeasured and are not same-protocol comparisons.",
+  "scores": {
+    "main": {
+      "tool": [
+        119,
+        119,
+        117
+      ],
+      "args": [
+        116,
+        118,
+        116
+      ]
+    },
+    "supplemental": {
+      "tool": [
+        17,
+        17,
+        16
+      ],
+      "args": [
+        14,
+        14,
+        13
+      ]
+    }
+  },
+  "main_selection_losses": [
+    {
+      "id": "t025",
+      "mode": "full",
+      "expected_tool": "get_nvr",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "get_nvr",
+        "get_nvr",
+        "get_nvr"
+      ],
+      "after_tool": 2,
+      "after_args": 2,
+      "after_chose": [
+        "get_nvr",
+        "get_nvr",
+        "get_protect_bootstrap"
+      ]
+    },
+    {
+      "id": "t030",
+      "mode": "full",
+      "expected_tool": "create_site",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "create_site",
+        "create_site",
+        "create_site"
+      ],
+      "after_tool": 2,
+      "after_args": 2,
+      "after_chose": [
+        "create_site",
+        "create_site",
+        "rename_site"
+      ]
+    }
+  ],
+  "main_argument_repeat_drops": [
+    {
+      "id": "t025",
+      "mode": "full",
+      "expected_tool": "get_nvr",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "get_nvr",
+        "get_nvr",
+        "get_nvr"
+      ],
+      "after_tool": 2,
+      "after_args": 2,
+      "after_chose": [
+        "get_nvr",
+        "get_nvr",
+        "get_protect_bootstrap"
+      ]
+    },
+    {
+      "id": "t030",
+      "mode": "full",
+      "expected_tool": "create_site",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "create_site",
+        "create_site",
+        "create_site"
+      ],
+      "after_tool": 2,
+      "after_args": 2,
+      "after_chose": [
+        "create_site",
+        "create_site",
+        "rename_site"
+      ]
+    },
+    {
+      "id": "t079",
+      "mode": "full",
+      "expected_tool": "get_site_dpi_usage",
+      "before_tool": 2,
+      "before_args": 2,
+      "before_chose": [
+        "query_traffic_flows",
+        "get_site_dpi_usage",
+        "get_site_dpi_usage"
+      ],
+      "after_tool": 3,
+      "after_args": 1,
+      "after_chose": [
+        "get_site_dpi_usage",
+        "get_site_dpi_usage",
+        "get_site_dpi_usage"
+      ]
+    },
+    {
+      "id": "t085",
+      "mode": "full",
+      "expected_tool": "list_protect_events",
+      "before_tool": 3,
+      "before_args": 2,
+      "before_chose": [
+        "list_protect_events",
+        "list_protect_events",
+        "list_protect_events"
+      ],
+      "after_tool": 3,
+      "after_args": 1,
+      "after_chose": [
+        "list_protect_events",
+        "list_protect_events",
+        "list_protect_events"
+      ]
+    }
+  ],
+  "completed_at": {
+    "main": "2026-11-17T15:35:33.542181+00:00",
+    "supplemental": "2026-11-17T15:35:56.596947+00:00"
+  },
+  "previous_measurement": {
+    "after_source": "112614781636dd2070ed171c44656b5019683403",
+    "after_catalog_sha256": "c4cd68e24a04b7835c9c85183c8fcb5d5bb12587cb12568a989dbbcfb67a88a0",
+    "owner_supplemental_disposition": {
+      "decision": "accepted as run-to-run variance",
+      "recorded_at": "2026-11-17T12:55:00Z",
+      "authority": "owner decision",
+      "detail": "One of three added001 repeats selected disarm_external_arm_profile instead of arm_external_arm_profile; both descriptions match the prior measured catalog. Main aggregate meets the original P19 baseline; discovery is 1615/1672 against a 1613 floor. Disclose in the pull request body."
+    }
+  },
+  "owner_variance_disposition": {
+    "policy": "Single-repeat selection losses accepted when involved served entries match the prior measured catalog, the main aggregate meets the original baseline, and discovery meets its floor.",
+    "main": {
+      "task": "t030",
+      "expected": "create_site",
+      "selected_once": "rename_site",
+      "involved_entries_match_prior_catalog": true
+    },
+    "supplemental": {
+      "task": "added001",
+      "expected": "arm_external_arm_profile",
+      "selected_once": "disarm_external_arm_profile",
+      "involved_entries_match_prior_catalog": true
+    },
+    "discovery_hits": 1615,
+    "discovery_queries": 1672,
+    "discovery_floor": 1613,
+    "disclosure": "Both single-repeat selections are disclosed; no per-task parity is claimed."
+  }
+}

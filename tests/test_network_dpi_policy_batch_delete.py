@@ -25,7 +25,9 @@ from unifi_fabric import server
 from unifi_fabric._read_only_audit import derive_write_tools
 from unifi_fabric.client import RateLimitError, UniFiClient, UniFiConnectionError, UniFiHTTPError
 from unifi_fabric.config import APIKeyConfig, Settings
+from unifi_fabric.families.firewall import registrar as firewall_registrar
 from unifi_fabric.families.network import network_dpi_policy as lane
+from unifi_fabric.families.network import registrar as network_registrar
 
 
 @pytest.fixture(autouse=True)
@@ -418,6 +420,49 @@ async def test_a_failing_policy_delete_raises_naming_what_was_and_was_not_done(r
     assert console.present == [IDS[1], "keep-me"]
 
 
+@pytest.mark.parametrize("failure", ["connect", "guarded-refusal"])
+async def test_served_policy_batch_second_delete_failure_keeps_prior_deletion(
+    monkeypatch, registry, failure
+):
+    from fastmcp import Client
+
+    from unifi_fabric.client import UNSENT_META_KEY, WriteNotSentError
+
+    console = FakeIntegration()
+    errors = {
+        "connect": "synthetic second delete connect failure",
+        "guarded-refusal": "synthetic second delete send authority is busy",
+    }
+
+    def handler(request):
+        if request.method == "DELETE" and request.url.path.endswith("/" + IDS[1]):
+            console.requests.append(request)
+            if failure == "guarded-refusal":
+                raise WriteNotSentError(errors[failure])
+            raise httpx.ConnectError(errors[failure], request=request)
+        return console(request)
+
+    monkeypatch.setenv("UNIFI_TOOL_MODE", "full")
+    async with real_key_client(handler, monkeypatch), Client(server.mcp, mode="legacy") as mcp:
+        monkeypatch.setattr(server, "_registry", registry)
+        result = await mcp.call_tool(
+            POLICIES, {"host": "my-console", "site": "Default", "ids": IDS}, raise_on_error=False
+        )
+
+    assert result.is_error
+    assert UNSENT_META_KEY not in (result.meta or {})
+    text = result.content[0].text
+    assert errors[failure] in text
+    assert f"Deleted before this failure: ['{IDS[0]}']" in text
+    assert f"failed/uncertain: ['{IDS[1]}']" in text
+    assert console.present == [IDS[1], "keep-me"]
+    assert [(r.method, r.url.path.rsplit("/", 1)[-1]) for r in console.requests] == [
+        ("DELETE", IDS[0]),
+        ("DELETE", IDS[1]),
+        ("GET", IDS[0]),
+    ]
+
+
 async def test_a_single_failing_policy_delete_raises_the_upstream_error_as_is(registry):
     c, transport = real_client(FakeIntegration())
     async with transport:
@@ -575,7 +620,7 @@ async def test_members_group_unusual_fields_reach_upstream_and_error_is_preserve
         resolve_site_slug=AsyncMock(return_value="default"),
     )
     mcp = FastMCP("members-group-contract")
-    lane.register(mcp, lambda: (c, reg))
+    network_registrar.register_13(mcp, lambda: (c, reg))
     args = {"host": "my-console", "site": "Default", "group": body}
     if name.startswith("update"):
         args["group_id"] = "g1"
@@ -668,7 +713,7 @@ async def test_empty_policy_batch_is_accepted_without_any_request(registry, dry_
         result = await lane._batch_delete_firewall_policies(
             c, registry, "my-console", "Default", []
         )
-    assert result["deleted"] is (not dry_run)
+    assert result["deleted"] is False
     assert result["response"] == []
     assert "no writes" in result["message"].lower()
     assert not {"verified", "noOp"} & result.keys()
@@ -685,7 +730,7 @@ async def test_empty_batch_never_addresses_or_removes_an_existing_record(tool, r
     c, transport = real_client(console)
     async with transport:
         result = await IMPLS[tool](c, registry, "my-console", "Default", [])
-    assert result["deleted"] is (collection is None)
+    assert result["deleted"] is False
     if collection:
         assert console.requests == []
         assert len(console.rows) == 2
@@ -735,7 +780,7 @@ async def test_registered_empty_policy_dry_run_never_claims_deletion(registry):
     console = FakeIntegration()
     client, transport = real_client(console, dry_run=True)
     mcp = FastMCP("empty-policy-dry-run")
-    lane.register(mcp, lambda: (client, registry))
+    firewall_registrar.register_2(mcp, lambda: (client, registry))
     tools = {tool.name: tool for tool in await mcp.list_tools()}
     async with transport:
         result = await tools[POLICIES].fn(host="my-console", site="Default", ids=[])
@@ -767,7 +812,7 @@ async def test_policy_batch_retains_rate_limit_class_status_and_truthful_progres
     client, transport = real_client(handler)
     if registered:
         mcp = FastMCP("policy-batch-rate-limit")
-        lane.register(mcp, lambda: (client, registry))
+        firewall_registrar.register_2(mcp, lambda: (client, registry))
         tools = {tool.name: tool for tool in await mcp.list_tools()}
         invoke = tools[POLICIES].fn
     else:

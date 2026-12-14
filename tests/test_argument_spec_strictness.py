@@ -20,6 +20,7 @@ from tests import test_cross_tool_invariants as cti
 from tests import tool_args
 from tests import upstream_harness as uh
 from tests._tool_catalog import lazy_parametrize
+from unifi_fabric.write_body import NO_FIELDS
 
 #: Arguments forwarded verbatim as an upstream ``filter`` query parameter (the Network
 #: Integration list operations' ``filter``; get_site_inventory's device / client filter).
@@ -101,4 +102,7 @@ async def test_clear_fields_empty_list_alone_is_the_empty_update_refusal(monkeyp
     with pytest.raises(ToolError) as exc:
         await _call(monkeypatch, name, up, args=args)
     assert "selects nothing" not in str(exc.value), exc.value
+    # The one empty-update refusal (``require_update_fields``), not some other ToolError.
+    assert NO_FIELDS in str(exc.value), exc.value
+    assert "pass at least one subscriber" in str(exc.value), exc.value
     assert not up.writes()

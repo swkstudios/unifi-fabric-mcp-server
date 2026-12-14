@@ -8,13 +8,14 @@ is [llms.txt](llms.txt); the tool-change recipe is [docs/AI-CHANGES.md](docs/AI-
 
 - Never edit a generated file by hand ([generated paths](docs/AI-CHANGES.md#generated-files-sources-outputs-and-checks)); run its generator.
 - Do not add runtime filtering, redaction or field-stripping to tool responses ([pass-through invariant](#pass-through-invariant-do-not-break-this)).
+- Before you change a tool or a helper, apply the [build rules](docs/AI-CHANGES.md#build-rules) to it and to its class siblings.
 - Do not remove or rename a tool, change the `UNIFI_` prefix, or change the entry point name ([What not to touch](#what-not-to-touch)).
 - Do not edit `CHANGELOG.md` or any released section; add one `changelog.d` fragment ([Changelog discipline](#changelog-discipline)).
 - Tests never read real credentials; keep the hermetic fixture ([Testing](#testing)).
-- Do not push until `scripts/prepush.sh` prints its pass line for the exact head ([push gate](#priority-and-workflow-rules)).
+- Before a push, run ruff on the files you changed and the tests that cover the change, by name; the full suite runs in CI ([local gate](#priority-and-workflow-rules)).
 - Never print or commit a credential value.
 
-Official-only catalog: with `UNIFI_EXCLUDE=unofficial,source:relay` 194 tools remain and 604 are excluded. `unofficial` removes every tool whose primary API source is private; `source:relay` removes the generic `fabric_connector_*` relays, which `unofficial` alone keeps and which can reach private routes ([official-only catalog](docs/CONFIGURATION.md#official-only-catalog)).
+Official-only catalog: with `UNIFI_EXCLUDE=unofficial,source:relay` 208 tools remain and 613 are excluded. `unofficial` removes every tool whose primary API source is private; `source:relay` removes the generic `fabric_connector_*` relays, which `unofficial` alone keeps and which can reach private routes ([official-only catalog](docs/CONFIGURATION.md#official-only-catalog)).
 
 Tools using console-internal paths depend on routes Ubiquiti can restrict without notice. `UNIFI_EXCLUDE=unofficial` alone excludes those tools but retains generic relays; use `UNIFI_EXCLUDE=unofficial,source:relay` for the official-only API profile.
 
@@ -46,7 +47,7 @@ These commands change nothing and need no commit. Run the ones that match what y
 .venv/bin/python -m pytest tests/test_<module>.py -n 4 -q   # the test files for the modules you touched
 ```
 
-A failing `--check` names the generator to run (see the [generator table](docs/AI-CHANGES.md#generated-files-sources-outputs-and-checks)). `scripts/prepush.sh` stays the push gate: it needs a commit and is described under [Testing](#testing).
+A failing `--check` names the generator to run (see the [generator table](docs/AI-CHANGES.md#generated-files-sources-outputs-and-checks)). Run project CI on its runners; locally, use changed-file lint and targeted tests.
 
 ## What this repo is
 
@@ -106,6 +107,8 @@ the whole catalog), `UNIFI_FAMILY_ALLOW` limits the catalog to the listed famili
 removes families (`family:<id>`), single tools (`tool:<name>`), tools by API source selector (`source:<selector>`)
 and every unofficial tool (`unofficial`).
 
+Client-side navigation that works in both modes, with an executable read-only helper: [docs/TOOL-USAGE.md](docs/TOOL-USAGE.md#calling-tools-in-either-mode-from-a-client).
+
 <!-- BEGIN GENERATED: code-mode -->
 `UNIFI_TOOL_MODE=codemode` (opt-in, experimental) advertises 3 tools: `describe_tool`, `execute`, `search_tools`. `execute` runs one Python script in a sandbox with no credentials, environment, network, filesystem or process access; inside it, `call_tool` reaches the enabled read tools only and every write is refused, whatever the write policy and its exceptions say. Code Mode is an opt-in, read-only experimental feature. It may change without a deprecation cycle. There is no compatibility promise for execute()'s schema or output shape until graduation. Limits and refusal codes: [docs/CONFIGURATION.md](docs/CONFIGURATION.md#code-mode-experimental).
 <!-- END GENERATED -->
@@ -121,39 +124,31 @@ lists them per tool.
 
 ```
 src/unifi_fabric/
-  server.py       : FastMCP app, lifespan setup, the core @mcp.tool() definitions and the registration of every tools/ module
+  server.py       : composition only: FastMCP app, transport and lifespan, the shared policy middleware, and registration of every family through the explicit loader map; it defines no tool
+  catalog/        : loaders.py (the explicit loader map, one step per register function, in tools/list order), membership.py (the explicit inventory: each tool's family and step), the typed catalog and its inventory check
   client.py       : UniFiClient: async HTTP client (httpx) for api.ui.com; the single chokepoint for every upstream call (read-only, area opt-outs, dry-run, audit)
   config.py       : Settings (pydantic-settings, UNIFI_*) and MCPTransportSettings (MCP_*), env var loading and validation
   registry.py      — Lazy-load host/site cache with per-key TTL (MSP support)
   discovery.py    : discovery mode: the five meta-tools and the search index
-  families.py, api_sources.py: tool families and API-source selectors (UNIFI_FAMILY_ALLOW, UNIFI_EXCLUDE)
+  api_sources.py, policy.py: API-source selectors and the exposure grammar (UNIFI_FAMILY_ALLOW, UNIFI_EXCLUDE)
   read_only.py, read_only_tools.py, switches.py: UNIFI_WRITE_POLICY and UNIFI_WRITE_EXCEPTIONS
   secret_scrub.py, redaction.py: the server's own secret scrub and the opt-in UNIFI_REDACT_SECRETS masking
   audit.py, audit_chain.py: the audit stream and its opt-in tamper-evident hash chain (UNIFI_AUDIT_CHAIN)
   audit_verify.py : the offline chain verifier (unifi-fabric-audit-verify); stdlib only, never imported by the server
   transport_security.py: HTTP auth, Host and Origin checks, OAuth write scope
   tool_annotations.py: the four MCP hints, derived from source
-  tools/          : Tool modules, each with a register(mcp, deps_fn) function, grouped by product and task:
-    site_manager.py, site_admin.py, aggregation.py, clients.py, client_records.py,
-    device_mgmt.py, device_commands.py, device_radios.py, scheduled_tasks.py, system_log.py,
-    network.py and the network_*.py modules (clients and guests, controller admin and insights,
-    DPI policy, mobile WAN, NAT/QoS/traffic, routing and topology, security diagnostics,
-    switching and power, VPN and DNS, Wi-Fi radio, device operations, ProAV sandbox),
-    firewall_proxy.py, network_services_proxy.py, hotspot.py, vpn.py, vpn_clients.py,
-    radius_profiles.py, statistics.py, matter.py, recognition.py, protect.py and the
-    protect_*.py modules (camera recording, device lifecycle, events and cases, PTZ and doorbell,
-    recognition search, users and assets, automation and backup, private API),
-    innerspace.py, innerspace_internal.py, placement_snapshot.py, carrier_fabric.py, mobility.py,
-    connector.py       : helpers of the generic Fabric connector relay (the fabric_connector_* tools are defined in server.py; not a register() module)
-    site_config.py      — site configuration CRUD on the controller UI routes (user groups, static routes, RADIUS accounts on v2 radius/users batch routes, AP groups, port profile and Dynamic DNS create/delete)
-    _history_common.py  — shared epoch-unit / host-error helpers (not a tool module)
-    _pagination.py, _continuation.py, _number_window.py: shared list-drain, paging-window and resume helpers for complete result sets across paginated endpoints (not tool modules)
-    _results.py         — shared write-tool result shapes (delete results carry the upstream body; not a tool module)
-    _classic_objects.py — shared Classic networkconf / v2 device-tag route and id-resolution helpers for writes the Integration API does not serve (not a tool module)
+  families/<id>/  : the tool code, one directory per family; families/__init__.py reads the family and module indexes from catalog/membership.py (carrier, clients, connector, devices, firewall, hotspot, innerspace, mobility, network, protect, site_manager, statistics, vpn):
+    registrar.py   : the @mcp.tool() wrappers (names, annotations, docstrings, signatures) in register(mcp, deps_fn) / register_<n>(mcp, deps_fn); each calls its handler
+    handlers.py, schemas.py: the handler index and the input schemas (not every family has every file)
+    <module>.py    : the tool logic, grouped by product and task, for example network/network_wifi_radio.py, protect/protect_ptz_doorbell.py, devices/device_commands.py,
+                     innerspace/placement_snapshot.py, vpn/radius_profiles.py, statistics/system_log.py, network/site_config.py (site configuration CRUD on the controller UI routes)
+    connector/connector.py: helpers of the generic Fabric connector relay; the fabric_connector_* tool wrappers are in connector/registrar.py (connector.py is not a register() module)
+  shared_shapes/  : code two or more families use, kept outside every family directory so a disabled family is never imported: _pagination.py, _continuation.py, _number_window.py (list-drain, paging-window and resume helpers),
+                    _results.py (write-tool result shapes), _classic_objects.py (Classic networkconf and v2 device-tag route and id-resolution helpers), _history_common.py (epoch-unit and host-error helpers); none is a tool module
 tests/            : pytest + respx tests, one or more test files per tool module
 Dockerfile         — Production container (python:3.12-slim-bookworm, digest-pinned)
 requirements-runtime.lock — Runtime-only locked dependencies with hashes (the image, the Homebrew formula)
-requirements.lock  — Development lock (runtime plus the `dev` extra): CI, test-locked and the dev venv
+requirements.lock  — Development lock (runtime plus the `dev` extra): CI's install-proof job and the dev venv
 pyproject.toml     — Hatchling build, deps, ruff + pytest config
 ```
 
@@ -176,8 +171,8 @@ per-tool `deny` or `dry-run` entries; the strictest applies), `UNIFI_TOOL_MODE`,
 
 ## Key conventions
 
-- Tools are registered with `@mcp.tool()` decorators, in `server.py` or inside a `tools/` module's `register(mcp, deps_fn)`.
-- Tool logic that needs HTTP calls uses helper functions from the `tools/` modules, receiving `client` and `registry` from `_require()`.
+- Tools are registered with `@mcp.tool()` decorators inside a family's `registrar.py`, in `register(mcp, deps_fn)` or `register_<n>(mcp, deps_fn)`; the server runs every such function through the explicit loader map (`catalog/loaders.py`), and `server.py` itself defines no tool.
+- Tool logic that needs HTTP calls lives in the family's modules under `families/<id>/` (shared helpers in `shared_shapes/`), receiving `client` and `registry` from `server._require()` through `deps_fn`.
 - The registry resolves host/site names to IDs so tools accept human-readable names.
 - Multi-key MSP support: each API key gets independent cache entries in the registry.
 - Python 3.12+ required. Ruff for linting (E, F, I, W, B, S, ANN, UP rules). Line length 100.
@@ -203,8 +198,8 @@ See README.md for stateless design rationale. Do not add mandatory file-based lo
 All of the following run in GitHub Actions (`.github/workflows/ci.yml`) and must pass
 before merge. Branch protection may require only a subset of the checks, and a red
 check that is not required does not disable the merge button or auto-merge: do not
-merge until every check that ran is green. What to run locally before pushing is in
-[Mandatory local test before push](#priority-and-workflow-rules):
+merge until every check that ran is green. Run project checks on CI runners. Optional changed-file checks are listed in
+[Changed-file checks](#priority-and-workflow-rules):
 
 - `ruff check src/ tests/ scripts/ .github/scripts/ tools/` — linting (E, F, I, W, B, S, ANN, UP rules)
 - `ruff format --check src/ tests/ scripts/ .github/scripts/ tools/` — formatting
@@ -213,8 +208,7 @@ merge until every check that ran is green. What to run locally before pushing is
 
 - `mypy src/unifi_fabric --ignore-missing-imports` — type checking
 - `pytest tests/ -v --cov=src/unifi_fabric --cov-fail-under=97` — full suite with 97% coverage
-  gate. CI runs it; locally run only the targeted files, because the full local run is the
-  opt-in, advisory `scripts/prepush.sh --full` (see [Testing](#testing))
+  gate. Run it on CI; locally run only targeted test files.
 - `python3 scripts/gen_tools_doc.py --check` — `docs/TOOLS.md` must be current with the runtime
 - `python3 scripts/gen_catalog_figures.py --check`: the README and CHANGELOG catalog sizes and tool counts must match the runtime
 - `python3 scripts/check_markdown.py`, `tests/test_readme_catalog_size.py` and `tests/test_discovery_accuracy.py`: also in the `docs` job
@@ -222,37 +216,13 @@ merge until every check that ran is green. What to run locally before pushing is
 - `python3 .github/scripts/check_fixtures_sanitization.py` — synthetic-data assertion on fixtures
 - `changelog-check` (the `changelog-check` job in `.github/workflows/ci.yml`) — PRs that modify `src/` must carry
   a valid `changelog.d` fragment, unless they are a release PR folding fragments into `CHANGELOG.md`, or carry the
-  `skip-changelog` label for work with no user-visible effect (test-only, CI-only, pure refactor). The lane gate is
+  `skip-changelog` label for work with no user-visible effect (test-only, CI-only, pure refactor). The CI changelog check is
   the single source of the lane rule: lanes never edit `CHANGELOG.md`.
 
 ## Testing
 
-**Before every push** run the pre-push check (see
-[Mandatory local test before push](#priority-and-workflow-rules)):
-```bash
-PREPUSH_PYTHON=.venv/bin/python scripts/prepush.sh
-```
-
-`scripts/prepush.sh` reads the steps of CI's fast jobs from the workflows themselves: from
-`.github/workflows/ci.yml` lint, typecheck, docs, the version, fixture and changelog checks;
-then the fast jobs of every other workflow that runs for a pull request (the documentation
-checks and the changelog size). It runs them for the commit you are about to push, with each
-job's CI condition evaluated for a pull request into the base branch (a workflow's
-`pull_request` branch filter is not applied). Then it runs the guard test files listed in
-`PREPUSH_GUARDS` in `scripts/ci_fast_jobs.py` on every run, whatever the change.
-The venv must be installed from `requirements.lock` as CI's is (`python3.12 -m venv .venv`,
-`.venv/bin/python -m pip install --require-hashes -r requirements.lock`, then
-`.venv/bin/python -m pip install --no-deps -e .`). Set `PREPUSH_BASE_BRANCH` to the pull
-request's base branch and `PREPUSH_LABELS` to its labels when they
-differ from the defaults. It stops at the first failing step, refuses uncommitted tracked
-changes, and on success prints `Pre-push: scripts/prepush.sh pass (head <sha7>)`.
-
-`scripts/prepush.sh --full` is opt-in: after everything above it also runs CI's full suite,
-the `test` job's "Run full suite with coverage" step exactly as read from `ci.yml`, with
-CI's worker count unless `PREPUSH_XDIST_WORKERS` names another, and without any `UNIFI_*`,
-`MCP_*` or other credential variable in its environment. It prints only
-`Pre-push: scripts/prepush.sh --full pass (head <sha7>, workers <n>)`. It is advisory and
-never substitutes for CI; cite it only as "local full suite (advisory)". Nothing requires it.
+Run project checks on CI runners. For quick feedback while working, run ruff on changed files and
+only the targeted tests that cover the change.
 
 **Running tests while you work** (targeted only; the full suite runs in CI):
 ```bash
@@ -264,7 +234,7 @@ pytest tests/test_cross_tool_invariants.py tests/test_secret_leak_invariant.py -
 They are permanently skipped in public CI. Do not add `@pytest.mark.integration` to unit tests.
 
 **Test structure:**
-- `tests/`: all test files; a tool module's tests are in `test_<module>.py` (or `test_<module>_*.py` when split) matching `src/unifi_fabric/families/<module>.py`
+- `tests/`: all test files; a tool module's tests are in `test_<module>.py` (or `test_<module>_*.py` when split) matching `src/unifi_fabric/families/<family>/<module>.py`
 - `tests/fixtures/` — synthetic JSON response data (no real device data)
 - `tests/conftest.py` — shared fixtures: `multikey_client`, `multikey_registry`,
   `_hermetic_credentials_env` (autouse), `auth_http_client`
@@ -305,13 +275,14 @@ preserve that coverage.
 
 **Every lane PR that changes user-visible behavior must include one `changelog.d` fragment.**
 
-The lane gate is the single source of this rule: lanes never edit `CHANGELOG.md`. Use a unique sortable filename
-ending in `.added.md`, `.changed.md`, `.fixed.md`, or `.security.md`; see `changelog.d/README.md` for the fragment
+The CI changelog check is the single source of this rule: lanes never edit `CHANGELOG.md`. Use a unique sortable filename
+ending in `.added.md`, `.changed.md`, `.removed.md`, `.fixed.md`, or `.security.md`; see `changelog.d/README.md` for the fragment
 format. A release PR folds queued fragments into the in-flight version section of `CHANGELOG.md`, then deletes
-the folded fragments. Use one block per heading, ordered Added → Changed → Fixed → Security. When the release ships, the
+the folded fragments. Use one block per heading, ordered Added → Changed → Removed → Fixed → Security. When the release ships, the
 maintainers date that version heading, and every released section stays verbatim. Follow Keep a Changelog conventions:
 - `.added.md` — new tools, new env vars, new behavior
 - `.changed.md` — modifications to existing behavior or defaults
+- `.removed.md` — removed tools, settings or behavior
 - `.fixed.md` — bug fixes that affect tool output or correctness
 - `.security.md` — security fixes affecting users
 
@@ -342,23 +313,11 @@ Drop all other parenthetical `(#NNN)` references — let the description stand o
 - Always prioritize urgent/P0 tasks before medium/low tasks.
 - CI failures are always P0 — they block the project and require immediate attention.
 
-**Mandatory local test before push:**
-- Run `scripts/prepush.sh` (see [Testing](#testing)) on the exact commit before every
-  push, and push only when it prints `Pre-push: scripts/prepush.sh pass (head <sha7>)` with
-  that commit's short SHA. Cite that line in the pull request body (Self-review section);
-  the SHA must equal the head you pushed. A new commit needs a new run.
-- `scripts/prepush.sh` runs CI's fast jobs. The full suite runs in CI's `test` and
-  `test-locked` jobs on `main`, not in the default local run.
-- The full suite is CI's gate for `main`: the `test` check runs all of it with the coverage gate on
-  every pull request into `main` and every push to `main` (no subset). It is a merge rule even where
-  branch protection does not list `test` as required.
-  The only local full run is the opt-in `scripts/prepush.sh --full`, which is advisory
-  ("local full suite (advisory)") and never replaces the CI check. To measure the suite's
-  size, duration or failure count, dispatch the CI workflow (`workflow_dispatch`) on the
-  branch and read that run.
-- Do not push if `scripts/prepush.sh` fails.
-- CI must be green before merge. A local targeted run never substitutes for the full CI
-  `test` check.
+**Changed-file checks:**
+
+- For quick local feedback, run `ruff check` and `ruff format --check` on the files you changed,
+  then run the targeted tests covering the change by name (see [Testing](#testing)).
+- Run the project's fast checks and full test suite on CI runners.
 
 **CI monitoring:**
 - After pushing, immediately check CI status with `gh run list`.

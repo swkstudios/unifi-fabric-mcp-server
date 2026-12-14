@@ -16,34 +16,113 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import json
+import math
 import os
 import re
 import sys
+import threading
 import time
 import tomllib
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import unquote, urlsplit
-from urllib.request import Request, urlopen
+from urllib.parse import quote, unquote, urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener, install_opener, urlopen
 
 from check_doc_provenance import MARKER, ROOT, fields, public_reference_docs, sidecar_entries
 from check_markdown import _without_code_spans, anchors, link_targets, prose_lines
+from prepare_release import published_version as effective_published_version
+
+_TEMPORARY_REDIRECTS = frozenset({307})
+_hops = threading.local()
+
+
+class _RecordingRedirects(HTTPRedirectHandler):
+    """Follow redirects as urllib does, and remember each hop's status code per thread."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        getattr(_hops, "codes", []).append(code)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+install_opener(build_opener(_RecordingRedirects))
+
+
+def _github_contents_fallback(url: str, target: str) -> dict[str, object] | None:
+    """Try one authenticated Contents request for a GitHub file or directory link."""
+    token = os.environ.get("DOC_LINKS_GITHUB_TOKEN")
+    parsed = urlsplit(target)
+    if not token or parsed.scheme not in {"http", "https"} or parsed.netloc.lower() != "github.com":
+        return None
+    match = re.fullmatch(
+        r"/([A-Za-z0-9-]+)/([A-Za-z0-9_.-]+)/(blob|tree)/([^/]+)/(.+)", parsed.path
+    )
+    if not match:
+        return None
+    owner, repo, kind, ref, web_path = match.groups()
+    path = unquote(web_path).rstrip("/")
+    if repo in {".", ".."} or any(part in {"", ".", ".."} for part in path.split("/")):
+        return None
+
+    query = urlencode({"ref": unquote(ref)})
+    api = f"https://api.github.com/repos/{owner}/{repo}/contents/{quote(path)}?{query}"
+    request = Request(
+        api,
+        headers={
+            "User-Agent": "documentation-link-check/1.0",
+            "Accept": "application/vnd.github.object+json",
+        },
+    )
+    # Do not forward the job token on redirects.
+    request.add_unredirected_header("Authorization", f"Bearer {token}")
+    try:
+        with urlopen(request, timeout=None) as response:  # noqa: S310 - fixed GitHub API prefix
+            info = json.load(response)
+            status = response.status
+    except HTTPError as error:
+        if error.code == 404:
+            return {"url": url, "status": 404, "ok": False, "moved": False}
+        return None
+    except (URLError, TimeoutError, OSError, ValueError):
+        return None
+
+    content_type = info.get("type") if isinstance(info, dict) else None
+    if content_type == "dir":
+        actual_kind = "tree"
+    elif content_type in ("file", "symlink", "submodule"):
+        actual_kind = "blob"
+    else:
+        return None
+    moved = kind != actual_kind
+    destination = target
+    if moved:
+        new_path = f"/{owner}/{repo}/{actual_kind}/{ref}/{web_path}"
+        destination = info.get("html_url") or parsed._replace(path=new_path).geturl()
+    return {"url": url, "status": status, "ok": True, "moved": moved, "destination": destination}
 
 
 def probe(url: str, retries: int = 2) -> dict[str, object]:
+    """Request ``url``. A redirect counts as moved unless every hop is a 307.
+
+    developer.ui.com answers 307 (temporary) to its versioned target, so the stable URL
+    stays the right one to link to; any other redirect (301, 302, 308, ...) is still reported.
+    """
     target = url.split("#", 1)[0]
+    # no-timeouts: retry transient=transport,408,429,5xx attempts=retries+1 operation=urlopen; # noqa: E501
     for attempt in range(retries + 1):
+        _hops.codes = []
         try:
             with urlopen(
                 Request(target, headers={"User-Agent": "documentation-link-check/1.0"}),
                 timeout=None,
             ) as response:  # noqa: S310 - documented HTTP URLs
                 final = response.geturl()
+                hops = set(getattr(_hops, "codes", []))
                 return {
                     "url": url,
                     "status": response.status,
                     "ok": True,
-                    "moved": final != target,
+                    "moved": final != target and not hops <= _TEMPORARY_REDIRECTS,
                     "destination": final,
                 }
         except (HTTPError, URLError, TimeoutError, OSError) as error:
@@ -59,8 +138,35 @@ def probe(url: str, retries: int = 2) -> dict[str, object]:
                     "not_tested": f"rate limited (HTTP 429) on all {retries + 1} attempts",
                 }
             if attempt < retries and (status == 0 or status in {408, 429} or status >= 500):
-                time.sleep(attempt + 1)
+                delay = float(attempt + 1)
+                header = (
+                    error.headers.get("Retry-After")
+                    if isinstance(error, HTTPError) and error.headers
+                    else None
+                )
+                if header:
+                    try:
+                        seconds = float(header)
+                        if not math.isfinite(seconds):
+                            raise ValueError("non-finite Retry-After")
+                        delay = max(delay, seconds)
+                    except ValueError:
+                        try:
+                            delay = max(
+                                delay, parsedate_to_datetime(header).timestamp() - time.time()
+                            )
+                        except (ValueError, TypeError, OverflowError):
+                            pass
+                time.sleep(delay)
                 continue
+            if (
+                isinstance(error, HTTPError)
+                and status == 503
+                and urlsplit(error.geturl()).netloc.lower() == "github.com"
+            ):
+                fallback = _github_contents_fallback(url, target)
+                if fallback is not None:
+                    return fallback
             return {"url": url, "status": status, "ok": False, "moved": False}
     raise AssertionError("unreachable")
 
@@ -89,9 +195,7 @@ def reference_texts(root: Path) -> list[str]:
             rf"(?ms)^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)",
             changelog.read_text(),
         )
-        published = root / "scripts" / "published-version.txt"
-        if not section and published.is_file():
-            version = published.read_text().strip()
+        if not section and (version := effective_published_version(root)):
             section = re.search(
                 rf"(?ms)^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)",
                 changelog.read_text(),

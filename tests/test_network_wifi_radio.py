@@ -13,6 +13,7 @@ import pytest
 from tests import upstream_harness as uh
 from unifi_fabric import server
 from unifi_fabric.families.network import network_wifi_radio as radio
+from unifi_fabric.families.network import registrar as network_registrar
 from unifi_fabric.read_only import ReadOnlyModeError
 
 HOST = "my-console"
@@ -50,9 +51,8 @@ def registry():
     return result
 
 
-async def test_server_registers_every_n10_tool_with_typed_schema():
-    tools = {tool.name: tool for tool in await server.mcp.list_tools()}
-    expected = {
+N10_TOOLS = frozenset(
+    {
         "get_radio_ai_isolation_matrix",
         "preview_radio_ai_optimization",
         "apply_radio_ai_optimization",
@@ -72,6 +72,14 @@ async def test_server_registers_every_n10_tool_with_typed_schema():
         "get_wifi_uplink_scan_status",
         "configure_wifi_wan",
     }
+)
+#: Paging controls a tool would advertise if it invented pagination.
+PAGING_PARAMETERS = frozenset({"offset", "limit", "page", "page_size", "cursor"})
+
+
+async def test_server_registers_every_n10_tool_with_typed_schema():
+    tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+    expected = N10_TOOLS
     assert expected <= tools.keys()
     for name in expected:
         assert tools[name].parameters["properties"], name
@@ -265,7 +273,7 @@ async def test_quick_scan_status_optional_band_and_upstream_validation(registry)
     live = AsyncMock()
     live.get = AsyncMock(side_effect=upstream)
     mcp = FastMCP("wifi-radio")
-    radio.register(mcp, lambda: (live, registry))
+    network_registrar.register_2(mcp, lambda: (live, registry))
     tool = {t.name: t for t in await mcp.list_tools()}["get_wifi_quick_scan_status"]
     assert "radio_band" not in tool.parameters["required"]
     assert {b["type"] for b in tool.parameters["properties"]["radio_band"]["anyOf"]} == {
@@ -293,10 +301,15 @@ async def test_quick_scan_status_optional_band_and_upstream_validation(registry)
         assert live.get.await_args.kwargs["params"] == expected
 
 
-def test_n10_routes_do_not_advertise_unsupported_pagination():
+async def test_n10_routes_do_not_advertise_unsupported_pagination():
     """N10 contracts have no documented paginated route; do not invent offset/limit controls."""
-    # FastMCP schemas are the public contract; the explicit list route is one Classic endpoint.
-    assert "/stat/current-channel" in radio.list_available_wifi_channels.__code__.co_consts
+    # FastMCP schemas are the public contract: no N10 tool may accept a paging argument.
+    tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+    advertised = {
+        name: sorted(PAGING_PARAMETERS & tools[name].parameters["properties"].keys())
+        for name in N10_TOOLS
+    }
+    assert {name: found for name, found in advertised.items() if found} == {}
 
 
 # --------------------------------------------------------------------------- harness

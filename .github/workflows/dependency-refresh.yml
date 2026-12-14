@@ -1,27 +1,65 @@
 name: Dependency refresh
 
 # The seven managed pin files are generated from dependencies/manifest.toml by
-# scripts/refresh_dependencies.py. refresh-check and pip-audit run for every pull request,
-# push and weekly schedule (the same branches as ci.yml), with no path filter, so the selector can never skip them;
+# scripts/refresh_dependencies.py. refresh-check and pip-audit run for changes to dependency
+# inputs on pull requests and protected pushes, and on the weekly advisory schedule;
 # refresh-check keeps hand edits and partial lock bumps out. Branch protection does not list it
 # as a required check, so GitHub does not block a merge on it: a red refresh-check must still
 # stop the merge.
 on:
   push:
     branches: [main]
+    paths:
+      - "dependencies/**"
+      - "pyproject.toml"
+      - "requirements*.lock"
+      - "requirements*.txt"
+      - "requirements-build.in"
+      - ".github/*requirements*.txt"
+      - ".python-version"
+      - "Dockerfile"
+      - ".github/workflows/dependency-refresh.yml"
+      - ".github/workflows/install-smoke.yml"
+      - ".github/workflows/publish-pypi.yml"
+      - "scripts/check_lock_wheels.sh"
+      - "scripts/gen_homebrew_resources.py"
+      - "scripts/refresh_dependencies.py"
+      - "packaging/homebrew/unifi-fabric-mcp-server.rb"
   pull_request:
     branches: [main]
+    paths:
+      - "dependencies/**"
+      - "pyproject.toml"
+      - "requirements*.lock"
+      - "requirements*.txt"
+      - "requirements-build.in"
+      - ".github/*requirements*.txt"
+      - ".python-version"
+      - "Dockerfile"
+      - ".github/workflows/dependency-refresh.yml"
+      - ".github/workflows/install-smoke.yml"
+      - ".github/workflows/publish-pypi.yml"
+      - "scripts/check_lock_wheels.sh"
+      - "scripts/gen_homebrew_resources.py"
+      - "scripts/refresh_dependencies.py"
+      - "packaging/homebrew/unifi-fabric-mcp-server.rb"
   # Weekly: a new advisory against unchanged pins fails pip-audit without waiting for a PR.
   schedule:
     - cron: "23 6 * * 1"
   workflow_dispatch:
+    inputs:
+      sq_candidate:
+        description: Run dependency checks for a merge-queue candidate with no side effects
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
 
 # Rendered by scripts/gen_workflow_headers.py from .github/workflow-headers.toml.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-{1}-{2}-{3}', github.workflow, github.event_name, github.sha, github.run_id) }}
+  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', 'dependency-refresh', github.event.pull_request.number) || format('{0}-{1}-{2}-{3}', 'dependency-refresh', github.event_name, github.sha, github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -74,7 +112,7 @@ jobs:
   cap-report:
     # Report only, weekly and on demand: the releases each cap or exact pin in pyproject.toml still hides, and
     # whether lifting every cap resolves. Cap changes are reviewed with full CI.
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: ${{ !inputs.sq_candidate && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

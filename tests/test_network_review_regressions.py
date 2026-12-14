@@ -141,7 +141,12 @@ async def test_delete_readback_success_and_error(monkeypatch, kind, readback):
         )
         result = await vpn.delete_wireguard_users(client, None, "host", "site", "server", ["abc"])
     assert result["response"] == {"upstream": "kept"}
-    assert result["deleted"] is (not isinstance(readback, Exception))
+    expected_deleted = (
+        None
+        if kind == "qos" and isinstance(readback, Exception)
+        else not isinstance(readback, Exception)
+    )
+    assert result["deleted"] is expected_deleted
 
 
 async def test_batch_delete_rejects_missing_private_id(monkeypatch):

@@ -1,4 +1,4 @@
-"""Protect events, event media, favorites, cases and stream URLs (GS3 lane P04).
+"""Protect events, event media, favorites, cases and stream URLs.
 
 Every tool is exercised against the real ``UniFiClient`` with only the HTTP transport
 mocked: routes, query parameters and bodies sent, verbatim pass-through, binary media as
@@ -28,6 +28,7 @@ from unifi_fabric._read_only_audit import classify_tool_verbs
 from unifi_fabric.client import RateLimitError, UniFiClient, UniFiConnectionError, _key_fingerprint
 from unifi_fabric.config import APIKeyConfig, Settings
 from unifi_fabric.families.protect import protect_events_cases as pec
+from unifi_fabric.families.protect import registrar as protect_registrar
 from unifi_fabric.redaction import REDACTION_MASK
 
 HOST = "console-p04"
@@ -46,11 +47,11 @@ READ_TOOLS = {
     "list_protect_cases",
     "get_protect_case_activity",
     "list_protect_case_assets",
-    "export_protect_case",
     "get_protect_stream_url",
     "collect_protect_incident_evidence",
 }
 WRITE_TOOLS = {
+    "export_protect_case",
     "set_protect_event_favorite",
     "create_protect_case",
     "update_protect_case",
@@ -97,7 +98,9 @@ class Upstream:
         return httpx.Response(200, json=entry)
 
     def writes(self) -> list[httpx.Request]:
-        return [r for r in self.seen if r.method != "GET"]
+        from unifi_fabric.read_only import is_write_request
+
+        return [r for r in self.seen if is_write_request(r.method, str(r.url))]
 
 
 def body_of(req: httpx.Request) -> Any:
@@ -879,13 +882,13 @@ async def test_multikey_data_requests_ride_the_owning_key(multikey_client, multi
 
 def _registered() -> dict[str, Any]:
     mcp = FastMCP("p04-test")
-    pec.register(mcp, lambda: (None, None))
+    protect_registrar.register_6(mcp, lambda: (None, None))
     res = mcp.list_tools()
     tools = asyncio.run(res) if inspect.isawaitable(res) else res
     return {t.name: t for t in tools}
 
 
-def test_register_adds_exactly_the_sixteen_tools():
+def test_register_adds_exactly_the_fifteen_tools():
     assert set(_registered()) == READ_TOOLS | WRITE_TOOLS
 
 
@@ -1652,22 +1655,24 @@ async def test_asset_patch_parent_lookup_failure_falls_back_without_refusing(loo
     assert body_of(up.writes()[0]) == {"type": "clip", "note": "after"}
 
 
-async def test_case_export_prepare_executes_in_read_only_and_dry_run(monkeypatch):
+async def test_case_export_prepare_refused_in_read_only_and_previewed_in_dry_run(monkeypatch):
     monkeypatch.setenv("UNIFI_WRITE_POLICY", "deny")
     path = f"{BASE}/cases/{CASE}/export/prepare"
     up = Upstream({("GET", path): {"id": EXPORT}})
-    result = await run(up, pec.export_protect_case, "prepare", case_id=CASE)
-    assert result == {"id": EXPORT}
-    assert [req.url.path for req in up.seen] == [path]
+    from unifi_fabric.read_only import ReadOnlyModeError
+
+    with pytest.raises(ReadOnlyModeError):
+        await run(up, pec.export_protect_case, "prepare", case_id=CASE)
+    assert up.seen == []
     monkeypatch.setenv("UNIFI_WRITE_POLICY", "dry-run")
     up = Upstream({("GET", path): {"id": EXPORT}})
     result = await run(up, pec.export_protect_case, "prepare", case_id=CASE)
-    assert result == {"id": EXPORT}
-    assert [req.url.path for req in up.seen] == [path]
+    assert result["status"] == "dry_run"
+    assert up.seen == []
 
 
-def test_case_export_prepare_is_annotated_read_only():
+def test_case_export_prepare_is_annotated_as_write():
     assert (
         _registered()["export_protect_case"].annotations.model_dump(by_alias=True)["readOnlyHint"]
-        is True
+        is False
     )

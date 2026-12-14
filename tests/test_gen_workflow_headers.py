@@ -56,17 +56,21 @@ def test_committed_workflows_match_the_config():
     assert gen.main(["--check"]) == 0
 
 
-def test_rendered_block_keeps_the_previous_concurrency_byte_for_byte():
+def test_each_workflow_has_its_own_event_and_pr_groups():
     header = gen.load()
-    assert header.render() == f"{gen.MARKER}\n{LEGACY_BLOCK}"
     for name in header.workflows:
         path = WORKFLOWS / name
         if not path.exists():
             continue
         text = path.read_text()
-        assert text.count(header.render()) == 1, name
+        assert text.count(header.render(name)) == 1, name
         # The parsed value every reader sees is the previous block's.
-        assert yaml.safe_load(text)["concurrency"] == yaml.safe_load(LEGACY_BLOCK)["concurrency"]
+        assert (
+            yaml.safe_load(text)["concurrency"]
+            == yaml.safe_load(LEGACY_BLOCK.replace("github.workflow", repr(path.stem)))[
+                "concurrency"
+            ]
+        )
 
 
 def test_every_pull_request_concurrency_copy_is_listed():
@@ -78,15 +82,19 @@ def test_every_pull_request_concurrency_copy_is_listed():
 
 
 def test_own_block_workflows_keep_their_own_concurrency(tmp_path):
-    """ci.yml keeps its own block (dev pushes share one cancelling group); not rendered."""
+    """ci.yml keeps its own block: each run has its own group, and a pull request run cancels
+    a superseded run of the same pull request unless it carries the full-ci label."""
     header = gen.load()
     assert "ci.yml" in header.own_block
     assert set(header.own_block).isdisjoint(header.workflows)
     ci = (WORKFLOWS / "ci.yml").read_text()
     assert gen.MARKER not in ci
     concurrency = yaml.safe_load(ci)["concurrency"]
-    assert "format('{0}-push-dev', github.workflow)" in concurrency["group"]
-    assert "refs/heads/dev" in concurrency["cancel-in-progress"]
+    assert "format('run-{0}-{1}', github.run_id, github.run_attempt)" in concurrency["group"]
+    assert concurrency["cancel-in-progress"] == (
+        "${{ github.event_name == 'pull_request' && "
+        "!contains(github.event.pull_request.labels.*.name, 'full-ci') }}"
+    )
     # --write leaves an own-block workflow byte-for-byte as it was.
     workflows = _tree(tmp_path, ci=ci)
     own = gen.Header(header.group, header.cancel_in_progress, (), ("ci.yml",))
@@ -99,7 +107,7 @@ def test_stale_or_rendered_own_block_entry_fails(tmp_path):
     workflows = _tree(
         tmp_path,
         bare=WORKFLOW.format(block=SERIAL_BLOCK),
-        marked=WORKFLOW.format(block=header.render()),
+        marked=WORKFLOW.format(block=header.render("a.yml")),
     )
     own = gen.Header(header.group, header.cancel_in_progress, (), ("bare.yml", "marked.yml"))
     assert gen.problems(own, workflows) == [
@@ -118,7 +126,7 @@ def test_check_reports_drift_and_write_repairs_it(tmp_path):
     ]
     assert gen.problems(header, workflows, write=True) == []
     text = (workflows / "a.yml").read_text()
-    assert text == WORKFLOW.format(block=header.render())
+    assert text == WORKFLOW.format(block=header.render("a.yml"))
     assert gen.problems(header, workflows) == []
     # Rendering is idempotent: the marker line is part of the block it replaces.
     assert gen.render(text, header, "a.yml") == text
@@ -140,7 +148,7 @@ def test_unlisted_pull_request_block_and_missing_block_fail(tmp_path):
 
 
 def test_listed_workflow_absent_from_the_tree_is_skipped(tmp_path):
-    workflows = _tree(tmp_path, a=WORKFLOW.format(block=_header().render()))
+    workflows = _tree(tmp_path, a=WORKFLOW.format(block=_header().render("a.yml")))
     assert gen.problems(_header("a.yml", "private-only.yml"), workflows) == []
 
 

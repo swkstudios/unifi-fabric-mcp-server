@@ -32,6 +32,8 @@ REQUIRED = {
     "protect-stream-url-token",
     "protect-cloud-archive-credentials",
     "protect-ufv-credentials",
+    "device-support-file-download",
+    "controller-backup-download",
 }
 
 

@@ -64,10 +64,13 @@ async def test_collectors_reject_invalid_work_or_cadence_before_resolution(
     registry.resolve_key_for_host.assert_not_awaited()
 
 
-def test_large_requested_work_count_is_admitted_without_an_arbitrary_cap():
-    # Admission is independent of executing the requested trillion polls. Exact
-    # execution and completion are covered above with a two-poll workload.
-    protect._validate_collector_controls(10**12, 0)
+def test_requested_work_count_is_limited_to_permitted_range():
+    # CD-L24: admission follows the declared count range without executing it.
+    for count in (1, 100):
+        protect._validate_collector_controls(count, 0)
+    for count in (101, 10**12):
+        with pytest.raises(ValueError, match="poll_count must be at most 100"):
+            protect._validate_collector_controls(count, 0)
 
 
 @pytest.mark.parametrize(

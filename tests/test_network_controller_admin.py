@@ -13,20 +13,22 @@ from typing import Any
 
 import httpx
 import pytest
-from fastmcp import FastMCP
+from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
 
 from tests import upstream_harness as uh
 from unifi_fabric import server
 from unifi_fabric._read_only_audit import derive_write_tools
-from unifi_fabric.client import DRY_RUN_MESSAGE
+from unifi_fabric.client import DRY_RUN_MESSAGE, UNSENT_META_KEY, WriteNotSentError
 from unifi_fabric.families.network import network_controller_admin as admin
+from unifi_fabric.families.network import registrar as network_registrar
 
 HOST, SITE, MAC = uh.HOST, uh.SITE, uh.ARG_MAC
 CLASSIC = "/proxy/network/api/s/"
 V2 = "/proxy/network/v2/api/"
 
 TOOL_NAMES = {
+    "create_stored_backup",
     "cancel_controller_backup",
     "delete_controller_backup",
     "restore_controller_backup",
@@ -77,6 +79,35 @@ async def test_reboot_console_posts_without_body_and_passes_response_through(
     assert write.path.endswith("/proxy/network/api/system/reboot")
     assert write.sent_json is None
     assert result == write.body
+
+
+async def test_reboot_console_error_keeps_the_upstream_body_then_names_the_route(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The Network application answers this path with its own 401 (read live on a UniFi OS 6.0
+    console); the upstream body comes first, unchanged, then the route hint."""
+    reason = {"meta": {"rc": "error", "msg": "api.err.NoSiteContext"}, "data": []}
+    with pytest.raises(Exception) as caught:
+        await _call(
+            monkeypatch,
+            "reboot_unifi_os_console",
+            {"host": HOST},
+            upstream={"mode": "error", "error_status": 401, "error_body": json.dumps(reason)},
+        )
+    message = str(caught.value)
+    body_at = message.index("api.err.NoSiteContext")
+    hint_at = message.index(f"-- Hint: {admin.REBOOT_ROUTE_HINT}")
+    assert "HTTP 401" in message and body_at < hint_at
+    for part in ("no console reboot route", "POST /api/system/reboot", "does not relay"):
+        assert part in message, part
+
+
+async def test_reboot_console_dry_run_preview_carries_no_hint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result, up = await _call(monkeypatch, "reboot_unifi_os_console", {"host": HOST}, dry_run=True)
+    assert up.writes() == []
+    assert result["status"] == "dry_run" and "Hint" not in json.dumps(result)
 
 
 async def test_reboot_console_rejects_empty_host_before_request(
@@ -206,6 +237,78 @@ async def test_restore_with_filename_chooses_then_restores(monkeypatch: pytest.M
     sent = [s.sent_json for s in up.writes()]
     assert sent == [{"cmd": "choose-backup", "filename": "a.unf"}, {"cmd": "restore"}]
     assert result["_chooseBackup"] == up.writes()[0].body
+
+
+class _FailingCommand(uh.FakeUpstream):
+    """The fake upstream, except one ``cmd/backup`` command fails with ``failure``."""
+
+    def __init__(self, command: str, failure: str) -> None:
+        super().__init__()
+        self.command, self.failure = command, failure
+        self.commands: list[str] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and request.url.path.endswith("/cmd/backup"):
+            command = json.loads(request.content)["cmd"]
+            self.commands.append(command)
+            if command == self.command:
+                if self.failure == "guarded-refusal":
+                    raise WriteNotSentError("synthetic send refusal; no request sent")
+                if self.failure == "connect":
+                    raise httpx.ConnectError("synthetic connect failure", request=request)
+                if self.failure == "http":
+                    return httpx.Response(500, json={"message": "synthetic server error"})
+                if self.failure == "rate-limit":
+                    return httpx.Response(429, json={"message": "synthetic rate limit"})
+                return httpx.Response(
+                    200, json={"meta": {"rc": "error", "msg": "api.err.Synthetic"}, "data": []}
+                )
+        return super().__call__(request)
+
+
+async def _restore_failure(monkeypatch: pytest.MonkeyPatch, command: str, failure: str) -> Any:
+    up = _FailingCommand(command, failure)
+    monkeypatch.setenv("UNIFI_TOOL_MODE", "full")
+    uh.install(monkeypatch, up)
+    async with Client(server.mcp, mode="legacy") as mcp:
+        result = await mcp.call_tool(
+            "restore_controller_backup",
+            {"host": HOST, "site": SITE, "filename": "a.unf"},
+            raise_on_error=False,
+        )
+    assert result.is_error
+    return result, up
+
+
+@pytest.mark.parametrize(
+    ("failure", "reason"),
+    [
+        ("guarded-refusal", "synthetic send refusal"),
+        ("connect", "synthetic connect failure"),
+        ("http", "synthetic server error"),
+        ("rate-limit", "synthetic rate limit"),
+        ("rejected", "api.err.Synthetic"),
+    ],
+)
+async def test_restore_failing_after_choose_backup_is_not_reported_unsent(
+    monkeypatch: pytest.MonkeyPatch, failure: str, reason: str
+) -> None:
+    result, up = await _restore_failure(monkeypatch, "restore", failure)
+    assert up.commands == ["choose-backup", "restore"]
+    assert UNSENT_META_KEY not in (result.meta or {})
+    text = result.content[0].text
+    assert reason in text
+    assert "Accepted before this failure: cmd 'choose-backup' (filename 'a.unf')" in text
+    assert "failed/uncertain: cmd 'restore'" in text
+
+
+async def test_unsent_choose_backup_is_reported_unsent_and_never_restores(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result, up = await _restore_failure(monkeypatch, "choose-backup", "guarded-refusal")
+    assert up.commands == ["choose-backup"]
+    assert result.meta[UNSENT_META_KEY] == "unsent"
+    assert "Accepted before this failure" not in result.content[0].text
 
 
 async def test_resend_mfa_code_route_and_body(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -352,35 +455,54 @@ async def test_invalid_input_fails_before_any_request(
     assert up.served == []
 
 
+@pytest.mark.parametrize("redact", [True, False])
 async def test_classic_rejection_raises_with_the_full_upstream_body(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, redact: bool
 ) -> None:
-    body = {"meta": {"rc": "error", "msg": "api.err.SmtpFailed"}, "data": [{"why": "x" * 300}]}
+    # The fake controller echoes the SMTP password it was sent, so the scrub is exercised.
+    body = {
+        "meta": {"rc": "error", "msg": "api.err.SmtpFailed"},
+        "data": [{"why": "x" * 300, "x_password": "probe-pw-77", "echo": "auth probe-pw-77"}],
+    }
     with pytest.raises(Exception) as caught:
         await _call(
             monkeypatch,
             "send_test_email",
             {"host": HOST, "site": SITE, "email": "a@example.com", "x_password": "probe-pw-77"},
             upstream={"classic_rc_body": body},
+            redact_secrets=redact,
         )
     message = str(caught.value)
     assert "api.err.SmtpFailed" in message
     assert "x" * 300 in message  # never truncated
-    assert "probe-pw-77" not in message  # the SMTP password is scrubbed
+    if redact:
+        # UNIFI_REDACT_SECRETS on: the echoed SMTP password is scrubbed from the error.
+        assert "probe-pw-77" not in message
+        assert '"x_password":"***REDACTED***"' in message
+    else:
+        # Off (the default): errors carry the upstream body verbatim (CONFIGURATION.md).
+        assert '"x_password":"probe-pw-77"' in message
 
 
+@pytest.mark.parametrize("redact", [True, False])
 async def test_link_sso_rejection_raises_with_the_full_upstream_body(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, redact: bool
 ) -> None:
-    body = {"meta": {"rc": "error", "msg": "api.err.SsoFailed"}, "data": []}
+    # The fake controller echoes the SSO password it was sent, so the scrub is exercised.
+    body = {
+        "meta": {"rc": "error", "msg": "api.err.SsoFailed"},
+        "data": [{"x_ubic_password": "probe-pw-78", "echo": "login probe-pw-78"}],
+    }
     with pytest.raises(Exception, match="api.err.SsoFailed") as caught:
         await _call(
             monkeypatch,
             "link_ubiquiti_sso_account",
             {"host": HOST, "site": SITE, "command": "probe-cmd", "x_ubic_password": "probe-pw-78"},
             upstream={"classic_rc_body": body},
+            redact_secrets=redact,
         )
-    assert "probe-pw-78" not in str(caught.value)
+    # Scrubbed only under UNIFI_REDACT_SECRETS; verbatim with it off (the default).
+    assert ("probe-pw-78" in str(caught.value)) is not redact
 
 
 @pytest.mark.parametrize(
@@ -419,7 +541,7 @@ async def test_profile_dry_run_previews_the_merged_put(monkeypatch: pytest.Monke
 
 async def test_registration_is_typed_documented_and_derived() -> None:
     mcp = FastMCP("controller-admin")
-    admin.register(mcp, lambda: (None, None))
+    network_registrar.register_6(mcp, lambda: (None, None))
     tools = {tool.name: tool for tool in await mcp.list_tools()}
     assert set(tools) == TOOL_NAMES
     writes = derive_write_tools(list(tools.values()))

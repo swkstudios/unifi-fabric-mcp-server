@@ -6,11 +6,14 @@ import hashlib
 import logging
 import subprocess
 import sys
+from pathlib import Path
 
 from unifi_fabric import fingerprint
 from unifi_fabric.fingerprint import key_digest, key_digest_bytes, key_fingerprint
 
 SECRET = "synthetic-secret-value-for-fingerprint"
+SRC = Path(__file__).resolve().parents[1] / "src"
+SRC_MODULE = (SRC / "unifi_fabric" / "fingerprint.py").resolve()
 
 
 def test_stable_within_a_process_and_shaped_like_before():
@@ -30,15 +33,23 @@ def test_never_equal_to_a_bare_hash_of_the_value():
 
 
 def test_differs_across_processes():
-    code = f"from unifi_fabric.fingerprint import key_digest;print(key_digest({SECRET!r}))"
-    runs = {
+    # -I ignores PYTHONPATH, the user site and the working directory, and the child puts
+    # this tree's src first itself: the digest comes from this tree's module, which the
+    # child reports, not from whichever unifi_fabric the environment would find first.
+    code = (
+        f"import sys; sys.path.insert(0, {str(SRC)!r}); from unifi_fabric import fingerprint;"
+        f"print(fingerprint.__file__); print(fingerprint.key_digest({SECRET!r}))"
+    )
+    runs = [
         subprocess.run(  # noqa: S603 -- fixed interpreter, synthetic value
-            [sys.executable, "-c", code], capture_output=True, text=True, check=True
-        ).stdout.strip()
+            [sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True
+        ).stdout.split()
         for _ in range(2)
-    }
-    assert len(runs) == 2
-    assert key_digest(SECRET) not in runs
+    ]
+    assert {Path(origin).resolve() for origin, _digest in runs} == {SRC_MODULE}
+    digests = {digest for _origin, digest in runs}
+    assert len(digests) == 2
+    assert key_digest(SECRET) not in digests
 
 
 def test_no_secret_or_key_bytes_in_repr_or_logs(caplog):

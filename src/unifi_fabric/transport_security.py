@@ -640,6 +640,41 @@ class StrictJWTVerifier(JWTVerifier):
                 waiting.document, waiting.error = outcome.document, outcome.error
                 waiting.settled.set()
 
+    async def _signature_and_claims_match(self, token: str, claims: dict[str, Any]) -> bool:
+        try:
+            from fastmcp.server.auth.providers.jwt import (
+                JWSRegistry,
+                _has_unsupported_critical_headers,
+                _import_key_for_algorithm,
+                decode_jwt_header,
+                jwt,
+            )
+
+            key = _import_key_for_algorithm(await self._get_verification_key(token), self.algorithm)
+            if _has_unsupported_critical_headers(decode_jwt_header(token)):
+                return False
+            jwt.decode(
+                token,
+                key,
+                algorithms=[self.algorithm],
+                registry=JWSRegistry(algorithms=[self.algorithm], strict_check_header=False),
+            )
+            if self.issuer and not self._validate_issuer(claims.get("iss")):
+                return False
+            if self.audience:
+                aud = claims.get("aud")
+                expected = self.audience if isinstance(self.audience, list) else [self.audience]
+                actual = aud if isinstance(aud, list) else [aud]
+                if not any(item in actual for item in expected):
+                    return False
+            if self.required_scopes and not set(self.required_scopes).issubset(
+                self._extract_scopes(claims)
+            ):
+                return False
+            return True
+        except Exception:
+            return False
+
     async def load_access_token(self, token: str) -> AccessToken | None:
         _claim_rejection.set(None)
         # FastMCP converts exp to int before returning AccessToken; NaN/inf can
@@ -672,6 +707,15 @@ class StrictJWTVerifier(JWTVerifier):
             _logger.debug("Bearer token rejected: a token segment could not be parsed")
             return None
         if access is None:
+            if (
+                isinstance(claims, dict)
+                and isinstance(nbf := _numeric_date(claims, "nbf"), float)
+                and nbf > time.time() + JWT_LEEWAY_SECONDS
+                and await self._signature_and_claims_match(token, claims)
+            ):
+                problem = jwt_time_claim_problem(claims, time.time())
+                if problem is not None:
+                    _claim_rejection.set(problem)
             return None
         problem = jwt_time_claim_problem(dict(access.claims or {}), time.time())
         if problem is not None:

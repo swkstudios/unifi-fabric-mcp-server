@@ -3,12 +3,15 @@
 
 The two deterministic prompts per tool use its documented purpose. Handwritten
 confusable-operation queries supplement them.
-Changing this fixture is reviewable; generating it never changes the accuracy baseline.
+Changing this fixture is reviewable; generating it updates the corpus hash while
+preserving the reviewed accuracy floor.
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
+import hashlib
 import json
 import re
 import sys
@@ -73,13 +76,32 @@ CONFUSABLE = [
 
 def _purpose(tool_name: str, description: str | None) -> str:
     """Return a human-facing purpose without leaking the registered identifier."""
-    first = (description or "").splitlines()[0].strip().rstrip(".")
+    lines = (description or "").splitlines()
+    first = (lines[0] if lines else "").strip().rstrip(".")
     first = re.sub(r"`([^`]+)`", lambda match: match[1].replace("_", " "), first)
     words = [re.escape(word) for word in tool_name.split("_")]
     identifier = r"[_\s-]+".join(words)
     # Do not require a trailing word boundary: a purpose such as "delete QoS rules"
     # would otherwise retain the normalized singular identifier as a substring.
-    first = re.sub(identifier, "this task", first, flags=re.IGNORECASE)
+    verbs = {
+        "get": "retrieve",
+        "list": "enumerate",
+        "create": "add",
+        "update": "modify",
+        "delete": "remove",
+        "set": "configure",
+        "collect": "gather",
+    }
+    words_plain = tool_name.split("_")
+    operation = (
+        " ".join([verbs[words_plain[0]], *words_plain[1:]])
+        if words_plain[0] in verbs
+        else f"perform the {' '.join(words_plain[1:])} {words_plain[0]} operation"
+    )
+    first = re.sub(identifier, operation, first, flags=re.IGNORECASE)
+    # Keep the intent, leaving parameter notes and long examples out of the corpus.
+    if len(first) > 180:
+        first = first[:180].rsplit(" ", 1)[0].rstrip(" ,;:")
     first = " ".join(first.split())
     if not first:
         raise ValueError(f"{tool_name} has no usable description for discovery queries")
@@ -100,22 +122,31 @@ async def generate():
         tools = await server.mcp.list_tools()
     families = build_family_index()
     queries = []
+    seen: set[str] = set()
     for tool in sorted(tools, key=lambda item: item.name):
         purpose = _purpose(tool.name, tool.description)
-        queries.extend(
-            [
-                {
-                    "query": f"I need to {_as_request(purpose)}",
-                    "expected": tool.name,
-                    "kind": "purpose",
-                },
-                {
-                    "query": f"Help me {_as_request(purpose)}",
-                    "expected": tool.name,
-                    "kind": "operation",
-                },
-            ]
-        )
+        entries = [
+            {
+                "query": f"I need to {_as_request(purpose)}",
+                "expected": tool.name,
+                "kind": "purpose",
+            },
+            {
+                "query": f"Help me {_as_request(purpose)}",
+                "expected": tool.name,
+                "kind": "operation",
+            },
+        ]
+        for entry in entries:
+            query = entry["query"]
+            if query.casefold() in seen:
+                parts = tool.name.split("_")
+                operation = " ".join([*parts[1:], parts[0]])
+                prefix = query if len(query) <= 150 else query[:150].rsplit(" ", 1)[0]
+                query = f"{prefix} for the {operation} operation"
+                entry["query"] = query
+            seen.add(query.casefold())
+            queries.append(entry)
     names = {tool.name for tool in tools}
     # A confusable naming a tool that no longer exists would silently drop out of the
     # measured set (two did after the ordering tools were renamed set_*_ordering).
@@ -137,5 +168,28 @@ async def generate():
     }
 
 
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args(argv)
+    rendered = json.dumps(asyncio.run(generate()), indent=2) + "\n"
+    baseline = TARGET.with_name("discovery_accuracy_baseline.json")
+    data = json.loads(baseline.read_text())
+    digest = hashlib.sha256(rendered.encode()).hexdigest()
+    if args.check:
+        if not TARGET.exists() or TARGET.read_text() != rendered:
+            print("discovery queries stale; run python3 scripts/regen_docs.py", file=sys.stderr)
+            return 1
+        if data.get("query_fixture_sha256") != digest:
+            print("discovery corpus hash stale; run python3 scripts/regen_docs.py", file=sys.stderr)
+            return 1
+    else:
+        TARGET.write_text(rendered)
+        # Update only the corpus identity, preserving the reviewed accuracy floor.
+        data["query_fixture_sha256"] = digest
+        baseline.write_text(json.dumps(data, indent=2) + "\n")
+    return 0
+
+
 if __name__ == "__main__":
-    TARGET.write_text(json.dumps(asyncio.run(generate()), indent=2) + "\n")
+    raise SystemExit(main())

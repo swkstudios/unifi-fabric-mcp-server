@@ -163,9 +163,9 @@ async def test_protect_every_requested_leaf_verifies(monkeypatch, name, mutation
 )
 async def test_mobility_every_requested_field_accounted_for(monkeypatch, name, args, expected):
     """Unobservable spec fields explicitly report unknown, never disappear or claim true."""
-    schemas = json.loads(Path("tests/fixtures/openapi/mobility-1.0.0.json").read_text())[
-        "components"
-    ]["schemas"]
+    schemas = json.loads(
+        (Path(__file__).parent / "fixtures/openapi/mobility-1.0.0.json").read_text()
+    )["components"]["schemas"]
     observable = set(schemas["DeviceSummary"]["properties"])
     for component in schemas["DeviceDetail"]["allOf"]:
         observable.update(component.get("properties", {}))

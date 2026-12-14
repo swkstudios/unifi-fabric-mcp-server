@@ -84,10 +84,11 @@ def test_every_read_filter_and_paging_parameter_has_a_concrete_example():
     assert not failures, failures
 
 
-def test_historical_retention_is_not_a_partial_interval_list():
+def test_historical_stats_interval_description_is_complete():
     doc = tool_docs()["get_historical_stats"][1]
-    retention = next((line for line in doc.splitlines() if "Retention differs" in line), "")
-    assert not retention or all(
-        interval in retention
-        for interval in ("minute", "5minutes", "hourly", "daily", "monthly", "archive")
-    )
+    interval_line = next((line for line in doc.splitlines() if "interval: one of" in line), "")
+    assert interval_line, "get_historical_stats lost its interval description"
+    intervals = ("minute", "5minutes", "hourly", "daily", "monthly", "archive")
+    assert all(interval in interval_line for interval in intervals), interval_line
+    # A removed member must trip this guard, rather than leave a missing line as a pass.
+    assert not all(interval in interval_line.replace("archive", "") for interval in intervals)

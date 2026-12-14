@@ -47,9 +47,6 @@ _ENUM_PHRASE = re.compile(r'"([A-Za-z0-9_-]+)"\s+or\s+"([A-Za-z0-9_-]+)"')
 # review (the listed values may not be exhaustive), so the list only shrinks.
 _KNOWN_UNCONSTRAINED = frozenset(
     {
-        "reboot_protect_device.device_type",
-        "adopt_protect_device.device_type",
-        "unadopt_protect_device.device_type",
         "restart_device.reboot_type",
         "create_recognition_group.type",
         "update_recognition_group.type",
@@ -58,7 +55,6 @@ _KNOWN_UNCONSTRAINED = frozenset(
         "search_recognition_group_candidates.type",
         "set_recognition_group_image.type",
         "get_protect_device_metrics.aggregate_func",
-        "list_network_events.view",
         "get_scoped_system_log.scope",
     }
 )
@@ -83,7 +79,10 @@ def test_no_new_parameter_enumerates_values_without_an_enum():
         for name, schema in tool.parameters.get("properties", {}).items()
         if _ENUM_PHRASE.search(schema.get("description", "")) and not _has_enum(schema)
     }
-    assert offenders <= _KNOWN_UNCONSTRAINED, sorted(offenders - _KNOWN_UNCONSTRAINED)
+    assert offenders == _KNOWN_UNCONSTRAINED, {
+        "new": sorted(offenders - _KNOWN_UNCONSTRAINED),
+        "stale": sorted(_KNOWN_UNCONSTRAINED - offenders),
+    }
 
 
 def _json_dumps_in_raise(source: str) -> list[int]:

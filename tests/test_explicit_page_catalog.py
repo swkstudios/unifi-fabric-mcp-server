@@ -146,7 +146,7 @@ async def _one_page(monkeypatch, name: str, arg: str) -> tuple[Any, uh.FakeUpstr
     return _payload(res), up
 
 
-def _assert_count_envelope(payload, pages, requested):
+def _assert_count_envelope(payload, pages, requested, *, connected=False):
     # A bare-array source carries no continuation. Accept every distinct served
     # page in order, stopping only at the repeated-page guard or the requested total.
     expected = []
@@ -169,9 +169,12 @@ def _assert_count_envelope(payload, pages, requested):
         assert payload["_count"] == len(expected)
     assert bool(payload.get("incomplete")) == repeated
     if repeated:
-        assert "repeated page" in payload["incompleteReason"]
+        expected_reason = "repeat a native record identity" if connected else "repeated page"
+        assert expected_reason in payload["incompleteReason"]
     else:
         assert not payload.get("incompleteReason")
+    if connected:
+        assert payload["_drainComplete"] is not repeated
     for marker in (
         "nextToken",
         "nextCursor",
@@ -192,7 +195,7 @@ async def test_explicit_bare_array_page_is_returned_unchanged(monkeypatch, name,
     page = pages[0].body if arg in {"limit", "page_size"} else pages[-1].body
     assert page, f"{name}({arg}): the served page is empty (vacuous)"
     if arg in {"limit", "page_size"} and isinstance(payload, dict):
-        _assert_count_envelope(payload, pages, PAGING_ARGS[arg])
+        _assert_count_envelope(payload, pages, PAGING_ARGS[arg], connected=name == "list_clients")
     else:
         assert isinstance(payload, list), (
             f"{name}({arg}): the bare-array page came back wrapped: {type(payload).__name__} "

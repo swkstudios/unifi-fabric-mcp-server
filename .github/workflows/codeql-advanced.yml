@@ -1,0 +1,67 @@
+name: CodeQL advanced
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "23 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, actions, ruby]
+    env:
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch and verify pinned CodeQL bundle
+        id: bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=2.27.4
+          sha=89ed56c8ec6bfccef6a0d2e7fe86da0469ca24b4db08b88016ec134b942c17a4
+          bundle="$RUNNER_TEMP/codeql-bundle-linux64.tar.gz"
+          if [ -r /opt/codeql/codeql-bundle-linux64.tar.gz ]; then
+            bundle=/opt/codeql/codeql-bundle-linux64.tar.gz
+          else
+            curl --fail --silent --show-error --location --proto =https --tlsv1.2 \
+              --max-filesize 1073741824 \
+              "https://github.com/github/codeql-action/releases/download/codeql-bundle-v${version}/codeql-bundle-linux64.tar.gz" \
+              --output "$bundle"
+          fi
+          printf '%s  %s\n' "$sha" "$bundle" | sha256sum --check
+          echo "path=$bundle" >> "$GITHUB_OUTPUT"
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          # Cap CodeQL memory and threads. Unset, it sizes itself to the whole runner host and
+          # starves the other jobs that share it (python analysis reached about 20 GiB).
+          ram: 8192
+          threads: 2
+          languages: ${{ matrix.language }}
+          tools: ${{ steps.bundle.outputs.path }}
+          build-mode: none
+          config-file: ${{ matrix.language == 'python' && '.github/codeql/python.yml' || '' }}
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          # Cap CodeQL memory and threads. Unset, it sizes itself to the whole runner host and
+          # starves the other jobs that share it (python analysis reached about 20 GiB).
+          ram: 8192
+          threads: 2
+          category: /language:${{ matrix.language }}

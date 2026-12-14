@@ -252,7 +252,8 @@ async def test_fixed_ip_upstream_error_gets_the_hint(client, registry):
         await _set_client_fixed_ip(client, registry, "h", "Default", MAC, "203.0.113.9", None)
 
 
-async def test_create_reservation_body(client, registry):
+@pytest.mark.parametrize("expected_route", [None, (HOST_ID, "default")])
+async def test_create_reservation_body(client, registry, expected_route):
     client.get.side_effect = _routes({"/rest/networkconf": NETWORKCONF})
     await _create_client_reservation(
         client,
@@ -265,6 +266,7 @@ async def test_create_reservation_body(client, registry):
         fixed_ip="192.0.2.60",
         network="Default",
         fields={"mac": "ignored", "usergroup_id": "ug1", "name": "ignored"},
+        expected_route=expected_route,
     )
     client.post.assert_awaited_once_with(
         f"{BASE}/rest/user",
@@ -493,11 +495,11 @@ _NET_V2 = "/v1/connector/consoles/h/proxy/network/v2/api/site/default"
 @pytest.mark.parametrize(
     "path,is_write",
     [
-        # system-log/all is a read-POST route (the collector reads it through post_read); the
-        # native readers keep it a write with always_write (test_system_log_incident_document:
-        # test_native_system_log_writes_preview_under_dry_run_on_every_class)
+        # the nine system-log class routes are read-POST routes (the collector and the native
+        # readers send them through post_read); every other system-log POST stays a write
         ("/v1/connector/consoles/h/proxy/network/v2/api/site/default/system-log/all", False),
-        ("/v1/connector/consoles/h/proxy/network/v2/api/site/default/system-log/critical", True),
+        ("/v1/connector/consoles/h/proxy/network/v2/api/site/default/system-log/critical", False),
+        ("/v1/connector/consoles/h/proxy/network/v2/api/site/default/system-log/triggers", True),
         (
             "/v1/connector/consoles/h/proxy/network/v2/api/site/default/system-log/threat-alert/",
             True,
@@ -508,7 +510,7 @@ _NET_V2 = "/v1/connector/consoles/h/proxy/network/v2/api/site/default"
         ("/v1/connector/consoles/h/proxy/protect/v2/api/site/default/system-log/all", True),
     ],
 )
-def test_system_log_posts_are_writes(path, is_write):
+def test_system_log_class_posts_are_reads_and_other_posts_are_writes(path, is_write):
     assert read_only.is_write_request("POST", path) is is_write
 
 
@@ -690,3 +692,66 @@ async def test_list_guests_v2_source_routes_to_owning_key(multikey_client, multi
     multikey_client.get = AsyncMock(side_effect=_get)
     await _list_guests(multikey_client, multikey_registry, "Beta-Branch", "Default", None, "v2")
     assert [k.label for k in keys] == ["beta"]
+
+
+@pytest.mark.parametrize(
+    "operation,case",
+    [
+        ("forget", "request"),
+        ("forget", "scope"),
+        ("remove", "request"),
+        ("remove", "scope"),
+    ],
+)
+async def test_ownership_mismatch_refuses_before_send(client, registry, operation, case):
+    from unifi_fabric.families.clients.client_records import _remove_client_fixed_ip
+    from unifi_fabric.shared_shapes._fixed_ip_precondition import ClassicClientOwnership
+
+    owner = ClassicClientOwnership(
+        console_id=HOST_ID,
+        site_slug="default",
+        user_id="6523f0c1e4b0a1b2c3d4e5f6",
+        mac="00005e005342",
+        name="printer",
+        note="",
+    )
+    if case == "scope":
+        registry.resolve_site_slug.return_value = "changed"
+    if operation == "forget":
+        ref = "00:00:5e:00:53:43" if case == "request" else MAC
+        call = _forget_client(client, registry, "h", "Default", ref, ownership=owner)
+    else:
+        ref = "6523f0c1e4b0a1b2c3d4e5f7" if case == "request" else owner.user_id
+        call = _remove_client_fixed_ip(client, registry, "h", "Default", ref, ownership=owner)
+    with pytest.raises(
+        ValueError, match="request must use" if case == "request" else "scope changed"
+    ):
+        await call
+    client.get.assert_not_awaited()
+    client.post.assert_not_awaited()
+    client.put.assert_not_awaited()
+    client.request.assert_not_awaited()
+    if case == "request":
+        registry.resolve_key_for_host.assert_not_awaited()
+
+
+@pytest.mark.parametrize("route", [(HOST_ID, "other"), ("other-host", "default")])
+async def test_create_reservation_route_mismatch_refuses_before_send(client, registry, route):
+    from unifi_fabric.client import WriteNotSentError
+
+    with pytest.raises(WriteNotSentError, match="route changed"):
+        await _create_client_reservation(
+            client,
+            registry,
+            "h",
+            "Default",
+            MAC,
+            name=None,
+            note=None,
+            fixed_ip=None,
+            network="Default",
+            fields=None,
+            expected_route=route,
+        )
+    client.get.assert_not_awaited()
+    client.post.assert_not_awaited()

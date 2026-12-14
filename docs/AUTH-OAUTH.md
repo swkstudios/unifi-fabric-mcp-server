@@ -36,7 +36,7 @@ only:
 
 ## Configuration
 
-Set `MCP_AUTH_MODE=oauth` and the resource-server descriptor:
+Set `MCP_AUTH_MODE=oauth` and the resource-server descriptor. With `MCP_AUTH_MODE` unset or set to another mode, startup fails when any of these is set: `MCP_OAUTH_ISSUER`, `MCP_OAUTH_JWKS_URI`, `MCP_OAUTH_AUDIENCE`, `MCP_OAUTH_BASE_URL`, `MCP_OAUTH_REQUIRED_SCOPES` or `MCP_OAUTH_AUTHORIZATION_SERVERS` (non-empty), `MCP_OAUTH_ALGORITHM` (other than the default `RS256`) or `MCP_OAUTH_WRITE_SCOPE`. Earlier validation errors take precedence (for example, bearer mode without a token names `MCP_BEARER_TOKEN`). After earlier validation succeeds, the OAuth-settings error names `MCP_OAUTH_WRITE_SCOPE` when it is set; otherwise it names the other settings found above. So the server never starts without the OAuth check it was configured for:
 
 | Env var | Required | Description |
 |---|---|---|
@@ -62,11 +62,11 @@ never loosen them. In the default key mode they also share its configured UniFi 
 
 To separate readers from writers on one instance, set `MCP_OAUTH_WRITE_SCOPE` (opt-in, unset by
 default). A write tool (any tool not annotated `readOnlyHint`), and a `fabric_connector_get` call to a
-known state-changing GET route (Protect camera `enable-control` / `disable-control`), is then refused
+known state-changing GET route (see `fabric_connector_get` for all four registered action GETs), is then refused
 before it runs, with an error naming the variable, unless the caller's token also carries that scope;
 read tools need only the admission scopes. The refusal is written to `UNIFI_AUDIT_LOG` like the other operator refusals.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 support=0.7.2 citation=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda citation=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda -->
 <!-- install-case: docs-auth-oauth-1 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 export MCP_OAUTH_REQUIRED_SCOPES="fabric:read"   # every caller
@@ -89,7 +89,7 @@ TLS-terminating reverse proxy maps to that local socket — the two are independ
 When running directly (not via Docker), FastMCP defaults to `127.0.0.1:8000`; the
 Docker image sets `0.0.0.0:3000`.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 support=0.7.2 citation=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda citation=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda -->
 <!-- install-case: docs-auth-oauth-2 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 export FASTMCP_TRANSPORT=streamable-http
@@ -105,12 +105,13 @@ export MCP_OAUTH_REQUIRED_SCOPES="fabric:read"
 
 ### Example (Docker Compose)
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 support=0.7.2 citation=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda citation=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda -->
 <!-- install-case: docs-auth-oauth-3 mode=non-executable reason=deployment-or-client-interaction -->
+<!-- BEGIN GENERATED: install-pins-1 -->
 ```yaml
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.2
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.3
     environment:
       UNIFI_API_KEY: "your-api-key"
       FASTMCP_TRANSPORT: streamable-http
@@ -123,6 +124,7 @@ services:
     ports:
       - "3000:3000"
 ```
+<!-- END GENERATED -->
 
 > **Tip:** The image tag above pins this release. For production deployments, pin by digest instead — see the [Docker deployment guide](DOCKER.md).
 
@@ -131,12 +133,13 @@ services:
 The matrix labels `oauth + https` as the recommended public posture. Add the
 `MCP_TLS_*` variables to any OAuth config above:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 support=0.7.2 citation=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda citation=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda -->
 <!-- install-case: docs-auth-oauth-4 mode=non-executable reason=deployment-or-client-interaction -->
+<!-- BEGIN GENERATED: install-pins-2 -->
 ```yaml
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.2
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.3
     environment:
       UNIFI_API_KEY: "your-api-key"
       FASTMCP_TRANSPORT: streamable-http
@@ -154,6 +157,7 @@ services:
     ports:
       - "3000:3000"
 ```
+<!-- END GENERATED -->
 
 `MCP_OAUTH_BASE_URL` reflects what external clients see (e.g. after a proxy); it
 is independent of `MCP_TLS_MODE`. Setting `MCP_TLS_MODE=https` means the server
@@ -165,12 +169,13 @@ variables and set `MCP_OAUTH_BASE_URL` to the proxy's `https://` address.
 
 For the highest-assurance posture, combine OAuth JWT validation with mutual TLS:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 support=0.7.2 citation=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda citation=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda -->
 <!-- install-case: docs-auth-oauth-5 mode=non-executable reason=deployment-or-client-interaction -->
+<!-- BEGIN GENERATED: install-pins-3 -->
 ```yaml
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.2
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.3
     environment:
       UNIFI_API_KEY: "your-api-key"
       FASTMCP_TRANSPORT: streamable-http
@@ -189,6 +194,7 @@ services:
     ports:
       - "3000:3000"
 ```
+<!-- END GENERATED -->
 
 mTLS gates the transport (client certificate required at handshake); OAuth gates
 each request (JWT validated per-call). See [`TLS.md`](TLS.md) for mTLS
@@ -236,7 +242,7 @@ Create an API resource / application in your IdP:
 
 ### Step 2 — Acquire a token
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 support=0.7.2 citation=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda citation=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda -->
 <!-- install-case: docs-auth-oauth-6 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 ISSUER="https://idp.example.com/realms/main"   # your IdP's issuer URL — no trailing slash
@@ -268,26 +274,28 @@ echo "Token prefix: ${TOKEN:0:20}"   # should start with "ey" for a JWT
 
 `streamable-http` transport:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 support=0.7.2 citation=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda citation=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda -->
 <!-- install-case: docs-auth-oauth-7 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 curl -s http://127.0.0.1:8000/.well-known/oauth-protected-resource/mcp | jq .
 ```
 
-Expected `200 OK` response:
+Expected `200 OK` response (`scopes_supported` lists `MCP_OAUTH_REQUIRED_SCOPES`, and is empty when none are set):
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 support=0.7.2 citation=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda citation=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda -->
 <!-- install-case: docs-auth-oauth-8 mode=non-executable reason=deployment-or-client-interaction -->
 ```json
 {
   "resource": "https://mcp.example.com/mcp",
-  "authorization_servers": ["https://idp.example.com/realms/main"]
+  "authorization_servers": ["https://idp.example.com/realms/main"],
+  "scopes_supported": ["fabric:read"],
+  "bearer_methods_supported": ["header"]
 }
 ```
 
 `sse` transport (`FASTMCP_TRANSPORT=sse`):
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 support=0.7.2 citation=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda citation=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda -->
 <!-- install-case: docs-auth-oauth-9 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 curl -s http://127.0.0.1:8000/.well-known/oauth-protected-resource/sse | jq .
@@ -295,22 +303,26 @@ curl -s http://127.0.0.1:8000/.well-known/oauth-protected-resource/sse | jq .
 
 Expected `200 OK` response:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 support=0.7.2 citation=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda citation=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda -->
 <!-- install-case: docs-auth-oauth-10 mode=non-executable reason=deployment-or-client-interaction -->
 ```json
 {
   "resource": "https://mcp.example.com/sse",
-  "authorization_servers": ["https://idp.example.com/realms/main"]
+  "authorization_servers": ["https://idp.example.com/realms/main"],
+  "scopes_supported": ["fabric:read"],
+  "bearer_methods_supported": ["header"]
 }
 ```
 
 ### Step 4 — Authenticated MCP call (`streamable-http`)
 
 POST an `initialize` message to confirm the server is up and the token is accepted.
-(A bare GET to `/mcp` returns `400 Bad Request` — the streamable-http protocol
-requires a POST to open a session.)
+(A bare GET to `/mcp` with a valid token is not a session start: it returns
+`405 Method Not Allowed` in stateless mode, the container image default, and
+`400 Bad Request` in stateful mode, the default when running from source. The
+streamable-http protocol requires a POST to open a session.)
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 support=0.7.2 citation=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda citation=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda -->
 <!-- install-case: docs-auth-oauth-11 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 curl -s -w "\nHTTP:%{http_code}\n" \
@@ -324,7 +336,7 @@ curl -s -w "\nHTTP:%{http_code}\n" \
 `HTTP:200` on the last line confirms the token is accepted; the `data:` line will
 contain `"protocolVersion":"2024-11-05"`. A `401` means the token failed
 validation — see [Troubleshooting 401s](#troubleshooting-401s) below.
-Set `UNIFI_LOG_LEVEL=DEBUG` to see the per-claim rejection reason in stderr logs.
+Issuer, audience, scope and expiry rejections are already logged to stderr at the default level; `UNIFI_LOG_LEVEL=DEBUG` adds signature and token-format failures.
 
 ### Alternative — SSE transport (`FASTMCP_TRANSPORT=sse`)
 
@@ -332,7 +344,7 @@ The SSE transport model is fundamentally different — a client opens a long-liv
 GET to `/sse` rather than posting to `/mcp`. The `Authorization: Bearer` header
 is identical; only the endpoint changes:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 support=0.7.2 citation=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda citation=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda -->
 <!-- install-case: docs-auth-oauth-12 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 curl --include --no-buffer --silent --show-error \
@@ -356,7 +368,7 @@ discover the authorization server automatically via the protected-resource metad
 document (see [Discovery endpoint](#discovery-endpoint) above). The client config is
 minimal — no token or header injection needed:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 support=0.7.2 citation=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda citation=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda -->
 <!-- install-case: docs-auth-oauth-13 mode=non-executable reason=deployment-or-client-interaction -->
 ```json
 {
@@ -382,7 +394,7 @@ operator must rotate the injected token before it expires.
 
 **`streamable-http` transport:**
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 support=0.7.2 citation=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda citation=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda -->
 <!-- install-case: docs-auth-oauth-14 mode=non-executable reason=deployment-or-client-interaction -->
 ```json
 {
@@ -398,7 +410,7 @@ operator must rotate the injected token before it expires.
 
 **`sse` transport:**
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 support=0.7.2 citation=file:src/unifi_fabric/transport_security.py@sha256:eae785b891802c23a10c70edf379ede994598d45f54ce0758d7638a302b2cec7 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda citation=file:src/unifi_fabric/transport_security.py@sha256:f18817c91801f61e9a81a051ba3bcf8cb809ef6d14774acd4ecede922635bfda -->
 <!-- install-case: docs-auth-oauth-15 mode=non-executable reason=deployment-or-client-interaction -->
 ```json
 {
@@ -446,8 +458,9 @@ or `iat` is not a finite number (`claim 'exp' must be a finite NumericDate ...`)
 before its signature is checked, so this happens for an unsigned or wrongly signed token
 too (the check only rejects, it never admits a token); and a correctly signed token that
 fails a time-claim check (for example `claim 'exp' is required`). Every other rejection is
-a generic `invalid_token`. Set `UNIFI_LOG_LEVEL=DEBUG` to see the rejection category in
-stderr logs.
+a generic `invalid_token`. The server log carries more: issuer, audience, scope and expiry
+rejections are logged at the default level, and `UNIFI_LOG_LEVEL=DEBUG` adds signature and
+token-format failures.
 
 | Diagnostic category | Likely cause | Fix |
 |---|---|---|
@@ -459,7 +472,7 @@ stderr logs.
 | `claim 'nbf'` / `claim 'iat'` is in the future | The IdP's clock or this server's clock is more than 60 s off | Sync both clocks (NTP). |
 | JWKS endpoint unreachable | `MCP_OAUTH_JWKS_URI` is wrong or outbound egress to the IdP is blocked | Verify the URI and network path from the server to the IdP. |
 | Requests hang while others authenticate | The IdP accepted a JWKS download and has not answered; a key download has no time limit, so a request that needs fresh keys waits for one | Fix the IdP or the network path; no restart is needed. A later request starts a new download (at most one every 30 s, and at most four open at once), and when one answers, every waiting request continues. |
-| `kid` not found after IdP key rotation | IdP rotated signing keys; cached JWKS is stale | Restart the server so the JWKS is re-fetched, or check your IdP's key-rotation policy. |
+| `kid` not found after IdP key rotation | IdP rotated signing keys; cached JWKS is stale | No restart is needed: a token with a `kid` the server does not know makes it fetch the JWKS again, at most once every 30 seconds, so a request in the first 30 seconds after the previous fetch can still be rejected. Retry after 30 seconds; if it keeps failing, check that the IdP publishes the new key at `MCP_OAUTH_JWKS_URI`. |
 | Algorithm mismatch | Token `alg` ≠ `MCP_OAUTH_ALGORITHM` (default `RS256`) | Set `MCP_OAUTH_ALGORITHM` to match the algorithm your IdP uses for signing. |
 | Server refuses to start | A required descriptor field is unset | Provide issuer + JWKS URI + audience + base URL. |
 | Startup error on `stdio` | Auth is HTTP-only — `stdio` + any auth mode fails closed at startup | Set `FASTMCP_TRANSPORT=streamable-http` or `sse`. |

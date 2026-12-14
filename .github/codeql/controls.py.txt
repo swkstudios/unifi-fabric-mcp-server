@@ -1,0 +1,14 @@
+import hashlib
+import hmac
+import logging
+from unifi_fabric.secret_scrub import scrub
+
+logger = logging.getLogger(__name__)
+
+
+def planted(password):
+    logger.info(password)  # S1
+    logger.info(scrub(password, [password]) + password)  # S2
+    logger.info(scrub(password))  # S3
+    hashlib.sha256(password.encode()).hexdigest()  # S4
+    hmac.digest(b"constant-key", password.encode(), "sha256")  # S5

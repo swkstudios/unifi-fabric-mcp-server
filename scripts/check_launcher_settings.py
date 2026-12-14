@@ -48,14 +48,14 @@ from extract_install_cases import public_documents  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 RECORD = "scripts/published-settings.txt"
 
-#: The pin forms the release package's docs-pin guard reads (scripts/release_package.py).
+#: The package and image pin forms accepted by documented launchers.
 PIN_RE = re.compile(
     r"`:(\d+\.\d+\.\d+)`|unifi-fabric-mcp-server(?::|==)v?(\d+\.\d+\.\d+)(?![\w.-])"
 )
 NAME_RE = re.compile(r"(?<![A-Za-z0-9_])UNIFI_[A-Z0-9_]+(?![A-Za-z0-9_])")
 
 #: The client manifests whose install pins the published flip renders, read whole: one list
-#: for the flip, this check and the release package's docs-pin guard.
+#: for the flip and this check.
 MANIFESTS = prepare_release.PIN_MANIFESTS
 #: Top-level documents read like the documentation set (the agent index).
 TOP_LEVEL_DOCS = ("README.md", "llms.txt")
@@ -197,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     version = args.version or project_version(ROOT)
     if args.record:
-        published = (ROOT / "scripts" / "published-version.txt").read_text().strip()
+        published = prepare_release.published_version(ROOT)
         if published != version:
             print(
                 f"--record writes the settings of {version}, but the published release is "

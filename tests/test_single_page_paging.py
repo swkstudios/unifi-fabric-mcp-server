@@ -93,7 +93,11 @@ async def test_limit_alone_gathers_total_and_probes_continuation(tool):
         total_key: len(ITEMS),
         "data": ITEMS[:5],
         "_pageSize": {"requested": 5, "sent": [5, 1], "effective": 5, "returned": 5},
-        "_nextOffset": 5,
+        **(
+            {"_drainNextOffset": 5, "_drainComplete": False}
+            if tool == "list_clients"
+            else {"_nextOffset": 5}
+        ),
         **({"_count": 5} if tool == "list_mobility_devices" else {}),
     }
 
@@ -110,6 +114,9 @@ async def test_limit_alone_terminal_total_needs_no_probe(tool):
     assert result[total_key] == 5
     assert result["_pageSize"] == {"requested": 5, "sent": [5], "effective": 5, "returned": 5}
     assert "_nextOffset" not in result
+    if tool == "list_clients":
+        assert result["_drainComplete"] is True
+        assert "_drainNextOffset" not in result
     assert "incomplete" not in result
 
 

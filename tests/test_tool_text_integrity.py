@@ -28,10 +28,37 @@ from tests import tool_shapes_gen as gen
 from unifi_fabric import server
 from unifi_fabric.generated_api_facts._tool_shapes_table import TOOL_SHAPES
 
-NETWORK_SPEC = json.loads(
-    (Path(__file__).parent / "fixtures" / "openapi" / "network-11.0.97.json").read_text()
-)
-_NETWORK_BLOCK = re.compile(r"Request body \(Network 11\.0\.\d+, (\w+) (\S+)")
+_FIXTURES = Path(__file__).parent / "fixtures"
+_MANIFEST = json.loads((_FIXTURES / "openapi" / "manifest.json").read_text())
+#: The pinned spec versions, from the vendored manifest: a citation of the spec a tool's
+#: body or route follows must name the version the repo actually pins.
+PINNED = {
+    "Network": _MANIFEST["network"]["version"],
+    "Protect": _MANIFEST["protect"]["version"],
+}
+NETWORK_SPEC = json.loads((_FIXTURES / "openapi" / _MANIFEST["network"]["file"]).read_text())
+#: Archived Protect specs a body block may still name on purpose; tests/test_protect_body_docs.py
+#: checks each such block against its own archived spec.
+_ARCHIVED_PROTECT = {
+    path.stem.removeprefix("protect-")
+    for path in (_FIXTURES / "openapi_archive").glob("protect-*.json")
+}
+_NETWORK_BLOCK = re.compile(r"Request body \(Network (\d+\.\d+\.\d+), (\w+) (\S+)")
+_METHOD = r"(?:GET|POST|PUT|PATCH|DELETE)"
+#: The forms tool text uses to cite the spec it follows (not live-console observations such
+#: as "on Network 11.0.99 the console answers ..."). Group 1 is the family, group 2 the version.
+_SPEC_CITATIONS = [
+    re.compile(rf"Request body \((Network|Protect) (\d+\.\d+\.\d+), {_METHOD} /"),
+    re.compile(r"Request body \((Network|Protect) (\d+\.\d+\.\d+), schema \""),
+    re.compile(rf"\((Network|Protect) (\d+\.\d+\.\d+),? {_METHOD} /"),
+    re.compile(rf"\bspec (Network|Protect) (\d+\.\d+\.\d+) {_METHOD}\b"),
+    re.compile(rf"^\s*(Network|Protect) (\d+\.\d+\.\d+) {_METHOD} /", re.M),
+    re.compile(r"published (Network|Protect) (\d+\.\d+\.\d+) shape"),
+    re.compile(r"(Network|Protect) (\d+\.\d+\.\d+) for (?:network/)?integration"),
+    re.compile(r"\((Network|Protect) (\d+\.\d+\.\d+); its only variant\)"),
+    re.compile(r"/actions, (Network|Protect) (\d+\.\d+\.\d+)\)"),
+    re.compile(r"(Network) (\d+\.\d+\.\d+) / (Protect) (\d+\.\d+\.\d+) for integration routes"),
+]
 
 
 @functools.cache
@@ -144,7 +171,7 @@ def test_network_body_blocks_list_every_common_body_key():
         match = _NETWORK_BLOCK.search(text)
         if not match:
             continue
-        op = NETWORK_SPEC["paths"].get(match.group(2), {}).get(match.group(1).lower())
+        op = NETWORK_SPEC["paths"].get(match.group(3), {}).get(match.group(2).lower())
         if not op or "requestBody" not in op:
             continue
         props = _common_properties(op["requestBody"]["content"]["application/json"]["schema"])
@@ -219,3 +246,53 @@ def test_playback_history_resolution_is_the_quality_channel_not_a_time_span():
     assert "3600000" not in description
     step = _tools()["get_camera_analytics"].parameters["properties"]["step"]["description"]
     assert "MILLISECONDS" in step and "3600000 (1 hour)" in step
+
+
+def _tool_texts() -> dict[str, str]:
+    """Each tool's description and input schema text, plus docs/TOOL-USAGE.md."""
+    texts = {
+        name: (tool.description or "") + "\n" + json.dumps(tool.parameters)
+        for name, tool in _tools().items()
+    }
+    usage = Path(__file__).resolve().parent.parent / "docs" / "TOOL-USAGE.md"
+    texts["docs/TOOL-USAGE.md"] = usage.read_text(encoding="utf-8")
+    return texts
+
+
+def _stale_citations(texts: dict[str, str]) -> list[str]:
+    stale: dict[tuple[str, int], str] = {}
+    for name, text in sorted(texts.items()):
+        for pattern in _SPEC_CITATIONS:
+            for match in pattern.finditer(text):
+                for index in range(1, len(match.groups()), 2):
+                    family, version = match.group(index), match.group(index + 1)
+                    if version == PINNED[family]:
+                        continue
+                    if family == "Protect" and version in _ARCHIVED_PROTECT:
+                        continue
+                    # One cited version is one finding, however many forms match it.
+                    stale[(name, match.start(index + 1))] = f"{name}: {match.group(0)!r}"
+    return list(stale.values())
+
+
+def test_spec_citations_name_the_pinned_versions():
+    """Every spec citation in tool text names the version the manifest pins."""
+    assert _stale_citations(_tool_texts()) == []
+
+
+def test_the_citation_check_flags_an_old_pin():
+    old = {
+        "t": 'Request body (Network 11.0.97, POST /v1/sites/{siteId}/networks; schema "x")\n'
+        "    Network 11.0.97 for network/integration/v1).\n"
+        "(Network 11.0.97 / Protect 7.4.96 for integration routes;\n"
+        'Request body (Protect 7.4.96, schema "externalArmProfilePatch")\n'
+        "spec Protect 7.4.102 PATCH /v1/x\n"
+        "Fields use the published Network 11.0.97 shape; see its properties.\n"
+    }
+    assert len(_stale_citations(old)) == 7
+    current = {
+        "t": f"Request body (Network {PINNED['Network']}, POST /v1/x; schema"
+        f" and Request body (Protect {PINNED['Protect']}, PATCH /v1/y;"
+        " Request body (Protect 7.3.74, PATCH /v1/z; on Network 11.0.99 the console answers"
+    }
+    assert _stale_citations(current) == []

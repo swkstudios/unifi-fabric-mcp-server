@@ -9,12 +9,14 @@ from unittest.mock import AsyncMock, call
 
 import httpx
 import pytest
+import respx
 
 from tests import tool_args
 from tests import upstream_harness as uh
 from tests.conftest import MULTIKEY_HOSTS_BY_LABEL
 from unifi_fabric import server
-from unifi_fabric.client import UniFiConnectionError
+from unifi_fabric.client import ClassicApiError, UniFiClient, UniFiConnectionError
+from unifi_fabric.config import Settings
 from unifi_fabric.families.network.network import PROXY_BASE
 from unifi_fabric.families.network.network_services_proxy import (
     _CLASSIC_REST_BASE,
@@ -642,14 +644,14 @@ class TestListTrafficRules:
         registry.resolve_site_id.assert_not_called()
 
     async def test_bare_list_wrapped(self, client, registry):
-        """v2 API may return [] or [...] directly; normalize to {data: [...], count: N}."""
+        """The v2 API answers with a bare list; it is returned verbatim, with nothing added."""
         rules = [{"_id": "tr-1", "description": "Block Social"}, {"_id": "tr-2"}]
         client.get.return_value = rules
         result = await list_traffic_rules(client, registry, "h", "s")
         assert result == rules
 
     async def test_empty_bare_list_wrapped(self, client, registry):
-        """Empty bare list [] is normalized to {data: [], count: 0}."""
+        """An empty bare list [] is returned verbatim, not wrapped."""
         client.get.return_value = []
         result = await list_traffic_rules(client, registry, "h", "s")
         assert result == []
@@ -663,7 +665,11 @@ class TestListUsers:
         client.get.return_value = {"meta": {"rc": "ok"}, "data": [{"_id": "u-1"}]}
         result = await list_users(client, registry, "h", "s")
         client.get.assert_called_once_with(f"{CLASSIC_REST_BASE}/user", key=None)
-        assert result["data"] == [{"_id": "u-1"}]
+        assert result == {
+            "meta": {"rc": "ok"},
+            "data": [{"_id": "u-1"}],
+            "_classicTarget": {"console_id": HOST_ID, "site_slug": SITE_SLUG},
+        }
 
     async def test_resolves_slug_not_uuid(self, client, registry):
         client.get.return_value = {"meta": {"rc": "ok"}, "data": []}
@@ -1877,7 +1883,21 @@ class TestListRogueAps:
             ],
         }
         result = await list_rogue_aps(client, registry, "h", "s", rogue_only=False)
-        assert len(result) == 2
+        # The envelope is returned verbatim: both APs, the meta untouched.
+        assert len(result["data"]) == 2
+        assert result == client.get.return_value
+
+    async def test_rogue_only_false_never_filters(self, client, registry):
+        """Without rogue_only every entry is kept, including non-rogue and unflagged APs."""
+        aps = [
+            {"bssid": "aa:bb:cc:dd:ee:01", "is_rogue": True},
+            {"bssid": "aa:bb:cc:dd:ee:02", "is_rogue": False},
+            {"bssid": "aa:bb:cc:dd:ee:03"},
+            "unexpected-entry",
+        ]
+        client.get.return_value = {"meta": {"rc": "ok"}, "data": list(aps)}
+        result = await list_rogue_aps(client, registry, "h", "s")
+        assert result["data"] == aps
 
 
 # --- Classic Firewall Rules (Classic REST) ---
@@ -1895,6 +1915,22 @@ class TestListFirewallRules:
 
 
 class TestCreateFirewallRule:
+    @respx.mock
+    async def test_ea_rejection_reports_the_complete_upstream_body(self, registry):
+        url = "https://api.ui.com"
+        body = '{"meta":{"rc":"error","msg":"api.err.InvalidPayload"}}'
+        route = respx.post(f"{url}/ea/sites/000000000000000000000123/rest/firewallrule").mock(
+            return_value=httpx.Response(200, text=body)
+        )
+        client = UniFiClient(Settings(api_key="synthetic-key", api_base_url=url))
+        try:
+            with pytest.raises(ClassicApiError) as exc:
+                await create_firewall_rule(client, registry, "h", "s", {"name": "Synthetic rule"})
+        finally:
+            await client.close()
+        assert body in str(exc.value)
+        assert route.call_count == 1
+
     async def test_posts_to_ea_route_and_preserves_body_and_response(self, client, registry):
         rule = {
             "name": "Synthetic allow rule",

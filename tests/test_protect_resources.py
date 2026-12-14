@@ -192,6 +192,17 @@ async def test_no_subscription_or_list_changed_capability_is_advertised(monkeypa
     assert capabilities.resources is not None
     assert not capabilities.resources.subscribe
     assert not capabilities.resources.list_changed
+    assert capabilities.prompts is not None
+    assert not capabilities.prompts.list_changed
+    assert capabilities.tools is not None
+    assert not capabilities.tools.list_changed
+    legacy = server.mcp._mcp_server.create_initialization_options().capabilities  # noqa: SLF001
+    assert legacy.resources is not None
+    assert not legacy.resources.subscribe
+    assert not legacy.resources.list_changed
+    assert legacy.prompts is not None and not legacy.prompts.list_changed
+    assert legacy.tools is not None and not legacy.tools.list_changed
+    assert server.mcp._mcp_server.get_request_handler("subscriptions/listen") is None  # noqa: SLF001
 
 
 async def test_every_uri_the_consoles_index_advertises_resolves(monkeypatch, upstream):
@@ -456,8 +467,8 @@ async def test_resources_work_in_code_mode(monkeypatch, upstream):
 
 
 def test_resource_reads_are_never_cached_or_shared(monkeypatch):
-    """The server-wide list cache hint (UNIFI_MCP_CACHE_TTL, public) never applies to a
-    resource read: events and snapshots are per caller and time-sensitive."""
+    """The server-wide list cache hint (UNIFI_MCP_CACHE_TTL) never applies to a resource
+    read: events and snapshots are time-sensitive, so a read is never reused at all."""
     from mcp.server.caching import CacheHint
 
     monkeypatch.setattr(server.mcp._mcp_server, "cache_hints", {})  # noqa: SLF001
@@ -467,7 +478,7 @@ def test_resource_reads_are_never_cached_or_shared(monkeypatch):
     monkeypatch.delenv("UNIFI_MCP_CACHE_TTL", raising=False)
     server._configure_transport()  # noqa: SLF001
     hints = server.mcp._mcp_server.cache_hints  # noqa: SLF001
-    assert hints["tools/list"] == CacheHint(ttl_ms=300_000, scope="public")
+    assert hints["tools/list"] == CacheHint(ttl_ms=300_000, scope="private")
     assert hints["resources/read"] == CacheHint(ttl_ms=0, scope="private")
 
 

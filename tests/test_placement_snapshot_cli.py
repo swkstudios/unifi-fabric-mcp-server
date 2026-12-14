@@ -104,13 +104,14 @@ def test_missing_key_hint_names_the_provider_settings(capsys, _clean_key_env):
         assert name in err, name
 
 
-def test_empty_key_is_named_by_label(monkeypatch, capsys, _clean_key_env):
+def test_empty_key_is_reported_without_other_label_or_secret(monkeypatch, capsys, _clean_key_env):
     keys = [{"key": _KEY_CANARY, "label": "acme"}, {"key": " ", "label": "globex"}]
     monkeypatch.setenv("UNIFI_API_KEYS", json.dumps(keys))
     assert cli.preflight_main(["--host", "HQ-Unifi"]) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
-    # The settings validator (shared with the server) names the entry and its label.
+    # The settings validator names the empty entry without exposing
+    # another label or key.
     assert "UNIFI_API_KEYS entry 1 is whitespace-only" in captured.err
     assert "'acme'" not in captured.err
     assert _KEY_CANARY not in captured.err

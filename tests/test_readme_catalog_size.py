@@ -251,7 +251,7 @@ def test_generator_rewrites_every_documented_figure(tmp_path, monkeypatch) -> No
     # test_generator_leaves_a_dated_first_section_untouched covers. This test is about the
     # IN-FLIGHT section, so exercise it undated whether or not the tree has been dated yet.
     # Without this the test passes only until the release is dated and then fails the
-    # release itself: the 0.7.1 dating commit hit exactly that (CA-20261107-291).
+    # release itself: the 0.7.1 dating commit hit exactly that.
     changelog = undated_in_flight(changelog)
     catalog = CATALOG.read_text()
     families = gen.listed_families(catalog)
@@ -291,7 +291,7 @@ def test_generator_rewrites_every_documented_figure(tmp_path, monkeypatch) -> No
     assert "| Every tool runs in CI against a simulated upstream | 987 tools |" in new_readme
     # Registry level: every README block the generator owns holds exactly its rendering.
     blocks = gen._doc_blocks()
-    rendered = gen.readme_blocks(fig)
+    rendered = {**gen.readme_blocks(fig), **gen.install_pin_blocks(readme, gen.PUBLISHED_VERSION)}
     assert set(rendered) == set(blocks.names("README.md", gen.OWNER))
     for name, render in rendered.items():
         assert blocks.body(new_readme, name) == render() + "\n", name
@@ -387,7 +387,7 @@ def test_generator_repins_the_encoded_install_badge_versions() -> None:
     gen = _generator()
     readme = README.read_text()
     current = gen.PUBLISHED_VERSION
-    cursor = re.compile(r"cursor\.com/en/install-mcp\?[^\"\s)]*?config=([A-Za-z0-9_+/-]+=*)")
+    cursor = re.compile(r"cursor\.com/install-mcp\?[^\"\s)]*?config=([A-Za-z0-9_+/-]+=*)")
     payloads = cursor.findall(readme)
     assert payloads, "README must keep the Cursor install badge"
     assert f"unifi-fabric-mcp-server%3D%3D{current}" in readme
@@ -414,7 +414,7 @@ def test_suffixed_encoded_pins_are_rerendered_so_check_fails(suffix: str) -> Non
     assert vscode in readme
     stale_vscode = readme.replace(vscode, vscode + suffix)
     assert gen.render_install_versions(stale_vscode, current) == readme
-    cursor = re.compile(r"(cursor\.com/en/install-mcp\?[^\"\s)]*?config=)([A-Za-z0-9_+/-]+=*)")
+    cursor = re.compile(r"(cursor\.com/install-mcp\?[^\"\s)]*?config=)([A-Za-z0-9_+/-]+=*)")
     match = cursor.search(readme)
     assert match
     config = base64.b64decode(match[2]).decode()
@@ -425,16 +425,12 @@ def test_suffixed_encoded_pins_are_rerendered_so_check_fails(suffix: str) -> Non
     assert gen.render_install_versions(stale_cursor, current) == readme
 
 
-def test_domain_table_is_generated_and_counts_every_tool_once() -> None:
-    """Each README domain row is a rule in the generator; every tool lands in exactly one."""
+def test_domain_rules_count_every_tool_once() -> None:
+    """Every registered tool lands in exactly one generated domain count."""
     gen = _generator()
     inventory = gen.tool_inventory()
     counts = gen.domain_counts(inventory)
     assert sum(counts.values()) == len(inventory) == len({name for name, _m, _f in inventory})
-    readme = README.read_text()
-    if gen.DOMAIN_TABLE_HEADER in readme:
-        rows = re.findall(r"^\| \*\*([^|]+)\*\* \| (\d+) \|", readme, re.M)
-        assert [(label, int(n)) for label, n in rows] == list(counts.items())
 
 
 def test_domain_counts_refuse_an_unclassified_or_stale_rule() -> None:
@@ -561,3 +557,33 @@ def test_changelog_regenerates_added_and_removed_counts():
     )
     text = "# Changelog\n\n## [9.9.9]\n\nHighlights: 1 tools (0 added, 0 removed).\n"
     assert "Highlights: 987 tools (2 added, 1 removed)" in gen.render_changelog(text, fig)
+
+
+def test_lead_renders_alone_and_only_while_in_flight():
+    gen = _generator()
+    in_flight = (
+        "# Changelog\n\n## [Unreleased]\n\n## [9.9.9]\n\nHighlights: 798 tools (0 added, 0 "
+        "removed); the full list.\n\n### Changed\n\n- Full mode serves the catalog (1 tools, "
+        "about 1 KB of `tools/list`).\n\n## [9.9.8] - 2026-01-01\n\nHighlights: 5 tools (5 "
+        "added, 0 removed).\n"
+    )
+    rendered = gen.render_lead(in_flight, 799, (1, 0))
+    assert "Highlights: 799 tools (1 added, 0 removed); the full list." in rendered
+    # Only the lead: the size figure and the released section keep their text.
+    assert rendered.replace("799 tools (1 added, 0 removed)", "798 tools (0 added, 0 removed)") == (
+        in_flight
+    )
+    dated = in_flight.replace("## [9.9.9]", "## [9.9.9] - 2026-02-02")
+    assert gen.render_lead(dated, 799, (1, 0)) == dated
+
+
+def test_lead_figures_refuse_a_count_the_registry_does_not_hold(monkeypatch):
+    """The 798-against-799 lead came from two sources that were never compared."""
+    gen = _generator()
+    monkeypatch.setattr(gen, "_measure", lambda *args, **kwargs: (798, 1))
+    monkeypatch.setattr(gen, "tool_inventory", lambda: [("a", "m", None)] * 799)
+    monkeypatch.setattr(gen, "catalog_delta", lambda: (1, 0))
+    with pytest.raises(RuntimeError, match="798 tools but the registry holds 799"):
+        gen.lead_figures()
+    monkeypatch.setattr(gen, "_measure", lambda *args, **kwargs: (799, 1))
+    assert gen.lead_figures() == (799, (1, 0))

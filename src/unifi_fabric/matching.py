@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import unicodedata
 from collections.abc import Callable, Iterable, Sequence
-from typing import Any
+from typing import Any, TypeGuard
 
 #: The characters of an id the upstream mints from hexadecimal digits (UUID, ObjectId,
 #: console id).
@@ -55,6 +55,11 @@ def same_id(wanted: object, actual: object) -> bool:
         and _is_hex_id(actual)
         and wanted.lower() == actual.lower()
     )
+
+
+def usable_native_id(value: object) -> TypeGuard[str]:
+    """Whether the upstream identity is a string with at least one non-whitespace character."""
+    return isinstance(value, str) and bool(value.strip())
 
 
 def id_key(value: str) -> str:

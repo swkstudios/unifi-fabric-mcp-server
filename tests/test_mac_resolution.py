@@ -53,7 +53,6 @@ assert CATALOG
 
 def setup(monkeypatch, module, rows, incomplete=False):
     device_mgmt._mac_uuid_cache.clear()
-    client = SimpleNamespace()
 
     # A weak-referenceable client is required by the per-client MAC cache.
     class Client:

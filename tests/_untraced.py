@@ -7,8 +7,8 @@ AT4 ``[mixed]`` case ran for 59.5 minutes, and in a full local run the one-megab
 case took 2305 s in-process under coverage against 367 s in this child.
 
 ``run`` executes ``module:function(*args)`` in a new ``python -I`` process. The child
-starts no coverage (pytest-cov 7 has no subprocess support and this repository does
-not set coverage's ``patch = subprocess``), and before calling the function it checks
+starts no coverage: although pyproject.toml sets coverage's ``patch = subprocess``,
+``-I`` and the scrubbed environment isolate this child. Before calling the function it checks
 that no trace function, profile function or ``sys.monitoring`` tool is installed and
 that tracemalloc is not already tracing. The function starts and stops tracemalloc
 itself, so the measured peak means what it meant in-process: the peak size of the

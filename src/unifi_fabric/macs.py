@@ -17,6 +17,14 @@ _MAC_RE = re.compile(
     r"^(?:[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}|[0-9A-Fa-f]{2}(?:-[0-9A-Fa-f]{2}){5}"
     r"|[0-9A-Fa-f]{12}|[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4})\Z"
 )
+#: A full MAC or MAC prefix in colon, dash, dotted, or bare (6-12 hex digits) form,
+#: anchored, bounded repeats only (no backtracking, no surrounding whitespace).
+_MAC_PREFIX_RE = re.compile(
+    r"^(?:[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){1,4}(?::[0-9A-Fa-f]{0,2})?"
+    r"|[0-9A-Fa-f]{2}(?:-[0-9A-Fa-f]{2}){1,4}(?:-[0-9A-Fa-f]{0,2})?"
+    r"|[0-9A-Fa-f]{4}\.(?:[0-9A-Fa-f]{4}(?:\.[0-9A-Fa-f]{0,4})?|[0-9A-Fa-f]{0,4})"
+    r"|[0-9A-Fa-f]{6,12})\Z"
+)
 _SEPARATORS = re.compile(r"[:.-]")
 
 #: A separated MAC found INSIDE free text (the audit identifier pseudonymiser). The
@@ -58,3 +66,16 @@ def record_mac(value: object) -> str | None:
         return None
     text = value.strip()
     return normalize_mac(text) if is_mac(text) else None
+
+
+def mac_prefix(value: object) -> str | None:
+    """Normalized lowercase hex prefix when ``value`` is a MAC or MAC prefix, else ``None``.
+
+    Accepts a full MAC (same forms as :func:`is_mac`) or a prefix in colon
+    (``aa:bb:cc``), dash (``aa-bb-cc``), dotted (``aabb.ccdd``), or bare
+    (6-12 hex digits, e.g. an OUI ``aabbcc``) form, any case, with no
+    surrounding whitespace.
+    """
+    if not isinstance(value, str) or _MAC_PREFIX_RE.match(value) is None:
+        return None
+    return normalize_mac(value)

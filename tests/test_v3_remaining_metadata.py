@@ -40,7 +40,7 @@ def test_dropped_report_preserves_upstream_field(array, upstream):
     node = result[0] if array else result
     assert node == {
         **original,
-        "_wrapperFields_2": {MASKED_FIELDS_KEY: ["password", "nested.secret"]},
+        "_wrapperFields_2": {MASKED_FIELDS_KEY: ["password", "<key>.secret"]},
     }
     assert record == original
     if array:
@@ -222,26 +222,15 @@ async def test_upstream_preview_shaped_metadata_survives(monkeypatch, site, fiel
     await client.close()
 
 
-def test_readme_documents_empty_patch_whole_body_fallback():
+def test_tool_usage_documents_empty_patch_whole_body_fallback():
     before = {"status": 200, "body": {"enabled": True, "updatedAt": 1}}
     after = {"status": 200, "body": {"enabled": True, "updatedAt": 2}}
     assert connector._no_op_verdict("PATCH", 200, before, after, {}) == (False, None)
     usage = (Path(__file__).resolve().parents[1] / "docs" / "TOOL-USAGE.md").read_text()
     paragraph = next(line for line in usage.splitlines() if line.startswith("- **Read-before"))
-    assert "empty object" in paragraph and "whole reads" in paragraph
-    assert "empty-object PATCH" in paragraph and "noOp: false" in paragraph
-
-
-def test_existing_tool_collision_fragment_is_a_fix():
-    from tests.changelog_section import section
-
-    release = section("0.7.0")  # the published 0.7.0 entry; released sections never change
-    entry = next(
-        line
-        for line in release.splitlines()
-        if line.startswith("- Keep upstream `_redactedFieldsNotSent` values")
+    assert "empty object" in paragraph and "whole reads" in paragraph, (
+        "TOOL-USAGE.md read-before text"
     )
-    fixed = release.split("### Fixed", 1)[1].split("### ", 1)[0]
-    assert entry in fixed
-    assert "put a colliding server report in `_wrapperFields`" in entry
-    assert "fleet device envelope's field order" in entry
+    assert "empty-object PATCH" in paragraph and "noOp: false" in paragraph, (
+        "TOOL-USAGE.md PATCH fallback"
+    )

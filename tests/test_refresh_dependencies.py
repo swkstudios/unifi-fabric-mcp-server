@@ -336,14 +336,13 @@ def test_generated_headers_fit_the_line_length(manifest) -> None:
 def test_refresh_check_runs_for_every_pull_request_push_and_queue_entry() -> None:
     workflow = yaml.safe_load(WORKFLOW.read_text())
     on = workflow[True] if True in workflow else workflow["on"]
-    assert "paths" not in (on["pull_request"] or {})
+    # Public copy: no ci.yml caller, so the refresh runs on its own main triggers.
+    assert "pull_request" in on and "workflow_call" not in on
     # Built from fragments: the codeql workflow greps src/ tests/ .github/ for the literal.
-    assert "-".join(("paths", "ignore")) not in (on["pull_request"] or {})
-    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
-    ci_on = ci[True] if True in ci else ci["on"]
-    assert on["pull_request"]["branches"] == ci_on["pull_request"]["branches"]
-    assert on["push"]["branches"] == ci_on["push"]["branches"]
-    assert on.get("merge_group") == ci_on.get("merge_group")
+    assert "-".join(("paths", "ignore")) not in on["push"]
+    assert "requirements*.lock" in on["push"]["paths"]
+    assert on["push"]["branches"] == on["pull_request"]["branches"] == ["main"]
+    assert on["push"]["paths"] == on["pull_request"]["paths"]
     assert on["schedule"]
     for job, flag in (("refresh-check", "--check"), ("pip-audit", "--audit")):
         runs = [s.get("run", "") for s in workflow["jobs"][job]["steps"]]

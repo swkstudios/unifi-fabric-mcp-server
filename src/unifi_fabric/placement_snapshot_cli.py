@@ -126,6 +126,25 @@ def _failure_message(prefix: str, exc: BaseException) -> str:
     return f"{prefix}: {scrub(detail, _secret_values())}"
 
 
+def _scrubbed_report(report: dict[str, Any]) -> dict[str, Any]:
+    """``report`` with every configured secret in a capability's ``error`` text as ``***``.
+
+    That text is a failed source's complete exception message. A UniFi client error is
+    scrubbed where it is raised, but any other exception is not, so its text gets the same
+    central scrubber backstop as the failure line (:func:`_failure_message`).
+    """
+    secrets = _secret_values()
+    return {
+        **report,
+        "capabilities": [
+            {**item, "error": scrub(item["error"], secrets)}
+            if isinstance(item, dict) and isinstance(item.get("error"), str)
+            else item
+            for item in report["capabilities"]
+        ],
+    }
+
+
 class _SafeArgumentParser(argparse.ArgumentParser):
     """Never echo arbitrary CLI input into stderr diagnostics."""
 
@@ -178,7 +197,8 @@ def preflight_main(argv: Sequence[str] | None = None) -> int:
     so an automation cannot enable or run the snapshot publisher on a partial
     Fabric authorization grant. The report remains available on stdout: each
     capability's coarse ``outcome`` and, for a failed one, its complete ``error``
-    text. No successful source response payload is included.
+    text (every configured secret in it replaced by ``***``). No successful source
+    response payload is included.
     """
     install_log_scrubber()
     args = _parser(
@@ -186,7 +206,7 @@ def preflight_main(argv: Sequence[str] | None = None) -> int:
         description="Inspect required GET-only placement snapshot source capabilities.",
     ).parse_args(argv)
     try:
-        report = asyncio.run(preflight_snapshot_capabilities(args.host))
+        report = _scrubbed_report(asyncio.run(preflight_snapshot_capabilities(args.host)))
         encoded = json.dumps(report, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     except (Exception, KeyboardInterrupt) as exc:
         print(

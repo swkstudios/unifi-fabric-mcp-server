@@ -102,18 +102,34 @@ def _iso(epoch_seconds: float) -> str:
     return datetime.fromtimestamp(epoch_seconds, UTC).isoformat().replace("+00:00", "Z")
 
 
+#: More significant digits than any window back to 1970 can have: a longer numeral is
+#: refused before ``int()`` (whose digit limit would otherwise raise a bare ValueError).
+_MAX_WINDOW_DIGITS = 18
+
+
 def parse_window_seconds(value: str | None) -> int:
-    """``window_seconds`` from the URI query: a positive whole number of seconds."""
+    """``window_seconds`` from the URI query: a positive whole number of seconds.
+
+    ASCII digits only: ``str.isdigit`` alone also accepts superscripts (which ``int()``
+    rejects) and other scripts' digits. Every refusal is a ``ResourceError``.
+    """
     if value is None:
         return DEFAULT_WINDOW_SECONDS
     text = value.strip()
-    if not text.isdigit() or int(text) < 1:
+    digits = text.lstrip("0")
+    if not (text.isascii() and text.isdigit()) or not digits:
         raise ResourceError(
             f"window_seconds must be a positive whole number of seconds, got {value!r}; "
             f"omit it for the last {DEFAULT_WINDOW_SECONDS} seconds, e.g. "
             "?window_seconds=900. No request was sent."
         )
-    return int(text)
+    if len(digits) > _MAX_WINDOW_DIGITS:
+        raise ResourceError(
+            "window_seconds is longer than the time since 1970-01-01, got a "
+            f"{len(digits)}-digit number; use a shorter window, e.g. ?window_seconds=900. "
+            "No request was sent."
+        )
+    return int(digits)
 
 
 def parse_high_quality(value: str | None) -> bool | None:
@@ -477,6 +493,13 @@ def register(
     broker: Callable[[], Any] | None = None,
 ) -> ProtectResources:
     """Register the Protect resources and their listing filter on ``app``."""
+    # This static catalog has no subscriptions or list-change publishers. FastMCP 4.2
+    # enables listen by default, making the SDK advertise all modern push capabilities.
+    low_level = app._mcp_server  # noqa: SLF001
+    low_level._request_handlers.pop("subscriptions/listen", None)  # noqa: SLF001
+    low_level.notification_options.prompts_changed = False
+    low_level.notification_options.resources_changed = False
+    low_level.notification_options.tools_changed = False
     handlers = ProtectResources(app, broker=broker)
     assistant = Annotations(audience=["assistant"], priority=0.6)
     both = Annotations(audience=["user", "assistant"], priority=0.7)
@@ -504,7 +527,8 @@ def register(
         title="Recent Protect events",
         description=(
             "Protect events of one console for the last window_seconds (default 3600, any "
-            "positive whole number), newest first, read from the console's event history "
+            "positive ASCII whole number no greater than the current Unix epoch in seconds), "
+            "newest first, read from the console's event history "
             "(list_protect_events, every page) at request time. host: console name or id "
             "from unifi-protect://consoles or list_hosts. JSON {host, events, envelope, "
             "source, freshness, coverage}: source.kind is rest-history and "

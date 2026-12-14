@@ -99,8 +99,9 @@ class TestListNetworksIntegration:
         if not _TEST_HOST or not _TEST_SITE:
             pytest.skip("UNIFI_TEST_HOST and UNIFI_TEST_SITE must be set")
         result = await list_networks(client, registry, host=_TEST_HOST, site=_TEST_SITE)
-        if isinstance(result, dict) and "networks" in result:
-            assert result["count"] == len(result["networks"])
+        # The default call drains every page and answers {data, totalCount}.
+        assert "incomplete" not in result, result.get("incompleteReason")
+        assert result["totalCount"] == len(result["data"])
 
     async def test_filter_by_host_and_site(self, client, registry):
         if not _TEST_HOST or not _TEST_SITE:
@@ -200,14 +201,19 @@ class TestVLANCRUDIntegration:
         result = await update_network(
             client, registry, _TEST_HOST, _TEST_SITE, created_vlan, {"name": updated_name}
         )
-        # Some APIs return the updated object; others a minimal response — accept either.
         assert isinstance(result, dict)
+        # Read back: a PUT that changed nothing must fail here.
+        network = await get_network(client, registry, _TEST_HOST, _TEST_SITE, created_vlan)
+        assert network.get("name") == updated_name
 
     async def test_updated_name_reflected_in_get(self, client, registry, created_vlan):
         updated_name = f"{_TEST_VLAN_NAME}-updated"
+        await update_network(
+            client, registry, _TEST_HOST, _TEST_SITE, created_vlan, {"name": updated_name}
+        )
         network = await get_network(client, registry, _TEST_HOST, _TEST_SITE, created_vlan)
-        # The prior update may or may not have propagated yet — accept original or updated.
-        assert network.get("name") in (_TEST_VLAN_NAME, updated_name)
+        # Arrange our own update so this check also works alone or on another worker.
+        assert network.get("name") == updated_name
 
     async def test_delete_network_completes(self, client, registry, created_vlan):
         # delete_network returns None (no body) — success is "did not raise".

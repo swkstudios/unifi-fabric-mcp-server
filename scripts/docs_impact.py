@@ -189,31 +189,62 @@ def _is_message(literal: str) -> bool:
     return len(fragment) >= MIN_FRAGMENT_LENGTH and len(fragment.split()) >= 3
 
 
-def _config_defaults(source: str) -> dict[str, str]:
-    """Settings field name -> source text of its default, for every annotated field."""
+def _config_defaults(source: str) -> dict[str, tuple[str, str]]:
+    """Settings field -> (canonical env name, source text of default)."""
     try:
         tree = ast.parse(source)
     except SyntaxError:
         return {}
-    defaults: dict[str, str] = {}
-    for node in ast.walk(tree):
-        if not (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)):
-            continue
-        if node.value is None or node.target.id.startswith("_"):
-            continue
-        value = node.value
-        if isinstance(value, ast.Call):
-            default = next((k.value for k in value.keywords if k.arg == "default"), None)
-            if default is None:
-                if not value.keywords and not value.args:
-                    continue
-                default = next(
-                    (k.value for k in value.keywords if k.arg == "default_factory"), None
-                )
-            if default is None:
+    defaults: dict[str, tuple[str, str]] = {}
+    for cls in (node for node in tree.body if isinstance(node, ast.ClassDef)):
+        prefix = ""
+        aliases: dict[str, str] = {}
+        for item in cls.body:
+            if not isinstance(item, (ast.Assign, ast.AnnAssign)):
                 continue
-            value = default
-        defaults[node.target.id] = ast.unparse(value)
+            value = item.value
+            targets = item.targets if isinstance(item, ast.Assign) else [item.target]
+            if any(isinstance(t, ast.Name) and t.id == "model_config" for t in targets):
+                if isinstance(value, ast.Call):
+                    prefix_node = next(
+                        (kw.value for kw in value.keywords if kw.arg == "env_prefix"), None
+                    )
+                    if isinstance(prefix_node, ast.Constant) and isinstance(prefix_node.value, str):
+                        prefix = prefix_node.value
+                elif isinstance(value, ast.Dict):
+                    for key, val in zip(value.keys, value.values, strict=True):
+                        if (
+                            isinstance(key, ast.Constant)
+                            and key.value == "env_prefix"
+                            and isinstance(val, ast.Constant)
+                        ):
+                            prefix = str(val.value)
+        for item in cls.body:
+            if not isinstance(item, ast.AnnAssign) or not isinstance(item.target, ast.Name):
+                continue
+            name, value = item.target.id, item.value
+            if value is None or name.startswith("_"):
+                continue
+            default = value
+            if isinstance(value, ast.Call):
+                alias_node = next(
+                    (kw.value for kw in value.keywords if kw.arg == "validation_alias"), None
+                )
+                if alias_node is None:
+                    alias_node = next(
+                        (kw.value for kw in value.keywords if kw.arg == "alias"), None
+                    )
+                if isinstance(alias_node, ast.Constant) and isinstance(alias_node.value, str):
+                    aliases[name] = alias_node.value.upper()
+                default = next((kw.value for kw in value.keywords if kw.arg == "default"), None)
+                if default is None:
+                    default = next(
+                        (kw.value for kw in value.keywords if kw.arg == "default_factory"), None
+                    )
+                if default is None:
+                    continue
+            env_name = aliases.get(name, f"{prefix}{name}".upper())
+            defaults[name] = (env_name, ast.unparse(default))
     return defaults
 
 
@@ -289,20 +320,19 @@ def _extract_defaults(
         old = _config_defaults(read_file("old", path) or "")
         new = _config_defaults(read_file("new", path) or "")
         for name in sorted(old.keys() | new.keys()):
-            if old.get(name) == new.get(name):
+            old_env, old_text = old.get(name, (None, None))
+            new_env, new_text = new.get(name, (None, None))
+            if old_text == new_text:
                 continue
-            var = f"UNIFI_{name.upper()}"
+            var = new_env or old_env
+            if not var:
+                continue
             forms = tuple(
                 dict.fromkeys(
-                    f
-                    for text in (old.get(name), new.get(name))
-                    if text
-                    for f in _default_values(text)
+                    form for text in (old_text, new_text) if text for form in _default_values(text)
                 )
             )
-            evidence = (
-                f"{path}: {name} default {old.get(name, '(none)')} -> {new.get(name, '(removed)')}"
-            )
+            evidence = f"{path}: {name} default {old_text or '(none)'} -> {new_text or '(removed)'}"
             result.add(Symbol("default", var, forms), evidence)
             result.add(Symbol("env", var), evidence)
 
@@ -556,7 +586,7 @@ def make_client():
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--base", default="origin/dev", help="base revision (default origin/dev)")
+    parser.add_argument("--base", default="origin/main", help="base revision (default origin/main)")
     parser.add_argument("--head", default="HEAD", help="head revision (default HEAD)")
     parser.add_argument("--json", action="store_true", help="print JSON instead of text")
     parser.add_argument(

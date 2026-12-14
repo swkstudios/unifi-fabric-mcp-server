@@ -1,0 +1,7 @@
+name: unifi-fabric/sanitizers
+version: 0.0.1
+library: false
+dependencies:
+  codeql/python-all: 7.2.9
+  codeql/python-queries: 1.9.0
+defaultSuiteFile: sanitizers.qls

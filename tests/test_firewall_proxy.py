@@ -65,16 +65,6 @@ class TestListFirewallPolicies:
         rows = [{"id": "pol-1", "name": "Allow LAN"}, {"id": "pol-2"}]
         client.get.side_effect = [rows, []]
         result = await list_firewall_policies(client, registry, "h", "s")
-        assert all(
-            request.args == (f"{BASE}/sites/{SITE_ID}/firewall/policies",)
-            for request in client.get.call_args_list
-        )
-        assert client.get.call_count == 2
-        assert result == {
-            "data": [{"id": "pol-1", "name": "Allow LAN"}, {"id": "pol-2"}],
-            "totalCount": None,  # upstream sent no totalCount: never invented
-        }
-
         assert client.get.call_count == 2
         assert [call.kwargs["params"]["offset"] for call in client.get.call_args_list] == [0, 2]
         for request in client.get.call_args_list:
@@ -83,10 +73,8 @@ class TestListFirewallPolicies:
                 "key": None,
                 "params": {"offset": request.kwargs["params"]["offset"], "limit": 200},
             }
-        assert result["data"] == rows
-        assert result["totalCount"] is None
-        assert "incomplete" not in result
-        assert "_incomplete" not in result
+        # Exact: upstream sent no totalCount (never invented) and the drain is not flagged.
+        assert result == {"data": rows, "totalCount": None}
 
     async def test_resolves_names(self, client, registry):
         client.get.return_value = []
@@ -488,13 +476,6 @@ class TestListFirewallZones:
         rows = [{"id": "zone-1", "name": "Internal"}]
         client.get.side_effect = [rows, []]
         result = await list_firewall_zones(client, registry, "h", "s")
-        assert all(
-            request.args == (f"{BASE}/sites/{SITE_ID}/firewall/zones",)
-            for request in client.get.call_args_list
-        )
-        assert client.get.call_count == 2
-        assert result == {"data": [{"id": "zone-1", "name": "Internal"}], "totalCount": None}
-
         assert client.get.call_count == 2
         assert [call.kwargs["params"]["offset"] for call in client.get.call_args_list] == [0, 1]
         for request in client.get.call_args_list:
@@ -503,10 +484,8 @@ class TestListFirewallZones:
                 "key": None,
                 "params": {"offset": request.kwargs["params"]["offset"], "limit": 200},
             }
-        assert result["data"] == rows
-        assert result["totalCount"] is None
-        assert "incomplete" not in result
-        assert "_incomplete" not in result
+        # Exact: upstream sent no totalCount (never invented) and the drain is not flagged.
+        assert result == {"data": rows, "totalCount": None}
 
     async def test_requested_total_returns_all_available_zones(self, client, registry):
         # The old offset+limit batching assertion encoded extra requests for a manual page.
@@ -727,7 +706,7 @@ class TestAclRuleOrdering:
 
 
 class TestFirewallPolicyDocsMatchSpec:
-    """Docstrings must use the Network 11.0.97 enum values and filter shapes."""
+    """Docstrings must use the Network 11.1.61 enum values and filter shapes."""
 
     def _doc(self, name):
         from tests.test_spec_conformance import usage_section
@@ -763,3 +742,24 @@ def _list_tools(server):
 
     result = server.mcp.list_tools()
     return asyncio.run(result) if inspect.isawaitable(result) else result
+
+
+@pytest.mark.parametrize("method", ["create", "update"])
+async def test_source_domain_filter_is_forwarded_verbatim(client, registry, method):
+    policy = TestSourcePortFilterWarning._policy(
+        source_filter={
+            "type": "DOMAIN",
+            "domainFilter": {"type": "DOMAINS", "domains": ["example.com"]},
+            "portFilter": {"type": "PORTS", "items": [{"type": "PORT_NUMBER", "value": 443}]},
+        }
+    )
+    if method == "create":
+        client.post.return_value = {"source": policy["source"]}
+        result = await create_firewall_policy(client, registry, "h", "s", policy)
+        sent = client.post.call_args.kwargs["json"]
+    else:
+        client.put.return_value = {"source": policy["source"]}
+        result = await update_firewall_policy(client, registry, "h", "s", "policy-1", policy)
+        sent = client.put.call_args.kwargs["json"]
+    assert sent == policy
+    assert result == {"source": policy["source"]}

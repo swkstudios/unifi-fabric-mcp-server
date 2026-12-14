@@ -52,6 +52,14 @@ def decode(status: int, body: Any) -> dict[str, Any]:
         "content_blocks": len(content),
         "content": content,
         "structuredContent": result.get("structuredContent"),
+        "tool_result_received": 200 <= status < 300 and result.get("isError", False) is False,
+        "request_disposition": (
+            "unsent"
+            if result.get("isError") is True
+            and isinstance(meta, dict)
+            and meta.get("unifi-fabric/request-disposition") == "unsent"
+            else None
+        ),
         "envelope": body,
     }
 

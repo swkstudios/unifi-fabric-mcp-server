@@ -1035,8 +1035,11 @@ async def test_codemode_busy_across_sessions_with_zero_upstream_calls():
             with pytest.raises(ToolError, match=BUSY):
                 await two.call_tool("execute", {"code": "await call_tool('list_things', {})"})
             first.cancel()
-            with pytest.raises((asyncio.CancelledError, Exception)):
+            # Only the cancellation itself: a script that failed on its own (or any other
+            # error) must not pass as cancelled.
+            with pytest.raises(asyncio.CancelledError):
                 await first
+            assert first.cancelled()
     finally:
         restore()
     assert upstream == []

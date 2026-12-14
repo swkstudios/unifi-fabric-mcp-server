@@ -355,7 +355,9 @@ class ToolRegistrar:
     ) -> list[str]:
         """Validate the whole catalog once, then register every spec in order.
 
-        On any failure nothing is registered (``registered == 0``).
+        A validation failure registers nothing. Emission is not atomic: when the sink
+        raises on a spec, the specs emitted before it stay registered and that one and
+        the rest are not.
         """
         handlers = self._validate(specs)
         for spec in specs:

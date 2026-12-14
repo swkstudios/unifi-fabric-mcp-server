@@ -21,7 +21,8 @@ The *effective* body is what the client would really send, judged field by field
   tool, though the key is still sent next to a real field;
 * a server-managed top-level field an Integration update never sends (``id``,
   ``metadata``, ``default``, ``index`` but where the request schema accepts it, as on ACL
-  rules; ``tools._payload.INTEGRATION_UPDATE_KEEP``) carries no field, so the guard judges
+  rules; ``shared_shapes._payload.INTEGRATION_UPDATE_KEEP``) carries no field, so the guard
+  judges
   the FINAL sanitized body, not the one the caller passed.
 
 When nothing is left the call raises ``ValueError("No fields provided: ...")``, worded by
@@ -50,7 +51,12 @@ from fastmcp.exceptions import NotFoundError, ToolError
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 
 from .argument_values import require_finite
-from .redaction import REDACTION_MASK, drop_masked_fields, note_dropped_fields
+from .redaction import (
+    drop_masked_fields,
+    masked_field_path,
+    note_dropped_fields,
+    unresolved_mask_paths,
+)
 
 #: The fixed opening of every empty-update error.
 NO_FIELDS = "No fields provided"
@@ -247,11 +253,15 @@ def update_problem(
             "matching get_/list_ tool to see them. No request was sent."
         )
     elif dropped:
+        # The mask string is not quoted: where the caller passed it in a credential
+        # field it is a value bound to the call, and the error boundary would show the
+        # quote as "***" under UNIFI_REDACT_SECRETS.
         reason = (
             f"{NO_FIELDS}: every provided {what} field held the redaction mask "
-            f"{REDACTION_MASK!r} ({', '.join(dropped)}) and is never sent, so the stored "
-            "value is kept. Pass the real value for a field you want to change, or leave "
-            "the field out. No request was sent."
+            f"({', '.join(masked_field_path(path) for path in dropped)}) and is never sent, "
+            "so the stored value is kept. "
+            "Pass the real value for a field you want to change, or leave the field out. "
+            "No request was sent."
         )
     else:
         reason = (
@@ -287,15 +297,24 @@ def require_update_fields(
 
 
 def require_unmasked_fields(body: Any, what: str) -> None:
-    """Refuse a body whose masked fields leave nothing to send, before any request.
+    """Refuse a write body that would be emptied by redaction or send a mask upstream.
 
-    Mirrors the HTTP chokepoint for optional relay bodies: an omitted or empty body
-    stays valid; only a body emptied by dropping redaction masks is refused. Callers
-    must run this check before resolution or read-before, even if the write is a no-op.
+    When redaction is on, exact masks in object fields are dropped. A mask anywhere
+    else in a string value is refused, including in list elements and a bare string
+    body. Tools that restore a stored value do so before the HTTP write guard.
+    For optional relay bodies, call this check before resolution or read-before.
     """
     _clean, dropped, reason = update_problem(body, what)
     if dropped and reason is not None:
         raise ValueError(reason)
+    paths = unresolved_mask_paths(body)
+    if paths:
+        # A credential name followed by a colon would trigger the error-text masker.
+        raise ValueError(
+            f"Refused: the {what} contains the redaction mask in string values "
+            f"({', '.join(paths)}). Send the real value for each affected string. "
+            "No request was sent."
+        )
 
 
 def _is_object_schema(schema: Any, root: Any = None, seen: frozenset[str] = frozenset()) -> bool:
