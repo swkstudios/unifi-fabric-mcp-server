@@ -420,6 +420,27 @@ class TestJWTTimeClaims:
         assert "nbf" in (jwt_time_claim_problem({"exp": now + 10, "nbf": now + 61}, now) or "")
         assert jwt_time_claim_problem({"exp": now + 10, "nbf": now + 60}, now) is None
 
+    async def test_fastmcp_pre_rejection_of_future_nbf_still_names_nbf_only_when_verified(self):
+        from unifi_fabric.transport_security import StrictJWTVerifier, _claim_rejection
+
+        verifier = StrictJWTVerifier(
+            jwks_uri="https://idp.test/jwks",
+            issuer=_ISSUER,
+            audience=_AUDIENCE,
+            required_scopes=["unifi.read"],
+        )
+        with (
+            patch.object(JWTVerifier, "_fetch_jwks", new=AsyncMock(return_value=_jwks())),
+            patch.object(JWTVerifier, "load_access_token", new=AsyncMock(return_value=None)),
+        ):
+            assert await verifier.load_access_token(_jwt(nbf=int(time.time()) + 86400)) is None
+            assert "claim 'nbf'" in (_claim_rejection.get() or "")
+            assert (
+                await verifier.load_access_token(_jwt(nbf=int(time.time()) + 86400, iss="wrong"))
+                is None
+            )
+            assert _claim_rejection.get() is None
+
 
 # ============================================================== JWKS download cap
 

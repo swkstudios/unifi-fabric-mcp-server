@@ -46,7 +46,9 @@ def parse_examples(text: str) -> list[dict]:
         body = []
         for nxt in lines[i + 1 :]:
             if not nxt.strip():
-                break
+                if body:
+                    break
+                continue
             body.append(nxt)
         args = json.loads("\n".join(body))
         found.append(

@@ -400,6 +400,7 @@ def test_failed_snapshot_envelope_covers_every_registered_route(entry, redact):
     request = {field: LINK for field in entry.request_fields}
     body = LINK if entry.response_body else {field: LINK for field in entry.response_fields}
     snapshot = {"status": 200, "body": body}
+    original_body = json.loads(json.dumps(body))
     result = {
         "status": 400,
         "body": body if entry.response_body or entry.response_fields else {"reason": REASON},
@@ -419,7 +420,7 @@ def test_failed_snapshot_envelope_covers_every_registered_route(entry, redact):
         else:
             assert MARKER in json.dumps(clean)
     assert REASON in clean["postWriteError"]
-    assert snapshot["body"] == body
+    assert snapshot["body"] == original_body
 
 
 @pytest.mark.parametrize("redact", [False, True])

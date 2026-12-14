@@ -89,8 +89,10 @@ bd. Every query parameter of a published write operation is reachable: a require
    selection excepted). Paging is consistent across list tools: every ``list_*`` tool
    whose upstream operation publishes ``offset`` / ``limit`` exposes both (drain-all by
    default; given, exactly that one page is fetched).
-be. A string argument interpolated into a request path rejects ``?``/``#``/``/`` before
-   any upstream call.
+be. A string argument interpolated into a request path never rewrites the request path or
+   query: ``?``/``#``/``/`` in it is rejected before any upstream call, or (a spec
+   ``type: string`` path id, ``client.path_segment``) is percent-encoded and sent as
+   exactly ONE path segment.
 bf. A body field the published schema marks required is a required tool argument (no
    default filled in for the caller).
 bg. An explicit empty list argument is forwarded as given, never replaced by a default.
@@ -189,6 +191,7 @@ from tests import upstream_harness as uh
 from tests._tool_catalog import LazyCatalog, lazy_parametrize, tools_by_name
 from tests._tool_classes import class_axis, tool_batches
 from unifi_fabric import families, read_only, refusals, route_secrets, server
+from unifi_fabric.audit_vocabulary import mask_path
 from unifi_fabric.client import is_dry_run_preview
 from unifi_fabric.config import APIKeyConfig
 from unifi_fabric.families.carrier import carrier_fabric as _carrier_fabric
@@ -273,6 +276,12 @@ DERIVED = {
         "documented closed incident-evidence document built from the Protect event feed"
     ),
     "read_recent_events": "documented buffer/listener state; upstream calls only resolve host/site",
+    "diagnose_wifi": (
+        "documented read-only Wi-Fi report composed from stat/device, stat/sta and the Wi-Fi "
+        "statistics, connectivity, neighbour, WLAN, channel and spectrum reads; it returns "
+        "only the fields its rules use, never an upstream body or key material "
+        "(tests/test_wifi_diagnosis.py)"
+    ),
 }
 
 #: The two evidence collectors share one contract check (``_evidence_problems``) and are
@@ -290,6 +299,7 @@ MULTI_SOURCE_COMPOSITE = {"list_site_warnings"}
 SELECT = {
     "update_device_radio": "selects one AP and exposes its post-write operating radio fields",
     "get_arm_profile": "picks the profile with arm_profile_id out of the arm-profile list",
+    "get_port_automation": "picks the automation with automation_id out of the list",
     "get_vpn_server": "picks the server with server_id out of the drained VPN server list",
     "get_radius_profile": "picks the profile with profile_id out of the drained RADIUS list",
     "get_wlan_group": "picks the group with group_id out of the Classic wlangroup list",
@@ -905,6 +915,31 @@ def _derived_problems(name: str, payload: Any, up: uh.FakeUpstream) -> list[str]
             shown = sum(1 for t in nodes if t.get("display_name"))
             if shown + sum(withheld.values()) < named:
                 p.append(f"{kind}: {named - shown} names dropped without a _withheld count")
+    elif name == "diagnose_wifi":
+        summary = payload.get("summary") if isinstance(payload, dict) else None
+        if not isinstance(summary, dict) or payload.get("readOnly") is not True:
+            return [f"no diagnosis document: {str(payload)[:160]}"]
+        devices = [d for d in _served_once(up, "/stat/device") if isinstance(d, dict)]
+        access_points = [d for d in devices if isinstance(d.get("radio_table_stats"), list)]
+        if summary["accessPointsChecked"] + summary["accessPointsNotAssessed"] != len(
+            access_points
+        ):
+            p.append(
+                f"{summary['accessPointsChecked']} checked + "
+                f"{summary['accessPointsNotAssessed']} not assessed != "
+                f"{len(access_points)} APs served"
+            )
+        wireless = [
+            c
+            for c in _served_once(up, "/stat/sta")
+            if isinstance(c, dict) and c.get("is_wired") is False
+        ]
+        if summary["wirelessClientsChecked"] != len(wireless):
+            p.append(
+                f"wirelessClientsChecked {summary['wirelessClientsChecked']} != {len(wireless)}"
+            )
+        if summary["findingCount"] != len(payload["findings"]):
+            p.append("findingCount does not match the findings list")
     elif name == "read_recent_events":
         # No product stream is supported: the documented answer is the unsupported state,
         # never an empty event list that could pass for a quiet stream. Fail closed: when any
@@ -946,42 +981,72 @@ def test_write_safety_properties_never_consult_the_derived_table():
     assert offenders == [], f"write-safety properties consult DERIVED: {offenders}"
 
 
-async def test_every_derived_write_tool_is_exercised_by_the_write_safety_properties(monkeypatch):
-    """A derived write (the Network evidence collector) keeps the full write contract: it is
-    in the write set every write-safety property selects from, reaches its write, raises the
-    client's error (never an absorbed source failure) on an uncertain outcome, and is sent
-    exactly once."""
+#: A real write that is not derived. No DERIVED tool is a write today, so the derived-write
+#: contract below runs on this tool as a positive control: the loop body is never empty, and
+#: every assertion in it is one a broken write path fails.
+_DERIVED_WRITE_CONTROL = "delete_static_route"
+
+
+def _derived_write_tools() -> list[str]:
+    """The DERIVED tools that are writes (empty today; a future one is exercised at once)."""
+    return sorted(set(DERIVED) & set(_lz_WRITE_TOOLS()))
+
+
+async def _assert_derived_write_contract(monkeypatch, name):
+    """The full write contract of one write tool: it is in the write set every write-safety
+    property selects from, reaches its write, raises the client's error (never an absorbed
+    source failure) on an uncertain outcome, and is sent exactly once. A DERIVED tool also
+    passes its count check on the real payload."""
     from fastmcp.exceptions import ToolError
 
     from tests import test_invariants_delta15_write_outcomes as l15
 
-    derived_writes = sorted(set(DERIVED) & set(_lz_WRITE_TOOLS()))
-    # The Network collector is a read since its system-log POST was allowlisted, so no
-    # DERIVED member is a write today; the loop keeps any future one fully exercised.
-    assert "collect_network_incident_evidence" not in derived_writes, derived_writes
     # (w) and (n) select from the write set; (l15) from the whole catalog
-    assert set(derived_writes) <= set(_lz_W_WRITE_TOOLS())
-    assert set(derived_writes) <= set(_lz_TOOLS())
-    for name in derived_writes:
-        reached = uh.FakeUpstream()
-        await _call(monkeypatch, name, reached)
-        assert reached.writes(), f"{name}: no write reached the upstream (property vacuous)"
-        for status in (500, 502, 503, 504):
-            failing = uh.FakeUpstream(write_status=status, error_body='{"code":"boom"}')
-            with pytest.raises(ToolError, match=str(status)):
-                await _call(monkeypatch, name, failing)
-            assert len(failing.writes()) == 1, f"{name}: HTTP {status} write sent twice"
-        for failure in l15.FAILURES:
-            up = l15.UncertainUpstream(failure)
-            with pytest.raises(ToolError) as raised:
-                await _call(monkeypatch, name, up)
-            assert l15.WARNING in str(raised.value), f"{name}: {failure} outcome hidden"
-            sent = [
-                e
-                for e in up.served
-                if e.method != "GET" or uh.is_write_request(e.method, e.path, e.sent_json)
-            ]
-            assert len(sent) == 1, f"{name}: {failure} sent {len(sent)} requests"
+    assert name in _lz_W_WRITE_TOOLS(), f"{name}: not in the write set"
+    assert name in _lz_TOOLS()
+    reached = uh.FakeUpstream()
+    payload = uh.result_payload(await _call(monkeypatch, name, reached))
+    assert reached.writes(), f"{name}: no write reached the upstream (property vacuous)"
+    if name in DERIVED:
+        # the count check runs on the real payload: the read-only properties never reach a write
+        problems = _derived_problems(name, payload, reached)
+        assert problems == [], f"{name}: " + "; ".join(problems[:4])
+    for status in (500, 502, 503, 504):
+        failing = uh.FakeUpstream(write_status=status, error_body='{"code":"boom"}')
+        with pytest.raises(ToolError, match=str(status)):
+            await _call(monkeypatch, name, failing)
+        assert len(failing.writes()) == 1, f"{name}: HTTP {status} write sent twice"
+    for failure in l15.FAILURES:
+        up = l15.UncertainUpstream(failure, spare_read_posts=True)
+        with pytest.raises(ToolError) as raised:
+            await _call(monkeypatch, name, up)
+        assert l15.WARNING in str(raised.value), f"{name}: {failure} outcome hidden"
+        # read-POSTs are served (spare_read_posts); the write is what must be sent once
+        sent = [e for e in up.served if uh.is_write_request(e.method, e.path, e.sent_json)]
+        assert len(sent) == 1, f"{name}: {failure} sent {len(sent)} requests"
+
+
+async def test_every_derived_write_tool_is_exercised_by_the_write_safety_properties(monkeypatch):
+    """A derived write keeps the full write contract. No DERIVED tool is a write at this head
+    (the Network evidence collector is a read), so the contract also runs on a real write
+    control and the loop can never be empty."""
+    derived_writes = _derived_write_tools()
+    assert "collect_network_incident_evidence" not in derived_writes, derived_writes
+    assert _DERIVED_WRITE_CONTROL in _lz_W_WRITE_TOOLS()
+    assert _DERIVED_WRITE_CONTROL not in DERIVED
+    exercised = [*derived_writes, _DERIVED_WRITE_CONTROL]
+    assert exercised, "the derived-write contract exercised no tool"
+    for name in exercised:
+        await _assert_derived_write_contract(monkeypatch, name)
+
+
+async def test_derived_write_contract_catches_a_derived_write_without_a_count_check(monkeypatch):
+    """Negative control: a write added to DERIVED is selected, and the contract fails it until
+    the count check knows it."""
+    monkeypatch.setitem(DERIVED, _DERIVED_WRITE_CONTROL, "synthetic derived write")
+    assert _derived_write_tools() == [_DERIVED_WRITE_CONTROL]
+    with pytest.raises(AssertionError, match="derived tool without a count check"):
+        await _assert_derived_write_contract(monkeypatch, _DERIVED_WRITE_CONTROL)
 
 
 def test_every_derived_tool_has_a_count_check():
@@ -1076,14 +1141,14 @@ def _innerspace_large_body_problems(name: str, payload: Any, up: uh.FakeUpstream
     return []
 
 
-# One case peaks near 1.9 GB RSS (a 10,000-entry list with a > 1 MB entry). Under
-# pytest-xdist (CI: -n 4 --dist loadgroup) every case runs on ONE worker, so two of these
 async def _eligible_b_large_bodies_return_complete(name):
     if name in NO_UPSTREAM:
         return False
     return True
 
 
+# One case peaks near 1.9 GB RSS (a 10,000-entry list with a > 1 MB entry). Under
+# pytest-xdist (CI: -n 4 --dist loadgroup) every case runs on ONE worker, so two of these
 # peaks never coincide inside the CI runner's memory limit. No effect without xdist.
 @pytest.mark.xdist_group(name="large-bodies")
 @tool_batches(
@@ -1436,11 +1501,11 @@ def test_f_examples_validate_against_the_input_schema():
 _MARKUP = re.compile(r"\]\(https?://|!\[|&lt;|&gt;|&amp;|</?[a-zA-Z][^>]*>")
 
 
-def test_f_readme_confirm_count_matches_the_registry():
+def test_f_coverage_md_confirm_count_matches_the_registry():
     """The count in docs/COVERAGE.md of tools that accept the ignored ``confirm`` parameter is the
     number of registered tools whose input schema has it (it said 11 while 43 did)."""
-    readme = (_ROOT / "docs" / "COVERAGE.md").read_text()
-    stated = re.findall(r"(\d+) write and action tools[^\n]*?accept an optional `confirm`", readme)
+    doc = (_ROOT / "docs" / "COVERAGE.md").read_text()
+    stated = re.findall(r"(\d+) write and action tools[^\n]*?accept an optional `confirm`", doc)
     actual = sum("confirm" in (t.parameters.get("properties") or {}) for t in _lz_TOOLS().values())
     assert stated, "docs/COVERAGE.md no longer states how many tools accept confirm"
     assert {int(n) for n in stated} == {actual}, (
@@ -1508,7 +1573,10 @@ def _object_param(tool: Any) -> str | None:
     """The write tool's object-typed parameter that takes the record (required first)."""
     props = tool.parameters.get("properties") or {}
     required = list(tool.parameters.get("required", []))
+    proofs = tool_args.STATE_PROOF_ARGS.get(tool.name, frozenset())
     for pname in required + [p for p in props if p not in required]:
+        if pname in proofs:
+            continue
         spec = props.get(pname, {})
         types = {spec.get("type")} | {s.get("type") for s in spec.get("anyOf", [])}
         if "object" in types:
@@ -1837,6 +1905,7 @@ async def test_h_page_cap_is_explicit(monkeypatch, name):
 # filter a list and return every match, so a capped drain must flag the result).
 SELECT_BY_ID = {
     "get_arm_profile": "arm_profile_id",
+    "get_port_automation": "automation_id",
     "get_vpn_server": "server_id",
     "get_radius_profile": "profile_id",
     "get_wlan_group": "group_id",
@@ -2693,7 +2762,7 @@ async def test_n_transport_error_names_method_and_path(monkeypatch, tmp_path, na
         )
         for f in failed:
             if is_write_request(f.method, f.path, f.sent_json):
-                audited = scrub(f.path, secrets)
+                audited = mask_path(scrub(f.path, secrets))
                 assert any(f"path={audited}" in ln for ln in _audit_lines(log)), (
                     f"{name}: write that failed at the transport was not audited"
                 )
@@ -3180,11 +3249,11 @@ def _body_returned(payload: Any, expected: Any) -> bool:
 #: their bare body is served inside a Classic envelope (a bare body is not success).
 AFFIRMATIVE_CLASSIC_WRITES = frozenset(
     {
-        "ok",
         "update_device_radio",
         "create_site_vpn",
         "delete_site_vpn",
         "control_site_vpn",
+        "create_stored_backup",
         "cancel_controller_backup",
         "delete_controller_backup",
         "restore_controller_backup",
@@ -3199,6 +3268,13 @@ AFFIRMATIVE_CLASSIC_WRITES = frozenset(
         "manage_firmware_cache",
     }
 )
+
+
+def test_affirmative_classic_writes_are_registered_write_tools():
+    """Every name in the set is a registered write tool: a stray string or a read tool in it
+    would never be exercised (the test selects from the write set) and would pass unnoticed."""
+    stray = sorted(set(AFFIRMATIVE_CLASSIC_WRITES) - set(_lz_W_WRITE_TOOLS()))
+    assert stray == [], f"not registered write tools: {stray}"
 
 
 class _ProtocolWriteBodyUpstream(uh.FakeUpstream):
@@ -3401,10 +3477,20 @@ async def test_w_wrong_typed_paging_controls_are_shape_errors(monkeypatch, name,
     payload = uh.result_payload(res)
     verbatim = any(payload == x.body for x in up.served if 200 <= x.status < 300)
     if consumed and name not in RAW_RELAY and not verbatim:
-        assert any(f"{f} of GET" in text for f in _POISON_LABELS), (
-            f"{name}: wrong-typed {sorted(consumed)} served, yet the tool succeeded without "
-            f"a shape error naming it: {text[:300]}"
-        )
+        if name in {"list_clients", "list_all_clients"}:
+            # The reviewed connected-client gather preserves its incomplete read
+            # instead of raising. It must name the bad total and exclude the page.
+            assert payload["data"] == []
+            if name == "list_clients":
+                assert payload["incomplete"] is True and payload["_drainComplete"] is False
+            else:
+                assert payload["_sitesIncomplete"] and payload["_sitesSucceeded"] == 0
+            assert any(f"invalid total ({field})" in text for field in consumed)
+        else:
+            assert any(f"{f} of GET" in text for f in _POISON_LABELS), (
+                f"{name}: wrong-typed {sorted(consumed)} served, yet the tool succeeded without "
+                f"a shape error naming it: {text[:300]}"
+            )
 
 
 _POISON_LABELS = (
@@ -3473,13 +3559,13 @@ async def test_x_non_object_body_is_never_wrapped(monkeypatch, name):
 
 
 # =========================================================================== (y)
-# Cursor protocols: a cursor cycle (A, B, A, ...) and "more" without a cursor both end in
 async def _eligible_y_cursor_cycle_and_missing_cursor_never_complete(name):
     if name in NO_UPSTREAM or name in RAW_RELAY:
         return False
     return True
 
 
+# Cursor protocols: a cursor cycle (A, B, A, ...) and "more" without a cursor both end in
 # an error or ``incomplete: true`` with the pages gathered; never a loop or "complete".
 @class_axis(
     "name",
@@ -4098,7 +4184,8 @@ def _query_params(spec: Any, template: str, op: dict[str, Any]) -> dict[str, boo
 
 def _object_params(name: str) -> list[str]:
     props = (_lz_TOOLS()[name].parameters or {}).get("properties") or {}
-    return [p for p, s in props.items() if sc._is_object_param(s)]
+    proofs = tool_args.STATE_PROOF_ARGS.get(name, frozenset())
+    return [p for p, s in props.items() if p not in proofs and sc._is_object_param(s)]
 
 
 def _write_bodies(up: uh.FakeUpstream) -> list[Any]:
@@ -5323,6 +5410,12 @@ def _aa_extra_contracts() -> dict[str, tuple[str, str | None, str | None, str]]:
     return {
         "bulk_delete_hotspot_vouchers": (integration + "/hotspot/vouchers", None, None, "id"),
         "delete_acl_rule": (integration + "/acl-rules/{id}", "rule_id", None, "id"),
+        "delete_external_arm_profile": (
+            protect + "/external/arm-profiles/{id}",
+            "arm_profile_id",
+            None,
+            "id",
+        ),
         "delete_arm_profile": (
             protect + "/arm-profiles/{id}",
             "arm_profile_id",
@@ -5444,6 +5537,12 @@ def _aa_extra_contracts() -> dict[str, tuple[str, str | None, str | None, str]]:
             v2 + "/object-oriented-network-config/{rule_id}",
             None,
             None,
+            "id",
+        ),
+        "delete_port_automation": (
+            v2 + "/port-automations/{id}",
+            "automation_id",
+            v2 + "/port-automations",
             "id",
         ),
         "delete_power_supervisor": (
@@ -5652,7 +5751,11 @@ def _lz_DELETION_TOOLS():
 
 def test_aa_every_delete_family_description_states_the_canonical_result_shape():
     """Every delete/remove/revoke result description names its exact public shape."""
-    assert len(_lz_DELETION_TOOLS()) == 72
+    # The set is derived from the catalog: adding or removing a delete tool needs no count
+    # edit here. Every tool named like a delete is in it, so none can sit outside the write set.
+    named_like_delete = {name for name in _lz_TOOLS() if _is_delete_tool(name)}
+    assert _lz_DELETION_TOOLS(), "no delete tool found in the catalog"
+    assert set(_lz_DELETION_TOOLS()) == named_like_delete
     missing = [
         name
         for name in _lz_DELETION_TOOLS()
@@ -6225,7 +6328,19 @@ async def test_bm_masked_secret_never_written_back(monkeypatch, name):
     monkeypatch.setenv("UNIFI_REDACT_SECRETS", "true")
     # With explicit redaction enabled, where a real secret reaches the body, its mask must
     # be dropped there (siblings kept) and reported; it must never be sent anywhere.
+    from unifi_fabric import redaction
+
     sentinel_payload, sentinel_sent, _i = await _secret_run(monkeypatch, name, _SENTINEL)
+    raw_dropped: list[str] = []
+    original_report = redaction._with_dropped_report  # noqa: SLF001
+
+    def capture_raw_sink(result, paths):
+        # This is note_dropped_fields' final per-call sink, after stored-secret
+        # read-back withdrawals and before path names are hidden for display.
+        raw_dropped.extend(paths)
+        return original_report(result, paths)
+
+    monkeypatch.setattr(redaction, "_with_dropped_report", capture_raw_sink)
     payload, sent, _j = await _secret_run(monkeypatch, name, REDACTION_MASK)
     leaked = [b for b in sent if REDACTION_MASK in uh.all_strings(b)]
     assert leaked == [], f"{name}: the redaction mask reached upstream: {leaked}"
@@ -6252,12 +6367,41 @@ async def test_bm_masked_secret_never_written_back(monkeypatch, name):
             }
         )
     assert reported, f"{name}: dropped masked fields not reported: {str(payload)[:300]}"
-    leaves = [re.sub(r"\[\d+\]\Z", "", p.rsplit(".", 1)[-1]) for p in reported]
-    assert all(is_credential_field(leaf) for leaf in leaves), (name, reported)
+    assert raw_dropped, f"{name}: raw dropped paths were not captured"
+    # This probe injects masks only in credential fields. Withheld display names
+    # cannot certify that invariant, so keep the full classifier on raw leaves.
+    raw_leaves = [re.sub(r"\[\d+\]\Z", "", path.rsplit(".", 1)[-1]) for path in raw_dropped]
+    assert all(is_credential_field(leaf) for leaf in raw_leaves), (
+        f"{name}: raw dropped non-credential fields: {raw_dropped!r}"
+    )
+    from unifi_fabric.redaction import CREDENTIAL_FIELDS, CREDENTIAL_STRING_FIELDS
+
+    explicit_names = CREDENTIAL_FIELDS | CREDENTIAL_STRING_FIELDS
+    assert all(
+        segment == "<key>" or (segment.isascii() and segment.lower() in explicit_names)
+        for path in reported
+        for segment in path.split(".")
+    ), (name, reported)
     if any("kept" in uh.all_strings(b) for b in sentinel_sent):
         assert any("kept" in uh.all_strings(b) for b in sent), f"{name}: a sibling was dropped"
     if any("1812" in uh.all_strings(b) for b in sentinel_sent):
         assert any("1812" in uh.all_strings(b) for b in sent), f"{name}: a sibling was dropped"
+
+
+async def test_bm_raw_leaf_guard_rejects_a_noncredential_drop(monkeypatch):
+    import inspect
+
+    original_body = _secret_body
+
+    def body_with_noncredential(value):
+        # This fault plants an ordinary masked field in the real write body. The
+        # displayed notice withholds its name, so only the raw-leaf guard catches it.
+        return {**original_body(value), "ordinary_field": value}
+
+    monkeypatch.setattr(__name__ + "._secret_body", body_with_noncredential)
+    property_check = inspect.unwrap(test_bm_masked_secret_never_written_back)
+    with pytest.raises(AssertionError, match="raw dropped non-credential"):
+        await property_check(monkeypatch, "update_wlan_config")
 
 
 @pytest.mark.parametrize(
@@ -6666,9 +6810,12 @@ async def test_bq_unknown_mac_fails_listing_choices_before_any_write(monkeypatch
         )
         return
     # No error: only a write addressed upstream by the MAC itself may proceed, sending the
-    # MAC as given (the controller knows clients that no list shows, e.g. blocked ones).
+    # MAC as given, in the body or in the route (the controller knows clients that no list shows,
+    # e.g. blocked ones).
     writes = up.writes()
-    assert len(writes) == 1 and _carries(writes[0].sent_json, _OFFLINE_MAC), (
+    assert len(writes) == 1 and (
+        _carries(writes[0].sent_json, _OFFLINE_MAC) or _OFFLINE_MAC in writes[0].path.lower()
+    ), (
         f"{name}: an unknown MAC neither failed nor was sent as the write's address: "
         f"{[(w.method, w.path, w.sent_json) for w in writes]}"
     )

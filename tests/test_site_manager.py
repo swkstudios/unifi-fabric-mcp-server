@@ -1011,6 +1011,7 @@ class TestSearchAcrossSites:
                     {
                         "data": [
                             {
+                                "id": "client-1",
                                 "hostname": "my-laptop",
                                 "mac": "11:22:33:44:55:66",
                                 "ip": "10.0.0.5",
@@ -1102,6 +1103,93 @@ class TestSearchAcrossSites:
         assert result["_sitesSearched"] == 2
         assert result["_count"] == 1
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "02:00:5e:00:00:03",
+            "02-00-5E-00-00-03",
+            "0200.5e00.0003",
+            "02005e000003",
+            "02005E000003",
+        ],
+    )
+    async def test_matches_device_and_client_mac_any_spelling(self, client, registry, query):
+        """Regression: search_across_sites matches MACs in any common spelling."""
+        registry.get_ea_sites = AsyncMock(
+            return_value=[{"hostId": "host-h1", "siteId": "s1", "meta": {"name": "default"}}]
+        )
+        registry.get_sites = AsyncMock(
+            return_value=[{"id": _UUID_SITE, "description": "x", "internalReference": "default"}]
+        )
+        device = {"name": "ap-1", "macAddress": "02:00:5E:00:00:03", "ipAddress": "10.0.3.139"}
+        sta = {"id": "client-1", "name": "laptop", "mac": "02005E000003", "ip": "10.0.3.140"}
+        client.get = AsyncMock(side_effect=_paged([{"data": [device]}, {"data": [sta]}]))
+
+        result = await search_across_sites(client, registry, query)
+
+        assert result["_count"] == 2
+        assert {m["_type"] for m in result["data"]} == {"device", "client"}
+
+    @pytest.mark.asyncio
+    async def test_padded_mac_query_not_normalized_and_partial_text_unchanged(
+        self, client, registry
+    ):
+        """Padded caller MAC is not normalized; partial MAC prefix and text search unchanged."""
+        registry.get_ea_sites = AsyncMock(
+            return_value=[{"hostId": "host-h1", "siteId": "s1", "meta": {"name": "default"}}]
+        )
+        registry.get_sites = AsyncMock(
+            return_value=[{"id": _UUID_SITE, "description": "x", "internalReference": "default"}]
+        )
+        device = {"name": "ap-1", "macAddress": "02:00:5E:00:00:03", "ipAddress": "10.0.3.139"}
+        client.get = AsyncMock(
+            side_effect=_paged(
+                [
+                    {"data": [device]},
+                    {"data": []},
+                    {"data": [device]},
+                    {"data": []},
+                ]
+            )
+        )
+
+        padded = await search_across_sites(client, registry, " 02-00-5e-00-00-03 ")
+        assert padded["_count"] == 0
+
+        prefix = await search_across_sites(client, registry, "02:00:5e")
+        assert prefix["_count"] == 1
+        assert prefix["data"][0]["name"] == "ap-1"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "02:00:5e",
+            "02-00-5E",
+            "0200.5e",
+            "02005e",
+            "02005E",
+        ],
+    )
+    async def test_matches_device_and_client_mac_prefix_any_spelling(self, client, registry, query):
+        """Regression: search_across_sites matches partial MAC prefixes in any spelling."""
+        registry.get_ea_sites = AsyncMock(
+            return_value=[{"hostId": "host-h1", "siteId": "s1", "meta": {"name": "default"}}]
+        )
+        registry.get_sites = AsyncMock(
+            return_value=[{"id": _UUID_SITE, "description": "x", "internalReference": "default"}]
+        )
+        device = {"name": "ap-1", "macAddress": "02:00:5E:00:00:03", "ipAddress": "10.0.3.139"}
+        sta = {"id": "client-1", "name": "laptop", "mac": "02005E000003", "ip": "10.0.3.140"}
+        other = {"name": "ap-2", "macAddress": "02:00:5F:00:00:04", "ipAddress": "10.0.3.141"}
+        client.get = AsyncMock(side_effect=_paged([{"data": [device, other]}, {"data": [sta]}]))
+
+        result = await search_across_sites(client, registry, query)
+
+        assert result["_count"] == 2
+        assert {m["_type"] for m in result["data"]} == {"device", "client"}
+
 
 class TestGetSiteInventory:
     @pytest.mark.asyncio
@@ -1123,7 +1211,12 @@ class TestGetSiteInventory:
             side_effect=_paged(
                 [
                     {"data": [{"id": "d1", "model": "U6-Pro"}, {"id": "d2", "model": "USW-8"}]},
-                    {"data": [{"mac": "aa:bb:cc:dd:ee:01"}, {"mac": "aa:bb:cc:dd:ee:02"}]},
+                    {
+                        "data": [
+                            {"id": "client-1", "mac": "aa:bb:cc:dd:ee:01"},
+                            {"id": "client-2", "mac": "aa:bb:cc:dd:ee:02"},
+                        ]
+                    },
                 ]
             )
         )

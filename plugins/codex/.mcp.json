@@ -4,13 +4,15 @@
       "command": "uvx",
       "args": [
         "--from",
-        "unifi-fabric-mcp-server==0.7.2",
+        "unifi-fabric-mcp-server==0.7.3",
         "unifi-fabric-mcp"
       ],
       "env_vars": [
         "UNIFI_API_KEY",
         "UNIFI_WRITE_POLICY",
-        "UNIFI_TOOL_MODE"
+        "UNIFI_TOOL_MODE",
+        "UNIFI_AUDIT_HMAC_KEY",
+        "UNIFI_EXCLUDE"
       ]
     }
   }

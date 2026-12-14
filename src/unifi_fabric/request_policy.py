@@ -279,7 +279,20 @@ class RequestPolicy:
         return self._headers or hc._raw_header_values  # noqa: SLF001 - the ingress source
 
     def operator(self) -> EffectivePolicy:
-        return self._operator(self.catalog())
+        """The operator policy, read now; fail closed when it cannot be read.
+
+        The settings are validated at startup. One made blank or malformed afterwards
+        must not raise out of every call (reads included): the call runs under
+        :func:`policy.fail_closed_policy` (the startup exposure, every write denied),
+        the policy :func:`policy.current` applies in the same case.
+        """
+        try:
+            return self._operator(self.catalog())
+        except sp.StartupRefusal:
+            # policy.current() reads the same environment and writes the startup token
+            # to stderr once per token. Whatever it returns, this call fails closed.
+            sp.current()
+            return sp.fail_closed_policy()
 
     def evaluate(
         self, headers: HeaderSource | None = None

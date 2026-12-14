@@ -68,8 +68,16 @@ from ..client import (
     read_page_token,
 )
 from ..config import APIKeyConfig
+from ._collection_completeness import (
+    CONNECTED_DRAIN_COMPLETE,
+    CONNECTED_DRAIN_NEXT_OFFSET,
+    connected_page_boundary,
+    connected_page_envelope,
+    is_connected_client_path,
+    require_distinct_connected_ids,
+)
 from ._continuation import decode_continuation, encode_continuation
-from ._keys import with_context
+from ._keys import require_unreserved_connected_drain_metadata, with_context
 
 # Drain page size: the published Network spec allows limit up to 200 on most offset
 # lists (1000 on a few), and larger pages mean fewer round-trips for a full drain, so
@@ -327,6 +335,7 @@ async def collect_batch(
         batch.sent = batch.effective = stored_size
     rows: list[Any] = []
     gathered_identities: set[tuple[str, str | int] | None] = set()
+    connected_ids: set[str] = set()
     history = PageHistory()
     seen_rows = history.pages
     seen_tokens: set[str] = {token} if token is not None else set()
@@ -341,6 +350,8 @@ async def collect_batch(
     number_origin = start if family == "offset" else None
     number_wire_size = batch.sent
     consumed = 0
+    connected_clients = family == "offset" and is_connected_client_path(path)
+    connected_more: bool | None = None
     while True:
         controls: dict[str, Any] = {}
         size_key = "limit" if family in {"offset", "carrier"} else "pageSize"
@@ -371,6 +382,8 @@ async def collect_batch(
             controls.pop("offset", None)
         batch.record_sent(controls.get(size_key))
         response = await fetch(controls)
+        if connected_clients:
+            require_unreserved_connected_drain_metadata(response)
         if is_dry_run_preview(response) or not isinstance(response, (dict, list)):
             if pages:
                 reason = (
@@ -407,7 +420,9 @@ async def collect_batch(
             if requested is None and isinstance(response, list):
                 array_key = None
             envelope = (
-                _single_page_envelope(response, array_field)
+                connected_page_envelope(response)
+                if connected_clients
+                else _single_page_envelope(response, array_field)
                 if requested is not None
                 else page_envelope(
                     response,
@@ -415,12 +430,22 @@ async def collect_batch(
                     extra=frozenset({"meta"}) if family == "carrier" else frozenset(),
                 )
             )
-        if pages == 2 and requested is not None:
+        if pages == 2 and requested is not None and not connected_clients:
             # A requested total can span physical pages. First-page controls no
             # longer describe the aggregate; retain only its non-paging envelope.
             extra = frozenset({"meta"}) if family == "carrier" else frozenset()
             envelope = page_envelope(envelope, array_field, extra=extra)
-        if isinstance(response, dict):
+        declared_pages = None
+        if connected_clients:
+            try:
+                total, connected_more = connected_page_boundary(
+                    response, total, number, len(got), expected_rows=connected_more is True
+                )
+                require_distinct_connected_ids(got, connected_ids)
+            except ValueError as exc:
+                reason = str(exc)
+                break
+        elif isinstance(response, dict):
             observed_total = (
                 response.get("total_element_count")
                 if response.get("total_element_count") is not None
@@ -429,8 +454,6 @@ async def collect_batch(
             if observed_total is not None:
                 total = observed_total
             declared_pages = response.get("total_page_count")
-        else:
-            declared_pages = None
         if strict_total:
             if total is not None and (
                 not isinstance(total, int) or isinstance(total, bool) or total < 0
@@ -473,6 +496,8 @@ async def collect_batch(
         )
         if stop is not None:
             reason = stop.reason
+            if reason is None and connected_clients:
+                reason = "connected-client page repeated without terminal proof"
             if reason is None and family == "offset" and requested is not None and start > 0:
                 # An oversized repeated page can establish an unpaged collection only
                 # from offset zero. At a nonzero origin the server may have ignored
@@ -652,6 +677,8 @@ async def collect_batch(
             and not isinstance(declared_pages, bool)
         ):
             more = number + 1 < declared_pages
+        elif connected_more is not None:
+            more = connected_more
         elif total is not None:
             supplied = number + len(got) if family == "offset" else len(rows) + (number_origin or 0)
             more = supplied < total
@@ -700,6 +727,8 @@ async def collect_batch(
                 else:
                     batch.record_sent(1)
                     probe = await fetch({"offset": candidate, "limit": 1})
+                    if connected_clients:
+                        require_unreserved_connected_drain_metadata(probe)
                     pages += 1
                     if is_dry_run_preview(probe) or not isinstance(probe, (dict, list)):
                         reason = (
@@ -711,11 +740,28 @@ async def collect_batch(
                         reason = f"page {candidate} came back without a records array"
                         more = False
                     else:
-                        witness = _page_items(probe, array_field, path)[:1]
+                        probe_rows = _page_items(probe, array_field, path)
+                        probe_total = None
+                        if connected_clients:
+                            try:
+                                probe_total, _ = connected_page_boundary(
+                                    probe,
+                                    total,
+                                    candidate,
+                                    len(probe_rows),
+                                    expected_rows=connected_more is True,
+                                )
+                                delivered_ids: set[str] = set()
+                                require_distinct_connected_ids(got[:consumed], delivered_ids)
+                                require_distinct_connected_ids(probe_rows, delivered_ids)
+                            except ValueError as exc:
+                                reason = str(exc)
+                                more = False
+                                break
+                        witness = probe_rows[:1]
                         if not witness:
-                            probe_total = (
-                                page_total(probe, path) if isinstance(probe, dict) else None
-                            )
+                            if not connected_clients and isinstance(probe, dict):
+                                probe_total = page_total(probe, path)
                             if (
                                 trimmed
                                 or (total is not None and total > candidate)
@@ -1432,6 +1478,19 @@ def offset_list_result(collected: dict[str, Any]) -> Any:
         "totalCount": collected["totalCount"],
     }
     return mark_incomplete(with_envelope(drained, collected), collected)
+
+
+def connected_list_result(collected: dict[str, Any]) -> Any:
+    if "raw" in collected:
+        return collected["raw"]
+    require_unreserved_connected_drain_metadata(collected["envelope"])
+    result = offset_list_result({**collected, "nextOffset": None})
+    next_offset = collected.get("nextOffset")
+    complete = not collected["incomplete"]
+    result = with_context(result, {CONNECTED_DRAIN_COMPLETE: complete and next_offset is None})
+    if complete and next_offset is not None:
+        result[CONNECTED_DRAIN_NEXT_OFFSET] = next_offset
+    return result
 
 
 def mark_incomplete(result: dict[str, Any], collected: dict[str, Any]) -> dict[str, Any]:

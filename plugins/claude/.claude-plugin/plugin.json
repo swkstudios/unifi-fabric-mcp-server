@@ -1,7 +1,8 @@
 {
   "name": "unifi-fabric",
   "displayName": "UniFi Fabric MCP",
-  "version": "0.7.2",
+  "version": "0.7.3",
+  "icon": "./.claude-plugin/icon.png",
   "description": "Runs the open-source UniFi Fabric MCP server on your own machine with your own UniFi Site Manager API key, so Claude Code can read and manage your UniFi sites, devices, clients, firewall, VPN and Protect cameras through Ubiquiti's cloud API (api.ui.com). Not affiliated with Ubiquiti Inc.",
   "author": {
     "name": "SWK Studios",
@@ -38,7 +39,7 @@
     "tool_mode": {
       "type": "string",
       "title": "Tool mode",
-      "description": "discovery (default) advertises five discovery meta-tools; full advertises every selected domain tool. Choose full to keep the previous catalog or for gateways; codemode (experimental, read-only) advertises search_tools, describe_tool and execute.",
+      "description": "discovery (default) advertises five discovery meta-tools; full advertises every selected domain tool. Choose full to keep the previous catalog or for gateways; codemode (experimental, read-only) advertises search_tools, describe_tool and execute; it needs UNIFI_AUDIT_HMAC_KEY (canonical unpadded base64url of exactly 32 bytes) exported in the environment Claude Code starts from, because this plugin has no option for it, and the server does not start without it.",
       "default": "discovery",
       "required": false
     }
@@ -48,7 +49,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "unifi-fabric-mcp-server==0.7.2",
+        "unifi-fabric-mcp-server==0.7.3",
         "unifi-fabric-mcp"
       ],
       "env": {

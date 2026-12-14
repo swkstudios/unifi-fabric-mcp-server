@@ -34,7 +34,7 @@ RELAY_COMMON = (
     "dry_run",
     "family:connector=deny",
     "UNIFI_WRITE_POLICY",
-    "family:protect=deny",
+    "family:network/protect/mobility/carrier/innerspace=deny",
     "unclassified",
     "never auto-retried on 429",
 )

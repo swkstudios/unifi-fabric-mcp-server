@@ -5,8 +5,9 @@ run-name: "Publish ${{ github.event.inputs.tag || github.ref_name }} [${{ github
 # repository; the publication transform changes only its runs-on labels.
 #
 # Events:
-#   workflow_dispatch (both repositories): a release, dispatched on its release tag
-#     (vX.Y.Z) with that tag as input. Builds linux/amd64 and linux/arm64.
+#   workflow_dispatch (public repository and forks): a release, dispatched on its
+#     release tag (vX.Y.Z). Builds linux/amd64 and linux/arm64; skipped in the source repository.
+#     The dispatch also supplies the approved immutable source SHA for all build legs.
 #   push of a v* tag (public copy and its forks): the same release build, so a fork
 #     publishes its own tags. The canonical public repository is released through the
 #     dispatch above, so its own tag pushes are skipped (no second build of a release).
@@ -31,6 +32,14 @@ on:
       tag:
         description: 'Release tag (vX.Y.Z)'
         required: true
+      source_sha:
+        description: 'Approved immutable source commit (40 hexadecimal characters)'
+        required: true
+        type: string
+      image_receipt:
+        description: 'Public-only verified image receipt (required when image promotion is enabled)'
+        required: false
+        default: ''
       correlation_nonce:
         description: 'Dispatch correlation (32 lowercase hexadecimal characters)'
         required: true
@@ -54,15 +63,96 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
+  newest-head:
+    name: newest head
+    # workflow_run only: is the finished CI run's head still the newest commit of its
+    # branch? The branch image is built from the newest head only, so an older head can
+    # never retag it after a newer one; a CI run of the newer head covers that head. The
+    # tip is read through the API at this moment, not from a checkout.
+    if: github.event.repository.private && github.event_name == 'workflow_run'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      newest: ${{ steps.tip.outputs.newest }}
+      tip: ${{ steps.tip.outputs.tip }}
+    steps:
+      - name: Resolve the branch tip
+        id: tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          TIP="$(gh api "repos/${GITHUB_REPOSITORY}/branches/${BRANCH}" --jq .commit.sha)"
+          if [[ ! "$TIP" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::could not resolve the tip of ${BRANCH}"
+            exit 1
+          fi
+          NEWEST=false
+          if [ "$TIP" = "$HEAD_SHA" ]; then NEWEST=true; fi
+          echo "tip=${TIP}" >> "$GITHUB_OUTPUT"
+          echo "newest=${NEWEST}" >> "$GITHUB_OUTPUT"
+          echo "CI head ${HEAD_SHA}, ${BRANCH} tip ${TIP}, newest=${NEWEST}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  newest-head-alert:
+    name: newest head CI not green
+    # A CI run of a push that ended failed, cancelled or timed out while its head is still
+    # the branch tip: the branch image does not move, so this run says so. A run cancelled
+    # because a newer push superseded it is no longer the tip and stays silent. A first
+    # cancellation of the tip is re-run once (the CI group still cancels the re-run if a
+    # newer push arrives), and its green completion builds the image here. A failure, or
+    # a cancelled re-run, fails this job: the run shows red on the tip commit.
+    needs: [newest-head]
+    if: >-
+      github.event.repository.private && github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      needs.newest-head.outputs.newest == 'true' &&
+      (github.event.workflow_run.conclusion == 'failure' ||
+       github.event.workflow_run.conclusion == 'cancelled' ||
+       github.event.workflow_run.conclusion == 'timed_out')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Re-run a first cancellation, report every other outcome
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$CONCLUSION" = cancelled ] && [ "$ATTEMPT" = 1 ]; then
+            gh api --silent -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/rerun"
+            MESSAGE="CI run ${RUN_URL} for the ${BRANCH} tip ${HEAD_SHA} was cancelled; re-run requested"
+            echo "::warning::${MESSAGE}"
+            echo "$MESSAGE" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          MESSAGE="CI run ${RUN_URL} (attempt ${ATTEMPT}) for the ${BRANCH} tip ${HEAD_SHA} ended ${CONCLUSION}; the branch image was not built"
+          echo "::error::${MESSAGE}"
+          echo "$MESSAGE" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+
   build-amd64:
     name: build (linux/amd64)
-    # workflow_run builds only a green CI run of a push to this repository: a fork pull
-    # request whose head branch carries the same name also matches the branch filter.
+    # workflow_run builds only a green CI run of a push to this repository (a fork pull
+    # request whose head branch carries the same name also matches the branch filter),
+    # and only while that run's head is still the branch tip (newest-head).
+    needs: [newest-head]
     if: >-
-      (!github.event.repository.private && github.event_name == 'workflow_dispatch') ||
-      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository != 'swkstudios/unifi-fabric-mcp-server') ||
-      (github.event.repository.private && github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository) ||
-      (github.event.repository.private && github.event_name == 'create' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-'))
+      !cancelled() && (
+      (!github.event.repository.private && github.event_name == 'workflow_dispatch') && github.event.inputs.image_receipt == '' ||
+      (!github.event.repository.private && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository != 'swkstudios/unifi-fabric-mcp-server') ||
+      (github.event.repository.private && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/integration/')) ||
+      (github.event.repository.private && github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && needs.newest-head.outputs.newest == 'true') ||
+      (github.event.repository.private && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-')))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -71,19 +161,17 @@ jobs:
       PLATFORM: linux/amd64
       ARCH: amd64
     steps:
-      - name: Image name from the repository
-        # GHCR names are lower case; github.repository keeps the owner's case.
-        run: echo "IMAGE=${REGISTRY}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - name: Check out the release-ref validator from this workflow's commit
         # The check must not come from the ref it judges: the validator is read from the
         # commit this workflow file was loaded from (github.workflow_sha), never from the
-        # tag input, and only that one file is fetched, into its own directory, before the
-        # release ref is checked out.
+        # tag input. Only the validator appears in its sparse working tree; tag refs
+        # are fetched to check the approved source before the source checkout.
         if: github.event_name != 'workflow_run'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
           path: release-ref-validator
           sparse-checkout: scripts/validate_release_ref.sh
           sparse-checkout-cone-mode: false
@@ -97,14 +185,20 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_TAG: ${{ github.event.inputs.tag || github.ref_name }}
           INPUT_CORRELATION_NONCE: ${{ github.event.inputs.correlation_nonce }}
+          INPUT_SOURCE_SHA: ${{ github.event.inputs.source_sha }}
+          VALIDATOR_REPOSITORY: ${{ github.workspace }}/release-ref-validator
           WORKFLOW_REF: ${{ github.ref }}
+          REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
         run: |
           bash release-ref-validator/scripts/validate_release_ref.sh
           rm -rf release-ref-validator
+      - name: Image name from the repository
+        # GHCR names are lower case; github.repository keeps the owner's case.
+        run: echo "IMAGE=${REGISTRY}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event.inputs.tag || github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event.inputs.source_sha || github.event.workflow_run.head_sha || github.sha }}
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
@@ -113,16 +207,23 @@ jobs:
           driver-opts: network=host
           buildkitd-flags: --allow-insecure-entitlement network.host
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Identify the integration tree
+        # The integration image is labelled with the git tree it was built from, the
+        # identity that survives the release squash (one image per tree).
+        id: tree
+        if: startsWith(github.ref, 'refs/heads/integration/')
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
+          labels: ${{ steps.tree.outputs.tree && format('org.opencontainers.image.source-tree={0}', steps.tree.outputs.tree) || '' }}
       - name: Build the image for this platform
         # Built on a runner of the target architecture; the Dockerfile needs no emulation.
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -151,7 +252,13 @@ jobs:
           RUNNER_ARCH_NAME: ${{ runner.arch }}
           RUNNER_NAME_LABEL: ${{ runner.name }}
         run: |
-          if [[ "$RUNNER_ARCH_NAME" == "ARM64" ]]; then MODE=native; else MODE=fallback; fi
+          # The arm64 leg runs natively on a hosted arm64 runner or not at all: there is no
+          # substitute runner and no emulation.
+          if [[ "$RUNNER_ARCH_NAME" != "ARM64" ]]; then
+            echo "::error::the arm64 leg ran on ${RUNNER_ARCH_NAME}; it must run on a native ARM64 runner"
+            exit 1
+          fi
+          MODE=native
           mkdir -p "${RUNNER_TEMP}/arm64-runner-record"
           jq -n --arg arch "$RUNNER_ARCH_NAME" --arg name "$RUNNER_NAME_LABEL" --arg mode "$MODE" \
             '{leg: "arm64", runner_arch: $arch, runner_name: $name, mode: $mode}' \
@@ -196,8 +303,8 @@ jobs:
     # Clean releases only: a dispatched release or a vX.Y.Z tag with no pre-release suffix.
     # It never runs for a pre-release tag, and it runs natively on the hosted arm64 runner.
     if: >-
-      (!github.event.repository.private && github.event_name == 'workflow_dispatch') ||
-      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') && github.repository != 'swkstudios/unifi-fabric-mcp-server')
+      (!github.event.repository.private && github.event_name == 'workflow_dispatch') && github.event.inputs.image_receipt == '' ||
+      (github.event_name == 'push' && !github.event.repository.private && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') && github.repository != 'swkstudios/unifi-fabric-mcp-server')
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
@@ -206,19 +313,17 @@ jobs:
       PLATFORM: linux/arm64
       ARCH: arm64
     steps:
-      - name: Image name from the repository
-        # GHCR names are lower case; github.repository keeps the owner's case.
-        run: echo "IMAGE=${REGISTRY}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - name: Check out the release-ref validator from this workflow's commit
         # The check must not come from the ref it judges: the validator is read from the
         # commit this workflow file was loaded from (github.workflow_sha), never from the
-        # tag input, and only that one file is fetched, into its own directory, before the
-        # release ref is checked out.
+        # tag input. Only the validator appears in its sparse working tree; tag refs
+        # are fetched to check the approved source before the source checkout.
         if: github.event_name != 'workflow_run'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
           path: release-ref-validator
           sparse-checkout: scripts/validate_release_ref.sh
           sparse-checkout-cone-mode: false
@@ -232,14 +337,20 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_TAG: ${{ github.event.inputs.tag || github.ref_name }}
           INPUT_CORRELATION_NONCE: ${{ github.event.inputs.correlation_nonce }}
+          INPUT_SOURCE_SHA: ${{ github.event.inputs.source_sha }}
+          VALIDATOR_REPOSITORY: ${{ github.workspace }}/release-ref-validator
           WORKFLOW_REF: ${{ github.ref }}
+          REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
         run: |
           bash release-ref-validator/scripts/validate_release_ref.sh
           rm -rf release-ref-validator
+      - name: Image name from the repository
+        # GHCR names are lower case; github.repository keeps the owner's case.
+        run: echo "IMAGE=${REGISTRY}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event.inputs.tag || github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event.inputs.source_sha || github.event.workflow_run.head_sha || github.sha }}
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
@@ -248,16 +359,23 @@ jobs:
           driver-opts: network=host
           buildkitd-flags: --allow-insecure-entitlement network.host
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Identify the integration tree
+        # The integration image is labelled with the git tree it was built from, the
+        # identity that survives the release squash (one image per tree).
+        id: tree
+        if: startsWith(github.ref, 'refs/heads/integration/')
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
+          labels: ${{ steps.tree.outputs.tree && format('org.opencontainers.image.source-tree={0}', steps.tree.outputs.tree) || '' }}
       - name: Build the image for this platform
         # Built on a runner of the target architecture; the Dockerfile needs no emulation.
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -286,7 +404,13 @@ jobs:
           RUNNER_ARCH_NAME: ${{ runner.arch }}
           RUNNER_NAME_LABEL: ${{ runner.name }}
         run: |
-          if [[ "$RUNNER_ARCH_NAME" == "ARM64" ]]; then MODE=native; else MODE=fallback; fi
+          # The arm64 leg runs natively on a hosted arm64 runner or not at all: there is no
+          # substitute runner and no emulation.
+          if [[ "$RUNNER_ARCH_NAME" != "ARM64" ]]; then
+            echo "::error::the arm64 leg ran on ${RUNNER_ARCH_NAME}; it must run on a native ARM64 runner"
+            exit 1
+          fi
+          MODE=native
           mkdir -p "${RUNNER_TEMP}/arm64-runner-record"
           jq -n --arg arch "$RUNNER_ARCH_NAME" --arg name "$RUNNER_NAME_LABEL" --arg mode "$MODE" \
             '{leg: "arm64", runner_arch: $arch, runner_name: $name, mode: $mode}' \
@@ -335,7 +459,8 @@ jobs:
       !cancelled() && needs.build-amd64.result == 'success' &&
       (needs.build-arm64.result == 'success' ||
        (needs.build-arm64.result == 'skipped' &&
-        (github.event_name == 'workflow_run' || contains(github.ref, '-'))))
+        (github.event_name == 'workflow_run' || contains(github.ref, '-') ||
+         startsWith(github.ref, 'refs/heads/integration/'))))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -345,20 +470,51 @@ jobs:
     env:
       EXPECTED_PLATFORMS: ${{ needs.build-arm64.result == 'success' && 'linux/amd64 linux/arm64' || 'linux/amd64' }}
     steps:
+      - name: Check out the release-ref validator from this workflow's commit
+        # The check must not come from the ref it judges: the validator is read from the
+        # commit this workflow file was loaded from (github.workflow_sha), never from the
+        # tag input. Only the validator appears in its sparse working tree; tag refs
+        # are fetched to check the approved source before the source checkout.
+        if: github.event_name != 'workflow_run'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          path: release-ref-validator
+          sparse-checkout: scripts/validate_release_ref.sh
+          sparse-checkout-cone-mode: false
+      - name: Validate the release ref
+        if: github.event_name != 'workflow_run'
+        # One shared script checks the tag format and, on dispatch, that the workflow ref is
+        # the release tag. The values reach it only through env vars, never as inline
+        # expressions, so a crafted tag cannot inject commands. It runs before the release
+        # ref is checked out, then its directory is removed.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          INPUT_CORRELATION_NONCE: ${{ github.event.inputs.correlation_nonce }}
+          INPUT_SOURCE_SHA: ${{ github.event.inputs.source_sha }}
+          VALIDATOR_REPOSITORY: ${{ github.workspace }}/release-ref-validator
+          WORKFLOW_REF: ${{ github.ref }}
+          REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          bash release-ref-validator/scripts/validate_release_ref.sh
+          rm -rf release-ref-validator
       - name: Image name from the repository
         # GHCR names are lower case; github.repository keeps the owner's case.
         run: echo "IMAGE=${REGISTRY}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event.inputs.tag || github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event.inputs.source_sha || github.event.workflow_run.head_sha || github.sha }}
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: network=host
           buildkitd-flags: --allow-insecure-entitlement network.host
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -374,8 +530,9 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}},enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
-            type=raw,value=${{ github.event.inputs.tag || github.ref_name }},enable=${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' }}
+            type=raw,value=${{ github.event.inputs.tag || github.ref_name }},enable=${{ (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/integration/')) || github.event_name == 'push' }}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
+            type=raw,value=integration-${{ github.event.inputs.tag }},enable=${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/integration/') }}
       - name: Download the platform digests
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -407,15 +564,29 @@ jobs:
           set -euo pipefail
           read -r -a platforms <<< "$EXPECTED_PLATFORMS"
           bash scripts/check_image_platforms.sh "${IMAGE}@${DIGEST}" "${platforms[@]}"
+      - name: Record the integration image
+        # Evidence of which image of which tree was available, and when.
+        if: github.event.repository.private && startsWith(github.ref, 'refs/heads/integration/')
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          {
+            echo "integration image ${IMAGE}@${DIGEST}"
+            echo "tags: $(echo "$TAGS" | tr '\n' ' ')"
+            echo "source $(git rev-parse HEAD), tree $(git rev-parse 'HEAD^{tree}')"
+            echo "available at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       # Signing and attestation run ONLY when the repository is public: keyless signing
       # writes the signer identity, commit SHAs and the image package list to the permanent
       # public Sigstore logs, which must never happen for the private image.
       - name: Install Cosign
         if: github.event.repository.visibility == 'public'
-        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Generate SPDX SBOM
         if: github.event.repository.visibility == 'public'
-        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: ${{ env.IMAGE }}@${{ steps.image.outputs.digest }}
           format: spdx-json
@@ -437,6 +608,193 @@ jobs:
           push-to-registry: true
       - name: Record the built release
         # The MCP registry workflow consumes this receipt (the exact tag and commit built).
+        if: github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/integration/')
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          printf '{"tag": "%s", "sha": "%s"}\n' "$INPUT_TAG" "$(git rev-parse HEAD)" > built-release.json
+      - name: Upload the built release receipt
+        if: github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/integration/')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-release
+          path: built-release.json
+          if-no-files-found: error
+
+  promote:
+    name: promote, verify and sign
+    if: >-
+      github.event.inputs.image_receipt != '' && !github.event.repository.private &&
+      github.repository == 'swkstudios/unifi-fabric-mcp-server' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Require the established release publisher
+        env:
+          ACTOR_ID: ${{ github.actor_id }}
+          SENDER_TYPE: ${{ github.event.sender.type }}
+        run: |
+          set -euo pipefail
+          if [[ "$ACTOR_ID" != 278126443 || "$SENDER_TYPE" != Bot ]]; then
+            echo "::error::Only the established publication App may promote a public image receipt."
+            exit 1
+          fi
+      - name: Install pinned crane for image promotion
+        # Official upstream release; pin the archive bytes independently of the tag.
+        # Docker Buildx is supplied by the hosted Ubuntu image, not installed here.
+        run: |
+          set -euo pipefail
+          CRANE_DIR="${RUNNER_TEMP}/crane-v0.22.1"
+          mkdir -p "$CRANE_DIR"
+          curl --fail --location --silent --show-error \
+            https://github.com/google/go-containerregistry/releases/download/v0.22.1/go-containerregistry_Linux_x86_64.tar.gz \
+            --output "$CRANE_DIR/crane.tar.gz"
+          printf '%s  %s\n' \
+            0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0 \
+            "$CRANE_DIR/crane.tar.gz" | sha256sum --check --status
+          tar --extract --gzip --file "$CRANE_DIR/crane.tar.gz" --directory "$CRANE_DIR" crane
+          echo "$CRANE_DIR" >> "$GITHUB_PATH"
+          "$CRANE_DIR/crane" version
+          docker buildx version
+      - name: Image name from the repository
+        # GHCR names are lower case; github.repository keeps the owner's case.
+        run: echo "IMAGE=${REGISTRY}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - name: Check out the release-ref validator from this workflow's commit
+        # The check must not come from the ref it judges: the validator is read from the
+        # commit this workflow file was loaded from (github.workflow_sha), never from the
+        # tag input. Only the validator appears in its sparse working tree; tag refs
+        # are fetched to check the approved source before the source checkout.
+        if: github.event_name != 'workflow_run'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          path: release-ref-validator
+          sparse-checkout: scripts/validate_release_ref.sh
+          sparse-checkout-cone-mode: false
+      - name: Validate the release ref
+        if: github.event_name != 'workflow_run'
+        # One shared script checks the tag format and, on dispatch, that the workflow ref is
+        # the release tag. The values reach it only through env vars, never as inline
+        # expressions, so a crafted tag cannot inject commands. It runs before the release
+        # ref is checked out, then its directory is removed.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          INPUT_CORRELATION_NONCE: ${{ github.event.inputs.correlation_nonce }}
+          INPUT_SOURCE_SHA: ${{ github.event.inputs.source_sha }}
+          VALIDATOR_REPOSITORY: ${{ github.workspace }}/release-ref-validator
+          WORKFLOW_REF: ${{ github.ref }}
+          REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          bash release-ref-validator/scripts/validate_release_ref.sh
+          rm -rf release-ref-validator
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.inputs.source_sha || github.event.workflow_run.head_sha || github.sha }}
+      - name: Configure registry authentication through the credential pipe
+        env:
+          IMAGE_REGISTRY_USER: ${{ github.actor }}
+          IMAGE_REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_PROMOTION_AUTHORIZED: 'true'
+        run: |
+          set -euo pipefail
+          AUTH_DIR="${RUNNER_TEMP}/public-image-auth"
+          bash scripts/promote_image.sh auth-config "$AUTH_DIR"
+          echo "DOCKER_CONFIG=${AUTH_DIR}" >> "$GITHUB_ENV"
+          echo "REGISTRY_AUTH_FILE=${AUTH_DIR}/config.json" >> "$GITHUB_ENV"
+          echo "$AUTH_DIR/bin" >> "$GITHUB_PATH"
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          # A version tag (create, or a release dispatched on its tag) publishes the
+          # version image; only a clean tag (vX.Y.Z, no pre-release suffix) moves the
+          # :X.Y and :latest aliases. A release dispatch or tag push also keeps the v tag.
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
+            type=raw,value=${{ github.event.inputs.tag || github.ref_name }},enable=${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' }}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
+      - name: Verify the public image receipt before publishing aliases
+        id: image
+        env:
+          IMAGE_REGISTRY_USER: ${{ github.actor }}
+          IMAGE_REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_RECEIPT: ${{ github.event.inputs.image_receipt }}
+        run: |
+          set -euo pipefail
+          umask 077
+          RECEIPT="${RUNNER_TEMP}/public-image-receipt.json"
+          printf '%s' "$IMAGE_RECEIPT" > "$RECEIPT"
+          VERIFIED="$(bash scripts/promote_image.sh public-verify "$RECEIPT" "$GITHUB_WORKSPACE")"
+          REFERENCE="$(printf '%s\n' "$VERIFIED" | tail -n 1)"
+          DIGEST="${REFERENCE##*@}"
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ || "${REFERENCE%@*}" != "$IMAGE" ]]; then
+            echo "::error::invalid verified public image identity"; exit 1
+          fi
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+      - name: Publish aliases for the verified image
+        env:
+          IMAGE_REGISTRY_USER: ${{ github.actor }}
+          IMAGE_REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r tag; do
+            if [ -z "$tag" ]; then continue; fi
+            if [[ "$tag" != "${IMAGE}:"* ]]; then echo "::error::unexpected image alias"; exit 1; fi
+            crane tag "${IMAGE}@${DIGEST}" "${tag#"${IMAGE}:"}"
+            if [ "$(crane digest "$tag")" != "$DIGEST" ]; then
+              echo "::error::published alias digest mismatch"; exit 1
+            fi
+          done <<< "$TAGS"
+      # Signing and attestation run ONLY when the repository is public: keyless signing
+      # writes the signer identity, commit SHAs and the image package list to the permanent
+      # public Sigstore logs, which must never happen for the private image.
+      - name: Install Cosign
+        if: github.event.repository.visibility == 'public'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Generate SPDX SBOM
+        env:
+          IMAGE_REGISTRY_USER: ${{ github.actor }}
+          IMAGE_REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        if: github.event.repository.visibility == 'public'
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.image.outputs.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+      - name: Keylessly sign image and attest SBOM
+        if: github.event.repository.visibility == 'public'
+        env:
+          IMAGE_REGISTRY_USER: ${{ github.actor }}
+          IMAGE_REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          cosign sign --yes "${IMAGE}@${DIGEST}"
+          cosign attest --yes --predicate sbom.spdx.json --type spdxjson "${IMAGE}@${DIGEST}"
+      # GitHub does not provide artifact attestations for user-owned private repositories.
+      - name: Attest build provenance
+        env:
+          IMAGE_REGISTRY_USER: ${{ github.actor }}
+          IMAGE_REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        if: github.event.repository.visibility == 'public'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+      - name: Record the built release
+        # The MCP registry workflow consumes this receipt (the exact tag and commit built).
         if: github.event_name == 'workflow_dispatch'
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
@@ -449,3 +807,4 @@ jobs:
           name: built-release
           path: built-release.json
           if-no-files-found: error
+

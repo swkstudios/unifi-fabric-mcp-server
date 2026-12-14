@@ -333,6 +333,87 @@ def _upstream_keys(up: uh.FakeUpstream) -> set[str]:
     return keys
 
 
+def _documented_result_wrapper(name: str, payload: dict[str, Any], desc: str) -> bool:
+    if list(payload) != ["result"]:
+        return False
+    value = payload["result"]
+    flat = " ".join(desc.split())
+    if (
+        name == "get_openvpn_client_config"
+        and "Returns the upstream body verbatim (JSON or text)" in flat
+    ):
+        return isinstance(value, (list, str))
+    if isinstance(value, list):
+        if name in {"get_client_observability", "list_site_features"}:
+            return "Returns the upstream body verbatim" in flat
+        result_shapes = (
+            "Returns the upstream body verbatim (a JSON object or array",
+            "Returns the upstream body verbatim (a JSON array or object",
+            "Returns the upstream body verbatim: an object, or an array",
+            "Returns the upstream body unchanged (an object or an array)",
+            "Returns the upstream status body verbatim, an object or an array",
+            "Returns the upstream body (JSON object or array) verbatim",
+            "Returns: the upstream body verbatim, a JSON array",
+            "Returns: the v2 API\x27s bare JSON array",
+            "Returns the Network v2 bare array",
+            "Returns the native bare array",
+            "Returns the array verbatim",
+            "Returns the array of vendor id strings verbatim",
+            "Returns the upstream array of candidate devices verbatim",
+        )
+        return any(shape in flat for shape in result_shapes) or bool(
+            re.search(r"\bReturns?\s+(?:an?\s+)?(?:JSON\s+)?array(?=$|[.,;:]|\s+of\b)", flat, re.I)
+        )
+    if isinstance(value, str):
+        return bool(re.search(r"\bReturns?\s+(?:an?\s+)?text(?=$|[.,;:]|\s+of\b)", flat, re.I))
+    return False
+
+
+def _assert_result_keys_documented(
+    name: str, payload: dict[str, Any], desc: str, upstream_keys: set[str]
+) -> None:
+    owned = [key for key in payload if key not in upstream_keys]
+    if _documented_result_wrapper(name, payload, desc):
+        owned = []  # FastMCP wraps documented array and text values under "result".
+    missing = [key for key in owned if not _named(desc, key)]
+    assert missing == [], f"{name}: the description does not name result key(s) {missing}"
+
+
+@pytest.mark.parametrize(
+    ("name", "payload", "description"),
+    [
+        ("other", {"result": [1]}, "Accepts JSON input. Returns a count."),
+        ("other", {"result": [1]}, "Accepts an array input. Returns a count."),
+        ("other", {"result": [1]}, "Returns a count for an array input."),
+        ("other", {"result": [1]}, "Returns an array input count."),
+        ("other", {"result": "value"}, "Returns text input count."),
+        ("other", {"result": "value"}, "Accepts text input. Returns a count."),
+        ("get_openvpn_client_config", {"result": [1]}, "Accepts JSON input. Returns a count."),
+    ],
+)
+def test_cd_unrelated_input_text_does_not_document_result_wrapper(name, payload, description):
+    with pytest.raises(AssertionError, match="result"):
+        _assert_result_keys_documented(name, payload, description, set())
+
+
+@pytest.mark.parametrize(
+    ("value", "description"),
+    [([1], "Returns an array of items."), ("value", "Returns text.")],
+)
+def test_cd_explicit_result_shape_documents_wrapper(value, description):
+    assert _documented_result_wrapper("other", {"result": value}, description)
+
+
+@pytest.mark.parametrize("value", [[1], "configuration"])
+def test_cd_openvpn_verbatim_result_wrapper_is_documented(value):
+    description = TOOLS["get_openvpn_client_config"].description or ""
+    assert _documented_result_wrapper("get_openvpn_client_config", {"result": value}, description)
+    assert not _documented_result_wrapper("other", {"result": value}, description)
+    assert not _documented_result_wrapper(
+        "get_openvpn_client_config", {"result": value, "extra": 1}, description
+    )
+
+
 @class_axis("name", lambda: sorted(TOOLS), sparse=lambda: [False, True])
 async def test_cd_every_description_states_its_result_keys(monkeypatch, name, sparse):
     """Checked with the recorded real records and with sparse generic ones (no recorded
@@ -348,11 +429,7 @@ async def test_cd_every_description_states_its_result_keys(monkeypatch, name, sp
         return  # not drivable without the recorded shapes; covered by the recorded case
     if not isinstance(payload, dict):
         return
-    owned = [k for k in payload if k not in _upstream_keys(up)]
-    if list(payload) == ["result"] and re.search(r"\barray\b", desc):
-        owned = []  # FastMCP's {"result": [...]} envelope of a documented array result
-    missing = [k for k in owned if not _named(desc, k)]
-    assert missing == [], f"{name}: the description does not name result key(s) {missing}"
+    _assert_result_keys_documented(name, payload, desc, _upstream_keys(up))
 
 
 # =========================================================================== (ce)
@@ -448,7 +525,7 @@ _SPEC_TYPES = re.compile(r"(image|audio)/[a-z0-9.+-]+")
 
 def _spec_upload_types() -> set[str]:
     spec = json.loads(
-        (uh.Path(__file__).parent / "fixtures/openapi/protect-7.3.74.json").read_text()
+        (uh.Path(__file__).parent / "fixtures/openapi/protect-7.4.114.json").read_text()
     )
     post = spec["paths"]["/v1/files/{fileType}"]["post"]
     schema = post["requestBody"]["content"]["multipart/form-data"]["schema"]

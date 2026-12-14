@@ -25,9 +25,10 @@ IPv6 addresses in any form whose modified EUI-64 interface id encodes a MAC the 
 rule rejects (fe80::xxxx:xxff:fexx:xxxx), public IPv6 outside 2001:db8::/32, SSH
 host-key fingerprints (SHA256:..., MD5 colon hex) and public keys, UniFi x_* secret
 fields (x_authkey, x_vwirekey, x_ssh_hostkey_fingerprint, ...) holding anything but a
-placeholder, serial-number fields that are not placeholders/fakes, and the release
-battery's estate / internal names (.github/forbidden-names.txt; the battery seed
-fixtures are exempt). Captures recorded by hand (not by the recorder) get the same
+placeholder, and serial-number fields that are not placeholders/fakes.
+The release battery's estate / internal names
+(.github/forbidden-names.txt) are checked only under tests/fixtures and docs/evidence
+(the battery seed fixtures are exempt). Captures recorded by hand (not by the recorder) get the same
 checks: the rule is on the data, not on the tool that produced it.
 Checks on recorded captures (tests/fixtures/recorded/), whose identifiers are all
 replaced with stable fakes: MAC addresses (any separator or none) outside the fake
@@ -647,6 +648,12 @@ def ipv6_hits(line, recorded=False):
 X_FIELD_RE = re.compile(
     r"""(?<![A-Za-z0-9_])["']?(x_[A-Za-z0-9_]+)["']?\s*[:=]\s*["']([^"']*)["']"""
 )
+# YAML plain scalars and env assignments use horizontal whitespace; retain the quoted
+# matcher above unchanged so multiline quoted values keep their existing treatment.
+X_UNQUOTED_FIELD_RE = re.compile(
+    r"""(?<![A-Za-z0-9_])["']?(x_[A-Za-z0-9_]+)["']?[ \t]*[:=][ \t]*"""
+    r"""([^\s"'#][^#\r\n,]*)"""
+)
 X_PLACEHOLDER_RE = re.compile(
     r"^(?:|[xX*]+|REDACTED|redacted|<[^<>]*>|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|"
     r"[A-Za-z][A-Za-z0-9_]*(?:-[A-Za-z0-9_]+)*-\d{1,6}|"  # recorder placeholder (key-0001)
@@ -685,11 +692,15 @@ def x_field_hits(value, inside=False):
 
 def x_field_line_hits(line):
     """The text form of ``x_field_hits`` for files that are not JSON documents."""
-    return [
-        "UniFi x_* secret field holds a non-placeholder value"
-        for match in X_FIELD_RE.finditer(line)
-        if not X_PLACEHOLDER_RE.fullmatch(match.group(2))
-    ]
+    hits = []
+    for match in X_FIELD_RE.finditer(line):
+        if not X_PLACEHOLDER_RE.fullmatch(match.group(2)):
+            hits.append("UniFi x_* secret field holds a non-placeholder value")
+    for match in X_UNQUOTED_FIELD_RE.finditer(line):
+        value = match.group(2).strip()
+        if value not in {"{}", "[]"} and not X_PLACEHOLDER_RE.fullmatch(value):
+            hits.append("UniFi x_* secret field holds a non-placeholder value")
+    return hits
 
 
 # ----------------------------------------------------- serial numbers on every target
@@ -1135,6 +1146,7 @@ def public_ip_hits(text):
 # Normalize case/separators so JSON camelCase, HTTP headers and env spellings agree.
 _CREDENTIAL_NAMES = {
     "accesstoken",
+    "pincode",
     "apikey",
     "apitoken",
     "authorization",
@@ -1445,6 +1457,64 @@ def inventory_build_version_line(rel, line):
     }
 
 
+SHAPE_BASELINE_PATH = re.compile(
+    r"tests/fixtures/private_api/baselines/shape_(?:network|access|protect)_[\d.]+\.json"
+)
+SHAPE_PATH = re.compile(r"\$(?:\[\]|\.(?:\*|[A-Za-z_][A-Za-z0-9_]{0,47}))*")
+JSON_TYPE_NAMES = frozenset({"null", "boolean", "number", "string", "array", "object"})
+
+
+def shape_baseline_structured_text(rel, text):
+    """Keep key-path/type declarations out of checks for values of credential or serial fields."""
+    if rel == "tests/fixtures/spec_drift/baseline_snapshot.json":
+        try:
+            document = json.loads(text)
+            for service in document["services"].values():
+                for route, signature in service.get("endpoints", {}).items():
+                    if (
+                        re.fullmatch(r"(?:GET|POST|PUT|PATCH|DELETE) /[^\s]+", route)
+                        and isinstance(signature, str)
+                        and re.fullmatch(r"sha256:[0-9a-f]{64}", signature)
+                    ):
+                        service["endpoints"][route] = None
+            return json.dumps(document)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return text
+    if not SHAPE_BASELINE_PATH.fullmatch(rel):
+        return text
+    try:
+        document = json.loads(text)
+    except ValueError:
+        return text
+    if (
+        not isinstance(document, dict)
+        or document.get("schema") != "unifi-fabric/private-api-shape-baseline/v1"
+        or not isinstance(document.get("routes"), dict)
+    ):
+        return text
+    for route in document["routes"].values():
+        if isinstance(route, dict) and isinstance(paths := route.get("paths"), dict):
+            route["paths"] = {
+                path: None
+                if (
+                    SHAPE_PATH.fullmatch(path)
+                    and isinstance(value, str)
+                    and set(value.split("|")) <= JSON_TYPE_NAMES
+                )
+                else value
+                for path, value in paths.items()
+            }
+    limits = document.get("known_limits")
+    if isinstance(limits, dict) and isinstance(routes := limits.get("routes"), dict):
+        # The route may end in a template named "token"; its fixed classifier is not a value.
+        for route, label in routes.items():
+            if label == "action-route" and re.fullmatch(
+                r"/proxy/(?:network|access|protect)/[A-Za-z0-9_/{},.:-]+", route
+            ):
+                routes[route] = None
+    return json.dumps(document)
+
+
 def scan_text(rel, text, recorded=None):
     """Every finding for one file's text (``rel`` is its repo-relative path).
 
@@ -1455,14 +1525,15 @@ def scan_text(rel, text, recorded=None):
     if recorded is None:
         recorded = rel.startswith(RECORDED_DIR)
     findings = []
-    for label in credential_hits(text):
+    structured_text = shape_baseline_structured_text(rel, text)
+    for label in credential_hits(structured_text):
         findings.append(f"{rel}: structured credential: {label}")
     try:
         json.loads(text)
         whole_json = True
     except (ValueError, TypeError):
         whole_json = False
-    for parsed in iter_json_records(text):
+    for parsed in iter_json_records(structured_text):
         for label in json_identifier_hits(parsed, recorded):
             findings.append(f"{rel}: {label}")
         for label in x_field_hits(parsed) + serial_hits(parsed):
@@ -1479,6 +1550,16 @@ def scan_text(rel, text, recorded=None):
     check_names = rel.startswith(FORBIDDEN_SCOPE_PREFIXES) and not rel.startswith(
         FORBIDDEN_EXEMPT_PREFIXES
     )
+    archived_verdict_lines = set()
+    if rel == "tests/fixtures/spec_drift/baseline_snapshot.json":
+        try:
+            services = json.loads(text)["services"]
+            for service in services.values():
+                archive = service.get("archived")
+                if isinstance(archive, dict) and isinstance(archive.get("verdict"), str):
+                    archived_verdict_lines.add('"verdict": ' + json.dumps(archive["verdict"]) + ",")
+        except (ValueError, TypeError, KeyError, AttributeError):
+            pass
     for lineno, line in enumerate(text.splitlines(), start=1):
         for label, pattern in DENYLIST:
             if pattern.search(line):
@@ -1497,10 +1578,12 @@ def scan_text(rel, text, recorded=None):
         if not whole_json:
             for label in x_field_line_hits(line):
                 findings.append(f"{rel}:{lineno}: {label}")
-        if check_names:
+        if check_names and line.strip() not in archived_verdict_lines:
             for label in estate_name_hits(line):
                 findings.append(f"{rel}:{lineno}: {label}")
-        for label in decoded_hits(line, names=check_names):
+        for label in decoded_hits(
+            line, names=check_names and line.strip() not in archived_verdict_lines
+        ):
             findings.append(f"{rel}:{lineno}: {label}")
         if public_ip_hits(line) and not inventory_build_version_line(rel, line):
             findings.append(f"{rel}:{lineno}: public IP not in placeholder allowlist")

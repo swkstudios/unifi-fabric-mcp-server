@@ -41,10 +41,13 @@ WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 #: write classifier (:func:`is_write_request`) treats it as one (read-only mode refuses it,
 #: dry-run previews it, the audit log records it and it is never auto-retried). Matched on
 #: the application route (the part after ``/proxy/``) of the fully percent-decoded path, so
-#: no spelling of the route reads as a GET. Source: Protect web UI 5.3.18 (swai.js 2053254 /
-#: 2053348, ``tests/fixtures/private_api/inventory_protect_5.3.18.json``): the camera
-#: ``enable-control`` / ``disable-control`` routes.
+#: no spelling of the route reads as a GET. This tuple is the shared registry for
+#: camera-control and export-preparation action GETs, also listed by ``fabric_connector_get``.
+#: Camera-control source: Protect web UI 5.3.18 (swai.js 2053254 / 2053348,
+#: ``tests/fixtures/private_api/inventory_protect_5.3.18.json``).
 STATE_CHANGING_GET_ROUTES: tuple[re.Pattern[str], ...] = (
+    re.compile(r"protect/api/edge-recording/[^/]+/prepare", re.IGNORECASE),
+    re.compile(r"protect/api/cases/[^/]+/export/prepare", re.IGNORECASE),
     re.compile(r"protect/api/cameras/[^/]+/(?:enable|disable)-control", re.IGNORECASE),
 )
 
@@ -210,7 +213,7 @@ def guard_area_write(
     switch = switches.opted_out_area_for_route(decoded_path(path))
     if switch is None:
         return
-    from .families.connector.connector import area_write_refusal  # the area's own refusal text
+    from .relay_policy import area_write_refusal  # the area's own refusal text
 
     raise AreaOptOutError(switch.env, area_write_refusal(switch.family) or switch.env)
 

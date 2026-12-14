@@ -22,6 +22,7 @@ from urllib.parse import parse_qsl
 import httpx
 
 from unifi_fabric import server
+from unifi_fabric.audit import current_tool
 from unifi_fabric.client import UniFiClient, is_write_request
 from unifi_fabric.config import APIKeyConfig, Settings
 from unifi_fabric.fingerprint import key_fingerprint
@@ -40,6 +41,8 @@ ARG_NAME = "probe-object"
 ARG_SLOT = 1
 #: The recorded networkconf fixture's remote-user-vpn record (Integration id).
 VPN_SERVER_EXTERNAL_ID = "00000000-0000-4000-9000-000000000038"
+#: The recorded networkconf fixture's OpenVPN remote-user-vpn record (Integration id).
+OPENVPN_SERVER_EXTERNAL_ID = "00000000-0000-4000-9000-000000000e38"
 SITE = "Default"
 NOW = int(time.time())
 
@@ -371,6 +374,9 @@ class Served:
     api_key: str = ""
     #: The path as sent on the wire (percent-escapes kept); ``path`` is decoded.
     raw_path: str = ""
+    #: Raw wire evidence for explicit byte assertions, not semantic request equality:
+    #: multipart boundaries vary between otherwise equivalent requests.
+    sent_bytes: bytes = field(default=b"", compare=False)
 
 
 _PROTECT_BACKUP_LIST = "/proxy/protect/api/backups"
@@ -471,6 +477,7 @@ class FakeUpstream:
     recording_scenario: str | None = None
     recording_status: int | None = None
     # Synthetic property scenarios opt out explicitly; captures are never supplemented.
+    stored_backup: bool = False  # Explicit synthetic scenario for the stored-backup producer.
     replay_recordings: bool = True
     # Per-test named synthetic fixtures; never mixed into a captured response.
     synthetic_routes: dict[tuple[str, str], str] = field(default_factory=dict)
@@ -507,6 +514,8 @@ class FakeUpstream:
 
     def _rec(self, n: int, tag: str) -> dict[str, Any]:
         rec = make_record(n, tag)
+        if self.stored_backup and tag.endswith("/rest/setting/super_mgmt"):
+            rec["autobackup_max_files"] = 1000000
         if "/rest/portconf" in tag:
             # Port profiles reference networks by networkconf id (as a real controller's
             # do), so a read resolves them under the additive ``_resolved_networks`` key.
@@ -528,7 +537,11 @@ class FakeUpstream:
         elif n == 3 and tag.endswith("/rest/networkconf"):
             rec["external_id"] = "00000000-0000-4000-b000-000000fa0040"
             rec["purpose"] = "wan"
-        elif n > 3 and tag.endswith("/rest/networkconf"):
+        elif n == 4 and tag.endswith("/rest/networkconf"):
+            rec["external_id"] = OPENVPN_SERVER_EXTERNAL_ID
+            rec["purpose"] = "remote-user-vpn"
+            rec["vpn_type"] = "openvpn-server"
+        elif n > 4 and tag.endswith("/rest/networkconf"):
             rec["purpose"] = "vpn-client"
         if n == 0 and tag.endswith(
             ("/v2/api/site/default/acl-rules", "/v2/api/site/default/firewall/zone")
@@ -576,6 +589,7 @@ class FakeUpstream:
                 req.url.query.decode(),
                 req.headers.get("x-api-key", ""),
                 req.url.raw_path.decode("ascii").split("?", 1)[0],
+                bytes(req.content),
             )
         )
 
@@ -589,9 +603,10 @@ class FakeUpstream:
 
     def _items(self, path: str, count: int) -> list[dict[str, Any]]:
         if path.endswith("/rest/networkconf"):
-            # One collection resolves four different target kinds. A normal synthetic
-            # response must include each kind just as the native capture does.
-            count = max(count, 4)
+            # One collection resolves five different target kinds (an OpenVPN server for
+            # get_openvpn_client_config). A normal synthetic response must include each
+            # kind just as the native capture does.
+            count = max(count, 5)
         return [self._rec(i, path) for i in range(count)]
 
     # ---------------------------------------------------------------- bodies
@@ -685,6 +700,38 @@ class FakeUpstream:
 
     def _generic(self, req: httpx.Request) -> Any:
         path = req.url.path
+        if self.stored_backup and req.method == "POST" and path.endswith("/cmd/backup"):
+            command = request_json(req).get("cmd")
+            if command == "list-backups":
+                rows = [{**self._rec(0, path), "filename": "old.unf", "time": 1}]
+                if any(
+                    served.path == path
+                    and served.status == 200
+                    and isinstance(served.sent_json, dict)
+                    and served.sent_json.get("cmd") == "async-backup"
+                    for served in self.served
+                ):
+                    rows.append(
+                        {
+                            **self._rec(0, "POST " + path),
+                            "filename": "new.unf",
+                            "backup_id": ARG_HEX,
+                            "time": 2,
+                        }
+                    )
+                return {"meta": {"rc": "ok"}, "data": rows}
+            if command == "async-backup":
+                return {
+                    "meta": {"rc": "ok"},
+                    "data": [
+                        {
+                            **self._rec(0, "POST " + path),
+                            "filename": "new.unf",
+                            "backup_id": ARG_HEX,
+                            "time": 2,
+                        }
+                    ],
+                }
         if req.method == "POST" and "/system-log/" in path:
             return self._system_log(req)
         fam = family(path)
@@ -1083,6 +1130,11 @@ class FakeUpstream:
         return httpx.Response(response.status_code, json=body)
 
     def _serve(self, req: httpx.Request) -> httpx.Response:
+        # Cloned apps and discovery dispatch do not call server.mcp's test wrapper.
+        # Their real audit scope still names the inner tool; opt in only for it.
+        if current_tool() == "create_stored_backup":
+            self.stored_backup = True
+            self.replay_recordings = False
         key = req.headers.get("x-api-key", "")
         path = req.url.path
         resolution = is_resolution(path) and req.method == "GET"
@@ -1494,7 +1546,36 @@ def install(
     monkeypatch.setattr(server, "_registry", Registry(client, ttl_seconds=s.cache_ttl_seconds))
     # never actually sleep in collectors / retries
     monkeypatch.setattr(asyncio, "sleep", _no_sleep)
+    instant_pacing(monkeypatch)
     return client
+
+
+def instant_pacing(monkeypatch: Any) -> None:
+    """Put the connector pacer on a clock whose sleep advances it instantly, for this install.
+
+    The pacer (``unifi_fabric.pacing``) holds its sleeper from import time, so the
+    ``asyncio.sleep`` patch above does not reach it. A hermetic capture sends hundreds of
+    stubbed requests to one synthetic console; on the real clock the 96th would wait out a
+    real minute, which is how a generator script (``tool_map.py``, ``dump_tool_baseline.py``,
+    ``regen_docs.py``) stalled for tens of minutes. ``tests/conftest.py`` installs the same
+    instant clock for pytest; this covers every script that installs the harness. A time
+    source a test already installed (not the real clock) is left alone. Undone with the
+    ``monkeypatch``.
+    """
+    import time
+
+    from unifi_fabric import pacing
+
+    if pacing._clock is not time.monotonic:  # noqa: SLF001 - a test's own source stays
+        return
+    state = {"now": 1000.0}
+
+    async def sleep(seconds: float) -> None:
+        state["now"] += max(seconds, 0.0)
+
+    pacing.reset_registry()
+    monkeypatch.setattr(pacing, "_clock", lambda: state["now"])
+    monkeypatch.setattr(pacing, "_sleep", sleep)
 
 
 _real_sleep = asyncio.sleep

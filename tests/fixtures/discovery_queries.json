@@ -17,6 +17,7 @@
     "apply_recognized_image",
     "apply_test_config",
     "approve_pending_device",
+    "arm_external_arm_profile",
     "assign_carrier_subscriber_plan",
     "assign_detections_to_recognition_group",
     "assign_sensor_to_bridge",
@@ -71,6 +72,7 @@
     "create_dns_policy",
     "create_dynamic_dns",
     "create_energy_saving_policy",
+    "create_external_arm_profile",
     "create_firewall_policy",
     "create_firewall_rule",
     "create_firewall_zone_proxy",
@@ -85,6 +87,7 @@
     "create_network_members_group",
     "create_ospf_router",
     "create_policy_engine_rule",
+    "create_port_automation",
     "create_port_forward",
     "create_port_profile",
     "create_power_supervisor",
@@ -111,6 +114,7 @@
     "create_ssl_inspection_profile",
     "create_static_dns_record",
     "create_static_route",
+    "create_stored_backup",
     "create_teleport_invitation",
     "create_test_config",
     "create_traffic_matching_list",
@@ -135,6 +139,7 @@
     "delete_doorbell_credential",
     "delete_dynamic_dns",
     "delete_energy_saving_policy",
+    "delete_external_arm_profile",
     "delete_firewall_policy",
     "delete_firewall_zone_proxy",
     "delete_guest_portal_file",
@@ -148,6 +153,7 @@
     "delete_network_members_group",
     "delete_ospf_router",
     "delete_policy_engine_rule",
+    "delete_port_automation",
     "delete_port_forward",
     "delete_port_profile",
     "delete_power_supervisor",
@@ -187,13 +193,17 @@
     "delete_wireguard_users",
     "detach_carrier_subscriber_host",
     "detach_from_orchestration",
+    "diagnose_wifi",
     "disable_arm",
     "disable_camera_mic_permanently",
     "disable_camera_share_link",
+    "disarm_external_arm_profile",
     "disconnect_cloud_archive_provider",
     "disconnect_remote_vpn_user",
     "enable_arm",
     "enable_camera_share_link",
+    "end_hotspot_guest_access",
+    "end_hotspot_guests_access",
     "enhance_face_detection_image",
     "enroll_doorbell_credential",
     "exclude_network_on_port_profile",
@@ -265,6 +275,7 @@
     "get_dynamic_dns",
     "get_enriched_configuration",
     "get_event_stream_status",
+    "get_external_arm_profile",
     "get_firewall_group",
     "get_firewall_policy",
     "get_firewall_policy_ordering",
@@ -277,6 +288,8 @@
     "get_global_network_config",
     "get_historical_stats",
     "get_host",
+    "get_hotspot_guest",
+    "get_hotspot_guest_webhook_delivery",
     "get_hotspot_package",
     "get_hotspot_settings",
     "get_hotspot_voucher",
@@ -319,6 +332,7 @@
     "get_packet_capture_status",
     "get_ping_test_results",
     "get_poe_info",
+    "get_port_automation",
     "get_port_forward_statistics",
     "get_port_history",
     "get_port_profile",
@@ -410,6 +424,7 @@
     "import_protect_backup",
     "import_site_configuration",
     "import_unifi_video_cameras",
+    "issue_hotspot_guest_password",
     "link_ubiquiti_sso_account",
     "list_accounts",
     "list_acl_rules",
@@ -452,6 +467,7 @@
     "list_dpi_categories",
     "list_dynamic_dns",
     "list_energy_saving_policies",
+    "list_external_arm_profiles",
     "list_firewall_app_blocks",
     "list_firewall_groups",
     "list_firewall_policies",
@@ -462,6 +478,7 @@
     "list_guests",
     "list_hosts",
     "list_hotspot_authorizations",
+    "list_hotspot_guests",
     "list_hotspot_operators",
     "list_hotspot_packages",
     "list_hotspot_payments",
@@ -497,6 +514,7 @@
     "list_pending_devices",
     "list_policy_engine_rules",
     "list_port_anomalies",
+    "list_port_automations",
     "list_port_forwards",
     "list_port_profiles",
     "list_power_supervisors",
@@ -630,6 +648,7 @@
     "resume_carrier_subscriber",
     "retry_innerspace_plan_maps",
     "revoke_guest_access",
+    "revoke_hotspot_guest_password",
     "revoke_teleport_invitation",
     "run_device_self_test",
     "run_speedtest",
@@ -680,6 +699,7 @@
     "start_spectrum_scan",
     "start_talkback_session",
     "start_wifi_quick_scan",
+    "stop_speaker_siren",
     "stop_speaker_stream",
     "suggest_network_settings",
     "suggest_service_port",
@@ -716,6 +736,7 @@
     "update_dynamic_dns",
     "update_edge_recording_settings",
     "update_energy_saving_policy",
+    "update_external_arm_profile",
     "update_firewall_policy",
     "update_firewall_zone_proxy",
     "update_fob",
@@ -743,6 +764,7 @@
     "update_nvr",
     "update_ospf_router",
     "update_policy_engine_rule",
+    "update_port_automation",
     "update_port_forward",
     "update_port_profile",
     "update_power_supervisor",
@@ -798,7 +820,8 @@
     "upload_innerspace_plan_asset",
     "upload_protect_file",
     "upload_ringtone",
-    "verify_sim_pin"
+    "verify_sim_pin",
+    "wake_client"
   ],
   "queries": [
     {
@@ -812,12 +835,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to mark ONE critical system-log alert as read (acknowledge it). Unverified route",
+      "query": "I need to mark one critical system-log alert and its aggregated group read; other groups remain unread. PUT /v2/api/site/{site}/system-log/critical/{alert_id}/mark-as-read sends an empty",
       "expected": "acknowledge_critical_alert",
       "kind": "purpose"
     },
     {
-      "query": "Help me mark ONE critical system-log alert as read (acknowledge it). Unverified route",
+      "query": "Help me mark one critical system-log alert and its aggregated group read; other groups remain unread. PUT /v2/api/site/{site}/system-log/critical/{alert_id}/mark-as-read sends an empty",
       "expected": "acknowledge_critical_alert",
       "kind": "operation"
     },
@@ -862,12 +885,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to adopt an available Protect device using its native id. Adoption changes management and",
+      "query": "I need to adopt an available Protect device using its native id. Adoption changes management and may interrupt service. Returns the relay status and unchanged upstream adoption result; no",
       "expected": "adopt_protect_device",
       "kind": "purpose"
     },
     {
-      "query": "Help me adopt an available Protect device using its native id. Adoption changes management and",
+      "query": "Help me adopt an available Protect device using its native id. Adoption changes management and may interrupt service. Returns the relay status and unchanged upstream adoption result; no",
       "expected": "adopt_protect_device",
       "kind": "operation"
     },
@@ -902,12 +925,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to allow (un-exclude) a VLAN network on a switch port profile",
+      "query": "I need to allow a VLAN network on a shared switch port profile, remediating create_network D12_AUTO_EXCLUSION for each named profile. Fresh-read the profile, remove the network from",
       "expected": "allow_network_on_port_profile",
       "kind": "purpose"
     },
     {
-      "query": "Help me allow (un-exclude) a VLAN network on a switch port profile",
+      "query": "Help me allow a VLAN network on a shared switch port profile, remediating create_network D12_AUTO_EXCLUSION for each named profile. Fresh-read the profile, remove the network from",
       "expected": "allow_network_on_port_profile",
       "kind": "operation"
     },
@@ -932,12 +955,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to apply the result of a recognize_image run to Protect's recognition data",
+      "query": "I need to apply a recognize_image result via POST protect/api/recognition/recognize-image/apply. The frontend builds apply dynamically; no fixed keys are documented, so use recognize_image",
       "expected": "apply_recognized_image",
       "kind": "purpose"
     },
     {
-      "query": "Help me apply the result of a recognize_image run to Protect's recognition data",
+      "query": "Help me apply a recognize_image result via POST protect/api/recognition/recognize-image/apply. The frontend builds apply dynamically; no fixed keys are documented, so use recognize_image",
       "expected": "apply_recognized_image",
       "kind": "operation"
     },
@@ -962,12 +985,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to assign a service plan to a subscriber (PUT .../subscribers/{id}/plan). Guarded write",
+      "query": "I need to arm one external arm profile (POST /v1/external/arm-profiles/{id}/actions/arm)",
+      "expected": "arm_external_arm_profile",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me arm one external arm profile (POST /v1/external/arm-profiles/{id}/actions/arm)",
+      "expected": "arm_external_arm_profile",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to assign a service plan (PUT .../subscribers/{id}/plan) with body {planId: plan_id}, where plan_id is a UUID from list_carrier_service_plans. An unknown or archived plan is rejected",
       "expected": "assign_carrier_subscriber_plan",
       "kind": "purpose"
     },
     {
-      "query": "Help me assign a service plan to a subscriber (PUT .../subscribers/{id}/plan). Guarded write",
+      "query": "Help me assign a service plan (PUT .../subscribers/{id}/plan) with body {planId: plan_id}, where plan_id is a UUID from list_carrier_service_plans. An unknown or archived plan is rejected",
       "expected": "assign_carrier_subscriber_plan",
       "kind": "operation"
     },
@@ -992,22 +1025,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to attach or re-link a subscriber's gateway host (PUT .../subscribers/{id}/host). Guarded",
+      "query": "I need to attach or re-link a subscriber gateway host (PUT .../subscribers/{id}/host). host_id must belong to the same ISP organization. Body: {hostId: host_id}. Reads before writing, skips",
       "expected": "attach_carrier_subscriber_host",
       "kind": "purpose"
     },
     {
-      "query": "Help me attach or re-link a subscriber's gateway host (PUT .../subscribers/{id}/host). Guarded",
+      "query": "Help me attach or re-link a subscriber gateway host (PUT .../subscribers/{id}/host). host_id must belong to the same ISP organization. Body: {hostId: host_id}. Reads before writing, skips",
       "expected": "attach_carrier_subscriber_host",
       "kind": "operation"
     },
     {
-      "query": "I need to authorize a guest client on the guest portal (let it onto the network now)",
+      "query": "I need to perform the guest authorize operation portal access immediately; revoke with revoke_guest_access. A connected guest uses official perform the guest authorize operation_ACCESS; an",
       "expected": "authorize_guest",
       "kind": "purpose"
     },
     {
-      "query": "Help me authorize a guest client on the guest portal (let it onto the network now)",
+      "query": "Help me perform the guest authorize operation portal access immediately; revoke with revoke_guest_access. A connected guest uses official perform the guest authorize operation_ACCESS; an",
       "expected": "authorize_guest",
       "kind": "operation"
     },
@@ -1022,32 +1055,32 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task (v2 POST acl-rules/batch-delete, one call)",
+      "query": "I need to perform the delete acl rules batch operation (v2 POST acl-rules/batch-delete, one call). Consequence: permanently removes every listed record; there is no undo. Each id is",
       "expected": "batch_delete_acl_rules",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task (v2 POST acl-rules/batch-delete, one call)",
+      "query": "Help me perform the delete acl rules batch operation (v2 POST acl-rules/batch-delete, one call). Consequence: permanently removes every listed record; there is no undo. Each id is",
       "expected": "batch_delete_acl_rules",
       "kind": "operation"
     },
     {
-      "query": "I need to this task (DELETE firewall/policies/{id} per id, then read back)",
+      "query": "I need to perform the delete firewall policies batch operation (DELETE firewall/policies/{id} per id, then read back). Consequence: permanently removes every listed record; there is no",
       "expected": "batch_delete_firewall_policies",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task (DELETE firewall/policies/{id} per id, then read back)",
+      "query": "Help me perform the delete firewall policies batch operation (DELETE firewall/policies/{id} per id, then read back). Consequence: permanently removes every listed record; there is no",
       "expected": "batch_delete_firewall_policies",
       "kind": "operation"
     },
     {
-      "query": "I need to this task (v2 POST firewall/zone/batch-delete, one call)",
+      "query": "I need to perform the delete firewall zones batch operation (v2 POST firewall/zone/batch-delete, one call). Consequence: permanently removes every listed record; there is no undo. Each id",
       "expected": "batch_delete_firewall_zones",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task (v2 POST firewall/zone/batch-delete, one call)",
+      "query": "Help me perform the delete firewall zones batch operation (v2 POST firewall/zone/batch-delete, one call). Consequence: permanently removes every listed record; there is no undo. Each id",
       "expected": "batch_delete_firewall_zones",
       "kind": "operation"
     },
@@ -1062,12 +1095,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task matching filter criteria",
+      "query": "I need to perform the delete hotspot vouchers bulk operation matching filter criteria",
       "expected": "bulk_delete_hotspot_vouchers",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task matching filter criteria",
+      "query": "Help me perform the delete hotspot vouchers bulk operation matching filter criteria",
       "expected": "bulk_delete_hotspot_vouchers",
       "kind": "operation"
     },
@@ -1152,22 +1185,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task on the console (POST .../api/ucore/storage/clean)",
+      "query": "I need to perform the innerspace storage clean operation on the console (POST .../api/ucore/storage/clean)",
       "expected": "clean_innerspace_storage",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task on the console (POST .../api/ucore/storage/clean)",
+      "query": "Help me perform the innerspace storage clean operation on the console (POST .../api/ucore/storage/clean)",
       "expected": "clean_innerspace_storage",
       "kind": "operation"
     },
     {
-      "query": "I need to clear a sensor's latched tamper flag once. Returns the relay status and unchanged",
+      "query": "I need to clear a sensor's latched tamper flag once. Returns the relay status and unchanged response; _readAfter reports current sensor state without claiming success from HTTP alone.",
       "expected": "clear_sensor_tamper",
       "kind": "purpose"
     },
     {
-      "query": "Help me clear a sensor's latched tamper flag once. Returns the relay status and unchanged",
+      "query": "Help me clear a sensor's latched tamper flag once. Returns the relay status and unchanged response; _readAfter reports current sensor state without claiming success from HTTP alone.",
       "expected": "clear_sensor_tamper",
       "kind": "operation"
     },
@@ -1192,42 +1225,42 @@
       "kind": "operation"
     },
     {
-      "query": "I need to collect normalized incident evidence from the Network system log for one window",
+      "query": "I need to collect normalized Network system-log evidence over [start,end), draining pages for each class (default \"all\"). The nine read-allowlisted classes are all, device-alert",
       "expected": "collect_network_incident_evidence",
       "kind": "purpose"
     },
     {
-      "query": "Help me collect normalized incident evidence from the Network system log for one window",
+      "query": "Help me collect normalized Network system-log evidence over [start,end), draining pages for each class (default \"all\"). The nine read-allowlisted classes are all, device-alert",
       "expected": "collect_network_incident_evidence",
       "kind": "operation"
     },
     {
-      "query": "I need to collect Protect device add/remove/modify changes by polling every device family for",
+      "query": "I need to poll every Protect device family for poll_count complete snapshots; this is read-only and stateless because the Fabric connector cannot serve the WebSocket subscription. Returns",
       "expected": "collect_protect_device_changes",
       "kind": "purpose"
     },
     {
-      "query": "Help me collect Protect device add/remove/modify changes by polling every device family for",
+      "query": "Help me poll every Protect device family for poll_count complete snapshots; this is read-only and stateless because the Fabric connector cannot serve the WebSocket subscription. Returns",
       "expected": "collect_protect_device_changes",
       "kind": "operation"
     },
     {
-      "query": "I need to this task over a bounded polling window (live-feed stand-in)",
+      "query": "I need to collect distinct Protect events over a bounded polling window (read-only live-feed stand-in), bounded by poll count complete polls, never by elapsed time. Polling is stateless and",
       "expected": "collect_protect_events",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task over a bounded polling window (live-feed stand-in)",
+      "query": "Help me collect distinct Protect events over a bounded polling window (read-only live-feed stand-in), bounded by poll count complete polls, never by elapsed time. Polling is stateless and",
       "expected": "collect_protect_events",
       "kind": "operation"
     },
     {
-      "query": "I need to collect normalized incident evidence from Protect events for one window",
+      "query": "I need to read Protect events over [start,end), draining pages into a normalized incident-evidence document (schema_name unifi-fabric-incident-evidence, version 1); use list_protect_events",
       "expected": "collect_protect_incident_evidence",
       "kind": "purpose"
     },
     {
-      "query": "Help me collect normalized incident evidence from Protect events for one window",
+      "query": "Help me read Protect events over [start,end), draining pages into a normalized incident-evidence document (schema_name unifi-fabric-incident-evidence, version 1); use list_protect_events",
       "expected": "collect_protect_incident_evidence",
       "kind": "operation"
     },
@@ -1262,12 +1295,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to configure a WAN for WiFi tethering. Consequence: can disconnect the site's WAN",
+      "query": "I need to configure WiFi tethering on a WAN; this can disconnect the site. Reads Classic networkconf, selects wan_id or the only WAN (multiple WANs without wan_id fail listing valid",
       "expected": "configure_wifi_wan",
       "kind": "purpose"
     },
     {
-      "query": "Help me configure a WAN for WiFi tethering. Consequence: can disconnect the site's WAN",
+      "query": "Help me configure WiFi tethering on a WAN; this can disconnect the site. Reads Classic networkconf, selects wan_id or the only WAN (multiple WANs without wan_id fail listing valid",
       "expected": "configure_wifi_wan",
       "kind": "operation"
     },
@@ -1362,12 +1395,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to create a new ACL rule on a site",
+      "query": "I need to create an ACL rule for network-layer L3 or MAC filtering between networks/within a VLAN; use it only when the user asks for ACL rules, otherwise use create_firewall_policy for",
       "expected": "create_acl_rule",
       "kind": "purpose"
     },
     {
-      "query": "Help me create a new ACL rule on a site",
+      "query": "Help me create an ACL rule for network-layer L3 or MAC filtering between networks/within a VLAN; use it only when the user asks for ACL rules, otherwise use create_firewall_policy for",
       "expected": "create_acl_rule",
       "kind": "operation"
     },
@@ -1392,12 +1425,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to generate a one-off controller backup file and return its console download path; no",
+      "query": "I need to generate a one-off controller backup file and return its console download path; no stored backup is added. Backups may contain secrets; this command never downloads one",
       "expected": "create_backup",
       "kind": "purpose"
     },
     {
-      "query": "Help me generate a one-off controller backup file and return its console download path; no",
+      "query": "Help me generate a one-off controller backup file and return its console download path; no stored backup is added. Backups may contain secrets; this command never downloads one",
       "expected": "create_backup",
       "kind": "operation"
     },
@@ -1422,22 +1455,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to create a Carrier / ISP Fabric subscriber (POST /v1/carrier/subscribers). Guarded write",
+      "query": "I need to create a Carrier subscriber (POST /v1/carrier/subscribers). subscriber_number is required, 1\u201332 characters. Optional name/email/notes/service_address have UTF-8 byte limits",
       "expected": "create_carrier_subscriber",
       "kind": "purpose"
     },
     {
-      "query": "Help me create a Carrier / ISP Fabric subscriber (POST /v1/carrier/subscribers). Guarded write",
+      "query": "Help me create a Carrier subscriber (POST /v1/carrier/subscribers). subscriber_number is required, 1\u201332 characters. Optional name/email/notes/service_address have UTF-8 byte limits",
       "expected": "create_carrier_subscriber",
       "kind": "operation"
     },
     {
-      "query": "I need to create a known-client record for a MAC the controller has not seen yet, to",
+      "query": "I need to create a known-client record for a MAC the controller has not seen yet, to pre-assign name, note or fixed IP before first connect",
       "expected": "create_client_reservation",
       "kind": "purpose"
     },
     {
-      "query": "Help me create a known-client record for a MAC the controller has not seen yet, to",
+      "query": "Help me create a known-client record for a MAC the controller has not seen yet, to pre-assign name, note or fixed IP before first connect",
       "expected": "create_client_reservation",
       "kind": "operation"
     },
@@ -1452,12 +1485,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to create a device tag on a site. This is a write operation that modifies live config",
+      "query": "I need to create a device tag on a site (groups devices by MAC in the UniFi UI). Write: modifies live config",
       "expected": "create_device_tag",
       "kind": "purpose"
     },
     {
-      "query": "Help me create a device tag on a site. This is a write operation that modifies live config",
+      "query": "Help me create a device tag on a site (groups devices by MAC in the UniFi UI). Write: modifies live config",
       "expected": "create_device_tag",
       "kind": "operation"
     },
@@ -1502,12 +1535,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to create a new firewall policy on a site",
+      "query": "I need to create an external arm profile (POST /v1/external/arm-profiles). Requires external Alarm Manager and Protect 7.4.96+; 7.3.74 answers HTTP 404. Sent once without automatic retry.",
+      "expected": "create_external_arm_profile",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me create an external arm profile (POST /v1/external/arm-profiles). Requires external Alarm Manager and Protect 7.4.96+; 7.3.74 answers HTTP 404. Sent once without automatic retry.",
+      "expected": "create_external_arm_profile",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to create a zone-to-zone firewall policy; Returns the created object verbatim or a dry-run preview. policy requires name, enabled, loggingEnabled, action, source, destination and",
       "expected": "create_firewall_policy",
       "kind": "purpose"
     },
     {
-      "query": "Help me create a new firewall policy on a site",
+      "query": "Help me create a zone-to-zone firewall policy; Returns the created object verbatim or a dry-run preview. policy requires name, enabled, loggingEnabled, action, source, destination and",
       "expected": "create_firewall_policy",
       "kind": "operation"
     },
@@ -1542,12 +1585,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to create a guest portal billing package (Classic POST rest/hotspotpackage)",
+      "query": "I need to create a Classic guest portal billing package. Send package verbatim; observed fields include name, amount, currency, hours, trial_duration_minutes, trial_reset, charged_as",
       "expected": "create_hotspot_package",
       "kind": "purpose"
     },
     {
-      "query": "Help me create a guest portal billing package (Classic POST rest/hotspotpackage)",
+      "query": "Help me create a Classic guest portal billing package. Send package verbatim; observed fields include name, amount, currency, hours, trial_duration_minutes, trial_reset, charged_as",
       "expected": "create_hotspot_package",
       "kind": "operation"
     },
@@ -1602,12 +1645,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to create a new network/VLAN on a site",
+      "query": "I need to create a network/VLAN; send network_config verbatim in camelCase. management is required and selects GATEWAY, SWITCH or UNMANAGED. For GATEWAY, the controller also requires name",
       "expected": "create_network",
       "kind": "purpose"
     },
     {
-      "query": "Help me create a new network/VLAN on a site",
+      "query": "Help me create a network/VLAN; send network_config verbatim in camelCase. management is required and selects GATEWAY, SWITCH or UNMANAGED. For GATEWAY, the controller also requires name",
       "expected": "create_network",
       "kind": "operation"
     },
@@ -1642,22 +1685,32 @@
       "kind": "operation"
     },
     {
-      "query": "I need to create a port forwarding rule via the Classic REST API",
+      "query": "I need to create a v2 port automation. Once enabled, a matching device on an in-scope switch port moves that port to the selected profile, changing network access. Send automation verbatim",
+      "expected": "create_port_automation",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me create a v2 port automation. Once enabled, a matching device on an in-scope switch port moves that port to the selected profile, changing network access. Send automation verbatim",
+      "expected": "create_port_automation",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to create a port forwarding rule via the Classic REST API. Returns the controller's envelope {meta: {rc}, data: [...]} verbatim (meta relayed, never interpreted). Under dry-run",
       "expected": "create_port_forward",
       "kind": "purpose"
     },
     {
-      "query": "Help me create a port forwarding rule via the Classic REST API",
+      "query": "Help me create a port forwarding rule via the Classic REST API. Returns the controller's envelope {meta: {rc}, data: [...]} verbatim (meta relayed, never interpreted). Under dry-run",
       "expected": "create_port_forward",
       "kind": "operation"
     },
     {
-      "query": "I need to create a switch port profile via Classic REST POST rest/portconf (the UI's route)",
+      "query": "I need to create a switch port profile via Classic POST rest/portconf (the UI's route). The body is sent verbatim (additive _ keys from a read are dropped): name, tagged_vlan_mgmt (auto",
       "expected": "create_port_profile",
       "kind": "purpose"
     },
     {
-      "query": "Help me create a switch port profile via Classic REST POST rest/portconf (the UI's route)",
+      "query": "Help me create a switch port profile via Classic POST rest/portconf (the UI's route). The body is sent verbatim (additive _ keys from a read are dropped): name, tagged_vlan_mgmt (auto",
       "expected": "create_port_profile",
       "kind": "operation"
     },
@@ -1812,12 +1865,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to create an RTSPS stream for a Protect camera",
+      "query": "I need to create an RTSPS stream (POST /v1/cameras/{id}/rtsps-stream). Required qualities is an array of exact lowercase enum values high|medium|low|package; 'highest' and other cases fail",
       "expected": "create_rtsps_stream",
       "kind": "purpose"
     },
     {
-      "query": "Help me create an RTSPS stream for a Protect camera",
+      "query": "Help me create an RTSPS stream (POST /v1/cameras/{id}/rtsps-stream). Required qualities is an array of exact lowercase enum values high|medium|low|package; 'highest' and other cases fail",
       "expected": "create_rtsps_stream",
       "kind": "operation"
     },
@@ -1842,12 +1895,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to create a site-to-site VPN tunnel. This is a write operation that modifies live config",
+      "query": "I need to create a site-to-site tunnel as a Classic networkconf of purpose site-vpn via POST /proxy/network/api/s/{site}/rest/networkconf; modifies live configuration. Integration offers",
       "expected": "create_site_to_site_tunnel",
       "kind": "purpose"
     },
     {
-      "query": "Help me create a site-to-site VPN tunnel. This is a write operation that modifies live config",
+      "query": "Help me create a site-to-site tunnel as a Classic networkconf of purpose site-vpn via POST /proxy/network/api/s/{site}/rest/networkconf; modifies live configuration. Integration offers",
       "expected": "create_site_to_site_tunnel",
       "kind": "operation"
     },
@@ -1902,6 +1955,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to create one stored controller backup via Classic async-backup; nothing is downloaded. Required arguments: host, site; days defaults to -1. Preflight reads list_backups and",
+      "expected": "create_stored_backup",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me create one stored controller backup via Classic async-backup; nothing is downloaded. Required arguments: host, site; days defaults to -1. Preflight reads list_backups and",
+      "expected": "create_stored_backup",
+      "kind": "operation"
+    },
+    {
       "query": "I need to create a Teleport invitation (v2 POST teleport/token)",
       "expected": "create_teleport_invitation",
       "kind": "purpose"
@@ -1932,12 +1995,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to create a traffic route on a site (policy-based routing / WAN load-balancing)",
+      "query": "I need to create a traffic route on a site (policy-based routing / WAN load-balancing). Returns the created route verbatim (under dry-run policy, the dry-run preview)",
       "expected": "create_traffic_route",
       "kind": "purpose"
     },
     {
-      "query": "Help me create a traffic route on a site (policy-based routing / WAN load-balancing)",
+      "query": "Help me create a traffic route on a site (policy-based routing / WAN load-balancing). Returns the created route verbatim (under dry-run policy, the dry-run preview)",
       "expected": "create_traffic_route",
       "kind": "operation"
     },
@@ -1952,12 +2015,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to create a VPN client connection on the gateway (WireGuard, OpenVPN or PPTP)",
+      "query": "I need to create a gateway VPN client (WireGuard, OpenVPN or PPTP) as a Classic networkconf with purpose vpn-client. An enabled client connects immediately; vpn_client_default_route true",
       "expected": "create_vpn_client",
       "kind": "purpose"
     },
     {
-      "query": "Help me create a VPN client connection on the gateway (WireGuard, OpenVPN or PPTP)",
+      "query": "Help me create a gateway VPN client (WireGuard, OpenVPN or PPTP) as a Classic networkconf with purpose vpn-client. An enabled client connects immediately; vpn_client_default_route true",
       "expected": "create_vpn_client",
       "kind": "operation"
     },
@@ -1982,22 +2045,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to create a new WiFi broadcast SSID on a site",
+      "query": "I need to create a WiFi broadcast SSID; broadcast is sent verbatim in camelCase. type is required; the parameter description lists the keys each `type` requires (STANDARD and IOT_OPTIMIZED",
       "expected": "create_wifi_broadcast",
       "kind": "purpose"
     },
     {
-      "query": "Help me create a new WiFi broadcast SSID on a site",
+      "query": "Help me create a WiFi broadcast SSID; broadcast is sent verbatim in camelCase. type is required; the parameter description lists the keys each `type` requires (STANDARD and IOT_OPTIMIZED",
       "expected": "create_wifi_broadcast",
       "kind": "operation"
     },
     {
-      "query": "I need to this task on one server (v2 POST wireguard/{_id}/users/batch)",
+      "query": "I need to add wireguard users on one server (v2 POST wireguard/{_id}/users/batch)",
       "expected": "create_wireguard_users",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task on one server (v2 POST wireguard/{_id}/users/batch)",
+      "query": "Help me add wireguard users on one server (v2 POST wireguard/{_id}/users/batch)",
       "expected": "create_wireguard_users",
       "kind": "operation"
     },
@@ -2052,12 +2115,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to delete a content-filtering profile (Network v2 route). Consequence: permanently",
+      "query": "I need to delete a content-filtering profile (Network v2 route). Consequence: permanently removes the profile and stops its blocking",
       "expected": "delete_content_filter",
       "kind": "purpose"
     },
     {
-      "query": "Help me delete a content-filtering profile (Network v2 route). Consequence: permanently",
+      "query": "Help me delete a content-filtering profile (Network v2 route). Consequence: permanently removes the profile and stops its blocking",
       "expected": "delete_content_filter",
       "kind": "operation"
     },
@@ -2072,12 +2135,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to delete a device tag. This permanently removes the tag from the site",
+      "query": "I need to delete a device tag. Permanently removes the tag from the site",
       "expected": "delete_device_tag",
       "kind": "purpose"
     },
     {
-      "query": "Help me delete a device tag. This permanently removes the tag from the site",
+      "query": "Help me delete a device tag. Permanently removes the tag from the site",
       "expected": "delete_device_tag",
       "kind": "operation"
     },
@@ -2139,6 +2202,16 @@
     {
       "query": "Help me delete an energy-saving policy (Network v2 route)",
       "expected": "delete_energy_saving_policy",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to delete an external arm profile (DELETE /v1/external/arm-profiles/{id}). Irreversible",
+      "expected": "delete_external_arm_profile",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me delete an external arm profile (DELETE /v1/external/arm-profiles/{id}). Irreversible",
+      "expected": "delete_external_arm_profile",
       "kind": "operation"
     },
     {
@@ -2232,12 +2305,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to delete a network/VLAN",
+      "query": "I need to delete a network/VLAN. Set force=true to request deletion even when references to this network remain",
       "expected": "delete_network",
       "kind": "purpose"
     },
     {
-      "query": "Help me delete a network/VLAN",
+      "query": "Help me delete a network/VLAN. Set force=true to request deletion even when references to this network remain",
       "expected": "delete_network",
       "kind": "operation"
     },
@@ -2269,6 +2342,16 @@
     {
       "query": "Help me delete one policy-engine object. Consequence: removes the selected policy and its",
       "expected": "delete_policy_engine_rule",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to permanently delete a v2 port automation; ports it already configured keep their current profile. There is no undo. Resolve automation_id in list_port_automations first; unknown",
+      "expected": "delete_port_automation",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me permanently delete a v2 port automation; ports it already configured keep their current profile. There is no undo. Resolve automation_id in list_port_automations first; unknown",
+      "expected": "delete_port_automation",
       "kind": "operation"
     },
     {
@@ -2332,12 +2415,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to delete one stored Protect backup permanently",
+      "query": "I need to delete one stored Protect backup permanently. Lists backups to check backup_id (unknown ids fail listing the valid ones, before any write), sends DELETE",
       "expected": "delete_protect_backup",
       "kind": "purpose"
     },
     {
-      "query": "Help me delete one stored Protect backup permanently",
+      "query": "Help me delete one stored Protect backup permanently. Lists backups to check backup_id (unknown ids fail listing the valid ones, before any write), sends DELETE",
       "expected": "delete_protect_backup",
       "kind": "operation"
     },
@@ -2402,12 +2485,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this tasks (Network v2 batch-delete route). Consequence: permanently removes",
+      "query": "I need to permanently remove QoS rules through Network v2 batch-delete POST. body is free-form and sent verbatim; for an array of ID strings, list_qos_rules first checks each ID and refuses",
       "expected": "delete_qos_rule",
       "kind": "purpose"
     },
     {
-      "query": "Help me this tasks (Network v2 batch-delete route). Consequence: permanently removes",
+      "query": "Help me permanently remove QoS rules through Network v2 batch-delete POST. body is free-form and sent verbatim; for an array of ID strings, list_qos_rules first checks each ID and refuses",
       "expected": "delete_qos_rule",
       "kind": "operation"
     },
@@ -2442,12 +2525,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to delete a Protect camera's recordings in a time window",
+      "query": "I need to permanently erase a camera's recordings in a time window. Consequence: irreversible deletion; footage cannot be recovered. Sends DELETE /video?camera=CAMERA_ID&start&end once",
       "expected": "delete_recordings",
       "kind": "purpose"
     },
     {
-      "query": "Help me delete a Protect camera's recordings in a time window",
+      "query": "Help me permanently erase a camera's recordings in a time window. Consequence: irreversible deletion; footage cannot be recovered. Sends DELETE /video?camera=CAMERA_ID&start&end once",
       "expected": "delete_recordings",
       "kind": "operation"
     },
@@ -2462,12 +2545,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to delete an RTSPS stream for a Protect camera",
+      "query": "I need to delete an RTSPS stream for a Protect camera. Consequence: the RTSPS URL of each deleted quality stops working for every consumer; there is no undo",
       "expected": "delete_rtsps_stream",
       "kind": "purpose"
     },
     {
-      "query": "Help me delete an RTSPS stream for a Protect camera",
+      "query": "Help me delete an RTSPS stream for a Protect camera. Consequence: the RTSPS URL of each deleted quality stops working for every consumer; there is no undo",
       "expected": "delete_rtsps_stream",
       "kind": "operation"
     },
@@ -2482,32 +2565,32 @@
       "kind": "operation"
     },
     {
-      "query": "I need to delete a Network site and everything configured in it",
+      "query": "I need to permanently delete a Network site and all its networks, WiFi, firewall rules, client records and device settings. Move devices first; no undo. Resolve site_to_delete by _id, URL",
       "expected": "delete_site",
       "kind": "purpose"
     },
     {
-      "query": "Help me delete a Network site and everything configured in it",
+      "query": "Help me permanently delete a Network site and all its networks, WiFi, firewall rules, client records and device settings. Move devices first; no undo. Resolve site_to_delete by _id, URL",
       "expected": "delete_site",
       "kind": "operation"
     },
     {
-      "query": "I need to delete a site-to-site VPN tunnel by ID. This permanently removes the tunnel config",
+      "query": "I need to delete a site-to-site VPN tunnel by ID. Permanently removes the tunnel config",
       "expected": "delete_site_to_site_tunnel",
       "kind": "purpose"
     },
     {
-      "query": "Help me delete a site-to-site VPN tunnel by ID. This permanently removes the tunnel config",
+      "query": "Help me delete a site-to-site VPN tunnel by ID. Permanently removes the tunnel config",
       "expected": "delete_site_to_site_tunnel",
       "kind": "operation"
     },
     {
-      "query": "I need to delete a site VPN (Classic POST cmd/sitemgr, cmd this task)",
+      "query": "I need to delete a site VPN (Classic POST cmd/sitemgr, cmd remove site vpn)",
       "expected": "delete_site_vpn",
       "kind": "purpose"
     },
     {
-      "query": "Help me delete a site VPN (Classic POST cmd/sitemgr, cmd this task)",
+      "query": "Help me delete a site VPN (Classic POST cmd/sitemgr, cmd remove site vpn)",
       "expected": "delete_site_vpn",
       "kind": "operation"
     },
@@ -2592,22 +2675,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to delete a VPN client connection by id. This permanently removes its configuration",
+      "query": "I need to delete a VPN client connection by id. Permanently removes its configuration",
       "expected": "delete_vpn_client",
       "kind": "purpose"
     },
     {
-      "query": "Help me delete a VPN client connection by id. This permanently removes its configuration",
+      "query": "Help me delete a VPN client connection by id. Permanently removes its configuration",
       "expected": "delete_vpn_client",
       "kind": "operation"
     },
     {
-      "query": "I need to delete a VPN server by ID. WARNING: Permanently removes VPN server",
+      "query": "I need to delete a VPN server by ID. WARNING: permanently removes the VPN server",
       "expected": "delete_vpn_server",
       "kind": "purpose"
     },
     {
-      "query": "Help me delete a VPN server by ID. WARNING: Permanently removes VPN server",
+      "query": "Help me delete a VPN server by ID. WARNING: permanently removes the VPN server",
       "expected": "delete_vpn_server",
       "kind": "operation"
     },
@@ -2632,22 +2715,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task from one server (v2 POST wireguard/{_id}/users/batch_delete)",
+      "query": "I need to remove wireguard users with v2 POST wireguard/{_id}/users/batch_delete; peers lose access immediately, without undo. Required: host, site, server_id and users. users is the",
       "expected": "delete_wireguard_users",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task from one server (v2 POST wireguard/{_id}/users/batch_delete)",
+      "query": "Help me remove wireguard users with v2 POST wireguard/{_id}/users/batch_delete; peers lose access immediately, without undo. Required: host, site, server_id and users. users is the",
       "expected": "delete_wireguard_users",
       "kind": "operation"
     },
     {
-      "query": "I need to detach a subscriber's gateway host (DELETE .../subscribers/{id}/host). Guarded write",
+      "query": "I need to detach a subscriber gateway host (DELETE .../subscribers/{id}/host). The gateway is unlinked until attach_carrier_subscriber_host is called. Reads before writing, skips if no host",
       "expected": "detach_carrier_subscriber_host",
       "kind": "purpose"
     },
     {
-      "query": "Help me detach a subscriber's gateway host (DELETE .../subscribers/{id}/host). Guarded write",
+      "query": "Help me detach a subscriber gateway host (DELETE .../subscribers/{id}/host). The gateway is unlinked until attach_carrier_subscriber_host is called. Reads before writing, skips if no host",
       "expected": "detach_carrier_subscriber_host",
       "kind": "operation"
     },
@@ -2662,12 +2745,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to disable the arm alarm (POST /v1/arm-profiles/disable). Disarms the system",
+      "query": "I need to diagnose a site's Wi-Fi from live AP, client and statistics reads; read-only. Reads Classic stat/device and stat/sta (required), plus available Wi-Fi statistics, connectivity",
+      "expected": "diagnose_wifi",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me diagnose a site's Wi-Fi from live AP, client and statistics reads; read-only. Reads Classic stat/device and stat/sta (required), plus available Wi-Fi statistics, connectivity",
+      "expected": "diagnose_wifi",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to disarm the local Alarm Manager (POST /v1/arm-profiles/disable). Physical side effect: armed sensors no longer trigger alarms. The route may return empty HTTP 204, which does not",
       "expected": "disable_arm",
       "kind": "purpose"
     },
     {
-      "query": "Help me disable the arm alarm (POST /v1/arm-profiles/disable). Disarms the system",
+      "query": "Help me disarm the local Alarm Manager (POST /v1/arm-profiles/disable). Physical side effect: armed sensors no longer trigger alarms. The route may return empty HTTP 204, which does not",
       "expected": "disable_arm",
       "kind": "operation"
     },
@@ -2692,6 +2785,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to disarm one external arm profile (POST /v1/external/arm-profiles/{id}/actions/disarm)",
+      "expected": "disarm_external_arm_profile",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me disarm one external arm profile (POST /v1/external/arm-profiles/{id}/actions/disarm)",
+      "expected": "disarm_external_arm_profile",
+      "kind": "operation"
+    },
+    {
       "query": "I need to disconnect (revoke) a Protect cloud archive provider",
       "expected": "disconnect_cloud_archive_provider",
       "kind": "purpose"
@@ -2712,12 +2815,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to enable the arm alarm using the selected profile (POST /v1/arm-profiles/enable)",
+      "query": "I need to arm the local Alarm Manager with its selected profile (POST /v1/arm-profiles/enable). Physical side effect: sensors in that profile can trigger alarms. The route may return empty",
       "expected": "enable_arm",
       "kind": "purpose"
     },
     {
-      "query": "Help me enable the arm alarm using the selected profile (POST /v1/arm-profiles/enable)",
+      "query": "Help me arm the local Alarm Manager with its selected profile (POST /v1/arm-profiles/enable). Physical side effect: sensors in that profile can trigger alarms. The route may return empty",
       "expected": "enable_arm",
       "kind": "operation"
     },
@@ -2732,6 +2835,26 @@
       "kind": "operation"
     },
     {
+      "query": "I need to end all active authorizations for this guest device, including when offline. The guest remains in history",
+      "expected": "end_hotspot_guest_access",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me end all active authorizations for this guest device, including when offline. The guest remains in history",
+      "expected": "end_hotspot_guest_access",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to end access for up to 500 guests matching the filter. Repeat until unauthorizedGuestDeviceCount is zero. Guests remain in history",
+      "expected": "end_hotspot_guests_access",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me end access for up to 500 guests matching the filter. Repeat until unauthorizedGuestDeviceCount is zero. Guests remain in history",
+      "expected": "end_hotspot_guests_access",
+      "kind": "operation"
+    },
+    {
       "query": "I need to ask Protect to enhance the image of one face detection",
       "expected": "enhance_face_detection_image",
       "kind": "purpose"
@@ -2742,52 +2865,52 @@
       "kind": "operation"
     },
     {
-      "query": "I need to enroll an NFC card or fingerprint on a doorbell (G4/G6 Pro class) for a user",
+      "query": "I need to enroll an NFC card or fingerprint on a G4/G6 Pro-class doorbell for a user. credential_type is nfc|fingerprint. step enroll puts the doorbell in enrollment mode (present",
       "expected": "enroll_doorbell_credential",
       "kind": "purpose"
     },
     {
-      "query": "Help me enroll an NFC card or fingerprint on a doorbell (G4/G6 Pro class) for a user",
+      "query": "Help me enroll an NFC card or fingerprint on a G4/G6 Pro-class doorbell for a user. credential_type is nfc|fingerprint. step enroll puts the doorbell in enrollment mode (present",
       "expected": "enroll_doorbell_credential",
       "kind": "operation"
     },
     {
-      "query": "I need to exclude (untag) a VLAN network from a switch port profile",
+      "query": "I need to exclude a VLAN network from a shared switch port profile, removing its tag from every port using that profile. Fresh-read the profile, add the network Classic _id to",
       "expected": "exclude_network_on_port_profile",
       "kind": "purpose"
     },
     {
-      "query": "Help me exclude (untag) a VLAN network from a switch port profile",
+      "query": "Help me exclude a VLAN network from a shared switch port profile, removing its tag from every port using that profile. Fresh-read the profile, add the network Classic _id to",
       "expected": "exclude_network_on_port_profile",
       "kind": "operation"
     },
     {
-      "query": "I need to execute a guest-access client action: AUTHORIZE_GUEST_ACCESS or",
+      "query": "I need to execute a guest-access client action: AUTHORIZE_GUEST_ACCESS or UNAUTHORIZE_GUEST_ACCESS (the only accepted actions; others fail before any request, listing the valid ones). To",
       "expected": "execute_client_action",
       "kind": "purpose"
     },
     {
-      "query": "Help me execute a guest-access client action: AUTHORIZE_GUEST_ACCESS or",
+      "query": "Help me execute a guest-access client action: AUTHORIZE_GUEST_ACCESS or UNAUTHORIZE_GUEST_ACCESS (the only accepted actions; others fail before any request, listing the valid ones). To",
       "expected": "execute_client_action",
       "kind": "operation"
     },
     {
-      "query": "I need to execute an action on an adopted device via the Network Integration actions route",
+      "query": "I need to execute an action on an adopted device via the Network Integration actions route (POST /v1/sites/{siteId}/devices/{deviceId}/actions, Network 11.1.61)",
       "expected": "execute_device_action",
       "kind": "purpose"
     },
     {
-      "query": "Help me execute an action on an adopted device via the Network Integration actions route",
+      "query": "Help me execute an action on an adopted device via the Network Integration actions route (POST /v1/sites/{siteId}/devices/{deviceId}/actions, Network 11.1.61)",
       "expected": "execute_device_action",
       "kind": "operation"
     },
     {
-      "query": "I need to execute a device port action",
+      "query": "I need to perform a transient device port action (POST /v1/sites/{siteId}/devices/{deviceId}/interfaces/ports/{portIdx}/actions). Only action {\"action\":\"POWER_CYCLE\"} is valid: PoE power",
       "expected": "execute_port_action",
       "kind": "purpose"
     },
     {
-      "query": "Help me execute a device port action",
+      "query": "Help me perform a transient device port action (POST /v1/sites/{siteId}/devices/{deviceId}/interfaces/ports/{portIdx}/actions). Only action {\"action\":\"POWER_CYCLE\"} is valid: PoE power",
       "expected": "execute_port_action",
       "kind": "operation"
     },
@@ -2802,12 +2925,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to export a recording from a Protect camera's own (edge) storage, in two steps",
+      "query": "I need to export a camera's edge recording. prepare sends GET /edge-recording/{camera_id}/prepare with required filename, start and end (epoch seconds sent as milliseconds); it starts an",
       "expected": "export_edge_recording",
       "kind": "purpose"
     },
     {
-      "query": "Help me export a recording from a Protect camera's own (edge) storage, in two steps",
+      "query": "Help me export a camera's edge recording. prepare sends GET /edge-recording/{camera_id}/prepare with required filename, start and end (epoch seconds sent as milliseconds); it starts an",
       "expected": "export_edge_recording",
       "kind": "operation"
     },
@@ -2842,92 +2965,92 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task (Network v2 route; a read-type POST, classed as a write)",
+      "query": "I need to export v2 traffic flows through POST with body verbatim. Returns: JSON pages pass through; like query_traffic_flows, drains use the last envelope with gathered data, _pages and",
       "expected": "export_traffic_flows",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task (Network v2 route; a read-type POST, classed as a write)",
+      "query": "Help me export v2 traffic flows through POST with body verbatim. Returns: JSON pages pass through; like query_traffic_flows, drains use the last envelope with gathered data, _pages and",
       "expected": "export_traffic_flows",
       "kind": "operation"
     },
     {
-      "query": "I need to extend a guest authorization (the UI's \"Extend\" on a guest)",
+      "query": "I need to extend a guest authorization (Classic POST network/api/s/{site}/cmd/hotspot with {\"cmd\":\"extend\",\"_id\":GUEST_ID}). The guest retains network access longer; the controller chooses",
       "expected": "extend_guest",
       "kind": "purpose"
     },
     {
-      "query": "Help me extend a guest authorization (the UI's \"Extend\" on a guest)",
+      "query": "Help me extend a guest authorization (Classic POST network/api/s/{site}/cmd/hotspot with {\"cmd\":\"extend\",\"_id\":GUEST_ID}). The guest retains network access longer; the controller chooses",
       "expected": "extend_guest",
       "kind": "operation"
     },
     {
-      "query": "I need to relay a DELETE through the Fabric connector. Irreversible write to the controller",
+      "query": "I need to relay DELETE /proxy/{path}, including private APIs; optional body verbatim, confirm ignored. Consequence: removes the target without undo. Returns method, routeClass, scope",
       "expected": "fabric_connector_delete",
       "kind": "purpose"
     },
     {
-      "query": "Help me relay a DELETE through the Fabric connector. Irreversible write to the controller",
+      "query": "Help me relay DELETE /proxy/{path}, including private APIs; optional body verbatim, confirm ignored. Consequence: removes the target without undo. Returns method, routeClass, scope",
       "expected": "fabric_connector_delete",
       "kind": "operation"
     },
     {
-      "query": "I need to relay a GET through the Fabric connector to any console /proxy/{path} route",
+      "query": "I need to relay GET to a console /proxy/{path} route, including private APIs. State-changing GETs (Protect enable/disable control and export preparation) require write authorization, obey",
       "expected": "fabric_connector_get",
       "kind": "purpose"
     },
     {
-      "query": "Help me relay a GET through the Fabric connector to any console /proxy/{path} route",
+      "query": "Help me relay GET to a console /proxy/{path} route, including private APIs. State-changing GETs (Protect enable/disable control and export preparation) require write authorization, obey",
       "expected": "fabric_connector_get",
       "kind": "operation"
     },
     {
-      "query": "I need to relay a PATCH (partial update) through the Fabric connector. Writes upstream",
+      "query": "I need to relay PATCH /proxy/{path}, private APIs; body verbatim, confirm ignored. Consequence: may restart or reprovision. Classic rest/device/{id} uses stat/device for its GET twin.",
       "expected": "fabric_connector_patch",
       "kind": "purpose"
     },
     {
-      "query": "Help me relay a PATCH (partial update) through the Fabric connector. Writes upstream",
+      "query": "Help me relay PATCH /proxy/{path}, private APIs; body verbatim, confirm ignored. Consequence: may restart or reprovision. Classic rest/device/{id} uses stat/device for its GET twin.",
       "expected": "fabric_connector_patch",
       "kind": "operation"
     },
     {
-      "query": "I need to relay a POST (create/command) through the Fabric connector. Writes to the controller",
+      "query": "I need to relay POST to a console /proxy/{path} route, including private APIs. The action happens immediately; body is sent verbatim and confirm ignored. There is no read-before/after GET",
       "expected": "fabric_connector_post",
       "kind": "purpose"
     },
     {
-      "query": "Help me relay a POST (create/command) through the Fabric connector. Writes to the controller",
+      "query": "Help me relay POST to a console /proxy/{path} route, including private APIs. The action happens immediately; body is sent verbatim and confirm ignored. There is no read-before/after GET",
       "expected": "fabric_connector_post",
       "kind": "operation"
     },
     {
-      "query": "I need to relay a PUT (full replace) through the Fabric connector. Writes upstream",
+      "query": "I need to relay PUT /proxy/{path}, including private APIs; body verbatim, confirm ignored. Consequence: devices may restart or reprovision; omitted PUT fields may reset. Classic",
       "expected": "fabric_connector_put",
       "kind": "purpose"
     },
     {
-      "query": "Help me relay a PUT (full replace) through the Fabric connector. Writes upstream",
+      "query": "Help me relay PUT /proxy/{path}, including private APIs; body verbatim, confirm ignored. Consequence: devices may restart or reprovision; omitted PUT fields may reset. Classic",
       "expected": "fabric_connector_put",
       "kind": "operation"
     },
     {
-      "query": "I need to this tasks: delete the controller's record of each client (the UI's \"Forget\")",
+      "query": "I need to perform the client forget operation records via Classic POST network/api/s/{site}/cmd/stamgr with {\"cmd\":\"forget-sta\",\"macs\":[MAC...]}, one request with all distinct normalized",
       "expected": "forget_client",
       "kind": "purpose"
     },
     {
-      "query": "Help me this tasks: delete the controller's record of each client (the UI's \"Forget\")",
+      "query": "Help me perform the client forget operation records via Classic POST network/api/s/{site}/cmd/stamgr with {\"cmd\":\"forget-sta\",\"macs\":[MAC...]}, one request with all distinct normalized",
       "expected": "forget_client",
       "kind": "operation"
     },
     {
-      "query": "I need to forget one or more devices through the Classic site manager",
+      "query": "I need to perform the device forget operations through Classic POST network/api/s/{site}/cmd/sitemgr, one {\"cmd\":\"delete-device\",\"mac\":...} per distinct normalized MAC. An adopted device",
       "expected": "forget_device",
       "kind": "purpose"
     },
     {
-      "query": "Help me forget one or more devices through the Classic site manager",
+      "query": "Help me perform the device forget operations through Classic POST network/api/s/{site}/cmd/sitemgr, one {\"cmd\":\"delete-device\",\"mac\":...} per distinct normalized MAC. An adopted device",
       "expected": "forget_device",
       "kind": "operation"
     },
@@ -3202,12 +3325,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to get first-class per-client link/policy diagnostics for one or more clients",
+      "query": "I need to get per-client link/policy diagnostics for one or more clients. Read-only and Fabric-only: reads the Classic /stat/sta payload (as list_active_clients_stats) and selects the",
       "expected": "get_client_link_diagnostics",
       "kind": "purpose"
     },
     {
-      "query": "Help me get first-class per-client link/policy diagnostics for one or more clients",
+      "query": "Help me get per-client link/policy diagnostics for one or more clients. Read-only and Fabric-only: reads the Classic /stat/sta payload (as list_active_clients_stats) and selects the",
       "expected": "get_client_link_diagnostics",
       "kind": "operation"
     },
@@ -3252,12 +3375,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to query the controller's time-series statistics service, as the web app's graphs do",
+      "query": "I need to query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers",
       "expected": "get_controller_stats",
       "kind": "purpose"
     },
     {
-      "query": "Help me query the controller's time-series statistics service, as the web app's graphs do",
+      "query": "Help me query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers",
       "expected": "get_controller_stats",
       "kind": "operation"
     },
@@ -3322,12 +3445,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to get switch port health, PoE, optics, and LLDP telemetry for a device",
+      "query": "I need to read switch port health, PoE, optics and LLDP from the same Classic /stat/device route as list_device_stats; read-only and Fabric-only. Returns: omit port_idx for device view to",
       "expected": "get_device_port_state",
       "kind": "purpose"
     },
     {
-      "query": "Help me get switch port health, PoE, optics, and LLDP telemetry for a device",
+      "query": "Help me read switch port health, PoE, optics and LLDP from the same Classic /stat/device route as list_device_stats; read-only and Fabric-only. Returns: omit port_idx for device view to",
       "expected": "get_device_port_state",
       "kind": "operation"
     },
@@ -3362,12 +3485,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to get per-device STP/RSTP state and per-port STP role/state/path-cost",
+      "query": "I need to get per-device STP/RSTP state and per-port STP role/state/path-cost. Read-only: reads the Classic /stat/device payload (as list_device_stats) and projects the selected device's",
       "expected": "get_device_stp_state",
       "kind": "purpose"
     },
     {
-      "query": "Help me get per-device STP/RSTP state and per-port STP role/state/path-cost",
+      "query": "Help me get per-device STP/RSTP state and per-port STP role/state/path-cost. Read-only: reads the Classic /stat/device payload (as list_device_stats) and projects the selected device's",
       "expected": "get_device_stp_state",
       "kind": "operation"
     },
@@ -3432,13 +3555,23 @@
       "kind": "operation"
     },
     {
-      "query": "I need to report whether live Network and Protect event streams are available, and listener health",
+      "query": "I need to report local Network/Protect live event stream availability and listener health without contacting a console. Fabric cannot carry their WebSocket feeds, so both currently report",
       "expected": "get_event_stream_status",
       "kind": "purpose"
     },
     {
-      "query": "Help me report whether live Network and Protect event streams are available, and listener health",
+      "query": "Help me report local Network/Protect live event stream availability and listener health without contacting a console. Fabric cannot carry their WebSocket feeds, so both currently report",
       "expected": "get_event_stream_status",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to get one external arm profile (GET /v1/external/arm-profiles/{id})",
+      "expected": "get_external_arm_profile",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me get one external arm profile (GET /v1/external/arm-profiles/{id})",
+      "expected": "get_external_arm_profile",
       "kind": "operation"
     },
     {
@@ -3462,12 +3595,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to get the ordering of firewall policies for a site filtered by source and destination zone",
+      "query": "I need to get user-defined firewall policy order for a source/destination zone pair. Returns: {\"orderedFirewallPolicyIds\":{\"beforeSystemDefined\":[ids],\"afterSystemDefined\":[ids]}} verbatim.",
       "expected": "get_firewall_policy_ordering",
       "kind": "purpose"
     },
     {
-      "query": "Help me get the ordering of firewall policies for a site filtered by source and destination zone",
+      "query": "Help me get user-defined firewall policy order for a source/destination zone pair. Returns: {\"orderedFirewallPolicyIds\":{\"beforeSystemDefined\":[ids],\"afterSystemDefined\":[ids]}} verbatim.",
       "expected": "get_firewall_policy_ordering",
       "kind": "operation"
     },
@@ -3512,12 +3645,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to get a high-level fleet summary: host, site, and device counts with status breakdowns",
+      "query": "I need to get a high-level fleet summary: host, site and device counts with status breakdowns. Covers every configured API key unless key_label names one (per-key failures under errors); a",
       "expected": "get_fleet_summary",
       "kind": "purpose"
     },
     {
-      "query": "Help me get a high-level fleet summary: host, site, and device counts with status breakdowns",
+      "query": "Help me get a high-level fleet summary: host, site and device counts with status breakdowns. Covers every configured API key unless key_label names one (per-key failures under errors); a",
       "expected": "get_fleet_summary",
       "kind": "operation"
     },
@@ -3559,6 +3692,26 @@
     {
       "query": "Help me get details for a single UniFi console by name or ID",
       "expected": "get_host",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to get an active hotspot guest. For admin API keys the guest carries guestDetails.email when consent permits and, when personal WiFi passwords are on, personalWifiPassword.password",
+      "expected": "get_hotspot_guest",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me get an active hotspot guest. For admin API keys the guest carries guestDetails.email when consent permits and, when personal WiFi passwords are on, personalWifiPassword.password",
+      "expected": "get_hotspot_guest",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to get the last delivery attempt of the hotspot guest-data webhook",
+      "expected": "get_hotspot_guest_webhook_delivery",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me get the last delivery attempt of the hotspot guest-data webhook",
+      "expected": "get_hotspot_guest_webhook_delivery",
       "kind": "operation"
     },
     {
@@ -3612,12 +3765,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to download a floor-plan asset (image) from a console's InnerSpace project",
+      "query": "I need to download a floor-plan asset (image) from a console's InnerSpace project via the documented .../integration/v1/assets/{planId}/{filename} endpoint (a floor plan's image_url",
       "expected": "get_innerspace_asset",
       "kind": "purpose"
     },
     {
-      "query": "Help me download a floor-plan asset (image) from a console's InnerSpace project",
+      "query": "Help me download a floor-plan asset (image) from a console's InnerSpace project via the documented .../integration/v1/assets/{planId}/{filename} endpoint (a floor plan's image_url",
       "expected": "get_innerspace_asset",
       "kind": "operation"
     },
@@ -3632,12 +3785,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to return the full InnerSpace floor-plan project geometry for a console",
+      "query": "I need to return the full InnerSpace floor-plan project geometry for a console. Set mode='2D' to flatten device shapes to two dimensions within the full project document",
       "expected": "get_innerspace_project",
       "kind": "purpose"
     },
     {
-      "query": "Help me return the full InnerSpace floor-plan project geometry for a console",
+      "query": "Help me return the full InnerSpace floor-plan project geometry for a console. Set mode='2D' to flatten device shapes to two dimensions within the full project document",
       "expected": "get_innerspace_project",
       "kind": "operation"
     },
@@ -3702,12 +3855,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to get WAN health metrics (speed, latency, packet loss, uptime)",
+      "query": "I need to get WAN health metrics (speed, latency, packet loss, uptime). Unscoped variant (every site the key sees); interval ('5m' or '1h') is the bucket size; duration, or",
       "expected": "get_isp_metrics",
       "kind": "purpose"
     },
     {
-      "query": "Help me get WAN health metrics (speed, latency, packet loss, uptime)",
+      "query": "Help me get WAN health metrics (speed, latency, packet loss, uptime). Unscoped variant (every site the key sees); interval ('5m' or '1h') is the bucket size; duration, or",
       "expected": "get_isp_metrics",
       "kind": "operation"
     },
@@ -3792,12 +3945,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to check the UniFi LTE (cellular backup) subscription of one or more LTE devices",
+      "query": "I need to check LTE backup subscriptions for nonempty macs from list_devices; unknown device MACs fail with valid devices. Sends Classic POST cmd/lte with cmd check-subscription and only",
       "expected": "get_lte_subscription_status",
       "kind": "purpose"
     },
     {
-      "query": "Help me check the UniFi LTE (cellular backup) subscription of one or more LTE devices",
+      "query": "Help me check LTE backup subscriptions for nonempty macs from list_devices; unknown device MACs fail with valid devices. Sends Classic POST cmd/lte with cmd check-subscription and only",
       "expected": "get_lte_subscription_status",
       "kind": "operation"
     },
@@ -3832,12 +3985,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to read multicast insights (Network v2 routes)",
+      "query": "I need to read v2 multicast insights. view=client uses GET for client_mac; view=clients or history uses POST; query_params supplies URL parameters and body supplies JSON. Network 11.0.81 UI",
       "expected": "get_multicast_insights",
       "kind": "purpose"
     },
     {
-      "query": "Help me read multicast insights (Network v2 routes)",
+      "query": "Help me read v2 multicast insights. view=client uses GET for client_mac; view=clients or history uses POST; query_params supplies URL parameters and body supplies JSON. Network 11.0.81 UI",
       "expected": "get_multicast_insights",
       "kind": "operation"
     },
@@ -3892,12 +4045,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task details from a Protect console",
+      "query": "I need to retrieve nvr details from a Protect console",
       "expected": "get_nvr",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task details from a Protect console",
+      "query": "Help me retrieve nvr details from a Protect console",
       "expected": "get_nvr",
       "kind": "operation"
     },
@@ -3982,6 +4135,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to read a v2 port automation by scanning the list (there is no single-record route); unknown automation_id fails with valid ids. Returns the verbatim record: name, enabled",
+      "expected": "get_port_automation",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me read a v2 port automation by scanning the list (there is no single-record route); unknown automation_id fails with valid ids. Returns the verbatim record: name, enabled",
+      "expected": "get_port_automation",
+      "kind": "operation"
+    },
+    {
       "query": "I need to read port-forward rule statistics (Network Classic route)",
       "expected": "get_port_forward_statistics",
       "kind": "purpose"
@@ -4032,12 +4195,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to report whether a Protect console's Alarm Manager runs in local or global mode, and",
+      "query": "I need to read-only GET protect/api/nvr. Returns method, routeClass, scope, path, resolvedPath, status, contentType, body plus _alarmManager {mode, reason, integrationArmProfiles",
       "expected": "get_protect_alarm_manager_mode",
       "kind": "purpose"
     },
     {
-      "query": "Help me report whether a Protect console's Alarm Manager runs in local or global mode, and",
+      "query": "Help me read-only GET protect/api/nvr. Returns method, routeClass, scope, path, resolvedPath, status, contentType, body plus _alarmManager {mode, reason, integrationArmProfiles",
       "expected": "get_protect_alarm_manager_mode",
       "kind": "operation"
     },
@@ -4212,22 +4375,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task (Classic cmd/cloudaccess)",
+      "query": "I need to retrieve remote access turn credentials (Classic cmd/cloudaccess)",
       "expected": "get_remote_access_turn_credentials",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task (Classic cmd/cloudaccess)",
+      "query": "Help me retrieve remote access turn credentials (Classic cmd/cloudaccess)",
       "expected": "get_remote_access_turn_credentials",
       "kind": "operation"
     },
     {
-      "query": "I need to this task metadata",
+      "query": "I need to retrieve ringtone metadata",
       "expected": "get_ringtone",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task metadata",
+      "query": "Help me retrieve ringtone metadata",
       "expected": "get_ringtone",
       "kind": "operation"
     },
@@ -4262,12 +4425,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to read the Network system log for one device, client connection, admin-activity record",
+      "query": "I need to read the Network system log for one device, client connection, admin-activity record or external id (a plain GET, no drain)",
       "expected": "get_scoped_system_log",
       "kind": "purpose"
     },
     {
-      "query": "Help me read the Network system log for one device, client connection, admin-activity record",
+      "query": "Help me read the Network system log for one device, client connection, admin-activity record or external id (a plain GET, no drain)",
       "expected": "get_scoped_system_log",
       "kind": "operation"
     },
@@ -4332,22 +4495,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to build a sanitized diagnostic bundle about this MCP server, for a bug report",
+      "query": "I need to build a sanitized diagnostic bundle for this MCP server, not a controller support file (use generate_support_file for that). Returns",
       "expected": "get_server_diagnostic_bundle",
       "kind": "purpose"
     },
     {
-      "query": "Help me build a sanitized diagnostic bundle about this MCP server, for a bug report",
+      "query": "Help me build a sanitized diagnostic bundle for this MCP server, not a controller support file (use generate_support_file for that). Returns",
       "expected": "get_server_diagnostic_bundle",
       "kind": "operation"
     },
     {
-      "query": "I need to get a controller setting group by key",
+      "query": "I need to read a Classic controller setting group. Returns: upstream {meta, data} verbatim; edit data[0] and pass it as payload to update_setting. Inspect it first: unrecognized fields or",
       "expected": "get_setting",
       "kind": "purpose"
     },
     {
-      "query": "Help me get a controller setting group by key",
+      "query": "Help me read a Classic controller setting group. Returns: upstream {meta, data} verbatim; edit data[0] and pass it as payload to update_setting. Inspect it first: unrecognized fields or",
       "expected": "get_setting",
       "kind": "operation"
     },
@@ -4392,12 +4555,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to get which applications use the bandwidth, per site, over a time window",
+      "query": "I need to get which applications use the bandwidth, per site, over a time window. Use integer UTC Unix epoch seconds for start/end; hourly buckets use bucket=\"OF_1_HOUR\"",
       "expected": "get_site_dpi_usage",
       "kind": "purpose"
     },
     {
-      "query": "Help me get which applications use the bandwidth, per site, over a time window",
+      "query": "Help me get which applications use the bandwidth, per site, over a time window. Use integer UTC Unix epoch seconds for start/end; hourly buckets use bucket=\"OF_1_HOUR\"",
       "expected": "get_site_dpi_usage",
       "kind": "operation"
     },
@@ -4432,12 +4595,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to get every Network site on one console with its device, client and health counts",
+      "query": "I need to get Network site device, client and health counts via POST /v2/api/sites/overview. Default drains all pages; page alone returns one zero-based native page. page_size alone gets",
       "expected": "get_sites_overview",
       "kind": "purpose"
     },
     {
-      "query": "Help me get every Network site on one console with its device, client and health counts",
+      "query": "Help me get Network site device, client and health counts via POST /v2/api/sites/overview. Default drains all pages; page alone returns one zero-based native page. page_size alone gets",
       "expected": "get_sites_overview",
       "kind": "operation"
     },
@@ -4502,12 +4665,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to read a switch's per-port overrides (port_overrides) and port table, by port_idx",
+      "query": "I need to read a switch's port_overrides and port_table by port_idx. Returns the complete upstream stat/device envelope unchanged; _switchTarget gives the resolved console_id and site_slug",
       "expected": "get_switch_port_overrides",
       "kind": "purpose"
     },
     {
-      "query": "Help me read a switch's per-port overrides (port_overrides) and port table, by port_idx",
+      "query": "Help me read a switch's port_overrides and port_table by port_idx. Returns the complete upstream stat/device envelope unchanged; _switchTarget gives the resolved console_id and site_slug",
       "expected": "get_switch_port_overrides",
       "kind": "operation"
     },
@@ -4532,12 +4695,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to read Network system-log events and alerts",
+      "query": "I need to read Network system-log events via read-allowlisted POST network/v2/api/site/{site}/system-log/{log_class}; available under write deny/dry-run. Allowed classes: all, device-alert",
       "expected": "get_system_log",
       "kind": "purpose"
     },
     {
-      "query": "Help me read Network system-log events and alerts",
+      "query": "Help me read Network system-log events via read-allowlisted POST network/v2/api/site/{site}/system-log/{log_class}; available under write deny/dry-run. Allowed classes: all, device-alert",
       "expected": "get_system_log",
       "kind": "operation"
     },
@@ -4612,12 +4775,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to return a bounded, read-only UniFi topology and placement projection",
+      "query": "I need to return read-only, bounded UniFi placement/topology projection (unifi.placement-snapshot/v1) from InnerSpace, Protect and Site Manager GETs. This closed schema selects and derives",
       "expected": "get_unifi_placement_snapshot",
       "kind": "purpose"
     },
     {
-      "query": "Help me return a bounded, read-only UniFi topology and placement projection",
+      "query": "Help me return read-only, bounded UniFi placement/topology projection (unifi.placement-snapshot/v1) from InnerSpace, Protect and Site Manager GETs. This closed schema selects and derives",
       "expected": "get_unifi_placement_snapshot",
       "kind": "operation"
     },
@@ -4812,12 +4975,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task (fixed IPs) into a site (Network v2 route)",
+      "query": "I need to perform the dhcp reservations import operation (fixed IPs) into a site (Network v2 route)",
       "expected": "import_dhcp_reservations",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task (fixed IPs) into a site (Network v2 route)",
+      "query": "Help me perform the dhcp reservations import operation (fixed IPs) into a site (Network v2 route)",
       "expected": "import_dhcp_reservations",
       "kind": "operation"
     },
@@ -4882,13 +5045,23 @@
       "kind": "operation"
     },
     {
-      "query": "I need to list what a connected UniFi Video server or NAS offers for import",
+      "query": "I need to list only shared drives offered by a connected UniFi Video server or NAS",
       "expected": "import_unifi_video_cameras",
       "kind": "purpose"
     },
     {
-      "query": "Help me list what a connected UniFi Video server or NAS offers for import",
+      "query": "Help me list only shared drives offered by a connected UniFi Video server or NAS",
       "expected": "import_unifi_video_cameras",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to issue a generated personal WiFi password, replacing the current password. The API may return 409 when issuing is unavailable",
+      "expected": "issue_hotspot_guest_password",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me issue a generated personal WiFi password, replacing the current password. The API may return 409 when issuing is unavailable",
+      "expected": "issue_hotspot_guest_password",
       "kind": "operation"
     },
     {
@@ -4942,32 +5115,32 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task on a Protect console (GET /v1/alarm-hubs via Fabric proxy)",
+      "query": "I need to enumerate alarm hubs on a Protect console (GET /v1/alarm-hubs via Fabric proxy)",
       "expected": "list_alarm_hubs",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task on a Protect console (GET /v1/alarm-hubs via Fabric proxy)",
+      "query": "Help me enumerate alarm hubs on a Protect console (GET /v1/alarm-hubs via Fabric proxy)",
       "expected": "list_alarm_hubs",
       "kind": "operation"
     },
     {
-      "query": "I need to list all connected clients across all sites",
+      "query": "I need to list all connected clients across all sites. Fans out to every site (every configured API key unless key_label names one; a console visible to more than one key is queried once",
       "expected": "list_all_clients",
       "kind": "purpose"
     },
     {
-      "query": "Help me list all connected clients across all sites",
+      "query": "Help me list all connected clients across all sites. Fans out to every site (every configured API key unless key_label names one; a console visible to more than one key is queried once",
       "expected": "list_all_clients",
       "kind": "operation"
     },
     {
-      "query": "I need to this task across the entire fleet",
+      "query": "I need to enumerate all devices across the entire fleet (every configured API key unless key_label names one; per-key failures under errors). A console visible to more than one key is",
       "expected": "list_all_devices",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task across the entire fleet",
+      "query": "Help me enumerate all devices across the entire fleet (every configured API key unless key_label names one; per-key failures under errors). A console visible to more than one key is",
       "expected": "list_all_devices",
       "kind": "operation"
     },
@@ -4982,22 +5155,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task via v2 GET /v2/api/site/{site}/apgroups (the UI's route)",
+      "query": "I need to enumerate ap groups via v2 GET /v2/api/site/{site}/apgroups (the UI's route)",
       "expected": "list_ap_groups",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task via v2 GET /v2/api/site/{site}/apgroups (the UI's route)",
+      "query": "Help me enumerate ap groups via v2 GET /v2/api/site/{site}/apgroups (the UI's route)",
       "expected": "list_ap_groups",
       "kind": "operation"
     },
     {
-      "query": "I need to this task on a Protect console (GET /v1/arm-profiles via Fabric proxy)",
+      "query": "I need to enumerate arm profiles on a Protect console (GET /v1/arm-profiles via Fabric proxy)",
       "expected": "list_arm_profiles",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task on a Protect console (GET /v1/arm-profiles via Fabric proxy)",
+      "query": "Help me enumerate arm profiles on a Protect console (GET /v1/arm-profiles via Fabric proxy)",
       "expected": "list_arm_profiles",
       "kind": "operation"
     },
@@ -5012,22 +5185,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to list backup metadata; never download or read backup file contents",
+      "query": "I need to list the controller backup metadata of a site, without downloading any backup file",
       "expected": "list_backups",
       "kind": "purpose"
     },
     {
-      "query": "Help me list backup metadata; never download or read backup file contents",
+      "query": "Help me list the controller backup metadata of a site, without downloading any backup file",
       "expected": "list_backups",
       "kind": "operation"
     },
     {
-      "query": "I need to this task on a Protect console (GET /v1/bridges via Fabric proxy)",
+      "query": "I need to enumerate bridges on a Protect console (GET /v1/bridges via Fabric proxy)",
       "expected": "list_bridges",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task on a Protect console (GET /v1/bridges via Fabric proxy)",
+      "query": "Help me enumerate bridges on a Protect console (GET /v1/bridges via Fabric proxy)",
       "expected": "list_bridges",
       "kind": "operation"
     },
@@ -5092,12 +5265,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to list connected clients for a site",
+      "query": "I need to list connected clients for a site via the published Network Integration API (for the private v2 active-client route use list_active_clients)",
       "expected": "list_clients",
       "kind": "purpose"
     },
     {
-      "query": "Help me list connected clients for a site",
+      "query": "Help me list connected clients for a site via the published Network Integration API (for the private v2 active-client route use list_active_clients)",
       "expected": "list_clients",
       "kind": "operation"
     },
@@ -5192,12 +5365,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to list all devices across the fleet with status, firmware, and model",
+      "query": "I need to list all devices across the fleet with status, firmware and model. Returns {data, _count, _consoleCount} plus upstream envelope fields. data holds console wrappers {hostId",
       "expected": "list_devices",
       "kind": "purpose"
     },
     {
-      "query": "Help me list all devices across the fleet with status, firmware, and model",
+      "query": "Help me list all devices across the fleet with status, firmware and model. Returns {data, _count, _consoleCount} plus upstream envelope fields. data holds console wrappers {hostId",
       "expected": "list_devices",
       "kind": "operation"
     },
@@ -5272,12 +5445,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task available for traffic rules",
+      "query": "I need to enumerate dpi applications available for traffic rules",
       "expected": "list_dpi_applications",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task available for traffic rules",
+      "query": "Help me enumerate dpi applications available for traffic rules",
       "expected": "list_dpi_applications",
       "kind": "operation"
     },
@@ -5292,12 +5465,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task provider configurations for a site",
+      "query": "I need to enumerate dynamic dns provider configurations for a site",
       "expected": "list_dynamic_dns",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task provider configurations for a site",
+      "query": "Help me enumerate dynamic dns provider configurations for a site",
       "expected": "list_dynamic_dns",
       "kind": "operation"
     },
@@ -5312,6 +5485,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to list the arm profiles of the external alarm manager (GET /v1/external/arm-profiles)",
+      "expected": "list_external_arm_profiles",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me list the arm profiles of the external alarm manager (GET /v1/external/arm-profiles)",
+      "expected": "list_external_arm_profiles",
+      "kind": "operation"
+    },
+    {
       "query": "I need to read application blocks. Returns the complete application-block array verbatim",
       "expected": "list_firewall_app_blocks",
       "kind": "purpose"
@@ -5322,22 +5505,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task (IP/port sets referenced by firewall rules) for a site",
+      "query": "I need to enumerate firewall groups (IP/port sets referenced by firewall rules) for a site",
       "expected": "list_firewall_groups",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task (IP/port sets referenced by firewall rules) for a site",
+      "query": "Help me enumerate firewall groups (IP/port sets referenced by firewall rules) for a site",
       "expected": "list_firewall_groups",
       "kind": "operation"
     },
     {
-      "query": "I need to this task for a site",
+      "query": "I need to enumerate firewall policies for a site. Returns {data, totalCount}: every page is drained; data holds the policy records verbatim, totalCount is the upstream total (null if none",
       "expected": "list_firewall_policies",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task for a site",
+      "query": "Help me enumerate firewall policies for a site. Returns {data, totalCount}: every page is drained; data holds the policy records verbatim, totalCount is the upstream total (null if none",
       "expected": "list_firewall_policies",
       "kind": "operation"
     },
@@ -5352,22 +5535,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to list all firewall zones for a site via connector proxy",
+      "query": "I need to list firewall zones through the connector proxy; the _proxy suffix is historical. Returns {data:[{id,name,networkIds,metadata:{origin,configurable}}],totalCount}. System zone",
       "expected": "list_firewall_zones_proxy",
       "kind": "purpose"
     },
     {
-      "query": "Help me list all firewall zones for a site via connector proxy",
+      "query": "Help me list firewall zones through the connector proxy; the _proxy suffix is historical. Returns {data:[{id,name,networkIds,metadata:{origin,configurable}}],totalCount}. System zone",
       "expected": "list_firewall_zones_proxy",
       "kind": "operation"
     },
     {
-      "query": "I need to this task on a Protect console (GET /v1/fobs via Fabric proxy)",
+      "query": "I need to enumerate fobs on a Protect console (GET /v1/fobs via Fabric proxy)",
       "expected": "list_fobs",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task on a Protect console (GET /v1/fobs via Fabric proxy)",
+      "query": "Help me enumerate fobs on a Protect console (GET /v1/fobs via Fabric proxy)",
       "expected": "list_fobs",
       "kind": "operation"
     },
@@ -5382,22 +5565,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to list guest authorizations (hotspot / guest-portal guests) of a site",
+      "query": "I need to list guest authorizations for a site. Each record carries _id for extend_guest, MAC, start/end epoch seconds and usage/authorization fields. Classic GET",
       "expected": "list_guests",
       "kind": "purpose"
     },
     {
-      "query": "Help me list guest authorizations (hotspot / guest-portal guests) of a site",
+      "query": "Help me list guest authorizations for a site. Each record carries _id for extend_guest, MAC, start/end epoch seconds and usage/authorization fields. Classic GET",
       "expected": "list_guests",
       "kind": "operation"
     },
     {
-      "query": "I need to list all UniFi consoles (hosts) with firmware, WAN IP, and status",
+      "query": "I need to list UniFi consoles with firmware, WAN IP, status and GPS coordinates. Returns {data: [host\u2026], _count} plus upstream envelope. data[].id is the long composite ID",
       "expected": "list_hosts",
       "kind": "purpose"
     },
     {
-      "query": "Help me list all UniFi consoles (hosts) with firmware, WAN IP, and status",
+      "query": "Help me list UniFi consoles with firmware, WAN IP, status and GPS coordinates. Returns {data: [host\u2026], _count} plus upstream envelope. data[].id is the long composite ID",
       "expected": "list_hosts",
       "kind": "operation"
     },
@@ -5409,6 +5592,16 @@
     {
       "query": "Help me list guest authorization history (Classic stat/authorization)",
       "expected": "list_hotspot_authorizations",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to list active hotspot guests. By default all pages drain; offset selects one page. The API returns at most 10,000 matches; narrow the filter for larger sets. For admin API keys each",
+      "expected": "list_hotspot_guests",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me list active hotspot guests. By default all pages drain; offset selects one page. The API returns at most 10,000 matches; narrow the filter for larger sets. For admin API keys each",
+      "expected": "list_hotspot_guests",
       "kind": "operation"
     },
     {
@@ -5442,12 +5635,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to list all hotspot/guest vouchers for a site (there is no list vouchers \u2014 this is it)",
+      "query": "I need to enumerate hotspot vouchers for a Network site (network family). There is no list vouchers alias and no get voucher alias. Returns {data, totalCount} with upstream records and",
       "expected": "list_hotspot_vouchers",
       "kind": "purpose"
     },
     {
-      "query": "Help me list all hotspot/guest vouchers for a site (there is no list vouchers \u2014 this is it)",
+      "query": "Help me enumerate hotspot vouchers for a Network site (network family). There is no list vouchers alias and no get voucher alias. Returns {data, totalCount} with upstream records and",
       "expected": "list_hotspot_vouchers",
       "kind": "operation"
     },
@@ -5542,22 +5735,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to list intrusion prevention / detection (IPS/IDS) threat events, every page drained",
+      "query": "I need to list IPS/IDS events from read-allowlisted POST system-log/threat-alert; available under write deny/dry-run. Default threatTypes [\"HONEYPOT\",\"THREAT\"] is required by the controller",
       "expected": "list_ips_events",
       "kind": "purpose"
     },
     {
-      "query": "Help me list intrusion prevention / detection (IPS/IDS) threat events, every page drained",
+      "query": "Help me list IPS/IDS events from read-allowlisted POST system-log/threat-alert; available under write deny/dry-run. Default threatTypes [\"HONEYPOT\",\"THREAT\"] is required by the controller",
       "expected": "list_ips_events",
       "kind": "operation"
     },
     {
-      "query": "I need to list the full per-site client roster incl. offline history (Classic REST /stat/alluser)",
+      "query": "I need to list the full per-site client roster including offline history (Classic REST /stat/alluser). Unlike list_active_clients_stats (connected only) it includes clients seen",
       "expected": "list_known_clients",
       "kind": "purpose"
     },
     {
-      "query": "Help me list the full per-site client roster incl. offline history (Classic REST /stat/alluser)",
+      "query": "Help me list the full per-site client roster including offline history (Classic REST /stat/alluser). Unlike list_active_clients_stats (connected only) it includes clients seen",
       "expected": "list_known_clients",
       "kind": "operation"
     },
@@ -5582,12 +5775,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task on a Protect console (GET /v1/link-stations via Fabric proxy)",
+      "query": "I need to enumerate link stations on a Protect console (GET /v1/link-stations via Fabric proxy)",
       "expected": "list_link_stations",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task on a Protect console (GET /v1/link-stations via Fabric proxy)",
+      "query": "Help me enumerate link stations on a Protect console (GET /v1/link-stations via Fabric proxy)",
       "expected": "list_link_stations",
       "kind": "operation"
     },
@@ -5702,12 +5895,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to list site network events from the system log, draining every page in controller order",
+      "query": "I need to list site network events in controller order from read-allowlisted POST system-log/all; available under write deny/dry-run. start/end are epoch seconds converted to",
       "expected": "list_network_events",
       "kind": "purpose"
     },
     {
-      "query": "Help me list site network events from the system log, draining every page in controller order",
+      "query": "Help me list site network events in controller order from read-allowlisted POST system-log/all; available under write deny/dry-run. start/end are epoch seconds converted to",
       "expected": "list_network_events",
       "kind": "operation"
     },
@@ -5722,12 +5915,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to list all networks/VLANs for a site",
+      "query": "I need to enumerate networks/VLANs for a site. Returns {data, totalCount} with upstream records and first-page envelope fields; a capped drain adds incomplete/incompleteReason. The native",
       "expected": "list_networks",
       "kind": "purpose"
     },
     {
-      "query": "Help me list all networks/VLANs for a site",
+      "query": "Help me enumerate networks/VLANs for a site. Returns {data, totalCount} with upstream records and first-page envelope fields; a capped drain adds incomplete/incompleteReason. The native",
       "expected": "list_networks",
       "kind": "operation"
     },
@@ -5759,6 +5952,16 @@
     {
       "query": "Help me list the site's switch-port anomalies (Network v2 route)",
       "expected": "list_port_anomalies",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to list a site's port automations (Network 11.1 v2 route)",
+      "expected": "list_port_automations",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me list a site's port automations (Network 11.1 v2 route)",
+      "expected": "list_port_automations",
       "kind": "operation"
     },
     {
@@ -5832,22 +6035,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task. host is a console from list_hosts, for example \"Home NVR\"",
+      "query": "I need to enumerate protect device tags. host is a console from list_hosts, for example \"Home NVR\"",
       "expected": "list_protect_device_tags",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task. host is a console from list_hosts, for example \"Home NVR\"",
+      "query": "Help me enumerate protect device tags. host is a console from list_hosts, for example \"Home NVR\"",
       "expected": "list_protect_device_tags",
       "kind": "operation"
     },
     {
-      "query": "I need to query historical Protect events via private /proxy/protect/api/events; the official",
+      "query": "I need to query historical Protect events through private /proxy/protect/api/events. Required start/end are UTC epoch seconds converted to milliseconds; negative or millisecond-looking",
       "expected": "list_protect_events",
       "kind": "purpose"
     },
     {
-      "query": "Help me query historical Protect events via private /proxy/protect/api/events; the official",
+      "query": "Help me query historical Protect events through private /proxy/protect/api/events. Required start/end are UTC epoch seconds converted to milliseconds; negative or millisecond-looking",
       "expected": "list_protect_events",
       "kind": "operation"
     },
@@ -5872,32 +6075,32 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task (GET /v1/users via Fabric proxy). Read-only in the Integration API",
+      "query": "I need to enumerate protect users (GET /v1/users via Fabric proxy). Read-only in the Integration API",
       "expected": "list_protect_users",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task (GET /v1/users via Fabric proxy). Read-only in the Integration API",
+      "query": "Help me enumerate protect users (GET /v1/users via Fabric proxy). Read-only in the Integration API",
       "expected": "list_protect_users",
       "kind": "operation"
     },
     {
-      "query": "I need to this task with slots, preset lists and duration. Returns the upstream body under",
+      "query": "I need to enumerate ptz patrols with slots, preset lists and duration. Returns the upstream body under",
       "expected": "list_ptz_patrols",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task with slots, preset lists and duration. Returns the upstream body under",
+      "query": "Help me enumerate ptz patrols with slots, preset lists and duration. Returns the upstream body under",
       "expected": "list_ptz_patrols",
       "kind": "operation"
     },
     {
-      "query": "I need to this task, including native id, name, slot and pan/tilt/zoom. Non-PTZ cameras",
+      "query": "I need to enumerate ptz presets, including native id, name, slot and pan/tilt/zoom. Non-PTZ cameras",
       "expected": "list_ptz_presets",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task, including native id, name, slot and pan/tilt/zoom. Non-PTZ cameras",
+      "query": "Help me enumerate ptz presets, including native id, name, slot and pan/tilt/zoom. Non-PTZ cameras",
       "expected": "list_ptz_presets",
       "kind": "operation"
     },
@@ -5912,42 +6115,42 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task for a site",
+      "query": "I need to enumerate radius profiles for a site",
       "expected": "list_radius_profiles",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task for a site",
+      "query": "Help me enumerate radius profiles for a site",
       "expected": "list_radius_profiles",
       "kind": "operation"
     },
     {
-      "query": "I need to list one enrolled recognition group's detections (sightings) on Protect",
+      "query": "I need to list one recognition group's detections. group_id comes from list_recognition_groups (e.g. face_90); no all-groups mode, unknown groups give HTTP 404. Returns {detections, _count}",
       "expected": "list_recognition_detections",
       "kind": "purpose"
     },
     {
-      "query": "Help me list one enrolled recognition group's detections (sightings) on Protect",
+      "query": "Help me list one recognition group's detections. group_id comes from list_recognition_groups (e.g. face_90); no all-groups mode, unknown groups give HTTP 404. Returns {detections, _count}",
       "expected": "list_recognition_detections",
       "kind": "operation"
     },
     {
-      "query": "I need to this task (enrolled faces or vehicles) on a Protect console",
+      "query": "I need to enumerate recognition groups (enrolled faces or vehicles) on a Protect console",
       "expected": "list_recognition_groups",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task (enrolled faces or vehicles) on a Protect console",
+      "query": "Help me enumerate recognition groups (enrolled faces or vehicles) on a Protect console",
       "expected": "list_recognition_groups",
       "kind": "operation"
     },
     {
-      "query": "I need to this task on a Protect console (GET /v1/relays via Fabric proxy)",
+      "query": "I need to enumerate relays on a Protect console (GET /v1/relays via Fabric proxy)",
       "expected": "list_relays",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task on a Protect console (GET /v1/relays via Fabric proxy)",
+      "query": "Help me enumerate relays on a Protect console (GET /v1/relays via Fabric proxy)",
       "expected": "list_relays",
       "kind": "operation"
     },
@@ -5972,12 +6175,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task (firmware upgrade schedules, speed tests) for a site",
+      "query": "I need to enumerate scheduled tasks (firmware upgrade schedules, speed tests) for a site",
       "expected": "list_scheduled_tasks",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task (firmware upgrade schedules, speed tests) for a site",
+      "query": "Help me enumerate scheduled tasks (firmware upgrade schedules, speed tests) for a site",
       "expected": "list_scheduled_tasks",
       "kind": "operation"
     },
@@ -5992,12 +6195,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to list all sensors on a Protect console",
+      "query": "I need to list all sensors on a Protect console. This is the complete sensor collection and needs no sensor_id",
       "expected": "list_sensors",
       "kind": "purpose"
     },
     {
-      "query": "Help me list all sensors on a Protect console",
+      "query": "Help me list all sensors on a Protect console. This is the complete sensor collection and needs no sensor_id",
       "expected": "list_sensors",
       "kind": "operation"
     },
@@ -6012,12 +6215,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task on a Protect console (GET /v1/sirens via Fabric proxy)",
+      "query": "I need to enumerate sirens on a Protect console (GET /v1/sirens via Fabric proxy)",
       "expected": "list_sirens",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task on a Protect console (GET /v1/sirens via Fabric proxy)",
+      "query": "Help me enumerate sirens on a Protect console (GET /v1/sirens via Fabric proxy)",
       "expected": "list_sirens",
       "kind": "operation"
     },
@@ -6062,22 +6265,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to list all sites with device/client counts and ISP info",
+      "query": "I need to list all sites with device/client counts and ISP info. Returns {data: [site\u2026], _count} plus upstream envelope fields. siteId is the Site Manager Fabric ObjectId, distinct from",
       "expected": "list_sites",
       "kind": "purpose"
     },
     {
-      "query": "Help me list all sites with device/client counts and ISP info",
+      "query": "Help me list all sites with device/client counts and ISP info. Returns {data: [site\u2026], _count} plus upstream envelope fields. siteId is the Site Manager Fabric ObjectId, distinct from",
       "expected": "list_sites",
       "kind": "operation"
     },
     {
-      "query": "I need to this task on a Protect console (GET /v1/speakers via Fabric proxy)",
+      "query": "I need to enumerate speakers on a Protect console (GET /v1/speakers via Fabric proxy)",
       "expected": "list_speakers",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task on a Protect console (GET /v1/speakers via Fabric proxy)",
+      "query": "Help me enumerate speakers on a Protect console (GET /v1/speakers via Fabric proxy)",
       "expected": "list_speakers",
       "kind": "operation"
     },
@@ -6112,12 +6315,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task",
+      "query": "I need to enumerate ssl inspection profiles",
       "expected": "list_ssl_inspection_profiles",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task",
+      "query": "Help me enumerate ssl inspection profiles",
       "expected": "list_ssl_inspection_profiles",
       "kind": "operation"
     },
@@ -6132,12 +6335,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task on a site",
+      "query": "I need to enumerate switch stacks on a site",
       "expected": "list_switch_stacks",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task on a site",
+      "query": "Help me enumerate switch stacks on a site",
       "expected": "list_switch_stacks",
       "kind": "operation"
     },
@@ -6152,12 +6355,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task through the cloud connector, preserving the native body",
+      "query": "I need to enumerate thread networks through the cloud connector, preserving the native body",
       "expected": "list_thread_networks",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task through the cloud connector, preserving the native body",
+      "query": "Help me enumerate thread networks through the cloud connector, preserving the native body",
       "expected": "list_thread_networks",
       "kind": "operation"
     },
@@ -6172,12 +6375,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to list all traffic matching lists for a site",
+      "query": "I need to enumerate traffic matching lists for a site. Use filter for names that contain text, for example name.like('*guest*')",
       "expected": "list_traffic_matching_lists",
       "kind": "purpose"
     },
     {
-      "query": "Help me list all traffic matching lists for a site",
+      "query": "Help me enumerate traffic matching lists for a site. Use filter for names that contain text, for example name.like('*guest*')",
       "expected": "list_traffic_matching_lists",
       "kind": "operation"
     },
@@ -6292,12 +6495,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task for a site",
+      "query": "I need to enumerate vpn servers for a site",
       "expected": "list_vpn_servers",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task for a site",
+      "query": "Help me enumerate vpn servers for a site",
       "expected": "list_vpn_servers",
       "kind": "operation"
     },
@@ -6312,12 +6515,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task for a site",
+      "query": "I need to enumerate wan interfaces. Returns: {data, totalCount, _health}: data contains verbatim Integration WAN records; _health is the full Classic /stat/health body (WAN entries have",
       "expected": "list_wan_interfaces",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task for a site",
+      "query": "Help me enumerate wan interfaces. Returns: {data, totalCount, _health}: data contains verbatim Integration WAN records; _health is the full Classic /stat/health body (WAN entries have",
       "expected": "list_wan_interfaces",
       "kind": "operation"
     },
@@ -6392,12 +6595,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task for a site",
+      "query": "I need to enumerate wlan groups for a site",
       "expected": "list_wlan_groups",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task for a site",
+      "query": "Help me enumerate wlan groups for a site",
       "expected": "list_wlan_groups",
       "kind": "operation"
     },
@@ -6432,12 +6635,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to open, answer or close a browser-style (WebRTC) SSH session to a device",
+      "query": "I need to open, answer or close a WebRTC SSH session through Classic cmd/devmgr. action accepts only build, sdp_answer, close or their SSH command names; unknown actions are refused before",
       "expected": "manage_device_ssh_session",
       "kind": "purpose"
     },
     {
-      "query": "Help me open, answer or close a browser-style (WebRTC) SSH session to a device",
+      "query": "Help me open, answer or close a WebRTC SSH session through Classic cmd/devmgr. action accepts only build, sdp_answer, close or their SSH command names; unknown actions are refused before",
       "expected": "manage_device_ssh_session",
       "kind": "operation"
     },
@@ -6462,12 +6665,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to create, update or delete an MC-LAG switch group (Network v2 route)",
+      "query": "I need to create, update or delete a Network v2 MC-LAG switch group; links may drop. create requires group, omits group_id and POSTs without identity/masked fields. update requires group_id",
       "expected": "manage_mclag_group",
       "kind": "purpose"
     },
     {
-      "query": "Help me create, update or delete an MC-LAG switch group (Network v2 route)",
+      "query": "Help me create, update or delete a Network v2 MC-LAG switch group; links may drop. create requires group, omits group_id and POSTs without identity/masked fields. update requires group_id",
       "expected": "manage_mclag_group",
       "kind": "operation"
     },
@@ -6562,12 +6765,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to ingest a POS transaction overlay onto camera footage",
+      "query": "I need to ingest a POS transaction overlay onto camera footage (POST /v1/pos/cameras/{id}/transactions via the Fabric proxy). Consequence: the transaction is overlaid on the camera's",
       "expected": "pos_ingest_transaction",
       "kind": "purpose"
     },
     {
-      "query": "Help me ingest a POS transaction overlay onto camera footage",
+      "query": "Help me ingest a POS transaction overlay onto camera footage (POST /v1/pos/cameras/{id}/transactions via the Fabric proxy). Consequence: the transaction is overlaid on the camera's",
       "expected": "pos_ingest_transaction",
       "kind": "operation"
     },
@@ -6662,12 +6865,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to query filtered ISP metrics for one or more scoped sites (via sites, or host+site)",
+      "query": "I need to query filtered ISP metrics for scoped sites: sites, or host+site (both is an error). The filtered variant of get_isp_metrics: start_time/end_time bound the window; for a quick",
       "expected": "query_isp_metrics",
       "kind": "purpose"
     },
     {
-      "query": "Help me query filtered ISP metrics for one or more scoped sites (via sites, or host+site)",
+      "query": "Help me query filtered ISP metrics for scoped sites: sites, or host+site (both is an error). The filtered variant of get_isp_metrics: start_time/end_time bound the window; for a quick",
       "expected": "query_isp_metrics",
       "kind": "operation"
     },
@@ -6692,42 +6895,42 @@
       "kind": "operation"
     },
     {
-      "query": "I need to query the MAC tables of switch ports (Network v2 route)",
+      "query": "I need to query switch-port MAC tables using v2 POST. queries is a JSON array of {mac, ports} per switch; an object body fails upstream. Legacy query takes precedence: a {mac, ports} object",
       "expected": "query_switch_mac_tables",
       "kind": "purpose"
     },
     {
-      "query": "Help me query the MAC tables of switch ports (Network v2 route)",
+      "query": "Help me query switch-port MAC tables using v2 POST. queries is a JSON array of {mac, ports} per switch; an object body fails upstream. Legacy query takes precedence: a {mac, ports} object",
       "expected": "query_switch_mac_tables",
       "kind": "operation"
     },
     {
-      "query": "I need to list Teleport invitation history (v2 POST teleport/invitation-history)",
+      "query": "I need to list Teleport invitation history via POST teleport/invitation-history. Required: host and site. Returns: default drains pages 0 onward into joined data with _count/_pages; cap",
       "expected": "query_teleport_invitations",
       "kind": "purpose"
     },
     {
-      "query": "Help me list Teleport invitation history (v2 POST teleport/invitation-history)",
+      "query": "Help me list Teleport invitation history via POST teleport/invitation-history. Required: host and site. Returns: default drains pages 0 onward into joined data with _count/_pages; cap",
       "expected": "query_teleport_invitations",
       "kind": "operation"
     },
     {
-      "query": "I need to this task: a Network v2 read-POST, available in read-only and dry-run modes",
+      "query": "I need to query v2 traffic flows through a read-POST, allowed in read-only and dry-run modes. Body keys override typed selectors; window becomes epoch-millisecond timestampFrom/timestampTo",
       "expected": "query_traffic_flows",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task: a Network v2 read-POST, available in read-only and dry-run modes",
+      "query": "Help me query v2 traffic flows through a read-POST, allowed in read-only and dry-run modes. Body keys override typed selectors; window becomes epoch-millisecond timestampFrom/timestampTo",
       "expected": "query_traffic_flows",
       "kind": "operation"
     },
     {
-      "query": "I need to read recent live events for one console; both products answer unsupported today",
+      "query": "I need to read recent live events for one console; both products answer unsupported (Network and Protect) through Fabric today: resolves host/site, reports valid choices for unknown",
       "expected": "read_recent_events",
       "kind": "purpose"
     },
     {
-      "query": "Help me read recent live events for one console; both products answer unsupported today",
+      "query": "Help me read recent live events for one console; both products answer unsupported (Network and Protect) through Fabric today: resolves host/site, reports valid choices for unknown",
       "expected": "read_recent_events",
       "kind": "operation"
     },
@@ -6742,22 +6945,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to reboot a Protect device once. Camera recording and live view are interrupted while it",
+      "query": "I need to reboot a Protect device once. Camera recording and live view are interrupted while it restarts. No automatic retry; a timeout means outcome unknown, read back before retrying",
       "expected": "reboot_protect_device",
       "kind": "purpose"
     },
     {
-      "query": "Help me reboot a Protect device once. Camera recording and live view are interrupted while it",
+      "query": "Help me reboot a Protect device once. Camera recording and live view are interrupted while it restarts. No automatic retry; a timeout means outcome unknown, read back before retrying",
       "expected": "reboot_protect_device",
       "kind": "operation"
     },
     {
-      "query": "I need to reboot a UniFi OS console (POST /api/system/reboot)",
+      "query": "I need to ask Network to reboot the whole UniFi OS console, interrupting all applications, devices and clients; destructive, non-idempotent and never auto-retried. The Network proxy route",
       "expected": "reboot_unifi_os_console",
       "kind": "purpose"
     },
     {
-      "query": "Help me reboot a UniFi OS console (POST /api/system/reboot)",
+      "query": "Help me ask Network to reboot the whole UniFi OS console, interrupting all applications, devices and clients; destructive, non-idempotent and never auto-retried. The Network proxy route",
       "expected": "reboot_unifi_os_console",
       "kind": "operation"
     },
@@ -6832,12 +7035,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to remove a known client's fixed-IP (DHCP) reservation",
+      "query": "I need to remove a known client DHCP reservation. Its next lease renewal uses a pool address. Resolve a list_users record by MAC or _id; a missing MAC points to create_client_reservation.",
       "expected": "remove_client_fixed_ip",
       "kind": "purpose"
     },
     {
-      "query": "Help me remove a known client's fixed-IP (DHCP) reservation",
+      "query": "Help me remove a known client DHCP reservation. Its next lease renewal uses a pool address. Resolve a list_users record by MAC or _id; a missing MAC points to create_client_reservation.",
       "expected": "remove_client_fixed_ip",
       "kind": "operation"
     },
@@ -6902,12 +7105,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task (Network v2 route). Consequence: changes which rule matches",
+      "query": "I need to perform the qos rules reorder operation (Network v2 route). Consequence: changes which rule matches",
       "expected": "reorder_qos_rules",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task (Network v2 route). Consequence: changes which rule matches",
+      "query": "Help me perform the qos rules reorder operation (Network v2 route). Consequence: changes which rule matches",
       "expected": "reorder_qos_rules",
       "kind": "operation"
     },
@@ -7062,12 +7265,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to resume a suspended subscriber's service (POST .../subscribers/{id}/resume). Guarded",
+      "query": "I need to resume a subscriber (POST .../subscribers/{id}/resume); service is restored. Reads before writing, skips if not suspended, then verifies using a matching write response or a",
       "expected": "resume_carrier_subscriber",
       "kind": "purpose"
     },
     {
-      "query": "Help me resume a suspended subscriber's service (POST .../subscribers/{id}/resume). Guarded",
+      "query": "Help me resume a subscriber (POST .../subscribers/{id}/resume); service is restored. Reads before writing, skips if not suspended, then verifies using a matching write response or a",
       "expected": "resume_carrier_subscriber",
       "kind": "operation"
     },
@@ -7082,13 +7285,23 @@
       "kind": "operation"
     },
     {
-      "query": "I need to revoke a guest's portal authorization (the guest is disconnected)",
+      "query": "I need to revoke guest portal access immediately; the guest must pass the portal again. target_type=client (default) uses official UNAUTHORIZE_GUEST_ACCESS for a connected MAC or UUID, or",
       "expected": "revoke_guest_access",
       "kind": "purpose"
     },
     {
-      "query": "Help me revoke a guest's portal authorization (the guest is disconnected)",
+      "query": "Help me revoke guest portal access immediately; the guest must pass the portal again. target_type=client (default) uses official UNAUTHORIZE_GUEST_ACCESS for a connected MAC or UUID, or",
       "expected": "revoke_guest_access",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to revoke the personal WiFi password. Hotspot access remains and the guest may obtain another password",
+      "expected": "revoke_hotspot_guest_password",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me revoke the personal WiFi password. Hotspot access remains and the guest may obtain another password",
+      "expected": "revoke_hotspot_guest_password",
       "kind": "operation"
     },
     {
@@ -7172,12 +7385,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to set the ordering of ACL rules for a site",
+      "query": "I need to set the ACL rule order for a site. Send {\"orderedAclRuleIds\":[ids]}, starting from get_acl_rule_ordering and reading back to verify. Returns: the controller's response, verbatim",
       "expected": "set_acl_rule_ordering",
       "kind": "purpose"
     },
     {
-      "query": "Help me set the ordering of ACL rules for a site",
+      "query": "Help me set the ACL rule order for a site. Send {\"orderedAclRuleIds\":[ids]}, starting from get_acl_rule_ordering and reading back to verify. Returns: the controller's response, verbatim",
       "expected": "set_acl_rule_ordering",
       "kind": "operation"
     },
@@ -7232,32 +7445,32 @@
       "kind": "operation"
     },
     {
-      "query": "I need to override (or restore) the device type the controller detected for a client",
+      "query": "I need to override or restore a client's detected type through the Network v2 route. With override, PUT station/{mac}/fingerprint_override using required dev_id_override, mac (always set to",
       "expected": "set_client_fingerprint_override",
       "kind": "purpose"
     },
     {
-      "query": "Help me override (or restore) the device type the controller detected for a client",
+      "query": "Help me override or restore a client's detected type through the Network v2 route. With override, PUT station/{mac}/fingerprint_override using required dev_id_override, mac (always set to",
       "expected": "set_client_fingerprint_override",
       "kind": "operation"
     },
     {
-      "query": "I need to reserve a fixed IP (DHCP reservation) for a known client",
+      "query": "I need to reserve a fixed DHCP IP for a known client; it takes effect at next lease renewal. Resolve list_users record by MAC or _id (unknown MAC points to create_client_reservation).",
       "expected": "set_client_fixed_ip",
       "kind": "purpose"
     },
     {
-      "query": "Help me reserve a fixed IP (DHCP reservation) for a known client",
+      "query": "Help me reserve a fixed DHCP IP for a known client; it takes effect at next lease renewal. Resolve list_users record by MAC or _id (unknown MAC points to create_client_reservation).",
       "expected": "set_client_fixed_ip",
       "kind": "operation"
     },
     {
-      "query": "I need to set or remove the custom (AI-generated) icon of a client or a Matter node",
+      "query": "I need to set or remove the UI icon of a client or Matter node; connectivity is unaffected. With icon, PUT the object to the v2 ai-icon route. Returns the upstream body for PUT. Without",
       "expected": "set_client_icon",
       "kind": "purpose"
     },
     {
-      "query": "Help me set or remove the custom (AI-generated) icon of a client or a Matter node",
+      "query": "Help me set or remove the UI icon of a client or Matter node; connectivity is unaffected. With icon, PUT the object to the v2 ai-icon route. Returns the upstream body for PUT. Without",
       "expected": "set_client_icon",
       "kind": "operation"
     },
@@ -7342,12 +7555,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to request a remote unlock of a lock Protect 7.x manages under /locks (action=\"unlock\")",
+      "query": "I need to request remote unlock of a lock Protect 7.x manages under /locks. Consequence: this physically unlocks the door, allowing entry until it relocks. Only action=\"unlock\" is supported",
       "expected": "set_door_lock_state",
       "kind": "purpose"
     },
     {
-      "query": "Help me request a remote unlock of a lock Protect 7.x manages under /locks (action=\"unlock\")",
+      "query": "Help me request remote unlock of a lock Protect 7.x manages under /locks. Consequence: this physically unlocks the door, allowing entry until it relocks. Only action=\"unlock\" is supported",
       "expected": "set_door_lock_state",
       "kind": "operation"
     },
@@ -7372,12 +7585,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to set the ordering of firewall policies within one source/destination zone pair",
+      "query": "I need to replace user-defined firewall policy order for one source/destination zone pair. Start with get_firewall_policy_ordering for the same pair, reorder and send",
       "expected": "set_firewall_policy_ordering",
       "kind": "purpose"
     },
     {
-      "query": "Help me set the ordering of firewall policies within one source/destination zone pair",
+      "query": "Help me replace user-defined firewall policy order for one source/destination zone pair. Start with get_firewall_policy_ordering for the same pair, reorder and send",
       "expected": "set_firewall_policy_ordering",
       "kind": "operation"
     },
@@ -7562,12 +7775,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task. Consequence: may interrupt service on selected AP",
+      "query": "I need to perform the spectrum scan start operation. Consequence: may interrupt service on selected AP",
       "expected": "start_spectrum_scan",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task. Consequence: may interrupt service on selected AP",
+      "query": "Help me perform the spectrum scan start operation. Consequence: may interrupt service on selected AP",
       "expected": "start_spectrum_scan",
       "kind": "operation"
     },
@@ -7582,13 +7795,23 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task. Consequence: may interrupt radio service while scanning",
+      "query": "I need to perform the wifi quick scan start operation. Consequence: may interrupt radio service while scanning",
       "expected": "start_wifi_quick_scan",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task. Consequence: may interrupt radio service while scanning",
+      "query": "Help me perform the wifi quick scan start operation. Consequence: may interrupt radio service while scanning",
       "expected": "start_wifi_quick_scan",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to stop only the siren playing on a Protect speaker; leave other audio streams alone (POST /v1/speakers/{id}/stop-siren)",
+      "expected": "stop_speaker_siren",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me stop only the siren playing on a Protect speaker; leave other audio streams alone (POST /v1/speakers/{id}/stop-siren)",
+      "expected": "stop_speaker_siren",
       "kind": "operation"
     },
     {
@@ -7622,12 +7845,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to suspend a subscriber's service (POST .../subscribers/{id}/suspend). Guarded write",
+      "query": "I need to suspend a subscriber (POST .../subscribers/{id}/suspend); service stops until resume_carrier_subscriber. Optional reason is sent as {reason} and recorded on the subscriber. Reads",
       "expected": "suspend_carrier_subscriber",
       "kind": "purpose"
     },
     {
-      "query": "Help me suspend a subscriber's service (POST .../subscribers/{id}/suspend). Guarded write",
+      "query": "Help me suspend a subscriber (POST .../subscribers/{id}/suspend); service stops until resume_carrier_subscriber. Optional reason is sent as {reason} and recorded on the subscriber. Reads",
       "expected": "suspend_carrier_subscriber",
       "kind": "operation"
     },
@@ -7702,12 +7925,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to unadopt and remove a Protect device from management. This deletes its managed-device",
+      "query": "I need to remove a Protect device from management. This deletes its managed configuration and interrupts recording; cameras stop recording. Undo requires re-adoption and reconfiguration.",
       "expected": "unadopt_protect_device",
       "kind": "purpose"
     },
     {
-      "query": "Help me unadopt and remove a Protect device from management. This deletes its managed-device",
+      "query": "Help me remove a Protect device from management. This deletes its managed configuration and interrupts recording; cameras stop recording. Undo requires re-adoption and reconfiguration.",
       "expected": "unadopt_protect_device",
       "kind": "operation"
     },
@@ -7732,22 +7955,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to update an existing ACL rule by ID",
+      "query": "I need to update an ACL rule by ID with full rule body. Required: action ALLOW/BLOCK, enabled, name and type; MAC additionally needs networkIdFilter. Other fields include description",
       "expected": "update_acl_rule",
       "kind": "purpose"
     },
     {
-      "query": "Help me update an existing ACL rule by ID",
+      "query": "Help me update an ACL rule by ID with full rule body. Required: action ALLOW/BLOCK, enabled, name and type; MAC additionally needs networkIdFilter. Other fields include description",
       "expected": "update_acl_rule",
       "kind": "operation"
     },
     {
-      "query": "I need to this task settings (PATCH /v1/alarm-hubs/{id}) with read-before/no-op/read-after",
+      "query": "I need to modify alarm hub settings (PATCH /v1/alarm-hubs/{id}) with read-before/no-op/read-after",
       "expected": "update_alarm_hub",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task settings (PATCH /v1/alarm-hubs/{id}) with read-before/no-op/read-after",
+      "query": "Help me modify alarm hub settings (PATCH /v1/alarm-hubs/{id}) with read-before/no-op/read-after",
       "expected": "update_alarm_hub",
       "kind": "operation"
     },
@@ -7762,82 +7985,82 @@
       "kind": "operation"
     },
     {
-      "query": "I need to update an arm profile (PATCH /v1/arm-profiles/{id}) with read-before/no-op/read-after",
+      "query": "I need to pATCH /v1/arm-profiles/{id} in local Alarm Manager mode. In settings, schedules is a list of {start,end}, both cron expressions. Reads before and after; matching sent leaves yield",
       "expected": "update_arm_profile",
       "kind": "purpose"
     },
     {
-      "query": "Help me update an arm profile (PATCH /v1/arm-profiles/{id}) with read-before/no-op/read-after",
+      "query": "Help me pATCH /v1/arm-profiles/{id} in local Alarm Manager mode. In settings, schedules is a list of {start,end}, both cron expressions. Reads before and after; matching sent leaves yield",
       "expected": "update_arm_profile",
       "kind": "operation"
     },
     {
-      "query": "I need to select the active arm profile (PATCH /v1/arm-profiles/settings)",
+      "query": "I need to select the active local Alarm Manager profile by PATCH /v1/arm-profiles/settings with required armProfileId. arm_profile_id must occur in list_arm_profiles; unknown ids fail",
       "expected": "update_arm_profile_settings",
       "kind": "purpose"
     },
     {
-      "query": "Help me select the active arm profile (PATCH /v1/arm-profiles/settings)",
+      "query": "Help me select the active local Alarm Manager profile by PATCH /v1/arm-profiles/settings with required armProfileId. arm_profile_id must occur in list_arm_profiles; unknown ids fail",
       "expected": "update_arm_profile_settings",
       "kind": "operation"
     },
     {
-      "query": "I need to update a BGP configuration (Network v2 route). Consequence: changes routing",
+      "query": "I need to update v2 BGP configuration, changing routing. Resolve config_id in /bgp/config/all; unknown ids fail with valid ids. Merge supplied leaves, POST the whole record to /bgp/config",
       "expected": "update_bgp_config",
       "kind": "purpose"
     },
     {
-      "query": "Help me update a BGP configuration (Network v2 route). Consequence: changes routing",
+      "query": "Help me update v2 BGP configuration, changing routing. Resolve config_id in /bgp/config/all; unknown ids fail with valid ids. Merge supplied leaves, POST the whole record to /bgp/config",
       "expected": "update_bgp_config",
       "kind": "operation"
     },
     {
-      "query": "I need to this task settings (PATCH /v1/bridges/{id}) with read-before/no-op/read-after",
+      "query": "I need to modify bridge settings (PATCH /v1/bridges/{id}) with read-before/no-op/read-after",
       "expected": "update_bridge",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task settings (PATCH /v1/bridges/{id}) with read-before/no-op/read-after",
+      "query": "Help me modify bridge settings (PATCH /v1/bridges/{id}) with read-before/no-op/read-after",
       "expected": "update_bridge",
       "kind": "operation"
     },
     {
-      "query": "I need to update settings for a Protect camera (name, OSD, LED, LCD message, mic volume, video mode,",
+      "query": "I need to update settings for a Protect camera (name, OSD, LED, LCD message, mic volume, video mode, HDR, smart detection)",
       "expected": "update_camera",
       "kind": "purpose"
     },
     {
-      "query": "Help me update settings for a Protect camera (name, OSD, LED, LCD message, mic volume, video mode,",
+      "query": "Help me update settings for a Protect camera (name, OSD, LED, LCD message, mic volume, video mode, HDR, smart detection)",
       "expected": "update_camera",
       "kind": "operation"
     },
     {
-      "query": "I need to change camera recording, zones, image, IR, lux index, audio, motion detection and",
+      "query": "I need to change camera recording, zones, image, IR, lux index, audio, motion detection and tracking by read-merge-PATCH. Nested siblings remain; zone arrays replace in full, so include",
       "expected": "update_camera_private",
       "kind": "purpose"
     },
     {
-      "query": "Help me change camera recording, zones, image, IR, lux index, audio, motion detection and",
+      "query": "Help me change camera recording, zones, image, IR, lux index, audio, motion detection and tracking by read-merge-PATCH. Nested siblings remain; zone arrays replace in full, so include",
       "expected": "update_camera_private",
       "kind": "operation"
     },
     {
-      "query": "I need to update a camera's shortcuts (PATCH cameras/{camera_id}/shortcuts)",
+      "query": "I need to pATCH cameras/{camera_id}/shortcuts with a single-item array; the route has no shortcut id in its path. Reads the camera first. If body.id is found in its shortcuts, matching",
       "expected": "update_camera_shortcut",
       "kind": "purpose"
     },
     {
-      "query": "Help me update a camera's shortcuts (PATCH cameras/{camera_id}/shortcuts)",
+      "query": "Help me pATCH cameras/{camera_id}/shortcuts with a single-item array; the route has no shortcut id in its path. Reads the camera first. If body.id is found in its shortcuts, matching",
       "expected": "update_camera_shortcut",
       "kind": "operation"
     },
     {
-      "query": "I need to update a Carrier Fabric subscriber (PATCH .../subscribers/{id})",
+      "query": "I need to update a Carrier subscriber (PATCH .../subscribers/{id}). Partial update: provide at least one field; omitted fields stay unchanged. subscriber_number is 1\u201332 trimmed characters.",
       "expected": "update_carrier_subscriber",
       "kind": "purpose"
     },
     {
-      "query": "Help me update a Carrier Fabric subscriber (PATCH .../subscribers/{id})",
+      "query": "Help me update a Carrier subscriber (PATCH .../subscribers/{id}). Partial update: provide at least one field; omitted fields stay unchanged. subscriber_number is 1\u201332 trimmed characters.",
       "expected": "update_carrier_subscriber",
       "kind": "operation"
     },
@@ -7852,12 +8075,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to update a content-filtering profile (Network v2 route). Consequence: changes",
+      "query": "I need to update a v2 content-filtering profile, changing blocked web categories. Resolves filter_id in list_content_filters (unknown ids fail with valid ids), merges supplied leaves and",
       "expected": "update_content_filter",
       "kind": "purpose"
     },
     {
-      "query": "Help me update a content-filtering profile (Network v2 route). Consequence: changes",
+      "query": "Help me update a v2 content-filtering profile, changing blocked web categories. Resolves filter_id in list_content_filters (unknown ids fail with valid ids), merges supplied leaves and",
       "expected": "update_content_filter",
       "kind": "operation"
     },
@@ -7872,32 +8095,32 @@
       "kind": "operation"
     },
     {
-      "query": "I need to update selected AP radio fields while preserving the full radio_table and its order",
+      "query": "I need to update selected AP radio fields, preserving the full radio_table and order. Read stat/device by MAC, validate device radio capabilities, PUT the whole table to rest/device, then",
       "expected": "update_device_radio",
       "kind": "purpose"
     },
     {
-      "query": "Help me update selected AP radio fields while preserving the full radio_table and its order",
+      "query": "Help me update selected AP radio fields, preserving the full radio_table and order. Read stat/device by MAC, validate device radio capabilities, PUT the whole table to rest/device, then",
       "expected": "update_device_radio",
       "kind": "operation"
     },
     {
-      "query": "I need to update a device tag: rename it or add and remove member devices",
+      "query": "I need to update a device tag (rename or change member devices) via controller v2 PUT /proxy/network/v2/api/site/{site}/device-tags/{_id}. The Integration API has no update. tag may be a",
       "expected": "update_device_tag",
       "kind": "purpose"
     },
     {
-      "query": "Help me update a device tag: rename it or add and remove member devices",
+      "query": "Help me update a device tag (rename or change member devices) via controller v2 PUT /proxy/network/v2/api/site/{site}/device-tags/{_id}. The Integration API has no update. tag may be a",
       "expected": "update_device_tag",
       "kind": "operation"
     },
     {
-      "query": "I need to update a custom DHCP option by _id (Classic PUT rest/dhcpoption/{id})",
+      "query": "I need to update a Classic DHCP option by _id. Resolve option_id in list_dhcp_options first; unknown ids fail with valid ids. Pass changed fields such as name, code, type, width or signed",
       "expected": "update_dhcp_option",
       "kind": "purpose"
     },
     {
-      "query": "Help me update a custom DHCP option by _id (Classic PUT rest/dhcpoption/{id})",
+      "query": "Help me update a Classic DHCP option by _id. Resolve option_id in list_dhcp_options first; unknown ids fail with valid ids. Pass changed fields such as name, code, type, width or signed",
       "expected": "update_dhcp_option",
       "kind": "operation"
     },
@@ -7942,22 +8165,32 @@
       "kind": "operation"
     },
     {
-      "query": "I need to update an energy-saving policy (Network v2 route)",
+      "query": "I need to update a v2 energy-saving policy. Resolve policy_id from the list; unknown ids fail with valid ids. Merge supplied leaves into writable fields, omit controller metadata, PUT and",
       "expected": "update_energy_saving_policy",
       "kind": "purpose"
     },
     {
-      "query": "Help me update an energy-saving policy (Network v2 route)",
+      "query": "Help me update a v2 energy-saving policy. Resolve policy_id from the list; unknown ids fail with valid ids. Merge supplied leaves into writable fields, omit controller metadata, PUT and",
       "expected": "update_energy_saving_policy",
       "kind": "operation"
     },
     {
-      "query": "I need to full-replace a firewall policy by ID",
+      "query": "I need to pATCH /v1/external/arm-profiles/{id} for external mode on Protect 7.4.96+; 7.3.74 answers 404. Empty settings fail; omitted keys remain. Returns status:\"updated\", verified",
+      "expected": "update_external_arm_profile",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me pATCH /v1/external/arm-profiles/{id} for external mode on Protect 7.4.96+; 7.3.74 answers 404. Empty settings fail; omitted keys remain. Returns status:\"updated\", verified",
+      "expected": "update_external_arm_profile",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to full-replace a firewall policy by ID: get_firewall_policy, edit, send the entire object; omitted optional fields are cleared. Returns the replaced policy object verbatim (under",
       "expected": "update_firewall_policy",
       "kind": "purpose"
     },
     {
-      "query": "Help me full-replace a firewall policy by ID",
+      "query": "Help me full-replace a firewall policy by ID: get_firewall_policy, edit, send the entire object; omitted optional fields are cleared. Returns the replaced policy object verbatim (under",
       "expected": "update_firewall_policy",
       "kind": "operation"
     },
@@ -7972,12 +8205,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task settings (PATCH /v1/fobs/{id}) with read-before/no-op/read-after",
+      "query": "I need to modify fob settings (PATCH /v1/fobs/{id}) with read-before/no-op/read-after",
       "expected": "update_fob",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task settings (PATCH /v1/fobs/{id}) with read-before/no-op/read-after",
+      "query": "Help me modify fob settings (PATCH /v1/fobs/{id}) with read-before/no-op/read-after",
       "expected": "update_fob",
       "kind": "operation"
     },
@@ -8002,12 +8235,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to update a guest portal billing package by _id (Classic PUT rest/hotspotpackage/{id})",
+      "query": "I need to update a Classic guest portal billing package by _id. Resolve package_id in list_hotspot_packages first; unknown ids fail with valid ids. Send only fields to change; the stored",
       "expected": "update_hotspot_package",
       "kind": "purpose"
     },
     {
-      "query": "Help me update a guest portal billing package by _id (Classic PUT rest/hotspotpackage/{id})",
+      "query": "Help me update a Classic guest portal billing package by _id. Resolve package_id in list_hotspot_packages first; unknown ids fail with valid ids. Send only fields to change; the stored",
       "expected": "update_hotspot_package",
       "kind": "operation"
     },
@@ -8022,12 +8255,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to update an InnerSpace floor plan (PATCH .../api/project/plan/{planId})",
+      "query": "I need to update an InnerSpace floor plan (PATCH .../api/project/plan/{planId}). Reads current plan, merges fields recursively, writes the whole plan and reads back; documented integration",
       "expected": "update_innerspace_plan",
       "kind": "purpose"
     },
     {
-      "query": "Help me update an InnerSpace floor plan (PATCH .../api/project/plan/{planId})",
+      "query": "Help me update an InnerSpace floor plan (PATCH .../api/project/plan/{planId}). Reads current plan, merges fields recursively, writes the whole plan and reads back; documented integration",
       "expected": "update_innerspace_plan",
       "kind": "operation"
     },
@@ -8092,22 +8325,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task settings (PATCH /v1/link-stations/{id}) with read/no-op/read-after",
+      "query": "I need to modify link station settings (PATCH /v1/link-stations/{id}) with read/no-op/read-after",
       "expected": "update_link_station",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task settings (PATCH /v1/link-stations/{id}) with read/no-op/read-after",
+      "query": "Help me modify link station settings (PATCH /v1/link-stations/{id}) with read/no-op/read-after",
       "expected": "update_link_station",
       "kind": "operation"
     },
     {
-      "query": "I need to update a liveview on a Protect console",
+      "query": "I need to update a liveview on a Protect console (PATCH /v1/liveviews/{id}). The spec lists id, modelKey, name, isDefault, isGlobal, owner, layout, slots as required but this tool does not",
       "expected": "update_liveview",
       "kind": "purpose"
     },
     {
-      "query": "Help me update a liveview on a Protect console",
+      "query": "Help me update a liveview on a Protect console (PATCH /v1/liveviews/{id}). The spec lists id, modelKey, name, isDefault, isGlobal, owner, layout, slots as required but this tool does not",
       "expected": "update_liveview",
       "kind": "operation"
     },
@@ -8122,32 +8355,32 @@
       "kind": "operation"
     },
     {
-      "query": "I need to rename a UMR device (guarded write). WARNING: mutates live device config",
+      "query": "I need to rename a UMR device (guarded write; mutates live config). PUT /v1/mobility/workspaces/{workspaceID}/devices/{deviceID} with {\"name\": name} (1-32 chars). Guarded, in order",
       "expected": "update_mobility_device_name",
       "kind": "purpose"
     },
     {
-      "query": "Help me rename a UMR device (guarded write). WARNING: mutates live device config",
+      "query": "Help me rename a UMR device (guarded write; mutates live config). PUT /v1/mobility/workspaces/{workspaceID}/devices/{deviceID} with {\"name\": name} (1-32 chars). Guarded, in order",
       "expected": "update_mobility_device_name",
       "kind": "operation"
     },
     {
-      "query": "I need to update a UMR device's LAN / DHCP settings (guarded write). Mutates live config",
+      "query": "I need to update a UMR device's LAN/DHCP settings via PUT /v1/mobility/workspaces/{workspaceID}/devices/{deviceID}/network. Requires at least one change. Sends supplied fields",
       "expected": "update_mobility_device_network",
       "kind": "purpose"
     },
     {
-      "query": "Help me update a UMR device's LAN / DHCP settings (guarded write). Mutates live config",
+      "query": "Help me update a UMR device's LAN/DHCP settings via PUT /v1/mobility/workspaces/{workspaceID}/devices/{deviceID}/network. Requires at least one change. Sends supplied fields",
       "expected": "update_mobility_device_network",
       "kind": "operation"
     },
     {
-      "query": "I need to update a UMR device's WiFi SSID + password (guarded write). Mutates live config",
+      "query": "I need to update UMR Wi-Fi SSID and WPA2-PSK password with PUT .../devices/{deviceID}/wireless. Both required: SSID 1\u201332 characters, password 8\u201363 characters. family:mobility=deny refuses",
       "expected": "update_mobility_device_wireless",
       "kind": "purpose"
     },
     {
-      "query": "Help me update a UMR device's WiFi SSID + password (guarded write). Mutates live config",
+      "query": "Help me update UMR Wi-Fi SSID and WPA2-PSK password with PUT .../devices/{deviceID}/wireless. Both required: SSID 1\u201332 characters, password 8\u201363 characters. family:mobility=deny refuses",
       "expected": "update_mobility_device_wireless",
       "kind": "operation"
     },
@@ -8192,12 +8425,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to change NVR doorbell custom messages, insights, analytics and retention. Nested objects",
+      "query": "I need to change NVR doorbell messages, insights, analytics and retention by read-merge-PATCH (nested objects merge; arrays replace). DANGER: shortening retention can permanently delete",
       "expected": "update_nvr",
       "kind": "purpose"
     },
     {
-      "query": "Help me change NVR doorbell custom messages, insights, analytics and retention. Nested objects",
+      "query": "Help me change NVR doorbell messages, insights, analytics and retention by read-merge-PATCH (nested objects merge; arrays replace). DANGER: shortening retention can permanently delete",
       "expected": "update_nvr",
       "kind": "operation"
     },
@@ -8222,6 +8455,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to update a v2 port automation, changing which devices receive which profile on in-scope switch ports. Resolve automation_id in the list; unknown ids fail with valid ids. Merge",
+      "expected": "update_port_automation",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me update a v2 port automation, changing which devices receive which profile on in-scope switch ports. Resolve automation_id in the list; unknown ids fail with valid ids. Merge",
+      "expected": "update_port_automation",
+      "kind": "operation"
+    },
+    {
       "query": "I need to update a port forwarding rule by ID",
       "expected": "update_port_forward",
       "kind": "purpose"
@@ -8232,12 +8475,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to update a switch port profile by ID",
+      "query": "I need to update a switch port profile by ID. WARNING -- SHARED PROFILE, WIDE BLAST RADIUS: this edits a shared Ethernet Port Profile (Classic /rest/portconf), not one switch or port. One",
       "expected": "update_port_profile",
       "kind": "purpose"
     },
     {
-      "query": "Help me update a switch port profile by ID",
+      "query": "Help me update a switch port profile by ID. WARNING -- SHARED PROFILE, WIDE BLAST RADIUS: this edits a shared Ethernet Port Profile (Classic /rest/portconf), not one switch or port. One",
       "expected": "update_port_profile",
       "kind": "operation"
     },
@@ -8252,12 +8495,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to update a power-supervisor link (Network v2 route)",
+      "query": "I need to update a v2 power-supervisor link. Resolve link_id in the link list; unknown ids fail with valid ids. Merge supplied leaves into the stored record, PUT and read back. Empty",
       "expected": "update_power_supervisor_link",
       "kind": "purpose"
     },
     {
-      "query": "Help me update a power-supervisor link (Network v2 route)",
+      "query": "Help me update a v2 power-supervisor link. Resolve link_id in the link list; unknown ids fail with valid ids. Merge supplied leaves into the stored record, PUT and read back. Empty",
       "expected": "update_power_supervisor_link",
       "kind": "operation"
     },
@@ -8322,12 +8565,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to update settings of any Protect device type with read-back verification",
+      "query": "I need to update any Protect device type with read-back verification. bridge, camera, chime, light, linkstation, sensor, speaker and viewer use official PATCH /v1/{family}/{id}; aiport",
       "expected": "update_protect_device_settings",
       "kind": "purpose"
     },
     {
-      "query": "Help me update settings of any Protect device type with read-back verification",
+      "query": "Help me update any Protect device type with read-back verification. bridge, camera, chime, light, linkstation, sensor, speaker and viewer use official PATCH /v1/{family}/{id}; aiport",
       "expected": "update_protect_device_settings",
       "kind": "operation"
     },
@@ -8392,42 +8635,42 @@
       "kind": "operation"
     },
     {
-      "query": "I need to update a local RADIUS user account via v2 POST radius/users/batch_update",
+      "query": "I need to update a local RADIUS user via v2 batch_update. A changed x_password or vlan affects the next 802.1X/VPN authentication. Resolve account_id in the account list; unknown ids fail",
       "expected": "update_radius_account",
       "kind": "purpose"
     },
     {
-      "query": "Help me update a local RADIUS user account via v2 POST radius/users/batch_update",
+      "query": "Help me update a local RADIUS user via v2 batch_update. A changed x_password or vlan affects the next 802.1X/VPN authentication. Resolve account_id in the account list; unknown ids fail",
       "expected": "update_radius_account",
       "kind": "operation"
     },
     {
-      "query": "I need to update a RADIUS profile via Classic REST PUT rest/radiusprofile/{_id}",
+      "query": "I need to update a RADIUS profile via Classic REST PUT rest/radiusprofile/{_id} (the UI's route; the Integration API is GET-only)",
       "expected": "update_radius_profile",
       "kind": "purpose"
     },
     {
-      "query": "Help me update a RADIUS profile via Classic REST PUT rest/radiusprofile/{_id}",
+      "query": "Help me update a RADIUS profile via Classic REST PUT rest/radiusprofile/{_id} (the UI's route; the Integration API is GET-only)",
       "expected": "update_radius_profile",
       "kind": "operation"
     },
     {
-      "query": "I need to change fields of one Protect recognition group (read, write, then verify)",
+      "query": "I need to change one recognition group after draining list_recognition_groups. Unknown group_id fails and lists valid ids before writing. Empty changes fail before a request. Matching",
       "expected": "update_recognition_group",
       "kind": "purpose"
     },
     {
-      "query": "Help me change fields of one Protect recognition group (read, write, then verify)",
+      "query": "Help me change one recognition group after draining list_recognition_groups. Unknown group_id fails and lists valid ids before writing. Empty changes fail before a request. Matching",
       "expected": "update_recognition_group",
       "kind": "operation"
     },
     {
-      "query": "I need to this task settings (PATCH /v1/relays/{id}) with read-before/no-op/read-after",
+      "query": "I need to modify relay settings (PATCH /v1/relays/{id}) with read-before/no-op/read-after",
       "expected": "update_relay",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task settings (PATCH /v1/relays/{id}) with read-before/no-op/read-after",
+      "query": "Help me modify relay settings (PATCH /v1/relays/{id}) with read-before/no-op/read-after",
       "expected": "update_relay",
       "kind": "operation"
     },
@@ -8452,32 +8695,32 @@
       "kind": "operation"
     },
     {
-      "query": "I need to change sensor mount type and status light via read-merge-PATCH, preserving nested",
+      "query": "I need to change sensor mount type and status light by read-merge-PATCH, preserving nested siblings. Consequence: persistently changes the sensor's stored settings; mount type and status",
       "expected": "update_sensor_private",
       "kind": "purpose"
     },
     {
-      "query": "Help me change sensor mount type and status light via read-merge-PATCH, preserving nested",
+      "query": "Help me change sensor mount type and status light by read-merge-PATCH, preserving nested siblings. Consequence: persistently changes the sensor's stored settings; mount type and status",
       "expected": "update_sensor_private",
       "kind": "operation"
     },
     {
-      "query": "I need to update a controller setting group by key",
+      "query": "I need to update a Classic controller setting group. Read get_setting first for valid fields and enum values; the controller silently drops unrecognized leaves. payload may be a partial",
       "expected": "update_setting",
       "kind": "purpose"
     },
     {
-      "query": "Help me update a controller setting group by key",
+      "query": "Help me update a Classic controller setting group. Read get_setting first for valid fields and enum values; the controller silently drops unrecognized leaves. payload may be a partial",
       "expected": "update_setting",
       "kind": "operation"
     },
     {
-      "query": "I need to this task settings (PATCH /v1/sirens/{id}) with read-before/no-op/read-after",
+      "query": "I need to modify siren settings (PATCH /v1/sirens/{id}) with read-before/no-op/read-after",
       "expected": "update_siren",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task settings (PATCH /v1/sirens/{id}) with read-before/no-op/read-after",
+      "query": "Help me modify siren settings (PATCH /v1/sirens/{id}) with read-before/no-op/read-after",
       "expected": "update_siren",
       "kind": "operation"
     },
@@ -8492,12 +8735,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task settings (PATCH /v1/speakers/{id}) with read-before/no-op/read-after",
+      "query": "I need to modify speaker settings (PATCH /v1/speakers/{id}) with read-before/no-op/read-after",
       "expected": "update_speaker",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task settings (PATCH /v1/speakers/{id}) with read-before/no-op/read-after",
+      "query": "Help me modify speaker settings (PATCH /v1/speakers/{id}) with read-before/no-op/read-after",
       "expected": "update_speaker",
       "kind": "operation"
     },
@@ -8522,12 +8765,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to update a static DNS record (v2 PUT static-dns/{_id}, read-merge-write)",
+      "query": "I need to update a static DNS record with v2 PUT static-dns/{_id}, read-merge-write. Required: host, site, record_id and record. Resolve record_id in list_static_dns_records first; unknown",
       "expected": "update_static_dns_record",
       "kind": "purpose"
     },
     {
-      "query": "Help me update a static DNS record (v2 PUT static-dns/{_id}, read-merge-write)",
+      "query": "Help me update a static DNS record with v2 PUT static-dns/{_id}, read-merge-write. Required: host, site, record_id and record. Resolve record_id in list_static_dns_records first; unknown",
       "expected": "update_static_dns_record",
       "kind": "operation"
     },
@@ -8542,12 +8785,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to change selected switch ports' port_overrides by port_idx; keep all else as read",
+      "query": "I need to change selected switch port_overrides by port_idx. Read stat/device, merge requested fields, remove remove_ports entries to revert defaults, PUT the whole array once to",
       "expected": "update_switch_port_overrides",
       "kind": "purpose"
     },
     {
-      "query": "Help me change selected switch ports' port_overrides by port_idx; keep all else as read",
+      "query": "Help me change selected switch port_overrides by port_idx. Read stat/device, merge requested fields, remove remove_ports entries to revert defaults, PUT the whole array once to",
       "expected": "update_switch_port_overrides",
       "kind": "operation"
     },
@@ -8682,12 +8925,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to this task on one server (v2 PUT wireguard/{_id}/users/batch)",
+      "query": "I need to modify wireguard users via v2 PUT wireguard/{_id}/users/batch. Each users item needs _id from list_wireguard_users plus changes; unknown IDs list valid choices; empty changes fail",
       "expected": "update_wireguard_users",
       "kind": "purpose"
     },
     {
-      "query": "Help me this task on one server (v2 PUT wireguard/{_id}/users/batch)",
+      "query": "Help me modify wireguard users via v2 PUT wireguard/{_id}/users/batch. Each users item needs _id from list_wireguard_users plus changes; unknown IDs list valid choices; empty changes fail",
       "expected": "update_wireguard_users",
       "kind": "operation"
     },
@@ -8722,12 +8965,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to trigger a firmware upgrade on an adopted device",
+      "query": "I need to trigger a device firmware upgrade. The device reboots and is offline during installation. On an MC-LAG pair, check the peer is online first; this tool does not. Classic POST",
       "expected": "upgrade_device",
       "kind": "purpose"
     },
     {
-      "query": "Help me trigger a firmware upgrade on an adopted device",
+      "query": "Help me trigger a device firmware upgrade. The device reboots and is offline during installation. On an MC-LAG pair, check the peer is online first; this tool does not. Classic POST",
       "expected": "upgrade_device",
       "kind": "operation"
     },
@@ -8752,12 +8995,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to upload a Protect device asset file. WARNING: Uploads asset file to NVR storage",
+      "query": "I need to upload a Protect asset to NVR storage; an overwrite may be irreversible. POST /v1/files/{fileType} sends multipart field \"file\" from filename and file_content_base64, without JSON",
       "expected": "upload_protect_file",
       "kind": "purpose"
     },
     {
-      "query": "Help me upload a Protect device asset file. WARNING: Uploads asset file to NVR storage",
+      "query": "Help me upload a Protect asset to NVR storage; an overwrite may be irreversible. POST /v1/files/{fileType} sends multipart field \"file\" from filename and file_content_base64, without JSON",
       "expected": "upload_protect_file",
       "kind": "operation"
     },
@@ -8779,6 +9022,16 @@
     {
       "query": "Help me unlock a PIN-locked SIM card by sending its PIN",
       "expected": "verify_sim_pin",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to wake a wired client with a Wake-on-LAN packet (Network 11.1.47+). The packet can power on a machine with Wake-on-LAN enabled; there is no undo. It reaches only the same layer-2",
+      "expected": "wake_client",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me wake a wired client with a Wake-on-LAN packet (Network 11.1.47+). The packet can power on a machine with Wake-on-LAN enabled; there is no undo. It reaches only the same layer-2",
+      "expected": "wake_client",
       "kind": "operation"
     },
     {

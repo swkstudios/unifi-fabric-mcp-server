@@ -1,0 +1,358 @@
+{
+  "model": "claude-haiku-5-5",
+  "protocol_sha256": "0d8bad74633a691c99f4752af8e9754a9b346981827ffb941e8b333b83f08dd8",
+  "catalog_sha256": "fcd079bf7af785eff1e2d0082cff2f988bc9d6be0f8326ad23558b5acc00b88d",
+  "tasks_sha256": "4e18e9586e4d70c065d7321ef7d0a64dec8470547a876ce4182ff4e536cb17e0",
+  "modes": {
+    "search": {
+      "runs": [
+        {
+          "run": 1,
+          "results": {}
+        },
+        {
+          "run": 2,
+          "results": {}
+        },
+        {
+          "run": 3,
+          "results": {}
+        }
+      ]
+    },
+    "full": {
+      "runs": [
+        {
+          "run": 1,
+          "results": {
+            "added001": {
+              "tool": true,
+              "args": true,
+              "chose": "arm_external_arm_profile",
+              "error": null
+            },
+            "added002": {
+              "tool": true,
+              "args": true,
+              "chose": "create_external_arm_profile",
+              "error": null
+            },
+            "added003": {
+              "tool": true,
+              "args": false,
+              "chose": "create_port_automation",
+              "error": null
+            },
+            "added004": {
+              "tool": true,
+              "args": true,
+              "chose": "delete_external_arm_profile",
+              "error": null
+            },
+            "added005": {
+              "tool": true,
+              "args": true,
+              "chose": "delete_port_automation",
+              "error": null
+            },
+            "added006": {
+              "tool": true,
+              "args": true,
+              "chose": "diagnose_wifi",
+              "error": null
+            },
+            "added007": {
+              "tool": true,
+              "args": true,
+              "chose": "disarm_external_arm_profile",
+              "error": null
+            },
+            "added008": {
+              "tool": true,
+              "args": true,
+              "chose": "get_external_arm_profile",
+              "error": null
+            },
+            "added009": {
+              "tool": true,
+              "args": true,
+              "chose": "get_hotspot_guest_webhook_delivery",
+              "error": null
+            },
+            "added010": {
+              "tool": true,
+              "args": true,
+              "chose": "get_port_automation",
+              "error": null
+            },
+            "added011": {
+              "tool": true,
+              "args": true,
+              "chose": "list_external_arm_profiles",
+              "error": null
+            },
+            "added012": {
+              "tool": true,
+              "args": true,
+              "chose": "list_port_automations",
+              "error": null
+            },
+            "added013": {
+              "tool": true,
+              "args": true,
+              "chose": "stop_speaker_siren",
+              "error": null
+            },
+            "added014": {
+              "tool": true,
+              "args": false,
+              "chose": "update_external_arm_profile",
+              "error": null
+            },
+            "added015": {
+              "tool": true,
+              "args": false,
+              "chose": "update_port_automation",
+              "error": null
+            },
+            "added016": {
+              "tool": true,
+              "args": true,
+              "chose": "wake_client",
+              "error": null
+            },
+            "added017": {
+              "tool": true,
+              "args": true,
+              "chose": "create_stored_backup",
+              "error": null
+            }
+          }
+        },
+        {
+          "run": 2,
+          "results": {
+            "added001": {
+              "tool": true,
+              "args": true,
+              "chose": "arm_external_arm_profile",
+              "error": null
+            },
+            "added002": {
+              "tool": true,
+              "args": true,
+              "chose": "create_external_arm_profile",
+              "error": null
+            },
+            "added003": {
+              "tool": true,
+              "args": false,
+              "chose": "create_port_automation",
+              "error": null
+            },
+            "added004": {
+              "tool": true,
+              "args": true,
+              "chose": "delete_external_arm_profile",
+              "error": null
+            },
+            "added005": {
+              "tool": true,
+              "args": true,
+              "chose": "delete_port_automation",
+              "error": null
+            },
+            "added006": {
+              "tool": true,
+              "args": true,
+              "chose": "diagnose_wifi",
+              "error": null
+            },
+            "added007": {
+              "tool": true,
+              "args": true,
+              "chose": "disarm_external_arm_profile",
+              "error": null
+            },
+            "added008": {
+              "tool": true,
+              "args": true,
+              "chose": "get_external_arm_profile",
+              "error": null
+            },
+            "added009": {
+              "tool": true,
+              "args": true,
+              "chose": "get_hotspot_guest_webhook_delivery",
+              "error": null
+            },
+            "added010": {
+              "tool": true,
+              "args": true,
+              "chose": "get_port_automation",
+              "error": null
+            },
+            "added011": {
+              "tool": true,
+              "args": true,
+              "chose": "list_external_arm_profiles",
+              "error": null
+            },
+            "added012": {
+              "tool": true,
+              "args": true,
+              "chose": "list_port_automations",
+              "error": null
+            },
+            "added013": {
+              "tool": true,
+              "args": true,
+              "chose": "stop_speaker_siren",
+              "error": null
+            },
+            "added014": {
+              "tool": true,
+              "args": false,
+              "chose": "update_external_arm_profile",
+              "error": null
+            },
+            "added015": {
+              "tool": true,
+              "args": false,
+              "chose": "update_port_automation",
+              "error": null
+            },
+            "added016": {
+              "tool": true,
+              "args": true,
+              "chose": "wake_client",
+              "error": null
+            },
+            "added017": {
+              "tool": true,
+              "args": true,
+              "chose": "create_stored_backup",
+              "error": null
+            }
+          }
+        },
+        {
+          "run": 3,
+          "results": {
+            "added001": {
+              "tool": false,
+              "args": false,
+              "chose": "disarm_external_arm_profile",
+              "error": null
+            },
+            "added002": {
+              "tool": true,
+              "args": true,
+              "chose": "create_external_arm_profile",
+              "error": null
+            },
+            "added003": {
+              "tool": true,
+              "args": false,
+              "chose": "create_port_automation",
+              "error": null
+            },
+            "added004": {
+              "tool": true,
+              "args": true,
+              "chose": "delete_external_arm_profile",
+              "error": null
+            },
+            "added005": {
+              "tool": true,
+              "args": true,
+              "chose": "delete_port_automation",
+              "error": null
+            },
+            "added006": {
+              "tool": true,
+              "args": true,
+              "chose": "diagnose_wifi",
+              "error": null
+            },
+            "added007": {
+              "tool": true,
+              "args": true,
+              "chose": "disarm_external_arm_profile",
+              "error": null
+            },
+            "added008": {
+              "tool": true,
+              "args": true,
+              "chose": "get_external_arm_profile",
+              "error": null
+            },
+            "added009": {
+              "tool": true,
+              "args": true,
+              "chose": "get_hotspot_guest_webhook_delivery",
+              "error": null
+            },
+            "added010": {
+              "tool": true,
+              "args": true,
+              "chose": "get_port_automation",
+              "error": null
+            },
+            "added011": {
+              "tool": true,
+              "args": true,
+              "chose": "list_external_arm_profiles",
+              "error": null
+            },
+            "added012": {
+              "tool": true,
+              "args": true,
+              "chose": "list_port_automations",
+              "error": null
+            },
+            "added013": {
+              "tool": true,
+              "args": true,
+              "chose": "stop_speaker_siren",
+              "error": null
+            },
+            "added014": {
+              "tool": true,
+              "args": false,
+              "chose": "update_external_arm_profile",
+              "error": null
+            },
+            "added015": {
+              "tool": true,
+              "args": false,
+              "chose": "update_port_automation",
+              "error": null
+            },
+            "added016": {
+              "tool": true,
+              "args": true,
+              "chose": "wake_client",
+              "error": null
+            },
+            "added017": {
+              "tool": true,
+              "args": true,
+              "chose": "create_stored_backup",
+              "error": null
+            }
+          }
+        }
+      ]
+    }
+  },
+  "tokens_total": 1161041,
+  "tokens_by_mode": {
+    "search": 0,
+    "full": 1161041
+  },
+  "token_budget": 3000000,
+  "degraded": false,
+  "measurement_scope": "Full mode only; search runs contain no calls.",
+  "prompt_cost_evidence": "beta19_additions_after_prompt_costs.jsonl"
+}

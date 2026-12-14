@@ -4,6 +4,7 @@ floors with the bound-hit rate reported, never gated (V3-2)."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import random
@@ -13,21 +14,25 @@ import pytest
 
 import unifi_fabric.secret_scrub as product
 from tests import scrub_fuzz, scrub_oracle
+from tests.scrub_oracle import CORPUS_FIELDS, corpus_manifest_digest
 
-_CASES = json.loads((Path(__file__).parent / "scrub_spec_v2_cases.json").read_text())
+_CASES = scrub_oracle.reference_data()
 CAPTURED = _CASES["captured"]
 AT2_BOUND = _CASES["at2_bound"]
 EXACT_128 = _CASES["at1_exact128"]
 #: Read at import: the autouse hermetic-env fixture deletes UNIFI_* before each test.
 _EVIDENCE_DIR = os.environ.get("UNIFI_SCRUB_CORPUS_EVIDENCE")
 _AGGREGATE_REQUESTED = os.environ.get("UNIFI_SCRUB_CORPUS_AGGREGATE") == "1"
-#: corpus -> (seeds, cases per chunk, generator arguments, non-bound floors (rate, count)).
+#: corpus -> (seeds, cases per seed stream, generator arguments, non-bound floors).
+#: Floors are (rate, count); test_slow executes each slow stream in four batches.
 #: V3-2: these AGGREGATE coverage floors are the only gates derived from bound hits.
 CORPORA = {
     "fast": (range(36100, 36104), 600, {"max_depth": 7}, (0.50, 1000)),
     "shallow": (range(36200, 36204), 600, {"max_depth": 3, "chain_units": 5}, (0.90, 2160)),
     "slow": (range(72000, 72050), 4200, {"max_depth": 7}, (0.50, 0)),
 }
+
+SLOW_CORPUS_DIGEST = "7816b9dc032f3cab30b4a071cd00f57e4c330a15d8b33c957bb11b24fc82479a"
 
 PRESERVED = [(r"e\1\x301K!", ["K!"])]
 #: R-433 L-1 / ruling (c): the corpus cases judged by AT2 because a LATER G4 round (not
@@ -388,17 +393,64 @@ def test_token_decode_stdlib_equality():
         assert product._unit_char(token) == scrub_oracle.token_decode(token), ("G1", token)
 
 
-def run_chunk(corpus, seed):
+def test_oracle_reuse_changes_no_result():
+    """Issue 836: the oracle reuses only pure work, keyed by the complete input. The view
+    enumeration and the token decoder return what their uncached forms return, a different
+    text or token is a different key, and ``reference_spans`` gives the same spans whether
+    the views come from the reuse or are enumerated again."""
+    texts = [
+        "plain text",
+        r"a%41b&#66;\x43 and %2541 and &amp;amp;",
+        r"nested %2526%2523x41%253B " + "Key" + "0123456789012345",
+        "",
+    ]
+    for text in texts:
+        assert list(scrub_oracle.views(text)) == list(scrub_oracle._enumerate_views(text))
+        assert list(scrub_oracle.views(text)) == list(scrub_oracle.views(text))
+    assert list(scrub_oracle.views(texts[1])) != list(scrub_oracle.views(texts[0]))
+    for token in ("%41", "%u0041", "&amp;", "&nosuchentity;", r"\x41", r"\q", "%" + "41" * 12):
+        assert scrub_oracle._decode_cached(token) == scrub_oracle.token_decode(token)
+    secrets = ["Key" + "0123456789012345", "short"]
+    for text in texts + ["xx Key0123456789012345 short%41 yy"]:
+        first = scrub_oracle.reference_spans(text, secrets)
+        scrub_oracle._all_views.cache_clear()
+        assert scrub_oracle.reference_spans(text, secrets) == first
+
+
+def case_bytes(corpus, seed, index, text, secrets):
+    """Lossless Python-string identity, including raw surrogates versus astral characters."""
+    return (
+        repr((corpus, seed, index, text, tuple(secrets))).encode("utf-8", "surrogatepass") + b"\n"
+    )
+
+
+def run_chunk(corpus, seed, *, batch=None):
     """Every case of one chunk through :func:`check`; the bound-hit rate is REPORTED in the
     evidence JSON (per chunk), never gated here (V3-2). The later-round-bound exemptions
     (ruling (c)) are reported AND gated: the chunk's index list must equal
     :data:`LATER_ROUND_PINNED`."""
     _, count, generator, _ = CORPORA[corpus]
+    all_pinned = tuple(LATER_ROUND_PINNED.get((corpus, seed), ()))
+    assert all_pinned == tuple(sorted(set(all_pinned))) and all(
+        0 <= index < count for index in all_pinned
+    ), ("ruling (c): invalid pinned indices", corpus, seed, all_pinned)
+    start = 0
+    evidence_seed = seed
+    if batch is not None:
+        assert corpus == "slow" and batch in range(4)
+        count //= 4
+        start = batch * count
+        evidence_seed = seed * 4 + batch
     rng = random.Random(seed)  # noqa: S311
+    # Replay only generation, preserving every original (seed, index) case exactly.
+    for _ in range(start):
+        scrub_fuzz.case(rng, **generator)
+    case_hash = hashlib.sha256()
     positive = bounds = 0
     later: list[int] = []
-    for index in range(count):
+    for index in range(start, start + count):
         text, secrets = scrub_fuzz.case(rng, **generator)
+        case_hash.update(case_bytes(corpus, seed, index, text, secrets))
         try:
             hit, bound, exempt = check(text, secrets)
         except AssertionError as exc:
@@ -409,7 +461,10 @@ def run_chunk(corpus, seed):
             later.append(index)
     evidence = {
         "corpus": corpus,
-        "seed": seed,
+        "seed": evidence_seed,
+        "case_digest": case_hash.hexdigest(),
+        "source_seed": seed,
+        "start": start,
         "cases": count,
         "positive": positive,
         "bounds": bounds,
@@ -420,8 +475,8 @@ def run_chunk(corpus, seed):
     if directory := _EVIDENCE_DIR:
         destination = Path(directory)
         destination.mkdir(exist_ok=True)
-        (destination / f"{corpus}-{seed}.json").write_text(json.dumps(evidence))
-    pinned = list(LATER_ROUND_PINNED.get((corpus, seed), ()))
+        (destination / f"{corpus}-{evidence_seed}.json").write_text(json.dumps(evidence))
+    pinned = [i for i in all_pinned if start <= i < start + count]
     assert later == pinned, ("ruling (c): unpinned later-round-bound exemptions", evidence)
     return evidence
 
@@ -431,6 +486,8 @@ def gate_coverage(corpus, chunks):
     aggregate bound-hit rates) goes to the evidence directory."""
     rate, floor = CORPORA[corpus][3]
     cases = sum(chunk["cases"] for chunk in chunks)
+    if corpus == "slow":
+        assert cases == 210000, "slow corpus must contain exactly 210000 cases"
     bounds = sum(chunk["bounds"] for chunk in chunks)
     summary = {
         "corpus": corpus,
@@ -443,13 +500,20 @@ def gate_coverage(corpus, chunks):
         "later_round_bound": sum(len(c.get("later_round_bound", ())) for c in chunks),
         "chunks": [
             {
-                "seed": c["seed"],
+                **(
+                    {key: c[key] for key in CORPUS_FIELDS}
+                    if corpus == "slow"
+                    else {"seed": c["seed"]}
+                ),
                 "bounds": c["bounds"],
                 "bound_rate": round(c["bounds"] / c["cases"], 4),
             }
             for c in chunks
         ],
     }
+    if corpus == "slow":
+        summary["corpus_digest"] = corpus_manifest_digest(chunks)
+        assert summary["corpus_digest"] == SLOW_CORPUS_DIGEST, ("corpus identity", summary)
     if directory := _EVIDENCE_DIR:
         destination = Path(directory)
         destination.mkdir(exist_ok=True)
@@ -487,22 +551,23 @@ def test_shallow(chunk):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("chunk", range(50))
+@pytest.mark.parametrize("chunk", range(200))
 def test_slow(chunk):
-    run_chunk("slow", 72000 + chunk)
+    run_chunk("slow", 72000 + chunk // 4, batch=chunk % 4)
 
 
 @pytest.mark.slow
 def test_slow_coverage_floor():
-    """V3-2 for the 210,000-case corpus, aggregated from the 50 chunk evidence files: run
+    """V3-2 for the 210,000-case corpus, aggregated from the 200 batch evidence files: run
     after the chunks with UNIFI_SCRUB_CORPUS_AGGREGATE=1 and the same
     UNIFI_SCRUB_CORPUS_EVIDENCE directory."""
     if not _AGGREGATE_REQUESTED:
-        pytest.skip("aggregate step: UNIFI_SCRUB_CORPUS_AGGREGATE=1 after the 50 slow chunks")
+        pytest.skip("aggregate step: UNIFI_SCRUB_CORPUS_AGGREGATE=1 after the 200 slow batches")
     assert _EVIDENCE_DIR, "UNIFI_SCRUB_CORPUS_EVIDENCE names the chunk evidence directory"
     directory = Path(_EVIDENCE_DIR)
     chunks = [
-        json.loads((directory / f"slow-{seed}.json").read_text()) for seed in CORPORA["slow"][0]
+        json.loads((directory / f"slow-{seed}.json").read_text())
+        for seed in range(72000 * 4, 72050 * 4)
     ]
     gate_coverage("slow", chunks)
 

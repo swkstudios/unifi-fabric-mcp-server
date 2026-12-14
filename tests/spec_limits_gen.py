@@ -44,7 +44,13 @@ from urllib.parse import parse_qsl
 
 from tests import test_spec_conformance as sc
 
-TABLE_PATH = Path(__file__).resolve().parents[1] / "src" / "unifi_fabric" / "_spec_limits_table.py"
+TABLE_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "src"
+    / "unifi_fabric"
+    / "generated_api_facts"
+    / "_spec_limits_table.py"
+)
 
 #: These logical requested-count arguments have a positive local domain even though
 #: their upstream limit schemas permit zero. Preserve those upstream schema facts.
@@ -59,6 +65,7 @@ LOGICAL_PAGINATION_COUNT_ARGS = frozenset(
         "list_dpi_categories",
         "list_firewall_policies",
         "list_firewall_zones_proxy",
+        "list_hotspot_guests",
         "list_hotspot_vouchers",
         "list_integration_device_tags",
         "list_lags",
@@ -249,6 +256,11 @@ PROSE_LIMIT_DISPOSITIONS: dict[tuple[str, str], str] = {
     ("protect", "#/components/schemas/posTransactionRequest/properties/timestamp"): (
         "not a static limit: 'within the last 24 hours and no more than 5 minutes ahead of "
         "server time' is relative to the console's clock, which only the upstream knows"
+    ),
+    ("protect", "#/components/schemas/externalArmProfilePatch/properties/pin_code"): (
+        "not a static limit: 'a profile with at most one PIN; a profile with more is a "
+        "conflict' depends on how many PINs the stored profile already has, which only the "
+        "upstream knows; the value's own 4-6 digit limit is a keyword"
     ),
     ("protect", "POST /v1/alarm-hubs/{id}/outputs/{outputId}/trigger param outputId"): (
         "described: DESCRIBED_LIMITS"
@@ -548,7 +560,7 @@ def _request_body(req: sc.Request) -> Any:
 def _is_target_request(tool: str, request: sc.Request) -> bool:
     """Distinguish a tool's collection from shared host/site resolution reads."""
     # This Network collection is also the site's resolution route. Its own tool
-    # must retain the limits from network-11.0.97.json:10300 (GET /v1/sites).
+    # must retain the limits from network-11.1.61.json:10300 (GET /v1/sites).
     return not request.resolution or (
         tool == "list_local_sites"
         and request.method == "GET"

@@ -38,6 +38,8 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Iterator
+from importlib import import_module
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from typing import Any
 
@@ -55,29 +57,42 @@ CI_ONLY: dict[str, dict[str, str]] = {
     "ci.yml": {
         "classify": "requires GitHub event SHA contexts",
         "test-selected": "selected test path comes from the CI classifier",
+        "codeql-context": "reports the verified security run under the protected context",
+        "public-artifact-dry-run": "reports the signed proof under the protected context",
         "ci-required": "aggregates GitHub Actions needs results",
+        # The org ruleset global-ci requires this context on dev and main.
+        "ci": "requires the GitHub Actions CI aggregate",
         "test-prep": "fixes the shard count and computes the test selection for the shards",
         "test-shard": "one shard of the full suite (a matrix)",
         "test": "proves the shards and applies the coverage gate to their combined data",
-        "test-locked-prep": "fixes the shard count and computes the locked suite's selection",
-        "test-locked-shard": "one shard of the full suite in the exact locked environment",
-        "test-locked": "proves the locked shards and their one environment identity",
+        "install-proof": "fresh hash-checked install of the lock on LOCKED_PYTHON, pip check, "
+        "installed == lock and the full collection (classifier-chosen)",
         "scrub-oracle-prep": "fixes the scrub oracle's shard count",
         "scrub-oracle-shard": "one shard of the 210,000-case scrubber corpus (a matrix)",
         "scrub-oracle": "proves the scrub oracle's shards and gates the corpus coverage floor",
-        "gitleaks": "pinned secret-scanner binary over the full history",
+        "newest-dependencies-prep": "resolves and installs the newest supported dependency "
+        "versions once and collects their anchor for the shards",
+        "newest-dependencies-shard": "one shard of the full suite against the newest "
+        "supported dependency versions (a matrix)",
+        "newest-dependencies": "proves the newest-dependency shards and applies the coverage "
+        "gate to their combined data",
         "docker-build": "requires both container image halves (GitHub Actions needs results)",
         "docker-build-arm64": "native arm64 container image build on a hosted arm64 runner",
         "docker-build-amd64": "two-platform container image build and amd64 boot",
-        "divergence-gate": "compares remote branch lineage with a repository token",
+        "docker-image-candidate": "registry-backed transformed public image candidate",
         "notify-matrix": "failure notification",
         "ci-red-issue": "opens or updates a GitHub issue for a failed train, release or "
         "protected-branch run",
         "lint-public-language": "public repository text scan",
     },
-    "changelog-size.yml": {},
+    "ci-relabel.yml": {
+        "rerun": "re-runs the pull request CI through the Actions API (hosted, repository token)",
+    },
+    "codeql-advanced.yml": {
+        "analyze": "CodeQL analysis and SARIF upload require the scanner matrix and GitHub context",
+    },
     "codeql.yml": {
-        "analyze": "CodeQL analysis of the python and actions languages (a matrix)",
+        "analyze": "CodeQL analysis of the Python, Ruby and Actions languages (a matrix)",
     },
     "conformance.yml": {
         "conformance": "builds the locked MCP conformance suite and runs it against a live "
@@ -90,6 +105,7 @@ CI_ONLY: dict[str, dict[str, str]] = {
     },
     "dependabot-auto-merge.yml": {
         "dependabot-auto-merge": "approves and merges dependency updates with a repository token",
+        "reconcile-holds": "disarms held dependency PRs through the API with a repository token",
     },
     "docs-checks.yml": {
         "reference-report": "scheduled external reference report, never run for a pull request",
@@ -99,6 +115,10 @@ CI_ONLY: dict[str, dict[str, str]] = {
         "(about 13 minutes measured locally)",
         "linux-docker": "Docker install paths, run for a release or a protected manual run",
         "release-rehearsal": "hosted macOS install rehearsal, manual runs only",
+        "release-rehearsal-windows": "hosted Windows install rehearsal, manual runs only",
+    },
+    "homebrew-proof.yml": {
+        "macos-proof": "hosted macOS runner: brew audit, install and test of the formula",
     },
     "lint-public-language.yml": {"lint-public-language": "public repository text scan"},
     "public-artifact-dry-run.yml": {
@@ -108,14 +128,40 @@ CI_ONLY: dict[str, dict[str, str]] = {
         "20 shards and proof aggregate (22 CI jobs)",
         "public-retransform-check": "re-transforms the public tree in a second job and requires "
         "the digest the shards tested, with the repository token",
+        "release-evidence": "records the pull request run's public-suite proof for the release, "
+        "which reuses it; it needs the public-tests aggregate",
     },
 }
 
 #: The ci.yml jobs that stay in CI.
 CI_ONLY_JOBS = CI_ONLY["ci.yml"]
 
+#: The CI-only job whose outputs choose the path-selected jobs and fast-checks steps
+#: (``needs.classify.outputs.run``). A fast job may need it: the local run supplies every
+#: selectable job (``ci_classify_changes.SELECTABLE_JOBS``), so pre-push runs each check
+#: CI could select, whatever the change. Any other output of it stays unavailable.
+PLANNER = ("ci.yml", "classify")
+
 #: Steps of fast jobs that stay in CI, keyed by (workflow, job, step name).
 CI_ONLY_STEPS: dict[tuple[str, str, str], str] = {
+    ("ci.yml", "fast-checks", "Install gitleaks (pinned, checksum-verified)"): (
+        "pinned secret-scanner binary over the full history"
+    ),
+    ("ci.yml", "fast-checks", "Secret scan -- working tree (file scan)"): (
+        "pinned secret-scanner binary"
+    ),
+    ("ci.yml", "fast-checks", "Pinned .gitleaksignore entries resolve in this checkout"): (
+        "reads the full fetched history CI checks out; the test file also runs in the suite"
+    ),
+    ("ci.yml", "fast-checks", "Secret scan -- PR diff (changed commits only)"): (
+        "pinned secret-scanner binary over the pull request's commits"
+    ),
+    ("ci.yml", "fast-checks", "Secret scan -- full history"): (
+        "pinned secret-scanner binary over the full history"
+    ),
+    ("codeql.yml", "alert-ledger", "Fail if a recorded code fix is still flagged"): (
+        "reads the SARIF artifacts of this run's CodeQL analysis"
+    ),
     ("docs-checks.yml", "docs-checks", "External reference links"): (
         "requests every external documentation URL; a third-party outage is not a "
         "property of the commit"
@@ -242,6 +288,15 @@ class Strict(dict):
     def __init__(self, name: str, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.name = name
+
+
+def local_secrets() -> Strict:
+    """The ``secrets`` context of a local run: GitHub defines ``secrets.GITHUB_TOKEN`` for
+    every run, so a step may pass it on (the lane-gate public-tree check resolves issue refs
+    with it). Locally it is the caller's own GITHUB_TOKEN or GH_TOKEN, or empty; any other
+    secret stays unavailable and stops the run."""
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
+    return Strict("secrets", GITHUB_TOKEN=token)
 
 
 def strict(name: str, value: Any) -> Any:
@@ -541,9 +596,23 @@ def pull_request_workflows(directory: Path = WORKFLOWS) -> list[str]:
     for a pull request, by file name. One missing from ``CI_ONLY`` is an error."""
     if not (directory / "ci.yml").is_file():
         raise WorkflowError(f"{directory / 'ci.yml'} not found")
+    ci_wf = load_workflow(directory / "ci.yml")
+    called = {
+        job["uses"].removeprefix("./.github/workflows/")
+        for job in (ci_wf.get("jobs") or {}).values()
+        if isinstance(job, dict)
+        and isinstance(job.get("uses"), str)
+        and job["uses"].startswith("./.github/workflows/")
+    }
     names = ["ci.yml"]
     for path in sorted(directory.glob("*.yml")):
-        if path.name == "ci.yml" or not triggers(load_workflow(path)) & PULL_REQUEST_EVENTS:
+        if path.name == "ci.yml":
+            continue
+        wf_triggers = triggers(load_workflow(path))
+        if not (
+            wf_triggers & PULL_REQUEST_EVENTS
+            or (path.name in called and "workflow_call" in wf_triggers)
+        ):
             continue
         if path.name not in CI_ONLY:
             raise WorkflowError(
@@ -566,7 +635,7 @@ def fast_jobs(workflow: dict[str, Any], name: str = "ci.yml", full: bool = False
     """Every workflow job that runs locally, in an order that satisfies ``needs``."""
     jobs = workflow["jobs"]
     ci_only = ci_only_jobs(name, full)
-    names = [job for job in jobs if job not in ci_only]
+    names = [job for job in jobs if job not in ci_only and "uses" not in jobs[job]]
     ordered: list[str] = []
 
     def visit(name: str, chain: tuple[str, ...]) -> None:
@@ -580,6 +649,13 @@ def fast_jobs(workflow: dict[str, Any], name: str = "ci.yml", full: bool = False
             if full and name == FULL_SUITE_JOB:
                 continue
             if need in ci_only:
+                # The planner's selection is simulated (PLANNER); a job that runs whatever
+                # its needs concluded (a status function in its if) sees a CI-only need as
+                # skipped. Anything else would run against outputs no local job produced.
+                if (need == PLANNER[1] and _is_planner_workflow(jobs)) or uses_status_function(
+                    jobs[name].get("if")
+                ):
+                    continue
                 raise WorkflowError(f"fast job {name} needs CI-only job {need}")
             visit(need, (*chain, name))
         ordered.append(name)
@@ -587,6 +663,21 @@ def fast_jobs(workflow: dict[str, Any], name: str = "ci.yml", full: bool = False
     for job in names:
         visit(job, ())
     return ordered
+
+
+def _is_planner_workflow(jobs: dict[str, Any]) -> bool:
+    """ci.yml's planner: the job named PLANNER with a ``run`` output."""
+    planner = jobs.get(PLANNER[1])
+    return isinstance(planner, dict) and "run" in (planner.get("outputs") or {})
+
+
+def simulated_need(workflow: dict[str, Any], name: str, need: str) -> dict[str, Any]:
+    """The ``needs`` entry the local run gives a fast job for a CI-only job it needs."""
+    if (name, need) == PLANNER and _is_planner_workflow(workflow["jobs"]):
+        selectable = list(_classifier().SELECTABLE_JOBS)
+        outputs = Strict(f"needs.{need}.outputs", run=json.dumps(selectable))
+        return {"result": "success", "outputs": outputs}
+    return {"result": "skipped", "outputs": Strict(f"needs.{need}.outputs")}
 
 
 def _needs(job: dict[str, Any]) -> list[str]:
@@ -614,7 +705,8 @@ def fast_job_steps(
             raise WorkflowError(f"{name} fast job {job_name} uses {sorted(unsupported)}")
         for step in job.get("steps", []):
             action = str(step.get("uses", ""))
-            if action.startswith("./") and action not in SETUP_ACTIONS:
+            ci_only_step = (name, job_name, step.get("name")) in CI_ONLY_STEPS
+            if action.startswith("./") and action not in SETUP_ACTIONS and not ci_only_step:
                 raise WorkflowError(f"{name} fast job {job_name} uses local action {action}")
             if "run" not in step or step.get("name") in SETUP_STEPS:
                 continue
@@ -727,6 +819,9 @@ def pull_request_event(
             "base": {"sha": base, "ref": base_ref, "repo": repo},
             "head": {"sha": head, "ref": head_ref, "repo": repo},
             "labels": [{"name": label} for label in labels],
+            "number": 0,
+            # The local run judges a commit that is ready for review, never a draft.
+            "draft": False,
         },
     }
 
@@ -788,6 +883,7 @@ def run(
     workflows: Path = WORKFLOWS,
     execute: bool = True,
     full: bool = False,
+    selection: bool = False,
     workers: str | None = None,
     out: Callable[[str], None] = lambda line: print(line, flush=True),
 ) -> list[tuple[str, str, str, bool]]:
@@ -812,7 +908,11 @@ def run(
             "github",
             {
                 "event_name": "pull_request",
+                "ref": f"refs/pull/{event['pull_request']['number']}/merge",
                 "event": event,
+                # No merge commit locally: the commit under test is the head being pushed.
+                "sha": head,
+                "token": "",  # no repository token locally: steps that read the API fall back
                 "repository": repository,
                 "base_ref": base_ref,
                 "head_ref": head_ref,
@@ -820,6 +920,7 @@ def run(
             },
         )
         records: list[tuple[str, str, str, bool]] = []
+        covered: set[str] = set()
         common: dict[str, Any] = {
             "github": github,
             "event_path": event_path,
@@ -831,28 +932,80 @@ def run(
             "execute": execute,
             "workers": workers,
             "out": out,
+            "covered": covered,
         }
         for name in names:
             records += _run_workflow(workflows / name, work=work / Path(name).stem, **common)
-        _run_guards(execute=execute, venv=venv, out=out)
+        extra = tuple(selected_tests(_classifier().changed_paths(base, head))) if selection else ()
+        _run_guards(execute=execute, venv=venv, out=out, extra=extra, covered=frozenset(covered))
         if full:
             # Last, so every fast check has passed before the long run starts.
             records += _run_workflow(workflows / "ci.yml", work=work / "full", only=True, **common)
         return records
 
 
-def _run_guards(*, execute: bool, venv: Path, out: Callable[[str], None]) -> None:
-    guards = [ROOT / guard for guard in PREPUSH_GUARDS]
+def _classifier():
+    """The classifier, for the selection and the planner's selectable jobs; standalone
+    docs-contract readers do not need it. Loaded from beside this file when this module was
+    itself loaded by path (``scripts/`` not on ``sys.path``)."""
+    name = f"{__package__}.ci_classify_changes" if __package__ else "ci_classify_changes"
+    try:
+        return import_module(name)
+    except ModuleNotFoundError as exc:
+        if exc.name != name:
+            raise
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = spec_from_file_location(name, Path(__file__).with_name("ci_classify_changes.py"))
+    if spec is None or spec.loader is None:
+        raise WorkflowError("scripts/ci_classify_changes.py cannot be loaded")
+    module = module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def selected_tests(paths: list[str], *, root: Path = ROOT) -> list[str]:
+    """Shared contracts plus every test naming a changed source module.
+
+    The classifier owns the common list and test corpus. Unlike CI escalation to a full
+    suite, local prepush always runs these targeted contracts on shared-source changes.
+    """
+    classifier = _classifier()
+    selected = {*classifier.COMMON_SELECTED_TESTS, "tests/test_discovery_properties.py"}
+    index = classifier.TestIndex(root)
+    for path in paths:
+        if path.startswith("src/") and path.endswith(".py"):
+            selected.update(index.naming(path))
+            stem = Path(path).stem
+            if stem != "__init__":
+                token = re.compile(r"(?<![\w])" + re.escape(stem) + r"(?![\w])")
+                selected.update(name for name, text in index.texts().items() if token.search(text))
+    return sorted(name for name in selected if (root / name).is_file())
+
+
+def _run_guards(
+    *,
+    execute: bool,
+    venv: Path,
+    out: Callable[[str], None],
+    extra: tuple[str, ...] = (),
+    covered: frozenset[str] = frozenset(),
+) -> None:
+    names = tuple(name for name in dict.fromkeys((*PREPUSH_GUARDS, *extra)) if name not in covered)
+    guards = [ROOT / guard for guard in names]
     if guards:
-        out(f"== guards: {' '.join(PREPUSH_GUARDS)}")
+        out(f"== guards: {' '.join(names)}")
         missing = [str(guard) for guard in guards if not guard.is_file()]
         if missing:
             raise WorkflowError(f"pre-push guard not found: {', '.join(missing)}")
         if execute:
-            command = [str(venv / "bin" / "python"), *GUARD_PYTEST, *PREPUSH_GUARDS]
-            code = subprocess.call(command, cwd=ROOT)
+            command = [str(venv / "bin" / "python"), *GUARD_PYTEST, *names]
+            # The fallback must run even when PYTEST_ADDOPTS filtered the workflow step.
+            env = {key: value for key, value in os.environ.items() if key != "PYTEST_ADDOPTS"}
+            code = subprocess.call(command, cwd=ROOT, env=env)
             if code != 0:
-                raise StepFailed("guards", " ".join(PREPUSH_GUARDS), code)
+                raise StepFailed("guards", " ".join(names), code)
 
 
 def _run_workflow(
@@ -869,6 +1022,7 @@ def _run_workflow(
     execute: bool,
     workers: str | None,
     out: Callable[[str], None],
+    covered: set[str],
     only: bool = False,
 ) -> list[tuple[str, str, str, bool]]:
     """Run one workflow's fast jobs; with ``only``, ci.yml's FULL_SUITE_JOB alone."""
@@ -889,6 +1043,12 @@ def _run_workflow(
     )
     records: list[tuple[str, str, str, bool]] = []
     jobs = [FULL_SUITE_JOB] if full else fast_jobs(workflow, wf)
+    if not full:
+        ci_only = ci_only_jobs(wf)
+        for name in jobs:
+            for need in _needs(workflow["jobs"][name]):
+                if need in ci_only and need not in needs:
+                    needs[need] = simulated_need(workflow, wf, need)
     if full:
         out(f"prepush: --full: the {FULL_SUITE_JOB} job from {wf} (advisory, never instead of CI)")
     else:
@@ -904,8 +1064,9 @@ def _run_workflow(
             "env": env,
             "needs": {need: needs[need] for need in _needs(job)},
             "steps": {},
-            "inputs": Strict("inputs"),
+            "inputs": Strict("inputs", sq_candidate=False),
             "vars": Strict("vars"),
+            "secrets": local_secrets(),
         }
         for key, value in (workflow.get("env") or {}).items():
             env[key] = substitute(str(value), context)
@@ -982,12 +1143,12 @@ def _run_workflow(
                 **env,
                 **step_env,
                 "CI": "true",
-                "GITHUB_ACTIONS": "true",
                 "GITHUB_EVENT_NAME": "pull_request",
                 "GITHUB_EVENT_PATH": str(event_path),
                 "GITHUB_REPOSITORY": repository,
                 "GITHUB_BASE_REF": base_ref,
                 "GITHUB_HEAD_REF": head_ref,
+                "GITHUB_SHA": github["sha"],
                 "GITHUB_WORKSPACE": str(ROOT),
                 "GITHUB_OUTPUT": str(output_file),
                 "GITHUB_PATH": str(path_file),
@@ -1006,9 +1167,17 @@ def _run_workflow(
                 added = [p for p in path_file.read_text().splitlines() if p]
                 path_entries = [*reversed(added), *path_entries]
             job_env.update(_parse_key_values(env_file))
+            step_outputs = _parse_key_values(output_file)
+            if (wf, name, step.get("id")) == ("ci.yml", "docs-contract", "docs-contract-tests"):
+                # Pytest credits only files whose collected nodes all passed.
+                lines = output_file.read_text().splitlines() if output_file.exists() else []
+                if len(lines) == 1 and lines[0].startswith("tested_files="):
+                    reported = lines[0].removeprefix("tested_files=").split()
+                    if len(reported) == len(set(reported)) and set(reported) <= set(DOCS_CONTRACT):
+                        covered.update(reported)
             if "id" in step:
                 context["steps"][step["id"]] = {
-                    "outputs": _parse_key_values(output_file),
+                    "outputs": step_outputs,
                     "outcome": "success",
                     "conclusion": "success",
                 }
@@ -1025,8 +1194,34 @@ def _run_workflow(
 
 
 def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) == 2 and args[0] == "--verify-docs-contract-report":
+        try:
+            lines = Path(args[1]).read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        if len(lines) != 1 or not lines[0].startswith("tested_files="):
+            print("docs-contract: incomplete or malformed passing results", file=sys.stderr)
+            return 1
+        reported = lines[0].removeprefix("tested_files=").split()
+        if len(reported) != len(set(reported)) or not set(reported) <= set(DOCS_CONTRACT):
+            print("docs-contract: incomplete or malformed passing results", file=sys.stderr)
+            return 1
+        return 0
+    if (sys.argv[1:] if argv is None else argv) == ["--verify-docs-contract"]:
+        reported = os.environ.get("TESTED_FILES", "").split()
+        expected = set(DOCS_CONTRACT)
+        if (
+            len(reported) != len(set(reported))
+            or set(reported) != expected
+            or any(not (ROOT / name).is_file() for name in expected)
+        ):
+            print("docs-contract: incomplete or malformed passing results", file=sys.stderr)
+            return 1
+        return 0
     if (sys.argv[1:] if argv is None else argv) == ["--docs-contract"]:
-        print("\n".join(docs_contract()))
+        for name in docs_contract():
+            print(name)
         return 0
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", required=True, help="base branch commit (the PR base)")
@@ -1074,6 +1269,7 @@ def main(argv: list[str] | None = None) -> int:
             labels=[label.strip() for label in args.labels.split(",") if label.strip()],
             venv=venv,
             full=args.full,
+            selection=False,
             workers=workers,
         )
     except (WorkflowError, StepFailed) as exc:

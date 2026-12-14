@@ -244,7 +244,9 @@ class TestCacheHints:
         srv = _reload(monkeypatch)
         result = self._modern_tools_list(srv)
         assert result["ttlMs"] == 300_000
-        assert result["cacheScope"] == "public"
+        # The scope is private (this test keeps its name): tools/list is filtered by the
+        # request's policy headers, so it is never shared between callers.
+        assert result["cacheScope"] == "private"
         assert len(result["tools"]) == _advertised_count(srv)
         titles = {t["name"]: t.get("title") for t in result["tools"]}
         assert set(titles) == META_TOOLS

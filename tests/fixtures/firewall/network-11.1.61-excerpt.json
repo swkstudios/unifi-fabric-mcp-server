@@ -1,0 +1,231 @@
+{
+  "components": {
+    "schemas": {
+      "Firewall policy domain filter": {
+        "discriminator": {
+          "mapping": {
+            "DOMAINS": "#/components/schemas/IntegrationFirewallPolicySpecificDomainFilterDto"
+          },
+          "propertyName": "type"
+        },
+        "properties": {
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "Firewall policy port filter": {
+        "description": "Defines rules for matching traffic by port.",
+        "discriminator": {
+          "mapping": {
+            "PORTS": "#/components/schemas/IntegrationFirewallPolicyPortValueFilterDto",
+            "TRAFFIC_MATCHING_LIST": "#/components/schemas/IntegrationFirewallPolicyPortReferenceFilterDto"
+          },
+          "propertyName": "type"
+        },
+        "properties": {
+          "matchOpposite": {
+            "description": "Match on all ports except the specified ones.",
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "matchOpposite",
+          "type"
+        ],
+        "type": "object"
+      },
+      "Firewall policy source traffic filter": {
+        "discriminator": {
+          "mapping": {
+            "DOMAIN": "#/components/schemas/IntegrationFirewallPolicySourceDomainFilterDto",
+            "IPV6_IID": "#/components/schemas/IntegrationFirewallPolicySourceIpv6IidFilterDto",
+            "IP_ADDRESS": "#/components/schemas/IntegrationFirewallPolicySourceIpAddressFilterDto",
+            "MAC_ADDRESS": "#/components/schemas/IntegrationFirewallPolicySourceMacAddressFilterDto",
+            "NETWORK": "#/components/schemas/IntegrationFirewallPolicySourceNetworkFilterDto",
+            "PORT": "#/components/schemas/IntegrationFirewallPolicySourcePortFilterDto",
+            "REGION": "#/components/schemas/IntegrationFirewallPolicySourceRegionFilterDto",
+            "SITE_TO_SITE_VPN_TUNNEL": "#/components/schemas/IntegrationFirewallPolicySourceSiteToSiteVpnTunnelFilterDto",
+            "VPN_SERVER": "#/components/schemas/IntegrationFirewallPolicySourceVpnServerFilterDto"
+          },
+          "propertyName": "type"
+        },
+        "properties": {
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "IntegrationFirewallPolicySourceDomainFilterDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Firewall policy source traffic filter"
+          },
+          {
+            "properties": {
+              "domainFilter": {
+                "$ref": "#/components/schemas/Firewall policy domain filter",
+                "description": "Match source traffic by domains."
+              },
+              "portFilter": {
+                "$ref": "#/components/schemas/Firewall policy port filter",
+                "description": "Match source traffic additionally by ports. If null, match all ports."
+              }
+            },
+            "type": "object"
+          }
+        ],
+        "required": [
+          "domainFilter"
+        ]
+      },
+      "IntegrationFirewallPolicySpecificDomainFilterDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Firewall policy domain filter"
+          },
+          {
+            "properties": {
+              "domains": {
+                "description": "List of domains to match. Domains are compared case-insensitively, so entries that differ only in case are rejected as duplicates.",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10000,
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              }
+            },
+            "type": "object"
+          }
+        ],
+        "required": [
+          "domains"
+        ]
+      },
+      "Network reference detail": {
+        "properties": {
+          "referenceId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "referenceId"
+        ],
+        "type": "object"
+      },
+      "Network reference resource": {
+        "properties": {
+          "referenceCount": {
+            "description": "Number of references of this type",
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "references": {
+            "description": "List of references, present only if resourceType has API model defined",
+            "items": {
+              "$ref": "#/components/schemas/Network reference detail"
+            },
+            "type": "array"
+          },
+          "resourceType": {
+            "enum": [
+              "CLIENT",
+              "DEVICE",
+              "STATIC_ROUTE",
+              "OSPF_ROUTE",
+              "NEXT_AI",
+              "WIFI",
+              "NAT_RULE",
+              "SD_WAN",
+              "WAN"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "referenceCount",
+          "resourceType"
+        ],
+        "type": "object"
+      },
+      "Network references": {
+        "properties": {
+          "referenceResources": {
+            "description": "List of network reference resources",
+            "items": {
+              "$ref": "#/components/schemas/Network reference resource"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "referenceResources"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "",
+    "license": {},
+    "title": "UniFi Network API",
+    "version": "11.1.61"
+  },
+  "paths": {
+    "/v1/sites/{siteId}/networks/{networkId}/references": {
+      "get": {
+        "description": "Retrieve references to a specific network.",
+        "operationId": "getNetworkReferences",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "networkId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "siteId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Network references"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Get Network References",
+        "tags": [
+          "Networks"
+        ]
+      }
+    }
+  }
+}

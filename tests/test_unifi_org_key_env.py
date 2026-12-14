@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from pydantic_settings.exceptions import SettingsError
 
 from unifi_fabric.config import Settings
 
@@ -34,11 +35,29 @@ _ORG_KEY_ENTRY = {"key": "SYNTHETIC-NOT-A-REAL-KEY", "label": "org-key", "is_org
 _ORG_KEY_JSON = json.dumps([_ORG_KEY_ENTRY], separators=(",", ":"))
 
 
-def test_org_key_env_value_is_strict_json() -> None:
-    """The emitted value must be strict JSON (double-quoted keys, json boolean)."""
-    parsed = json.loads(_ORG_KEY_JSON)
-    assert parsed == [_ORG_KEY_ENTRY]
-    assert _ORG_KEY_JSON.startswith('[{"'), "generator must emit double-quoted JSON keys"
+def test_org_key_env_value_is_strict_json(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``Settings`` accepts the strict-JSON org-key value and refuses every near miss.
+
+    The check is on the product's parse of ``UNIFI_API_KEYS`` (``_StrictEnvSource`` in
+    ``unifi_fabric.config``), not on the ``json.dumps`` constant: strict JSON yields a real
+    boolean ``is_org_key``, while Python repr and single-quoted JSON fail naming the
+    variable, and the error never echoes the key.
+    """
+    monkeypatch.setenv("UNIFI_API_KEYS", _ORG_KEY_JSON)
+    accepted = Settings().api_keys[0]
+    assert accepted.is_org_key is True
+    assert accepted.key == _ORG_KEY_ENTRY["key"]
+    near_misses = {
+        "python repr": str([_ORG_KEY_ENTRY]),
+        "single-quoted keys": _ORG_KEY_JSON.replace('"', "'"),
+        "python boolean": _ORG_KEY_JSON.replace("true", "True"),
+        "trailing comma": _ORG_KEY_JSON.replace("}]", "},]"),
+    }
+    for shape, value in near_misses.items():
+        monkeypatch.setenv("UNIFI_API_KEYS", value)
+        with pytest.raises(SettingsError, match="UNIFI_API_KEYS is not valid JSON") as raised:
+            Settings()
+        assert str(_ORG_KEY_ENTRY["key"]) not in str(raised.value), shape
 
 
 def test_strict_json_env_parses_into_settings(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -24,10 +24,13 @@ from pydantic import ValidationError
 
 from unifi_fabric import server
 from unifi_fabric._read_only_audit import classify_tool_verbs
+from unifi_fabric.catalog.loaders import LOADERS
 from unifi_fabric.client import ClassicApiError, UniFiClient, UniFiConnectionError, _key_fingerprint
 from unifi_fabric.config import APIKeyConfig, Settings
 from unifi_fabric.families.network import network_clients_guests as ncg
+from unifi_fabric.families.network import registrar as network_registrar
 from unifi_fabric.registry import Registry
+from unifi_fabric.shared_shapes._results import UNVERIFIED_FIELDS_KEY, VERIFIED_KEY
 
 HOST = "console-n05"
 SITE_ID = "00000000-0000-4000-8000-0000000000a1"
@@ -75,6 +78,7 @@ WRITE_TOOLS = {
 }
 
 # Live-shaped records (key names as recorded on Network 11.0.81; synthetic values).
+TIMELINE = [{"id": "e1", "mac": MAC, "timestamp": 1760000000000, "type": "CONNECTED"}]
 DHCP_OPTION = {
     "_id": OPTION_ID,
     "code": 224,
@@ -424,7 +428,7 @@ async def test_insight_millisecond_input_warns_and_is_sent_scaled():
 
 
 async def test_observability_timeline_list_is_verbatim_with_ms_window():
-    body = [{"id": "e1", "mac": MAC, "timestamp": 1760000000000, "type": "CONNECTED"}]
+    body = TIMELINE
     up = Upstream({("GET", f"{V2}/observability/client/{MAC_PATH}/timeline"): body})
     assert await run(up, ncg.get_client_observability, MAC, "timeline", start=1, end=2) == body
     assert dict(up.seen[0].url.params) == {"start": "1000", "end": "2000"}
@@ -512,7 +516,7 @@ async def test_fingerprint_override_adds_the_mac_and_restores_with_delete():
     assert await run(up, ncg.set_client_fingerprint_override, MAC, {"dev_id_override": 4}) == answer
     assert body_of(up.seen[-1]) == {"dev_id_override": 4, "mac": MAC}
     await run(up, ncg.set_client_fingerprint_override, MAC, {"dev_id_override": 4, "mac": "x"})
-    assert body_of(up.seen[-1])["mac"] == "x"
+    assert body_of(up.seen[-1])["mac"] == MAC
     result = await run(up, ncg.set_client_fingerprint_override, MAC, None)
     assert result["deleted"] is True and result["response"] is None
 
@@ -763,7 +767,8 @@ async def test_dry_run_previews_every_write_and_sends_none(name):
     assert up.writes() == [], name
     assert result["status"] == "dry_run", result
     assert result.get("deleted") in (None, False)
-    assert "verified" not in result
+    # A dry run sends nothing, so it never carries a read-after verdict.
+    assert VERIFIED_KEY not in result and UNVERIFIED_FIELDS_KEY not in result, result
 
 
 @pytest.mark.parametrize("name", sorted(WRITE_TOOLS))
@@ -1017,8 +1022,8 @@ def test_every_tool_is_a_typed_named_function_with_typed_schemas():
         assert empty_schemas(tool.parameters, name) == [], name
         for prop, schema in tool.parameters["properties"].items():
             assert typed(schema), f"{name}.{prop} has no type"
-    src = Path(ncg.__file__).read_text()
-    assert "lambda" not in src.split("def register(", 1)[1]
+    step = next(entry for entry in LOADERS if entry.origin == "network_clients_guests")
+    assert "lambda" not in inspect.getsource(getattr(network_registrar, step.function))
 
 
 def test_every_argument_description_carries_a_real_example():

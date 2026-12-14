@@ -94,6 +94,31 @@ def test_unrelated_family_dry_run_does_not_preview(monkeypatch):
     assert not switches.dry_run_active(tool="update_camera_private")
 
 
+def _is_dry_run_preview(payload: object) -> bool:
+    """The labeled preview: bare (typed tools) or the body of a relay / Protect-private
+    envelope (``{"status": "dry_run", "dryRun": true, "sent": false, ...}``)."""
+    if not isinstance(payload, dict):
+        return False
+    return any(
+        isinstance(node, dict)
+        and node.get("status") == "dry_run"
+        and node.get("dryRun") is True
+        and node.get("sent") is False
+        for node in (payload, payload.get("body"))
+    )
+
+
+def test_dry_run_preview_predicate_rejects_a_non_preview():
+    """Negative control: a live result or a refusal is not a dry-run preview."""
+    assert not _is_dry_run_preview({"status": 200, "body": {"data": []}})
+    assert not _is_dry_run_preview({"status": "dry_run", "body": {"sent": True}})
+    assert not _is_dry_run_preview("denied")
+    assert _is_dry_run_preview({"status": "dry_run", "dryRun": True, "sent": False})
+    assert _is_dry_run_preview(
+        {"status": "dry_run", "body": {"status": "dry_run", "dryRun": True, "sent": False}}
+    )
+
+
 @lazy_parametrize("name", _connector_governed_writes)
 async def test_connector_dry_run_sends_no_write(name):
     up = uh.FakeUpstream()
@@ -110,12 +135,13 @@ async def test_connector_dry_run_sends_no_write(name):
         args = tool_args.generated_args(TOOLS[name])
         if name == "fabric_connector_get":
             args["path"] = f"protect/api/cameras/{uh.ARG_ID}/enable-control"
-        try:
-            # The tool-call scope the server opens around every call (current_tool).
-            with audit_call(name):
-                await TOOLS[name].run(args)
-        except Exception:  # noqa: BLE001 - only the writes sent matter here
-            pass
+        # The tool-call scope the server opens around every call (current_tool). The tool
+        # must run to its dry-run preview: an exception raised before the client would send
+        # nothing either, so "no write was sent" alone proves nothing about the entry.
+        with audit_call(name):
+            result = await TOOLS[name].run(args)
     finally:
         mp.undo()
+    payload = uh.result_payload(result)
+    assert _is_dry_run_preview(payload), f"{name}: not a dry-run preview: {str(payload)[:300]}"
     assert [(s.method, s.path) for s in up.writes()] == [], name

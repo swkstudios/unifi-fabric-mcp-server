@@ -20,7 +20,7 @@
   "issues": [
    {
     "instancePath": "",
-    "keyword": "xxxxxxxx",
+    "keyword": "required",
     "message": "must have required property 'camera'"
    }
   ],

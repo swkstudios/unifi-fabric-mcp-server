@@ -1472,3 +1472,12 @@ def test_decoded_views_are_capped_per_line():
         _encode(f"plain printable token number {i:04d}", ["base64"]) for i in range(200)
     )
     assert len(gate.decoded_views(tokens)) == gate.MAX_DECODED_VIEWS
+
+
+def test_spec_drift_signature_is_not_a_credential_but_values_still_are():
+    rel = "tests/fixtures/spec_drift/baseline_snapshot.json"
+    route = "POST /v1/guests/{id}/personal-wifi-password"
+    snapshot = {"services": {"network": {"endpoints": {route: "sha256:" + "a" * 64}}}}
+    assert not gate.credential_hits(gate.shape_baseline_structured_text(rel, json.dumps(snapshot)))
+    snapshot["services"]["network"]["endpoints"][route] = "actual-secret-material"
+    assert gate.credential_hits(gate.shape_baseline_structured_text(rel, json.dumps(snapshot)))

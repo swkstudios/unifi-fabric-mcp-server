@@ -265,6 +265,25 @@
     "legacy_id": "000000000000000000fa00e2"
    },
    {
+    "_id": "00000000-0000-4000-9000-000000fa0e38",
+    "name": "name-3801",
+    "enabled": false,
+    "vlan_enabled": false,
+    "external_id": "00000000-0000-4000-9000-000000000e38",
+    "purpose": "remote-user-vpn",
+    "ip_subnet": "10.0.15.1/24",
+    "vpn_type": "openvpn-server",
+    "dhcpd_dns_enabled": false,
+    "igmp_snooping": false,
+    "mdns_enabled": false,
+    "dpi_enabled": false,
+    "site_id": "00000000-0000-4000-a000-000000000121",
+    "setting_preference": "auto",
+    "local_port": 1194,
+    "firewall_zone_id": "00000000-0000-4000-8000-000000fa0e39",
+    "legacy_id": "000000000000000000fa0e3a"
+   },
+   {
     "_id": "00000000-0000-4000-8000-000000fa00e3",
     "name": "name-0033",
     "enabled": true,

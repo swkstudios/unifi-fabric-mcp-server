@@ -32,6 +32,8 @@ from pathlib import Path
 from typing import Any, Literal, TypedDict, get_args, get_origin
 from urllib.parse import unquote, urlsplit
 
+from prepare_release import published_version as effective_published_version
+
 ROOT = Path(__file__).resolve().parents[1]
 MANUAL_FILE = Path(__file__).with_name("docs_claim_ledger_manual.json")
 MECHANICAL_REVIEWER = "docs_claim_ledger.py"
@@ -144,8 +146,7 @@ class Source:
         self.version: str = tomllib.loads((root / "pyproject.toml").read_text())["project"][
             "version"
         ]
-        published = root / "scripts" / "published-version.txt"
-        self.published: str = published.read_text().strip() if published.is_file() else self.version
+        self.published: str = effective_published_version(root) or self.version
         self.tools_doc = set(
             re.findall(r"^### `([a-z][a-z0-9_]*)`\s*$", (root / "docs/TOOLS.md").read_text(), re.M)
         )
@@ -281,11 +282,27 @@ class Ledger:
         for path in _doc_files(self.root):
             rel = str(path.relative_to(self.root))
             lines = path.read_text(encoding="utf-8").splitlines()
+            default_column = None
             for number, text in enumerate(lines, 1):
+                if text.lstrip().startswith("|"):
+                    header = [c.strip().strip("`").lower() for c in text.split("|")[1:-1]]
+                    if "default" in header:
+                        # _config_row's cells exclude the variable-name column.
+                        default_column = header.index("default") - 1
+                else:
+                    default_column = None
                 context = " ".join(lines[max(0, number - 3) : number + 2])
-                self._line(path, rel, number, text, context)
+                self._line(path, rel, number, text, context, default_column)
 
-    def _line(self, path: Path, rel: str, number: int, text: str, context: str) -> None:
+    def _line(
+        self,
+        path: Path,
+        rel: str,
+        number: int,
+        text: str,
+        context: str,
+        default_column: int | None = None,
+    ) -> None:
         src = self.src
         historical = bool(HISTORICAL_RE.search(context)) or rel.startswith("docs/MIGRATING-")
         for env in dict.fromkeys(ENV_RE.findall(text)):
@@ -299,7 +316,7 @@ class Ledger:
                 self.add(
                     rel, number, env, "env-name", "", "false", f"{env} is not read by the source"
                 )
-        self._config_row(rel, number, text)
+        self._config_row(rel, number, text, default_column)
         for name in dict.fromkeys(TOOL_RE.findall(text)):
             if name in src.registry:
                 self.add(rel, number, name, "tool-name", "registered tool", "verified", "")
@@ -411,7 +428,13 @@ class Ledger:
                 f"exit {code}",
             )
 
-    def _config_row(self, rel: str, number: int, text: str) -> None:
+    def _config_row(
+        self,
+        rel: str,
+        number: int,
+        text: str,
+        default_column: int | None = None,
+    ) -> None:
         match = re.match(r"\|\s*`((?:UNIFI|MCP)_[A-Z0-9_]+)`\s*\|(.*)\|\s*$", text)
         field = self.src.fields.get(match.group(1)) if match else None
         if not match or field is None:
@@ -419,9 +442,14 @@ class Ledger:
         env = match.group(1)
         cells = [c.strip() for c in match.group(2).split("|")]
         default = field.default
+        default_cells = (
+            [cells[default_column]]
+            if default_column is not None and 0 <= default_column < len(cells)
+            else []
+        )
         if isinstance(default, (bool, int)):
             expected = str(default).lower()
-            for cell in cells[:2]:
+            for cell in default_cells:
                 token = cell.strip("`").lower()
                 if re.fullmatch(r"-?\d+|true|false", token) and cell.startswith("`"):
                     status = "verified" if token == expected else "stale"
@@ -435,18 +463,25 @@ class Ledger:
                         f"declared default is {expected}",
                     )
                     break
-        elif isinstance(default, str) and default:
-            for cell in cells[:2]:
-                if cell == f"`{default}`":
+        elif isinstance(default, str):
+            # Only the column headed Default makes a default claim. Required/source
+            # tables may also contain setting names and literal configuration values.
+            for cell in default_cells:
+                match = re.fullmatch(r"`([^`]*)`(?:\s+\(default\))?", cell)
+                if match:
+                    token = match.group(1)
+                    if token in {'""', "''"}:
+                        token = ""
                     self.add(
                         rel,
                         number,
-                        f"{env} default {default}",
+                        f"{env} default {token}",
                         "default",
                         self.src.field_source(env),
-                        "verified",
-                        "",
+                        "verified" if token == default else "stale",
+                        f"declared default is {default!r}",
                     )
+                    break
         accepted = _literal_values(field)
         if accepted:
             tokens = {t for cell in cells[1:] for t in re.findall(r"`([^`]+)`", cell)}

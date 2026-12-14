@@ -7,6 +7,369 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-14
+
+Highlights: 821 tools (23 added, 0 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md).
+
+- A Wi-Fi health report that names each problem and how to fix it.
+- The server can start faster and use less memory; optimized Python runs preload tools.
+- Install the server with Homebrew.
+- The server now has its own icon in registries and plugins.
+- Shorter tool descriptions leave your assistant more room to work.
+- System log lookups keep working with writes switched off.
+
+### Added
+
+#### Credentials and audit
+
+- **Audit:** records add `route_template`, a fixed `reason` code and a `ref` request id; error text stays in the server log. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#audit-record-fields)
+
+- **Diagnostics:** the server bundle reports trace export and remote audit sink as flags only. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#get_server_diagnostic_bundle)
+
+- **Audit:** `unifi-fabric-audit-verify --strict` fails on lines excused by a recovery, so a forged line cannot pass as a fault. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#tamper-evidence-unifi_audit_chain)
+
+#### Wi-Fi and radio
+
+- **Wi-Fi diagnosis:** `diagnose_wifi` is a read-only site report with twenty rules, each finding carrying its evidence and advice. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#diagnose_wifi)
+
+#### Install
+
+- **Startup:** tool families load on first call; `python -O` and the Docker image preload every family. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#startup-loading-unifi_preload)
+
+- **Install:** `brew install swkstudios/tap/unifi-fabric-mcp-server` installs the server from a Homebrew tap. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CLIENT-SETUP.md#track-a--local-stdio)
+
+- **Branding:** the server has an icon, a dot-matrix globe in light and dark variants, shown in the registry listing, the plugins and the README. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/ICON.md#icon)
+
+- **Transport:** opt-in `UNIFI_BACKGROUND_TASKS=on` lets clients that support MCP tasks run three long multi-site reads as background tasks. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#background-tasks-unifi_background_tasks)
+
+#### Diagnostics and observability
+
+- **Connector:** each console is paced to `UNIFI_CONNECTOR_MAX_RPM` sends per minute, and `X-UF-Lane` tags a call's upstream requests. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/RETRY.md#connector-pacing)
+
+#### Write policy
+
+- **Fork profiles:** `UNIFI_EXCLUDE` accepts `module:<module>` to remove one sub-area module's tools; an unknown module fails startup. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#fork-profiles)
+
+#### Protect
+
+- **Protect:** external alarm manager arm profile tools `list_external_arm_profiles`, `get_external_arm_profile` and `create_external_arm_profile`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/COVERAGE.md#coverage-and-limitations)
+
+- **Protect:** `update_external_arm_profile`, `delete_external_arm_profile` and `arm_external_arm_profile` for the external alarm manager. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/COVERAGE.md#coverage-and-limitations)
+
+- **Protect:** `disarm_external_arm_profile` and `stop_speaker_siren`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/COVERAGE.md#coverage-and-limitations)
+
+- **Protect:** `clear_sensor_tamper` can require native IDs with `require_exact_target` and fresh evidence of a clear sensor with `require_clear_state`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#protect-sensor-tamper-commands)
+
+- **Protect:** `update_protect_user` and `update_protect_user_group` accept `expected_settings_digest` to refuse updates when settings have changed. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#protect-user-and-group-update-results)
+
+- **Protect:** External arm profile writes accept several named PINs in `pin_codes`; the single `pin_code` is deprecated. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#update_external_arm_profile)
+
+#### Network
+
+- **Network:** `query_traffic_flows` takes `threat_signature` to filter flows by IPS signature. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#network-11147-notes)
+
+- **Network:** port automation tools `list_port_automations`, `get_port_automation` and `create_port_automation`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#network-111-port-automations-and-wake_client)
+
+- **Network:** `update_port_automation`, `delete_port_automation` and `wake_client` for Wake-on-LAN. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#network-111-port-automations-and-wake_client)
+
+- **Network:** `get_hotspot_guest_webhook_delivery` reads the last guest-data webhook delivery. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#network-11147-notes)
+
+- **Network:** the `network` family adds `create_stored_backup`, which creates a controller backup after a retention preflight and polls the listing for the new file. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#create_stored_backup)
+
+- **Network:** Guarded switch-port writes in the `network` family and `devices` family recheck state after mutations settle and report transport failures with confirmed zero bytes sent. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#guarding-a-switch-port-write-against-newer-state)
+
+- **Network:** `reset_switch_port` and `update_switch_port_overrides` accept a `precondition` that verifies the switch and port state before sending and reports pre-send refusals as unsent. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#guarding-a-switch-port-write-against-newer-state)
+
+- **Network:** Hotspot guests in the `network` family: `list_hotspot_guests`, `get_hotspot_guest` and `end_hotspot_guest_access`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#list_hotspot_guests)
+
+- **Network:** Bulk hotspot guest access ending and personal WiFi passwords in the `network` family: `end_hotspot_guests_access`, `issue_hotspot_guest_password` and `revoke_hotspot_guest_password`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#issue_hotspot_guest_password)
+
+#### Firewall
+
+- **Firewall:** Firewall policies created or replaced with `create_firewall_policy` or `update_firewall_policy` can match the traffic source by domain name. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#create_firewall_policy)
+
+### Changed
+
+#### Install
+
+- **Install:** no setup example puts the API key on a command line; Codex and Antigravity register a key file. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CLIENT-SETUP.md#use-with-google-antigravity)
+
+- **Startup:** a plain `http://` `UNIFI_API_BASE_URL` to a host that is not loopback prints a startup warning, because the API key then travels in cleartext. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#unifi-api-settings)
+
+#### Tool descriptions
+
+- **Tool descriptions:** long tool descriptions are shorter: some example calls were dropped, and some request bodies moved to the usage reference. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#tool-usage-details)
+
+- **Tool descriptions:** Descriptions shortened in the network, firewall, vpn, clients, devices, statistics and site_manager families. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#tool-usage-details)
+
+- **Tool descriptions:** Descriptions shortened in the protect, connector, carrier, hotspot, innerspace and mobility families. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#tool-usage-details)
+
+- **Tool descriptions:** every advertised tool description is at most 1,200 characters; the server instructions keep their own budget. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#tool-usage-details)
+
+- **Tool descriptions:** The `clients` family, `connector` family, `devices` family and `network` family cite the current Network specification in their request-body references. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#adopt_device)
+
+- **Tool descriptions:** The `network` family hotspot guest tools name the accepted `host` values, the console name or MAC from `list_hosts`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#list_hotspot_guests)
+
+- **Tool descriptions:** The `protect` family cites the pinned Protect 7.4.114 specification for the HTTP 409 that `start_talkback_session` returns while another session runs. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#start_talkback_session)
+
+#### Protect
+
+- **Protect:** the pinned Protect spec moves to 7.4.96, adding the `antiFlicker` video mode to `update_camera`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#update_camera)
+
+- **Protect:** `enable_arm` and `disable_arm` now read the NVR `armMode` back and report `verified`; `get_protect_alarm_manager_mode` points to it. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/COVERAGE.md#protect-global-alarm-manager)
+
+- **Protect:** `export_edge_recording` and `export_protect_case` are now write tools and follow write policy; their new `confirm` is accepted and ignored. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#write-switches)
+
+#### Network
+
+- **Network:** `get_system_log` and `list_network_events` are now reads for nine system-log classes, `list_ips_events` for threat alerts; other classes are refused first. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#system-log-readers)
+
+- **Network:** the `acknowledge_critical_alert` and `suggest_service_port` descriptions now say what is proven live and what only in Ubiquiti's server code. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#suggest_service_port)
+
+- **Network:** `set_client_fingerprint_override` always sends the resolved client MAC and replaces any `mac` inside `override`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#set_client_fingerprint_override)
+
+- **Network:** Document source domain filters in firewall policies and WAN network references. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#create_firewall_policy)
+
+- **Network:** `get_network_references` documents WAN references. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#get_network_references)
+
+#### Retries
+
+- **Retries:** an HTML 404 from the statistics routes now gets a hint that the Network version alone does not explain it. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#generic-fabric-connector-relay-guarded)
+
+#### Fabric connector
+
+- **Coverage:** per-application memory figures are not offered; the console serves them only outside the paths the Fabric connector relays. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/COVERAGE.md#unifi-os-per-application-memory)
+
+#### Credentials and audit
+
+- **Redaction:** `_redactedFieldsNotSent` now names only explicit credential fields; other path segments, including parent names and list indices, appear as `<key>`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+#### CI
+
+- **CI:** The private image check builds once per platform job, and the documentation lints run in their own parallel job. Dev publishing stays amd64.
+
+#### Carrier
+
+- **Carrier:** Ubiquiti removed the Carrier Fabric specification; the unchanged tools remain checked against the last published 1.0.0 contract. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/COVERAGE.md#carrier-fabric-archived-specification)
+
+### Fixed
+
+#### Tool catalog
+
+- **Tool catalog:** the 0.6.0 and 0.6.1 notes dropped the proxy suffix from two firewall zone tools: they are `list_firewall_zones_proxy` and `update_firewall_zone_proxy`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#list_firewall_zones_proxy)
+
+- **Tool catalog:** the packaged typed catalog now records every tool's input and output schema exactly as `tools/list` sends them. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/AI-CHANGES.md#generated-files-sources-outputs-and-checks)
+
+- **Tool list:** `tools/list` and the other list results carry a private cache hint, because request policy headers can narrow them. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#unifi-api-settings)
+
+- **Instructions:** the server instructions say the generic relay returns upstream errors as results, name both capped-drain markers and link the online tool reference. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#generic-fabric-connector-relay-guarded)
+
+- **Code Mode:** family counts cover only reachable read tools, `execute` documents its `code` parameter, and a non-JSON value names its real cause. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#code-mode-experimental)
+
+- **Tool titles:** networking acronyms such as BGP, OSPF, NAT, QoS and SSL are spelled correctly in tool titles. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#tool-annotations)
+
+- **Pagination:** a page-number drain that stops on a repeated page names the earlier page it repeats. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#important-notes)
+
+#### Credentials and audit
+
+- **Errors:** a 401 or 403 keeps its API-key hint under `UNIFI_REDACT_SECRETS=1`, with secrets in the same error still masked. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+- **Errors:** with `UNIFI_REDACT_SECRETS=1`, a validation echo naming a credential field and its value is masked in errors and logs. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+- **Credential redaction:** with `UNIFI_REDACT_SECRETS` on, IPsec, WireGuard, BGP, OSPF and Protect automation updates keep omitted or masked stored secrets; sent lists replace stored lists. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+- **Credential redaction:** masking an error message now takes linear time; a message built to defeat the masker is withheld whole instead of stalling the server. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+- **Transport auth:** an `MCP_OAUTH_*` setting with a non-default value but no `MCP_AUTH_MODE=oauth` now fails startup, naming it, instead of starting without OAuth. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/AUTH-OAUTH.md#configuration)
+
+- **Credentials:** Refuse writes containing redaction masks that cannot be dropped from the request. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+- **Redaction:** Preserve safe error details when redacting credentials inside nested JSON strings.
+
+- **Auth:** Preserve the `nbf` claim reason in OAuth 401 responses when a verified token is not yet valid. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/AUTH-OAUTH.md#troubleshooting-401s)
+
+- **Credential redaction:** with `UNIFI_REDACT_SECRETS` on, `list_all_clients` masks credentials in console and site names within `incompleteReason` (`site_manager` family). [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+- **Redaction:** `update_radius_profile` keeps stored server secrets that are passed back masked under `UNIFI_REDACT_SECRETS`, and refuses a server element it cannot match. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+- **Redaction:** per-key errors of multi-key lookups mask credential fields under `UNIFI_REDACT_SECRETS`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+- **Logging:** a failed tool call no longer writes exception text, which can hold an upstream response body, to the server log. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#unifi-api-settings)
+
+- **Placement snapshot:** the preflight command replaces configured secrets with `***` in the capability error text it prints. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#get_unifi_placement_snapshot)
+
+- **Redaction:** the refusal for an update whose every field held the redaction mask no longer shows a scrubbed quote of the mask. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+- **Credentials and audit:** In the `network` family, with `UNIFI_REDACT_SECRETS` on, `configure_wifi_wan` keeps the stored uplink password instead of overwriting it, and verifies a new one. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+#### Network
+
+- **Switch ports:** `update_switch_port_overrides` refuses a port that monitors itself or an aggregate past the last port; `get_switch_port_overrides` flags dangling overrides. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#update_switch_port_overrides)
+
+- **Network:** the `suggest_service_port` description now says the console answers HTTP 200 with a free port even without a service. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#suggest_service_port)
+
+- **Network:** Improve WiFi update guidance and `devices` radio write-refusal messages.
+
+- **Network:** Identify the HTTP method in WiFi scan and WAN read-only refusals.
+
+- **Network:** Correct QoS batch deletion confirmation when a rule is selected by an alternate ID.
+
+- **Network:** The `network` family qualifies the verified-delete result for `manage_mclag_group` while preserving true/false/null read-back outcomes. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#manage_mclag_group)
+
+- **Network:** The `network` family restricts SSH commands, preserves radio and client targets, validates traffic windows, and corrects deletion verification and descriptions. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#manage_device_ssh_session)
+
+- **Devices:** Fix `devices` family preview policy, reboot descriptions and error reporting. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#restart_device)
+
+- **VPN:** in the `vpn` family, `get_openvpn_client_config` refuses a WireGuard or L2TP server, naming its type, before requesting the OpenVPN configuration. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#get_openvpn_client_config)
+
+- **VPN:** in the `vpn` family, `update_wireguard_users` names any other server user it no longer lists under `_usersRemoved`, and reports the update unverified. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#update_wireguard_users)
+
+- **Incident evidence:** an unusable event time is marked malformed instead of aborting the document, and the published schema describes the repeat suffix of `evidence_id`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#incident-evidence)
+
+- **Network:** refusals that involve the default network say why, and a controller error stays complete when its hint cannot be parsed.
+
+- **Switch ports:** `query_switch_mac_tables` in the `network` family now honours `dry_run`, previewing the query without sending it; a `dry_run` inside the query body is refused. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#reads-that-send-a-post)
+
+- **Switch ports:** `update_switch_port_overrides` in the `devices` family accepts `""` for `voice_networkconf_id` or `native_networkconf_id`, clearing that network as the controller stores it. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#update_switch_port_overrides)
+
+#### Retries
+
+- **Retries:** a Network v2 HTTP 207 reply whose `success` and `errors` are lists, with `errors` non-empty, is now an upstream error, so `get_rolling_upgrade_plan` raises. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/RETRY.md#http-200-carrying-an-error-network-v2)
+
+- **Errors:** a response declaring a non-text charset such as `hex` is read as UTF-8 instead of failing the call with an internal error. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#unifi-api-settings)
+
+- **Retries:** Stage L senders waiting for the shared send authority now keep making progress under heavy load instead of spinning indefinitely. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/RETRY.md#connector-pacing)
+
+#### Fabric connector
+
+- **Network:** `reboot_unifi_os_console` names the Network application route it posts to, which has no console reboot, and adds a route hint to its errors. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/COVERAGE.md#unifi-os-console-reboot)
+
+- **Fabric connector:** under a `family:<area>=dry-run` entry, a relay write to an unclassified route is previewed, not sent; `deny` already refused it. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#dry-run-behavior)
+
+- **Fabric connector:** Treat a Network v2 error at HTTP 207 as an error, and keep failed downloads failing when secret redaction is on. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/RETRY.md#http-200-carrying-an-error-network-v2)
+
+- **Fabric connector:** Preserve `connector` family relay transport markers and explain unknown comparisons after failed reads. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#fabric_connector_put)
+
+- **Fabric connector:** Document all four state-changing GET routes in relay path descriptions. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#fabric_connector_get)
+
+- **Fabric connector:** Document `fabric_connector_get` path examples for camera actions and export preparation, including their write policy. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#fabric_connector_get)
+
+#### Tool guidance
+
+- **Tools:** Correct write results, carrier verification and connector dry-run guidance.
+
+- **Tools:** Clarify `carrier` family, `clients` family, and `connector` family write and preview guidance.
+
+- **Tools:** Correct `statistics` family and `vpn` family descriptions, and clarify `network` family write results.
+
+- **Tools:** Clarify `fabric_connector_get` dry-run previews and `set_client_fingerprint_override` deletion results.
+
+- **Write results:** Energy-saving, port-automation and power-supervisor updates, `update_protect_automation`, `update_recognition_group` and `vpn` family updates report sent writes accurately when read-back cannot find records. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#update_wireguard_users)
+
+- **Connector relay:** the relay write tool descriptions now name every per-area deny that refuses them, not only Protect. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#fabric_connector_put)
+
+- **Tools:** Clarify pagination and operation guidance in the `network` family, the `protect` family, and the `vpn` family.
+
+- **Backups:** `list_backups` describes the autobackups a UniFi OS console lists; `create_stored_backup` makes a new Network backup. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#list_backups)
+
+#### Protect
+
+- **Protect:** Clarify the accepted time window for recent Protect events.
+
+- **Protect:** Fix `protect` family verification and upload validation; bound collectors to 100 polls while preserving uncapped event defaults. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#collect_protect_events)
+
+- **Protect:** `upload_ringtone` refuses a CR or LF in `filename` or `content_type`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#upload_ringtone)
+
+- **Protect:** the `window_seconds` of a Protect resource accepts ASCII digits only and refuses an overlong number with a resource error. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#protect-mcp-resources)
+
+- **Protect:** the `update_speaker` body shape states the microphone volume range as 0-100. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#update_speaker)
+
+- **Protect:** Clarify that import_unifi_video_cameras only lists shared drives.
+
+- **Protect:** Tamper clearing can require exact IDs and clear-state evidence, guarded readback stays on target, and Protect and `connector` reads identify the resolved console. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#protect-sensor-tamper-commands)
+
+- **`Protect` family:** User and group updates can refuse and audit stale settings, and tag and notification updates distinguish dry-run previews. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#protect-user-and-group-update-results)
+
+- **Protect:** In the `protect` family, `create_external_arm_profile` describes the `pin_codes` entries as `{title, code}` strings in its `settings` argument. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#create_external_arm_profile)
+
+- **Protect:** In the `protect` family, `update_arm_profile` and verified item updates check read-after fields against the pinned Protect 7.4.114 specification. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#update_arm_profile)
+
+#### Firewall
+
+- **Firewall:** The `firewall` family uses a synthetic network identifier in its zone example. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#create_firewall_zone_proxy)
+
+- **Firewall:** Classic firewall rule creation reports controller rejections with the full response, even when the controller returns HTTP 200. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CLIENT-SETUP.md#errors-you-may-see)
+
+#### Tool descriptions
+
+- **Tool descriptions:** `get_innerspace_ucore_manifest`, `update_mobility_device_network` and `list_guests` now state their real 403 handling, route and write class. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#tool-usage-details)
+
+#### Install
+
+- **Startup:** a malformed `MCP_*` transport setting is reported before any tool family loads. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#transport-configuration)
+
+- **Plugins:** the Codex plugin forwards `UNIFI_EXCLUDE` and `UNIFI_AUDIT_HMAC_KEY`, and the Claude Desktop bundle has an audit key option, so Code Mode can start. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#code-mode-experimental)
+
+- **Startup:** a settings error line no longer prints two periods before its documentation pointer. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#unifi-api-settings)
+
+#### Write policy
+
+- **Write policy:** a policy setting made malformed after startup now denies writes and keeps reads working, instead of failing every call. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#write-switches)
+
+#### Backups
+
+- **Backups:** In the `network` family, a `restore_controller_backup` failure after selecting a backup now says that selection was accepted. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#restore_controller_backup)
+
+#### Clients
+
+- **Clients:** In the `clients` family, `list_clients` rejects inconsistent pagination, and guarded client writes verify ownership and report pre-send refusals as unsent. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#remove_client_fixed_ip)
+
+- **Clients:** `create_client_reservation` accepts `expected_route` to bind creation to the resolved console and Classic site and reports pre-send refusals as unsent. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#create_client_reservation)
+
+- **Clients:** `set_client_fixed_ip` accepts a `precondition` that rechecks the client, LAN and address before sending and allows keeping the client's own IP. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#set_client_fixed_ip)
+
+- **Clients:** `forget_client` and `remove_client_fixed_ip` accept `ownership`, including unnamed clients, to protect a client record that changed after it was read. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#forget_client)
+
+#### Devices
+
+- **Devices:** In the `devices` family, `forget_device` reports earlier results when a later MAC is refused. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOL-USAGE.md#forget_device)
+
+#### Configuration
+
+- **Configuration:** The test-only transport handoff observer can be enabled without a startup settings error; default behavior is unchanged. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#unifi-api-settings)
+
+#### Documentation
+
+- **Docs:** Spec citations in the `clients` family, `devices` family, `vpn` family and the filtering guide now name Network 11.1.61. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/PAGINATION.md#server-side-filtering)
+
+#### Site Manager
+
+- **Site Manager:** In the `site_manager` family, `search_device_fleet` and `search_across_sites` match MAC addresses and prefixes in colon, dash, dotted, or bare form. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md#search_device_fleet)
+
+### Security
+
+#### Credentials and audit
+
+- **Traces:** credential values in the OTLP collector headers join the configured secrets. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#trace-export-otlp)
+
+- **Audit:** audit lines, including the connector relay log, mask every path segment that is not a known route word or identifier, on every route. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#audit-record-fields)
+
+- **Redaction:** with `UNIFI_REDACT_SECRETS` on, SSH2, PuTTY and X9.42 private keys, and keys split across list items, are also masked. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+- **Redaction:** with `UNIFI_REDACT_SECRETS` on, `vpn` OpenVPN configurations, device support files and controller backups fetched via `fabric_connector_get` are masked whole in any encoding, binary included. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+- **Redaction:** with `UNIFI_REDACT_SECRETS` on, PEM private keys and OpenVPN static keys are masked in any text or field; certificates stay visible. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+- **Redaction:** with `UNIFI_REDACT_SECRETS` on, `devicePassword` is now masked in any response or error text, not only on the Protect device-password route. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+- **Audit:** with `UNIFI_AUDIT_HMAC_IDENTIFIERS` on, addresses and ids under a user-named field, as values or as object keys, are replaced by tokens too. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#pseudonymised-identifiers-unifi_audit_hmac_identifiers)
+
+- **Redaction:** credential fields in `delete_protect_backup` and `restore_protect_backup` responses are masked under `UNIFI_REDACT_SECRETS` and scrubbed from logs. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+- **Redaction:** under `UNIFI_REDACT_SECRETS`, a credential in a redirect address is masked in the error and the rest of the message stays readable. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
+- **Credentials and audit:** `UNIFI_REDACT_SECRETS` also masks each PIN code in an external arm profile's `pin_codes` list. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/CONFIGURATION.md#credential-redaction)
+
 ## [0.7.2] - 2026-11-10
 
 Highlights: 798 tools (15 added, 9 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.2/docs/TOOLS.md).

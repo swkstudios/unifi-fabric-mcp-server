@@ -17,16 +17,16 @@ documentation MAC), then removed:
 
 from __future__ import annotations
 
+import ipaddress
 import re
-from collections.abc import Callable
 from typing import Any
-
-from fastmcp import FastMCP
 
 from ...client import (
     ClassicApiError,
     UniFiClient,
     UniFiConnectionError,
+    WriteNotSentError,
+    decode_body,
     is_dry_run_preview,
     upstream_error_value,
     validate_id,
@@ -35,6 +35,7 @@ from ...client import (
 from ...config import APIKeyConfig
 from ...macs import colon_mac, is_mac
 from ...matching import find_by_id, name_matches, same_id
+from ...read_only import is_write_denied, mark_write_denied
 from ...registry import Registry
 from ...shared_shapes._classic_objects import (
     _classic_data,
@@ -43,11 +44,24 @@ from ...shared_shapes._classic_objects import (
     resolve_site_slug,
     v2_site,
 )
-from ...shared_shapes._payload import with_upstream_hint
+from ...shared_shapes._collection_completeness import complete_classic_rows, complete_connected_rows
+from ...shared_shapes._fixed_ip_precondition import (
+    ClassicClientOwnership,
+    FixedIPPrecondition,
+    fixed_ip_network_digest,
+    require_free_fixed_ip,
+    validate_fixed_ip_lan,
+)
+from ...shared_shapes._network_shared import _proxy
+from ...shared_shapes._pagination import collect_offset, connected_list_result
+from ...shared_shapes._payload import upstream_hint, with_upstream_hint
 from ...shared_shapes._results import deletion_result
-from ...tool_annotations import WRITE
-
-_CONSOLE_SITE = "/v1/connector/consoles/{host_id}/proxy/network/api/s/{site_slug}"
+from .schemas import (  # the family's shapes (family-owned layout)
+    _CLASSIC_NOT_FOUND_MSGS,
+    _CONSOLE_SITE,
+    _FIXED_IP_HINT,
+    GUEST_SOURCES,
+)
 
 
 def _classic(host_id: str, site_slug: str, path: str) -> str:
@@ -87,11 +101,6 @@ def _describe_users(records: list[dict[str, Any]], client: UniFiClient) -> str:
     )
 
 
-#: Classic ``meta.msg`` codes that state the resource does not exist. Any other Classic
-#: error (``api.err.NoPermission``, ``api.err.LoginRequired``, ``api.err.InvalidObject``,
-#: ...) is not evidence of absence and propagates. Whether an unknown ``rest/user/{id}``
-#: answers HTTP 400 ``api.err.InvalidObject`` is not established, so it is not mapped.
-_CLASSIC_NOT_FOUND_MSGS = frozenset({"api.err.NotFound", "api.err.ClientNotFound"})
 _CLASSIC_MSG_RE = re.compile(r"\(meta\.msg '([^']*)'\)")
 
 
@@ -242,21 +251,71 @@ async def _resolve_network_id(
     return listed_record_id(match, "network")
 
 
+async def _confirm_client_owner(
+    client: UniFiClient,
+    key: APIKeyConfig | None,
+    host: str,
+    slug: str,
+    ownership: ClassicClientOwnership,
+) -> None:
+    rows = complete_classic_rows(await client.get(classic_rest(host, slug, "/user"), key=key))
+    ownership.select(rows)
+
+
+def _as_write_not_sent(exc: Exception) -> WriteNotSentError:
+    if isinstance(exc, WriteNotSentError):
+        return exc
+    refusal = WriteNotSentError(str(exc))
+    if is_write_denied(exc):
+        mark_write_denied(refusal)
+    return refusal
+
+
 async def _forget_client(
-    client: UniFiClient, registry: Registry, host: str, site: str, mac: str | list[str]
+    client: UniFiClient,
+    registry: Registry,
+    host: str,
+    site: str,
+    mac: str | list[str],
+    *,
+    ownership: ClassicClientOwnership | None = None,
 ) -> Any:
-    macs = _require_macs(mac, "mac", "list_known_clients (mac) or list_users (mac)")
-    key, host_id, site_slug = await resolve_site_slug(registry, host, site)
-    return await client.post(
-        _classic(host_id, site_slug, "/cmd/stamgr"),
-        key=key,
-        json={"cmd": "forget-sta", "macs": macs},
-    )
+    post_reached = False
+    try:
+        macs = _require_macs(mac, "mac", "list_known_clients (mac) or list_users (mac)")
+        if ownership is not None and macs != [colon_mac(ownership.mac)]:
+            raise WriteNotSentError("Forget request must use the owned client MAC")
+        key, host_id, site_slug = await resolve_site_slug(registry, host, site)
+        path = _classic(host_id, site_slug, "/cmd/stamgr")
+        body = {"cmd": "forget-sta", "macs": macs}
+        if ownership is None:
+            return await client.post(path, key=key, json=body)
+        if (host_id, site_slug) != (ownership.console_id, ownership.site_slug):
+            raise WriteNotSentError("Classic client ownership scope changed")
 
+        async def validate_send() -> None:
+            await _confirm_client_owner(client, key, host_id, site_slug, ownership)
 
-#: ``list_guests`` sources: Classic ``stat/guest`` (default) and the controller's v2 hotspot
-#: client list (Network 11.0.81 web UI, GET /proxy/network/v2/api/site/{site}/hotspot/clients).
-GUEST_SOURCES = ("classic", "v2")
+        post_reached = True
+        try:
+            response = await client.request(
+                "POST", path, key=key, json=body, before_send=validate_send
+            )
+        except WriteNotSentError:
+            raise
+        except UniFiConnectionError as exc:
+            if exc.request_sent is False:
+                raise _as_write_not_sent(exc) from exc
+            raise
+        except Exception as exc:
+            if is_write_denied(exc):
+                raise _as_write_not_sent(exc) from exc
+            raise
+        return decode_body(response)
+    except Exception as exc:
+        if ownership is None or post_reached or isinstance(exc, WriteNotSentError):
+            raise
+        raise _as_write_not_sent(exc) from exc
 
 
 def _guest_source(source: str | None, within_hours: int | None) -> str:
@@ -356,11 +415,50 @@ async def _extend_guest(
     )
 
 
-_FIXED_IP_HINT = (
-    "set_client_fixed_ip / create_client_reservation: the controller needs the network the "
-    "address belongs to; pass network (name, _id or Integration id from list_networks) when "
-    "the client record has no network_id yet, and an address inside that network's subnet."
-)
+async def _reserve_exact_fixed_ip(
+    client: UniFiClient,
+    key: APIKeyConfig | None,
+    target: FixedIPPrecondition,
+    address: ipaddress.IPv4Address,
+) -> Any:
+    host, slug = target.console_id, target.site_slug
+
+    async def validate_send() -> None:
+        connected = connected_list_result(
+            await collect_offset(client, _proxy(host, f"/sites/{target.site_id}/clients"), key=key)
+        )
+        require_free_fixed_ip(
+            str(address),
+            complete_connected_rows(connected),
+            "list_clients",
+            user_id=target.user_id,
+            mac=target.mac,
+        )
+        known = complete_classic_rows(
+            await client.get(_classic(host, slug, "/stat/alluser"), key=key)
+        )
+        require_free_fixed_ip(
+            str(address), known, "list_known_clients", user_id=target.user_id, mac=target.mac
+        )
+        networks = complete_classic_rows(
+            await client.get(classic_rest(host, slug, f"/networkconf/{target.network_id}"), key=key)
+        )
+        if len(networks) != 1 or networks[0].get("_id") != target.network_id:
+            raise ValueError("Fixed-IP network identity is unproven")
+        validate_fixed_ip_lan(address, networks[0])
+        if fixed_ip_network_digest(networks[0]) != target.network_digest:
+            raise ValueError("Fixed-IP network changed after admission")
+        users = complete_classic_rows(await client.get(classic_rest(host, slug, "/user"), key=key))
+        owned = target.select(users)
+        if owned is None or owned.get("use_fixedip", False) is not False:
+            raise ValueError("Fixed-IP user reservation changed after admission")
+        require_free_fixed_ip(
+            str(address), users, "list_users", user_id=target.user_id, mac=target.mac
+        )
+
+    body = {"use_fixedip": True, "fixed_ip": str(address), "network_id": target.network_id}
+    path = classic_rest(host, slug, f"/user/{target.user_id}")
+    return await client.put(path, key=key, json=body, before_send=validate_send)
 
 
 async def _set_client_fixed_ip(
@@ -371,11 +469,50 @@ async def _set_client_fixed_ip(
     ref: str,
     fixed_ip: str,
     network: str | None,
+    *,
+    precondition: FixedIPPrecondition | None = None,
 ) -> Any:
-    validate_selector(ref, "client")
-    if network is not None:
-        validate_selector(network, "network")
-    key, host_id, site_slug = await resolve_site_slug(registry, host, site)
+    put_reached = False
+    try:
+        validate_selector(ref, "client")
+        if network is not None:
+            validate_selector(network, "network")
+        if precondition is not None:
+            if (ref, network, fixed_ip) != (
+                precondition.user_id,
+                precondition.network_id,
+                precondition.fixed_ip,
+            ):
+                raise WriteNotSentError(
+                    "Fixed-IP request must use the admitted user, network and address"
+                )
+            validate_id(ref, "Classic user _id")
+            validate_id(precondition.network_id, "Classic network _id")
+            address = ipaddress.IPv4Address(fixed_ip)
+        key, host_id, site_slug = await resolve_site_slug(registry, host, site)
+        if precondition is not None:
+            if (host_id, site_slug) != (precondition.console_id, precondition.site_slug) or (
+                await registry.resolve_site_id(site, host_id, key=key)
+            ) != precondition.site_id:
+                raise WriteNotSentError("Fixed-IP console or site changed after admission")
+            put_reached = True
+            try:
+                return await _reserve_exact_fixed_ip(client, key, precondition, address)
+            except WriteNotSentError:
+                raise
+            except UniFiConnectionError as exc:
+                if exc.request_sent is False:
+                    raise _as_write_not_sent(exc) from exc
+                upstream_hint(exc, _FIXED_IP_HINT)
+                raise
+            except Exception as exc:
+                if is_write_denied(exc):
+                    raise _as_write_not_sent(exc) from exc
+                raise
+    except Exception as exc:
+        if precondition is None or put_reached or isinstance(exc, WriteNotSentError):
+            raise
+        raise _as_write_not_sent(exc) from exc
     record = await _resolve_user(client, host_id, site_slug, ref, key=key)
     body: dict[str, Any] = {"use_fixedip": True, "fixed_ip": fixed_ip}
     if network is not None:
@@ -425,17 +562,60 @@ def _fixed_ip_removal_result(ref: str, upstream_id: str, response: Any) -> dict[
 
 
 async def _remove_client_fixed_ip(
-    client: UniFiClient, registry: Registry, host: str, site: str, ref: str
+    client: UniFiClient,
+    registry: Registry,
+    host: str,
+    site: str,
+    ref: str,
+    *,
+    ownership: ClassicClientOwnership | None = None,
 ) -> Any:
-    validate_selector(ref, "client")
-    key, host_id, site_slug = await resolve_site_slug(registry, host, site)
-    record = await _resolve_user(client, host_id, site_slug, ref, key=key)
-    upstream_id = listed_record_id(record, "client")
-    response = await client.put(
-        classic_rest(host_id, site_slug, f"/user/{upstream_id}"),
-        key=key,
-        json={"use_fixedip": False},
-    )
+    put_reached = False
+    try:
+        validate_selector(ref, "client")
+        if ownership is not None:
+            if ref != ownership.user_id:
+                raise WriteNotSentError("Removal request must use the owned Classic client ID")
+            validate_id(ref, "Classic user _id")
+        key, host_id, site_slug = await resolve_site_slug(registry, host, site)
+        body = {"use_fixedip": False}
+        if ownership is None:
+            record = await _resolve_user(client, host_id, site_slug, ref, key=key)
+            upstream_id = listed_record_id(record, "client")
+            response = await client.put(
+                classic_rest(host_id, site_slug, f"/user/{upstream_id}"), key=key, json=body
+            )
+        else:
+            if (host_id, site_slug) != (ownership.console_id, ownership.site_slug):
+                raise WriteNotSentError("Classic client ownership scope changed")
+            upstream_id = ownership.user_id
+
+            async def validate_send() -> None:
+                await _confirm_client_owner(client, key, host_id, site_slug, ownership)
+
+            path = classic_rest(host_id, site_slug, f"/user/{upstream_id}")
+            put_reached = True
+            try:
+                response = await client.put(
+                    path,
+                    key=key,
+                    json=body,
+                    before_send=validate_send,
+                )
+            except WriteNotSentError:
+                raise
+            except UniFiConnectionError as exc:
+                if exc.request_sent is False:
+                    raise _as_write_not_sent(exc) from exc
+                raise
+            except Exception as exc:
+                if is_write_denied(exc):
+                    raise _as_write_not_sent(exc) from exc
+                raise
+    except Exception as exc:
+        if ownership is None or put_reached or isinstance(exc, WriteNotSentError):
+            raise
+        raise _as_write_not_sent(exc) from exc
     return _fixed_ip_removal_result(ref, upstream_id, response)
 
 
@@ -451,428 +631,60 @@ async def _create_client_reservation(
     fixed_ip: str | None,
     network: str | None,
     fields: dict[str, Any] | None,
+    expected_route: tuple[str, str] | None = None,
 ) -> Any:
-    if not is_mac(mac):
-        raise ValueError(
-            f"Not a MAC address: {mac!r}. Pass the client's MAC (any separator style, e.g. "
-            "'aa:bb:cc:dd:ee:ff' or 'AABBCCDDEEFF')."
+    post_reached = False
+    try:
+        if not is_mac(mac):
+            raise ValueError(
+                f"Not a MAC address: {mac!r}. Pass the client's MAC (any separator style, e.g. "
+                "'aa:bb:cc:dd:ee:ff' or 'AABBCCDDEEFF')."
+            )
+        if network is not None:
+            validate_selector(network, "network")
+        body: dict[str, Any] = dict(fields or {})
+        body["mac"] = colon_mac(mac)
+        if name is not None:
+            body["name"] = name
+        if note is not None:
+            body["note"] = note
+        if fixed_ip is not None:
+            body["use_fixedip"] = True
+            body["fixed_ip"] = fixed_ip
+        key, host_id, site_slug = await resolve_site_slug(registry, host, site)
+        if expected_route is not None and (host_id, site_slug) != expected_route:
+            raise WriteNotSentError("Classic client creation route changed after admission")
+        if network is not None:
+            body["network_id"] = await _resolve_network_id(
+                client, host_id, site_slug, network, key=key
+            )
+        path = classic_rest(host_id, site_slug, "/user")
+        hint = (
+            "create_client_reservation creates a record for a MAC the controller has not seen; "
+            "a MAC that already has one is changed with set_client_name, set_client_note or "
+            "set_client_fixed_ip (list_users shows the records). "
+            + (_FIXED_IP_HINT if fixed_ip is not None else "")
         )
-    if network is not None:
-        validate_selector(network, "network")
-    body: dict[str, Any] = dict(fields or {})
-    body["mac"] = colon_mac(mac)
-    if name is not None:
-        body["name"] = name
-    if note is not None:
-        body["note"] = note
-    if fixed_ip is not None:
-        body["use_fixedip"] = True
-        body["fixed_ip"] = fixed_ip
-    key, host_id, site_slug = await resolve_site_slug(registry, host, site)
-    if network is not None:
-        body["network_id"] = await _resolve_network_id(client, host_id, site_slug, network, key=key)
-    return await with_upstream_hint(
-        client.post(classic_rest(host_id, site_slug, "/user"), key=key, json=body),
-        "create_client_reservation creates a record for a MAC the controller has not seen; "
-        "a MAC that already has one is changed with set_client_name, set_client_note or "
-        "set_client_fixed_ip (list_users shows the records). "
-        + (_FIXED_IP_HINT if fixed_ip is not None else ""),
-    )
-
-
-def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
-    """Register the client-record MCP tools."""
-
-    @mcp.tool(annotations=WRITE)
-    async def forget_client(
-        host: str,
-        site: str,
-        mac: str | list[str],
-    ) -> Any:
-        """Forget clients: delete the controller's record of each client (the UI's "Forget").
-
-        Consequence: the client's whole list_users record is deleted, with everything stored
-        on it (name, note, fixed-IP reservation, user group, the blocked flag). There is no
-        undo.
-
-        No published spec covers this, so it uses the Classic REST station manager: POST
-        network/api/s/{site}/cmd/stamgr with {"cmd": "forget-sta", "macs": [MAC, ...]} (MACs in
-        lowercase colon form, duplicates collapsed), ONE request for every MAC given. Verified
-        on Network 11.0.81: the client's list_users record is gone on the next read. A MAC the
-        controller does not know is accepted (rc ok) and changes nothing.
-
-        Returns the upstream Classic body verbatim: {meta: {rc}, data: [...]} for one MAC or a
-        list alike, since the controller answers the whole batch with one envelope (under
-        dry-run policy, the dry-run preview {status: "dry_run", dryRun: true, sent: false, message,
-        preview: {method, path, params (query parameters), body}} instead). Not auto-retried
-        on HTTP 429: a retry could repeat the action.
-
-        Example call (forget_client):
-            {
-              "host": "my-console",
-              "site": "Default",
-              "mac": ["aa:bb:cc:dd:ee:ff", "aa:bb:cc:dd:ee:01"]
-            }
-
-        Args:
-            host: Console name or id: the short name from list_hosts (data[].reportedState.hostname
-                or reportedState.name, case-insensitive, e.g. "my-console") or the long data[].id
-                (MAC:numericId composite). One console serves both Network and Protect.
-            site: Network site name or UUID; resolved server-side. Get it from list_local_sites
-                (name or id). Names like "Default" work.
-            mac: Client MAC (any separator style, e.g. "aa:bb:cc:dd:ee:ff" or "AABBCCDDEEFF") or
-                a list of MACs to forget several clients in one request. Get them from
-                list_known_clients (mac; includes offline and blocked clients) or list_users
-                (mac).
-                Shape: string|string[]
-        """
-        client, registry = deps_fn()
-        return await _forget_client(client, registry, host, site, mac)
-
-    @mcp.tool(annotations=WRITE)
-    async def list_guests(
-        host: str,
-        site: str,
-        within_hours: int | None = None,
-        source: str | None = None,
-    ) -> Any:
-        """List guest authorizations (hotspot / guest-portal guests) of a site.
-
-        Each record is one authorization: {_id, mac, start, end (epoch seconds), expired,
-        authorized_by, bytes, rx_bytes, tx_bytes, qos_overwrite, ...} as the controller reports
-        it. The _id is what extend_guest takes.
-
-        Classic REST network/api/s/{site}/stat/guest: a GET when within_hours is unset (the
-        controller's own window), else a POST {"within": within_hours}. Returns the upstream
-        body verbatim: {meta: {rc}, data: [guest, ...]}; a scalar POST response is returned
-        verbatim after the write, while a malformed Classic GET envelope raises with the shape
-        received. With source "v2", GET
-        network/v2/api/site/{site}/hotspot/clients (the web UI's hotspot client list) is
-        returned verbatim instead.
-
-        The POST form is a write pending a separately approved read-POST allowlist PR.
-        Consequence: none intended; both forms only read guest records. UNIFI_WRITE_POLICY=deny
-        hides the whole tool, including both GET forms. With dry-run policy, the POST returns
-        {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params,
-        body}} without sending it; the GET form returns the usual response.
-
-        Example call (list_guests):
-            {
-              "host": "my-console",
-              "site": "Default",
-              "within_hours": 24
-            }
-
-        Write class: its POST is not read-POST allowlisted, so UNIFI_WRITE_POLICY=deny hides
-        the whole tool and discovery mode runs it through call_write_tool.
-
-        Args:
-            host: Console name or id: the short name from list_hosts (data[].reportedState.hostname
-                or reportedState.name, case-insensitive, e.g. "my-console") or the long data[].id
-                (MAC:numericId composite). One console serves both Network and Protect.
-            site: Network site name or UUID; resolved server-side. Get it from list_local_sites
-                (name or id). Names like "Default" work.
-            within_hours: Optional window in hours: only authorizations active within the last
-                within_hours hours (e.g. 24, or 8760 for a year). Omitted, the request carries no
-                window and the controller applies its own. Classic source only.
-                Example: `24`.
-            source: Optional route: "classic" (default, stat/guest) or "v2" (the v2
-                hotspot client list, a GET; within_hours does not apply).
-                Example: `v2`.
-        """
-        client, registry = deps_fn()
-        return await _list_guests(client, registry, host, site, within_hours, source)
-
-    @mcp.tool(annotations=WRITE)
-    async def extend_guest(
-        host: str,
-        site: str,
-        guest: str,
-    ) -> Any:
-        """Extend a guest authorization (the UI's "Extend" on a guest).
-
-        Consequence: the guest keeps network access longer; the controller adds its own
-        increment (24 hours on Network 11.0.81: end moved on by 86,400 s). Network 11.0.89
-        also stored qos_usage_quota: -1 on a guest record that had none; the tool sends only
-        the extend command and returns what the controller answers.
-
-        The guest is resolved in list_guests first: by its _id, or by MAC (the one active
-        authorization of that MAC; with no active one, its only authorization). An unknown
-        value, or a MAC with several matching authorizations, fails listing the guests and
-        nothing is sent. Then POST network/api/s/{site}/cmd/hotspot with {"cmd": "extend",
-        "_id": GUEST_ID} (Classic REST, no published spec).
-
-        Returns the upstream Classic body verbatim: {meta: {rc}, data: [...]} (under
-        dry-run policy, the dry-run preview {status: "dry_run", dryRun: true, sent: false, message,
-        preview: {method, path, params (query parameters), body}} instead). Read
-        list_guests afterwards for the new end. Not auto-retried on HTTP 429: a retry could
-        extend twice.
-
-        Example call (extend_guest):
-            {
-              "host": "my-console",
-              "site": "Default",
-              "guest": "aa:bb:cc:dd:ee:ff"
-            }
-
-        Args:
-            host: Console name or id: the short name from list_hosts (data[].reportedState.hostname
-                or reportedState.name, case-insensitive, e.g. "my-console") or the long data[].id
-                (MAC:numericId composite). One console serves both Network and Protect.
-            site: Network site name or UUID; resolved server-side. Get it from list_local_sites
-                (name or id). Names like "Default" work.
-            guest: The guest authorization _id from list_guests (data[]._id, e.g.
-                "000000000000000000000102") or the guest's MAC (any separator style).
-        """
-        client, registry = deps_fn()
-        return await _extend_guest(client, registry, host, site, guest)
-
-    @mcp.tool(annotations=WRITE)
-    async def set_client_name(
-        host: str,
-        site: str,
-        client: str,
-        name: str,
-    ) -> Any:
-        """Set the display name (alias) the controller shows for a known client.
-
-        The client's known-client record (list_users) is resolved by MAC or _id first; a MAC
-        with no record fails pointing at create_client_reservation, and an unknown _id fails
-        listing the records; nothing is sent then. Then Classic REST PUT
-        network/api/s/{site}/rest/user/{_id} with {"name": name}, sent as given (verified on
-        Network 11.0.81: the name reads back).
-
-        Returns the upstream Classic body verbatim: {meta: {rc}, data: [the updated record]}
-        (under dry-run policy, the dry-run preview {status: "dry_run", dryRun: true, sent: false,
-        message,
-        preview: {method, path, params (query parameters), body}} instead).
-
-        Example call (set_client_name):
-            {
-              "host": "my-console",
-              "site": "Default",
-              "client": "aa:bb:cc:dd:ee:ff",
-              "name": "Living room TV"
-            }
-
-        Args:
-            host: Console name or id: the short name from list_hosts (data[].reportedState.hostname
-                or reportedState.name, case-insensitive, e.g. "my-console") or the long data[].id
-                (MAC:numericId composite). One console serves both Network and Protect.
-            site: Network site name or UUID; resolved server-side. Get it from list_local_sites
-                (name or id). Names like "Default" work.
-            client: The client's MAC (any separator style) or its known-client record _id from
-                list_users (_id), e.g. "aa:bb:cc:dd:ee:ff". Not the list_clients UUID.
-            name: The new display name, e.g. "Living room TV"; sent as given.
-        """
-        client_, registry = deps_fn()
-        return await _put_user(client_, registry, host, site, client, {"name": name})
-
-    @mcp.tool(annotations=WRITE)
-    async def set_client_note(
-        host: str,
-        site: str,
-        client: str,
-        note: str,
-    ) -> Any:
-        """Set the free-text note the controller keeps on a known client.
-
-        The client's known-client record (list_users) is resolved by MAC or _id first; a MAC
-        with no record fails pointing at create_client_reservation, and an unknown _id fails
-        listing the records; nothing is sent then. Then Classic REST PUT
-        network/api/s/{site}/rest/user/{_id} with {"note": note}, sent as given (verified on
-        Network 11.0.81: the note reads back and the controller sets noted to true).
-
-        Returns the upstream Classic body verbatim: {meta: {rc}, data: [the updated record]}
-        (under dry-run policy, the dry-run preview {status: "dry_run", dryRun: true, sent: false,
-        message,
-        preview: {method, path, params (query parameters), body}} instead).
-
-        Example call (set_client_note):
-            {
-              "host": "my-console",
-              "site": "Default",
-              "client": "aa:bb:cc:dd:ee:ff",
-              "note": "Kids' tablet, bedtime schedule"
-            }
-
-        Args:
-            host: Console name or id: the short name from list_hosts (data[].reportedState.hostname
-                or reportedState.name, case-insensitive, e.g. "my-console") or the long data[].id
-                (MAC:numericId composite). One console serves both Network and Protect.
-            site: Network site name or UUID; resolved server-side. Get it from list_local_sites
-                (name or id). Names like "Default" work.
-            client: The client's MAC (any separator style) or its known-client record _id from
-                list_users (_id), e.g. "aa:bb:cc:dd:ee:ff". Not the list_clients UUID.
-            note: The note text, e.g. "Kids' tablet"; sent as given.
-        """
-        client_, registry = deps_fn()
-        return await _put_user(client_, registry, host, site, client, {"note": note})
-
-    @mcp.tool(annotations=WRITE)
-    async def set_client_fixed_ip(
-        host: str,
-        site: str,
-        client: str,
-        fixed_ip: str,
-        network: str | None = None,
-    ) -> Any:
-        """Reserve a fixed IP (DHCP reservation) for a known client.
-
-        Consequence: the gateway's DHCP server reserves this address for the client; the client
-        gets it when it next renews its DHCP lease.
-
-        The client's known-client record (list_users) is resolved by MAC or _id first (a MAC
-        with no record fails pointing at create_client_reservation); network, when given, is
-        resolved to its networkconf _id by _id, Integration id or name, an unknown one failing
-        with the list of networks. Then Classic REST PUT network/api/s/{site}/rest/user/{_id}
-        with {"use_fixedip": true, "fixed_ip": fixed_ip} plus network_id when network was
-        given (verified on Network 11.0.81: all three read back). The controller validates the
-        address; an upstream error gets a hint.
-
-        Returns the upstream Classic body verbatim: {meta: {rc}, data: [the updated record]}
-        (under dry-run policy, the dry-run preview {status: "dry_run", dryRun: true, sent: false,
-        message,
-        preview: {method, path, params (query parameters), body}} instead).
-
-        Example call (set_client_fixed_ip):
-            {
-              "host": "my-console",
-              "site": "Default",
-              "client": "aa:bb:cc:dd:ee:ff",
-              "fixed_ip": "192.168.1.50",
-              "network": "Default"
-            }
-
-        Args:
-            host: Console name or id: the short name from list_hosts (data[].reportedState.hostname
-                or reportedState.name, case-insensitive, e.g. "my-console") or the long data[].id
-                (MAC:numericId composite). One console serves both Network and Protect.
-            site: Network site name or UUID; resolved server-side. Get it from list_local_sites
-                (name or id). Names like "Default" work.
-            client: The client's MAC (any separator style) or its known-client record _id from
-                list_users (_id), e.g. "aa:bb:cc:dd:ee:ff". Not the list_clients UUID.
-            fixed_ip: The IPv4 address to reserve, inside the network's subnet, e.g.
-                "192.168.1.50".
-            network: Optional network the address belongs to: its name (e.g. "Default"), its
-                Integration id (list_networks data[].id) or its networkconf _id. Omitted, no
-                network_id is sent and the record keeps the one it has.
-        """
-        client_, registry = deps_fn()
-        return await _set_client_fixed_ip(client_, registry, host, site, client, fixed_ip, network)
-
-    @mcp.tool(annotations=WRITE)
-    async def remove_client_fixed_ip(
-        host: str,
-        site: str,
-        client: str,
-    ) -> Any:
-        """Remove a known client's fixed-IP (DHCP) reservation.
-
-        Consequence: the reservation no longer applies; the client gets a pool address when it
-        next renews its DHCP lease.
-
-        The client's known-client record (list_users) is resolved by MAC or _id first (a MAC
-        with no record fails pointing at create_client_reservation). Then Classic REST PUT
-        network/api/s/{site}/rest/user/{_id} with {"use_fixedip": false} (verified on Network
-        11.0.81: use_fixedip reads back false; the controller keeps the last fixed_ip value on
-        the record, unused).
-
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, and
-        response is the upstream body verbatim (decoded JSON, raw text, or null when the body is
-        empty). deleted is true only when the returned record for this client shows use_fixedip:
-        false; if the controller still returns use_fixedip: true, or the response carries no
-        usable use_fixedip state for the client, deleted is false and message says why. The PUT
-        is sent once and never retried, so read the record with get_user before retrying. For
-        this PUT the body is the Classic envelope {meta: {rc}, data: [the updated record]}. Under
-        dry-run policy nothing is sent and the tool returns {status: "dry_run", deleted: false,
-        message, response}, where response is the dry-run preview {status: "dry_run", dryRun:
-        true, sent: false, message, preview: {method, path, params (query parameters), body}}.
-
-        Example call (remove_client_fixed_ip):
-            {
-              "host": "my-console",
-              "site": "Default",
-              "client": "aa:bb:cc:dd:ee:ff"
-            }
-
-        Args:
-            host: Console name or id: the short name from list_hosts (data[].reportedState.hostname
-                or reportedState.name, case-insensitive, e.g. "my-console") or the long data[].id
-                (MAC:numericId composite). One console serves both Network and Protect.
-            site: Network site name or UUID; resolved server-side. Get it from list_local_sites
-                (name or id). Names like "Default" work.
-            client: The client's MAC (any separator style) or its known-client record _id from
-                list_users (_id), e.g. "aa:bb:cc:dd:ee:ff". Not the list_clients UUID.
-        """
-        client_, registry = deps_fn()
-        return await _remove_client_fixed_ip(client_, registry, host, site, client)
-
-    @mcp.tool(annotations=WRITE)
-    async def create_client_reservation(
-        host: str,
-        site: str,
-        mac: str,
-        name: str | None = None,
-        note: str | None = None,
-        fixed_ip: str | None = None,
-        network: str | None = None,
-        fields: dict[str, Any] | None = None,
-    ) -> Any:
-        """Create a known-client record for a MAC the controller has not seen yet, to
-        pre-assign its name, note or fixed IP before the device first connects.
-
-        Classic REST POST network/api/s/{site}/rest/user with {"mac": MAC} plus name / note
-        when given, {"use_fixedip": true, "fixed_ip": fixed_ip} when fixed_ip is given, and
-        network_id when network is given (resolved by _id, Integration id or name, an unknown
-        one failing with the list of networks). Verified on Network 11.0.81 with a synthetic
-        MAC: the record appears in list_users. For a client that already has a record use
-        set_client_name, set_client_note or set_client_fixed_ip; the controller judges a
-        duplicate MAC and an upstream error gets a hint.
-
-        Returns the upstream Classic body verbatim: {meta: {rc}, data: [the created record]}
-        (under dry-run policy, the dry-run preview {status: "dry_run", dryRun: true, sent: false,
-        message,
-        preview: {method, path, params (query parameters), body}} instead).
-
-        Example call (create_client_reservation):
-            {
-              "host": "my-console",
-              "site": "Default",
-              "mac": "aa:bb:cc:dd:ee:ff",
-              "name": "Printer",
-              "fixed_ip": "192.168.1.60",
-              "network": "Default"
-            }
-
-        Args:
-            host: Console name or id: the short name from list_hosts (data[].reportedState.hostname
-                or reportedState.name, case-insensitive, e.g. "my-console") or the long data[].id
-                (MAC:numericId composite). One console serves both Network and Protect.
-            site: Network site name or UUID; resolved server-side. Get it from list_local_sites
-                (name or id). Names like "Default" work.
-            mac: The client's MAC (any separator style; sent in lowercase colon form), e.g.
-                "aa:bb:cc:dd:ee:ff".
-            name: Optional display name, e.g. "Printer"; omitted when unset.
-            note: Optional note text; omitted when unset.
-            fixed_ip: Optional IPv4 address to reserve, e.g. "192.168.1.60"; sets use_fixedip.
-            network: Optional network for the reservation: name (e.g. "Default"), Integration id
-                (list_networks data[].id) or networkconf _id.
-            fields: Optional further native rest/user keys (e.g. usergroup_id,
-                local_dns_record_enabled, local_dns_record), merged into the body; mac and the
-                explicit arguments take precedence.
-                Free-form JSON object; no fixed body shape is published.
-        """
-        client_, registry = deps_fn()
-        return await _create_client_reservation(
-            client_,
-            registry,
-            host,
-            site,
-            mac,
-            name=name,
-            note=note,
-            fixed_ip=fixed_ip,
-            network=network,
-            fields=fields,
-        )
+        post_reached = True
+        if expected_route is None:
+            return await with_upstream_hint(
+                client.post(path, key=key, json=body),
+                hint,
+            )
+        try:
+            return await client.post(path, key=key, json=body)
+        except WriteNotSentError:
+            raise
+        except UniFiConnectionError as exc:
+            if exc.request_sent is False:
+                raise _as_write_not_sent(exc) from exc
+            upstream_hint(exc, hint)
+            raise
+        except Exception as exc:
+            if is_write_denied(exc):
+                raise _as_write_not_sent(exc) from exc
+            raise
+    except Exception as exc:
+        if expected_route is None or post_reached or isinstance(exc, WriteNotSentError):
+            raise
+        raise _as_write_not_sent(exc) from exc

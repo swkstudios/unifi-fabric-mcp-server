@@ -135,7 +135,7 @@ async def test_upload_empty_file_content_is_sent(monkeypatch):
         ({"cursor": "c-2"}, {"cursor": ["c-2"]}, 3, 1),
     ],
 )
-async def test_carrier_subscribers_manual_page_is_one_verbatim_page(
+async def test_carrier_subscribers_limit_merges_pages_and_a_cursor_page_stays_verbatim(
     monkeypatch, paging, query, physical, expected_requests
 ):
     up = uh.FakeUpstream(mode="paged", page_items=physical)

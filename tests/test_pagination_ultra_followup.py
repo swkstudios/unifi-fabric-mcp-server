@@ -245,7 +245,11 @@ async def test_operator_cap_applies_to_requested_offset_total(monkeypatch, confi
         calls.append(controls)
         start = controls.get("offset", 0)
         size = min(controls["limit"], 200)
-        return {"data": list(range(start, start + size)), "totalCount": 1000, "limit": size}
+        return {
+            "data": [{"id": f"client-{index}"} for index in range(start, start + size)],
+            "totalCount": 1000,
+            "limit": size,
+        }
 
     result = await collect_offset(
         _client(fetch),
@@ -253,7 +257,7 @@ async def test_operator_cap_applies_to_requested_offset_total(monkeypatch, confi
         limit=1000,
     )
     expected = 400 if configured_cap else 1000
-    assert result["items"] == list(range(expected))
+    assert result["items"] == [{"id": f"client-{index}"} for index in range(expected)]
     assert len(calls) == (2 if configured_cap else 5)
     assert result["incomplete"] is bool(configured_cap)
     if configured_cap:

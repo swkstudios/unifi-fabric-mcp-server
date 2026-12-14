@@ -1,0 +1,227 @@
+{
+  "previous_catalog_commit": "b34d7b7562e1226dd406eb44bdec9985445c5c8e",
+  "introduced_tools": [
+    "arm_external_arm_profile",
+    "create_external_arm_profile",
+    "create_port_automation",
+    "delete_external_arm_profile",
+    "delete_port_automation",
+    "diagnose_wifi",
+    "disarm_external_arm_profile",
+    "get_external_arm_profile",
+    "get_hotspot_guest_webhook_delivery",
+    "get_port_automation",
+    "list_external_arm_profiles",
+    "list_port_automations",
+    "stop_speaker_siren",
+    "update_external_arm_profile",
+    "update_port_automation",
+    "wake_client",
+    "create_stored_backup"
+  ],
+  "tasks": [
+    {
+      "id": "added001",
+      "family": "protect",
+      "expected_tool": "arm_external_arm_profile",
+      "task": "On the console \"Home UDM\": Arm the external alarm profile named by id profile-one.",
+      "required_args": {
+        "host": "Home UDM",
+        "arm_profile_id": "profile-one"
+      },
+      "pair": null
+    },
+    {
+      "id": "added002",
+      "family": "protect",
+      "expected_tool": "create_external_arm_profile",
+      "task": "On the console \"Home UDM\": Add a new external alarm profile titled Night.",
+      "required_args": {
+        "host": "Home UDM",
+        "title": "Night"
+      },
+      "pair": null
+    },
+    {
+      "id": "added003",
+      "family": "network",
+      "expected_tool": "create_port_automation",
+      "task": "On the console \"Home UDM\": Add a switch port automation using this body: name Phones, enabled true.",
+      "required_args": {
+        "host": "Home UDM",
+        "site": "default",
+        "automation": {
+          "name": "Phones",
+          "enabled": true
+        }
+      },
+      "pair": null
+    },
+    {
+      "id": "added004",
+      "family": "protect",
+      "expected_tool": "delete_external_arm_profile",
+      "task": "On the console \"Home UDM\": Permanently remove external alarm profile profile-one.",
+      "required_args": {
+        "host": "Home UDM",
+        "arm_profile_id": "profile-one"
+      },
+      "pair": null
+    },
+    {
+      "id": "added005",
+      "family": "network",
+      "expected_tool": "delete_port_automation",
+      "task": "On the console \"Home UDM\": Permanently remove switch port automation automation-one.",
+      "required_args": {
+        "host": "Home UDM",
+        "site": "default",
+        "automation_id": "automation-one"
+      },
+      "pair": null
+    },
+    {
+      "id": "added006",
+      "family": "devices",
+      "expected_tool": "diagnose_wifi",
+      "task": "On the console \"Home UDM\": Diagnose wireless health across APs, clients and statistics for site default over the last 24 hours.",
+      "required_args": {
+        "host": "Home UDM",
+        "site": "default",
+        "window_hours": 24
+      },
+      "pair": null
+    },
+    {
+      "id": "added007",
+      "family": "protect",
+      "expected_tool": "disarm_external_arm_profile",
+      "task": "On the console \"Home UDM\": Disarm external alarm profile profile-one.",
+      "required_args": {
+        "host": "Home UDM",
+        "arm_profile_id": "profile-one"
+      },
+      "pair": null
+    },
+    {
+      "id": "added008",
+      "family": "protect",
+      "expected_tool": "get_external_arm_profile",
+      "task": "On the console \"Home UDM\": Read only external alarm profile profile-one.",
+      "required_args": {
+        "host": "Home UDM",
+        "arm_profile_id": "profile-one"
+      },
+      "pair": null
+    },
+    {
+      "id": "added009",
+      "family": "network",
+      "expected_tool": "get_hotspot_guest_webhook_delivery",
+      "task": "On the console \"Home UDM\": Show the last delivery attempt of the hotspot guest-data webhook for site default.",
+      "required_args": {
+        "host": "Home UDM",
+        "site": "default"
+      },
+      "pair": null
+    },
+    {
+      "id": "added010",
+      "family": "network",
+      "expected_tool": "get_port_automation",
+      "task": "On the console \"Home UDM\": Read switch port automation automation-one for site default.",
+      "required_args": {
+        "host": "Home UDM",
+        "site": "default",
+        "automation_id": "automation-one"
+      },
+      "pair": null
+    },
+    {
+      "id": "added011",
+      "family": "protect",
+      "expected_tool": "list_external_arm_profiles",
+      "task": "On the console \"Home UDM\": List the external alarm manager arm profiles.",
+      "required_args": {
+        "host": "Home UDM"
+      },
+      "pair": null
+    },
+    {
+      "id": "added012",
+      "family": "network",
+      "expected_tool": "list_port_automations",
+      "task": "On the console \"Home UDM\": List the switch port automation rules for site default.",
+      "required_args": {
+        "host": "Home UDM",
+        "site": "default"
+      },
+      "pair": null
+    },
+    {
+      "id": "added013",
+      "family": "protect",
+      "expected_tool": "stop_speaker_siren",
+      "task": "On the console \"Home UDM\": Stop the siren sounding on Protect speaker 000000000000000000000123, leaving other audio streams alone.",
+      "required_args": {
+        "host": "Home UDM",
+        "speaker_id": "000000000000000000000123"
+      },
+      "pair": null
+    },
+    {
+      "id": "added014",
+      "family": "protect",
+      "expected_tool": "update_external_arm_profile",
+      "task": "On the console \"Home UDM\": Change external alarm profile profile-one title to Night; leave the other settings as they are.",
+      "required_args": {
+        "host": "Home UDM",
+        "arm_profile_id": "profile-one",
+        "settings": {
+          "title": "Night"
+        }
+      },
+      "pair": null
+    },
+    {
+      "id": "added015",
+      "family": "network",
+      "expected_tool": "update_port_automation",
+      "task": "On the console \"Home UDM\": Disable switch port automation automation-one in site default, preserving its other fields.",
+      "required_args": {
+        "host": "Home UDM",
+        "site": "default",
+        "automation_id": "automation-one",
+        "automation": {
+          "enabled": false
+        }
+      },
+      "pair": null
+    },
+    {
+      "id": "added016",
+      "family": "clients",
+      "expected_tool": "wake_client",
+      "task": "On the console \"Home UDM\": Wake the wired machine aa:bb:cc:dd:ee:ff on site default using a magic packet, even though it is offline.",
+      "required_args": {
+        "host": "Home UDM",
+        "site": "default",
+        "client_id": "aa:bb:cc:dd:ee:ff"
+      },
+      "pair": null
+    },
+    {
+      "id": "added017",
+      "family": "network",
+      "expected_tool": "create_stored_backup",
+      "task": "On the console \"Home UDM\", site \"default\": Request one stored controller backup retaining all history, re-reading the backup list at most 8 times after the write. Do not download it.",
+      "required_args": {
+        "host": "Home UDM",
+        "site": "default",
+        "days": -1,
+        "poll_count": 8
+      },
+      "pair": null
+    }
+  ]
+}

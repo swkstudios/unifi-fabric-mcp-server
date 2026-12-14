@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._tracked_tree import copy_tracked_tree
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 
@@ -55,22 +57,7 @@ def test_shipped_launchers_accept_their_settings(tmp_path: Path) -> None:
     ``prepare_release.py VERSION --published``) has no launcher pinned below a setting it
     passes. The migration guides are never rendered, so their pins are checked as written."""
     tree = tmp_path / "tree"
-    shutil.copytree(
-        ROOT,
-        tree,
-        ignore=shutil.ignore_patterns(
-            ".git",
-            ".venv",
-            "src",
-            "tests",
-            "__pycache__",
-            "*.pyc",
-            ".coverage*",
-            ".pytest_cache",
-            ".ruff_cache",
-            "*.png",
-        ),
-    )
+    copy_tracked_tree(ROOT, tree, ignore=shutil.ignore_patterns("src", "tests", "*.png"))
     version = prep.current_version(tree)
     prep.apply(tree, prep.plan(tree, version, published=True))
     retired = cls.check_retired_settings.retired_names(ROOT)
@@ -164,7 +151,7 @@ def test_one_launcher_file_list_for_the_flip_and_the_checks() -> None:
     """The check reads every manifest and top-level document the published flip renders,
     so a launcher the flip moves is also one the check reads, and the reverse."""
     assert cls.MANIFESTS == prep.PIN_MANIFESTS
-    rendered = set(prep.pin_files(ROOT))
+    rendered = set(prep.pin_files(ROOT)) | set(prep.pin_documents(ROOT))
     for rel in cls.TOP_LEVEL_DOCS:
         assert rel in rendered, rel
 

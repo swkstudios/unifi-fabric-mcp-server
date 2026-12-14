@@ -261,8 +261,10 @@ class TestDevicePortStateIntegration:
             )
 
     async def test_sfp_fields_projected_when_present(self, client, registry):
-        """Optics/SFP fields exist only on SFP ports; assert they survive projection if
-        any exist, otherwise skip cleanly (a PoE-only access switch has none)."""
+        """Optics/SFP fields exist only on SFP ports; assert they survive projection.
+
+        This check needs SFP hardware: on a PoE-only access switch (no SFP ports) it fails
+        rather than skips, so a dropped field is never mistaken for missing hardware."""
         if not _TEST_HOST or not _TEST_SITE:
             pytest.fail("UNIFI_TEST_HOST and UNIFI_TEST_SITE must be set")
         switch = await _find_switch(client, registry)

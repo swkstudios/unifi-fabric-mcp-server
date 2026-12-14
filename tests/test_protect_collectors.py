@@ -6,12 +6,12 @@ handling, and per-key routing are exercised for real. The explicit poll count an
 ``protect._sleep`` complete each run deterministically
 without real pacing delays.
 
-Cases: window termination, max termination + ``truncated``, id-dedup keeping the LATEST
-object, full-record dedup of id-less events (not re-counted toward ``max_events``),
-``since`` validated before any resolution or upstream call, added/removed/modified device
-diff, the volatile-field (lastSeen/uptime/upSince)
-exclusion in the modified-equality basis, upstream-404 pass-through, and multi-key
-routing (the data request rides the owning key).
+Cases: poll-count termination, max termination + ``truncated``, no default limit, id-dedup
+keeping the LATEST object, full-record dedup of id-less events (not re-counted toward
+``max_events``), added/removed/modified device diff, the volatile-field
+(lastSeen/uptime/upSince) exclusion in the modified-equality basis, upstream 404 and 501
+pass-through, a family the console lacks (404) named in ``unavailableFamilies``, id-less
+devices flagged incomplete, and multi-key routing (the data request rides the owning key).
 """
 
 from __future__ import annotations
@@ -262,7 +262,7 @@ class TestCollectDeviceChanges:
         assert result["_truncated"] is True
         assert len(result["changes"]) == 2
 
-    async def test_upstream_404_passes_through(self, client, registry, monkeypatch, _no_real_time):
+    async def test_upstream_501_passes_through(self, client, registry, monkeypatch, _no_real_time):
         # Protect absent: every family answers 501, so the upstream error passes through.
         async with respx.mock(base_url=BASE_URL) as mock:
             for family in protect.DEVICE_FAMILIES:

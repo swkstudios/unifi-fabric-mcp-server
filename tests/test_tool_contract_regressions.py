@@ -172,7 +172,7 @@ async def test_indefinite_mute_verifies_object_not_null_timestamp(monkeypatch, a
         AsyncMock(side_effect=[{"id": ID}, {"id": ID, "notificationSnoozeSettings": after}]),
     )
     result = await assets.set_protect_notifications_muted(
-        SimpleNamespace(post=AsyncMock(return_value={})), None, "console", ID, True
+        SimpleNamespace(dry_run=False, post=AsyncMock(return_value={})), None, "console", ID, True
     )
     assert result["_verified"] is expected
 

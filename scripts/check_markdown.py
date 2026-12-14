@@ -16,7 +16,8 @@ Checks every tracked Markdown file outside test fixtures (or the paths given):
 Fenced code blocks, inline code spans and HTML comments are skipped; lines are read
 through ``markdown_blocks.prose_lines``, the one scanner every documentation gate
 shares, so a fence or comment means the same thing here as in install-case extraction
-and provenance checking. External ``http(s)://`` links are the link checker's job (lychee in CI).
+and provenance checking.
+External ``http(s)://`` links are checked by ``scripts/check_doc_links.py``.
 
 Usage: ``python scripts/check_markdown.py [FILE ...]``. Prints ``file:line: problem``
 for each finding and exits 1 when there is any.

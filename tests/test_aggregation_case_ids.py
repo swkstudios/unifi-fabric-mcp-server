@@ -87,7 +87,9 @@ async def test_search_sites_canonical_claim(multikey_client, multikey_registry):
             [{"hostId": "abcdef", "siteId": "s2"}],
         ]
     )
-    multikey_client.get = AsyncMock(return_value={"data": [{"name": "match"}], "totalCount": 1})
+    # A connected-client page needs a native id before a search can accept its records.
+    row = {"id": "00000000-0000-4000-8000-000000000001", "name": "match"}
+    multikey_client.get = AsyncMock(return_value={"data": [row], "totalCount": 1})
     with patch(
         "unifi_fabric.families.site_manager.site_manager._proxy_site_for_ea",
         new=AsyncMock(
@@ -100,6 +102,8 @@ async def test_search_sites_canonical_claim(multikey_client, multikey_registry):
         result = await search_across_sites(multikey_client, multikey_registry, "match")
     assert multikey_client.get.await_count == 2
     assert len(result["data"]) == 2
+    assert {item["_type"] for item in result["data"]} == {"device", "client"}
+    assert {item["_keyLabel"] for item in result["data"]} == {"alpha"}
 
 
 @pytest.mark.parametrize(

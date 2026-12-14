@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -35,6 +36,28 @@ FULL = re.compile(
 )
 
 
+@pytest.fixture(autouse=True)
+def _hermetic_public_tree_lookup(monkeypatch):
+    """The lane-gate public-tree step resolves issue refs online when it has a token, and in
+    CI refuses without one; a local run has no GITHUB_ACTIONS and runs it offline. These
+    tests check the local runner, not that lookup (tests/test_check_public_tree.py covers
+    it), so every step here runs it offline and without the caller's token, whatever job
+    runs the tests."""
+    monkeypatch.setenv("PUBLIC_RELEASE_VERIFY_OFFLINE", "1")
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+
+
+def test_local_secrets_expose_only_the_run_token(monkeypatch):
+    monkeypatch.setenv("GH_TOKEN", "local-run-value")
+    context = {"secrets": fast.local_secrets()}
+    assert fast.evaluate("secrets.GITHUB_TOKEN", context) == "local-run-value"
+    with pytest.raises(fast.WorkflowError, match="secrets.OTHER is not available"):
+        fast.evaluate("secrets.OTHER", context)
+    monkeypatch.delenv("GH_TOKEN")
+    assert fast.evaluate("secrets.GITHUB_TOKEN", {"secrets": fast.local_secrets()}) == ""
+
+
 def _expected_fast_steps(workflow):
     """Independent enumeration: every run step of every job CI does not keep to itself."""
     expected = []
@@ -42,7 +65,11 @@ def _expected_fast_steps(workflow):
         if name in fast.CI_ONLY_JOBS:
             continue
         for step in job.get("steps", []):
-            if "run" in step and step.get("name") not in fast.SETUP_STEPS:
+            if (
+                "run" in step
+                and step.get("name") not in fast.SETUP_STEPS
+                and ("ci.yml", name, step.get("name")) not in fast.CI_ONLY_STEPS
+            ):
                 expected.append((name, step["run"]))
     return expected
 
@@ -50,17 +77,37 @@ def _expected_fast_steps(workflow):
 def test_every_ci_fast_job_step_is_in_the_prepush_step_list():
     listed = [(job, step["run"]) for job, step in fast.fast_job_steps(WORKFLOW)]
     assert sorted(listed) == sorted(_expected_fast_steps(WORKFLOW))
+    steps = WORKFLOW["jobs"]["docs-contract"]["steps"]
+    proofs = [step for step in steps if step.get("name") == "Private CI: require tool review proof"]
+    proof_key = ("ci.yml", "docs-contract", "Private CI: require tool review proof")
+    private_review = ROOT / "tests" / ("test_r073_" + "p19_review.py")
+    if private_review.is_file():
+        assert proof_key in fast.CI_ONLY_STEPS
+        assert len(proofs) == 1
+        assert ("docs-contract", proofs[0]["run"]) not in listed
+    else:
+        assert proof_key not in fast.CI_ONLY_STEPS
+        assert not proofs
+    pytest_step = next(step for step in steps if step.get("id") == "docs-contract-tests")
+    assert ("docs-contract", pytest_step["run"]) in listed
     jobs = {job for job, _ in listed}
     # The mandatory fast jobs (lint incl. the public-transform timeout scan, typecheck,
-    # docs, version, fixtures, changelog) are all local.
+    # docs, fixtures, and fast-checks with the version guard and the changelog rules) are
+    # all local. The classifier's selection is simulated as every selectable job.
     assert {
         "lint",
         "typecheck",
         "docs",
         "fixtures-sanitization",
-        "version-consistency",
-        "changelog-check",
+        "fast-checks",
     } <= jobs
+    fast_runs = [run for job, run in listed if job == "fast-checks"]
+    assert any("check_server_json_version.py" in run for run in fast_runs)
+    assert any(
+        "Verify changelog entry" in step.get("name", "")
+        for _, step in fast.fast_job_steps(WORKFLOW)
+    )
+    assert not any("gitleaks detect" in run for run in fast_runs)
     runs = "\n".join(run for _, run in listed)
     assert "ruff check src/ tests/ scripts/ .github/scripts/" in runs
     assert "ruff format --check src/ tests/ scripts/ .github/scripts/" in runs
@@ -74,26 +121,30 @@ def test_ci_only_jobs_are_the_reviewed_set():
     assert set(fast.CI_ONLY_JOBS) == {
         "classify",
         "ci-red-issue",
+        "codeql-context",
+        "public-artifact-dry-run",
         "test-selected",
         "ci-required",
+        "ci",
         "test-prep",
         "test-shard",
         "test",
-        "test-locked-prep",
-        "test-locked-shard",
-        "test-locked",
+        "install-proof",
+        "newest-dependencies-prep",
+        "newest-dependencies-shard",
+        "newest-dependencies",
         "scrub-oracle-prep",
         "scrub-oracle-shard",
         "scrub-oracle",
-        "gitleaks",
         "docker-build",
         "docker-build-arm64",
         "docker-build-amd64",
-        "divergence-gate",
+        "docker-image-candidate",
         "notify-matrix",
         "lint-public-language",
     }
-    assert set(WORKFLOW["jobs"]) - set(fast.CI_ONLY_JOBS) == set(fast.fast_jobs(WORKFLOW))
+    local_jobs = {k for k, v in WORKFLOW["jobs"].items() if "uses" not in v}
+    assert local_jobs - set(fast.CI_ONLY_JOBS) == set(fast.fast_jobs(WORKFLOW))
 
 
 def _setup_action_steps():
@@ -128,13 +179,14 @@ def test_setup_actions_hold_only_provisioning_steps():
         else:
             assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", step["uses"]), step
     # Only the jobs the local run executes (default and --full) reach the local-action
-    # check; a CI_ONLY job (divergence-gate) may call its own local action.
+    # check; a CI_ONLY step (the fast-checks lineage check) may call its own local action.
     local_jobs = set(fast.fast_jobs(WORKFLOW)) | set(fast.fast_jobs(WORKFLOW, full=True))
     used = {
         str(step.get("uses"))
         for job_name in local_jobs
         for step in WORKFLOW["jobs"][job_name].get("steps", [])
         if str(step.get("uses", "")).startswith("./")
+        and ("ci.yml", job_name, step.get("name")) not in fast.CI_ONLY_STEPS
     }
     assert used == set(fast.SETUP_ACTIONS)
 
@@ -148,13 +200,22 @@ def test_a_local_action_outside_setup_actions_stops_the_run():
 
 
 def _pull_request_workflows():
-    """Independent enumeration: every workflow file a pull request starts."""
+    """Independent enumeration: every workflow file a pull request starts or ci.yml calls."""
+    called = {
+        job["uses"].removeprefix("./.github/workflows/")
+        for job in (WORKFLOW.get("jobs") or {}).values()
+        if isinstance(job, dict)
+        and isinstance(job.get("uses"), str)
+        and job["uses"].startswith("./.github/workflows/")
+    }
     names = []
     for path in sorted(WORKFLOWS.glob("*.yml")):
         workflow = yaml.safe_load(path.read_text())
         on = workflow.get("on", workflow.get(True))
         events = {on} if isinstance(on, str) else set(on or ())
-        if events & {"pull_request", "pull_request_target"}:
+        if events & {"pull_request", "pull_request_target"} or (
+            path.name in called and "workflow_call" in events
+        ):
             names.append(path.name)
     return names
 
@@ -221,7 +282,11 @@ def test_every_pull_request_workflow_is_classified():
     # Entries for a workflow this tree lacks are dormant (the public tree strips the
     # private-only ones); every listed workflow that exists runs for pull requests.
     for name in fast.CI_ONLY:
-        assert name in names or not (WORKFLOWS / name).exists(), name
+        assert (
+            name in names
+            or not (WORKFLOWS / name).exists()
+            or (name == "codeql-advanced.yml" and fast.CI_ONLY[name].keys() == {"analyze"})
+        ), name
     for (name, job, step), reason in fast.CI_ONLY_STEPS.items():
         assert reason.strip()
         if (WORKFLOWS / name).exists():
@@ -288,6 +353,118 @@ def test_prepush_guards_include_the_docs_contract_list():
         r"PREPUSH_GUARDS: tuple\[str, \.\.\.\] = \((.*?)\n\)", HELPER.read_text(), re.S
     )
     assert guards_block and "*DOCS_CONTRACT" in guards_block.group(1)
+
+
+@pytest.mark.parametrize(
+    "full_contract", [True, False, "deselected", "partly-deselected", "last-failed", "other-step"]
+)
+def test_prepush_deduplicates_only_completed_docs_contract(tmp_path, monkeypatch, full_contract):
+    from types import SimpleNamespace
+
+    first = "tests/test_front_page_docs.py"
+    second = "tests/test_docs_references.py"
+    other = "tests/test_ci_fast_jobs.py"
+    (tmp_path / "tests").mkdir()
+    executions = tmp_path / "executions.jsonl"
+
+    def fixture(*names):
+        return "import json, os\nfrom pathlib import Path\n" + "".join(
+            f"def {name}():\n"
+            f"    with Path({str(executions)!r}).open('a') as log:\n"
+            f"        print(json.dumps([os.environ['RUN_INDEX'], {name!r}]), file=log)\n"
+            for name in names
+        )
+
+    for name in (first, other):
+        (tmp_path / name).write_text(fixture("test_kept"))
+    (tmp_path / second).write_text(fixture("test_filtered", "test_partly_kept"))
+    monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+
+    helper = tmp_path / "scripts" / "ci_fast_jobs.py"
+    helper.parent.mkdir()
+    shutil.copyfile(HELPER, helper)
+    shutil.copyfile(
+        HELPER.with_name("docs_contract_results.py"), helper.with_name("docs_contract_results.py")
+    )
+    calls = tmp_path / "pytest-args.jsonl"
+    venv = tmp_path / "venv"
+    python = venv / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text(
+        f"""#!{sys.executable}
+import json
+import os
+import sys
+
+if sys.argv[1:3] == ["-m", "pytest"]:
+    calls = {str(calls)!r}
+    os.environ["RUN_INDEX"] = str(len(open(calls).readlines()) if os.path.exists(calls) else 0)
+    with open(calls, "a", encoding="utf-8") as log:
+        print(json.dumps(sys.argv[3:]), file=log)
+    sys.argv[3:3] = ["-p", "xdist.plugin"]
+    sys.argv[sys.argv.index("-n") + 1] = "2"
+os.execv(sys.executable, [sys.executable, *sys.argv[1:]])
+"""
+    )
+    python.chmod(0o755)
+
+    job = dict(WORKFLOW["jobs"]["docs-contract"])
+    # This scratch workflow has no planner: the job runs unconditionally here.
+    job.pop("needs", None)
+    job.pop("if", None)
+    job["steps"] = [dict(step) for step in job["steps"] if "run" in step]
+    [step] = [step for step in job["steps"] if step.get("name") == "Documentation-reading tests"]
+    if full_contract is False:
+        step["run"] = step["run"].replace('"${tests[@]}"', '"${tests[0]}"')
+    elif full_contract == "deselected":
+        monkeypatch.setenv("PYTEST_ADDOPTS", "-k test_kept")
+    elif full_contract == "partly-deselected":
+        monkeypatch.setenv("PYTEST_ADDOPTS", "-k 'test_kept or test_partly_kept'")
+    elif full_contract == "last-failed":
+        cache = tmp_path / ".pytest_cache" / "v" / "cache" / "lastfailed"
+        cache.parent.mkdir(parents=True)
+        cache.write_text(json.dumps({f"{first}::test_kept": True}))
+        monkeypatch.setenv("PYTEST_ADDOPTS", "--lf")
+    elif full_contract == "other-step":
+        step["id"] = "other-step"
+        job["steps"] = [step]
+    (tmp_path / "ci.yml").write_text(yaml.safe_dump({"jobs": {"docs-contract": job}}))
+    monkeypatch.setattr(fast, "ROOT", tmp_path)
+    monkeypatch.setattr(fast, "PREPUSH_GUARDS", (first, second, other))
+    monkeypatch.setattr(fast, "_repository", lambda: "owner/repo")
+    monkeypatch.setattr(fast, "_classifier", lambda: SimpleNamespace(changed_paths=lambda *_: []))
+    monkeypatch.setattr(fast, "selected_tests", lambda paths: [second])
+    fast.run(
+        base="base",
+        base_ref="main",
+        head="head",
+        head_ref="branch",
+        labels=[],
+        venv=venv,
+        workflows=tmp_path,
+        selection=True,
+        out=lambda line: None,
+    )
+    pytest_files = [
+        [argument for argument in json.loads(line) if argument.startswith("tests/")]
+        for line in calls.read_text().splitlines()
+    ]
+    primary = [first] if full_contract is False else [first, second]
+    fallback = [other] if full_contract is True else [second, other]
+    if full_contract in ("last-failed", "other-step"):
+        fallback = [first, second, other]
+    expected = [primary, fallback]
+    assert pytest_files == expected
+    if full_contract == "last-failed":
+        executed = [json.loads(line) for line in executions.read_text().splitlines()]
+        assert [name for run, name in executed if run == "0"] == ["test_kept"]
+        assert sorted(name for run, name in executed if run == "1") == [
+            "test_filtered",
+            "test_kept",
+            "test_kept",
+            "test_partly_kept",
+        ]
 
 
 def test_ci_fast_jobs_sources_carry_no_issue_references():
@@ -388,7 +565,7 @@ def _concurrency_groups(workflow, event, sha, run_id="1", pr=None):
         group = block["group"] if isinstance(block, dict) else block
         context = {
             "github": {
-                "workflow": "CI",
+                "workflow": "ci",
                 "event_name": event,
                 "ref": "refs/heads/main",
                 "sha": sha,
@@ -429,14 +606,15 @@ PR_CONCURRENCY_WORKFLOWS = tuple(
 
 @pytest.mark.parametrize("name", PR_CONCURRENCY_WORKFLOWS)
 def test_pr_runs_share_a_group_and_other_runs_never_do(name):
-    """runs of one PR share a group that is cancelled in progress; for ci.yml pushes to dev
-    share one group too (the newest dev head supersedes the older run); every other event
-    keeps a group unique per sha and run."""
+    """runs of one PR share a group that is cancelled in progress (ci.yml: unless the PR carries
+    the full-ci label); for ci.yml each dev push gets its own group and is not cancelled
+    (test_dev_push_runs_are_not_cancelled_in_progress); every other event keeps a group unique
+    per sha and run."""
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / f"{name}.yml").read_text())
     cancel = workflow["concurrency"]["cancel-in-progress"]
     expected = (
-        "${{ github.event_name == 'pull_request' || "
-        "(github.event_name == 'push' && github.ref == 'refs/heads/dev') }}"
+        "${{ github.event_name == 'pull_request' && "
+        "!contains(github.event.pull_request.labels.*.name, 'full-ci') }}"
         if name == "ci"
         else "${{ github.event_name == 'pull_request' }}"
     )
@@ -464,6 +642,43 @@ def test_non_pull_request_runs_are_never_replaced_by_a_newer_commit():
     assert _no_pending_push_run_is_replaced({**unique, "jobs": {}})
     shared = {"concurrency": {"group": "${{ github.workflow }}-${{ github.ref }}"}}
     assert not _no_pending_push_run_is_replaced({**shared, "jobs": {}})
+
+
+def test_dev_push_runs_are_not_cancelled_in_progress():
+    """Every dev push has its own group (ci-run-<run_id>-<attempt>), so no dev push replaces
+    another and none is cancelled in progress; PR runs cancel the same way and every other
+    event keeps a unique, uncancelled group."""
+    block = WORKFLOW["concurrency"]
+
+    def context(event, ref, sha, run_id="1"):
+        return {
+            "github": {
+                "workflow": "ci",
+                "event_name": event,
+                "ref": ref,
+                "sha": sha,
+                "run_id": run_id,
+                "event": {"pull_request": {"number": 7}} if event == "pull_request" else {},
+            }
+        }
+
+    def cancels(c):
+        return fast.substitute(str(block["cancel-in-progress"]), c)
+
+    dev_push = [
+        context("push", "refs/heads/dev", sha, run_id=run)
+        for sha, run in (("a" * 40, "1"), ("b" * 40, "2"))
+    ]
+    # Two dev heads land in two different groups: neither run replaces the other.
+    groups = [fast.substitute(str(block["group"]), c) for c in dev_push]
+    assert len(set(groups)) == 2 and all(group.startswith("ci-run-") for group in groups)
+    # Dev pushes are never cancelled in progress.
+    assert [cancels(c) for c in dev_push] == ["false", "false"]
+    # Pull requests still cancel a superseded run of the same PR.
+    assert cancels(context("pull_request", "refs/pull/7/merge", "c" * 40)) == "true"
+    # No other event cancels either.
+    for event in ("workflow_dispatch", "schedule", "release"):
+        assert cancels(context(event, "refs/heads/main", "d" * 40)) == "false"
 
 
 @pytest.mark.parametrize(
@@ -559,6 +774,13 @@ def _scratch_repository(
     (origin / "scripts").mkdir()
     shutil.copy2(PREPUSH, origin / "scripts" / "prepush.sh")
     shutil.copy2(HELPER, origin / "scripts" / "ci_fast_jobs.py")
+    # prepush.sh also runs the README contract lint, with the modules it imports.
+    for name in (
+        "readme_contracts.py",
+        "doc_blocks.py",
+        "markdown_blocks.py",
+    ):
+        shutil.copy2(HELPER.parent / name, origin / "scripts" / name)
     (origin / ".github" / "workflows").mkdir(parents=True)
     for name in fast.PREPUSH_GUARDS:
         (origin / name).parent.mkdir(parents=True, exist_ok=True)

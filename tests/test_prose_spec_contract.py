@@ -5,12 +5,12 @@ import json
 import re
 from pathlib import Path
 
-from unifi_fabric.families import _module_rel
+from unifi_fabric.catalog.loaders import LOADERS
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests/fixtures/openapi"
-NETWORK = json.loads((FIXTURES / "network-11.0.97.json").read_text())
-PROTECT = json.loads((FIXTURES / "protect-7.3.74.json").read_text())
+NETWORK = json.loads((FIXTURES / "network-11.1.61.json").read_text())
+PROTECT = json.loads((FIXTURES / "protect-7.4.114.json").read_text())
 SITE = json.loads((FIXTURES / "site-manager-1.0.0.json").read_text())
 
 
@@ -26,28 +26,21 @@ def docs(path):
 def wrapper_docs():
     """Docstrings of the public tool wrappers formerly inline in server.py.
 
-    server.py keeps any remaining inline wrapper and re-exports each moved one from the
-    ``register``/``register_N`` call of its tools module
-    (``_<module>_tools = <module>.register(...)``); the moved wrapper's docstring is read
-    from the function nested in that register function.
+    server.py keeps any remaining inline wrapper; each moved one is nested in the
+    ``register``/``register_N`` function of its step in the explicit loader map
+    (catalog/loaders.py), which returns it; its docstring is read from there.
     """
     out = docs("src/unifi_fabric/server.py")
-    tree = ast.parse((ROOT / "src/unifi_fabric/server.py").read_text())
-    calls = set()
-    for node in tree.body:
-        value = getattr(node, "value", None)
-        if (
-            isinstance(node, ast.Assign)
-            and isinstance(value, ast.Call)
-            and isinstance(value.func, ast.Attribute)
-            and isinstance(value.func.value, ast.Name)
-            and re.fullmatch(r"register(?:_[0-9]+)?", value.func.attr)
-        ):
-            calls.add((value.func.value.id, value.func.attr))
-    for module, function in sorted(calls):
-        module_tree = ast.parse((ROOT / "src/unifi_fabric" / _module_rel(module)).read_text())
-        for node in module_tree.body:
-            if isinstance(node, ast.FunctionDef) and node.name == function:
+    for entry in LOADERS:
+        path = ROOT / "src/unifi_fabric/families" / entry.family / f"{entry.module}.py"
+        for node in ast.parse(path.read_text()).body:
+            # A moved run returns its wrappers (server.py re-exports them).
+            if (
+                isinstance(node, ast.FunctionDef)
+                and node.name == entry.function
+                and isinstance(node.body[-1], ast.Return)
+                and node.body[-1].value is not None
+            ):
                 for sub in node.body:
                     if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)):
                         out[sub.name] = ast.get_docstring(sub) or ""
@@ -104,6 +97,14 @@ def test_sdwan_prose_matches_published_contract():
         assert "if the service returns one" in doc
 
 
+def filter_functions(description):
+    """Each filterable field of a spec operation and the functions it allows."""
+    return {
+        field: set(re.findall(r"`([^`]+)`", funcs))
+        for field, funcs in re.findall(r"\|`([^`]+)`\|[^|]*\|([^|]*)\|", description)
+    }
+
+
 def test_all_list_filter_examples_match_pinned_fields_and_operators():
     paths = {
         "list_local_sites": "/v1/sites",
@@ -121,6 +122,7 @@ def test_all_list_filter_examples_match_pinned_fields_and_operators():
         "list_vpn_servers": "/v1/sites/{siteId}/vpn/servers",
         "list_site_to_site_tunnels": "/v1/sites/{siteId}/vpn/site-to-site-tunnels",
         "list_radius_profiles": "/v1/sites/{siteId}/radius/profiles",
+        "list_hotspot_guests": "/v1/sites/{siteId}/hotspot/guests",
         "list_hotspot_vouchers": "/v1/sites/{siteId}/hotspot/vouchers",
         "list_countries": "/v1/countries",
         "list_dpi_categories": "/v1/dpi/categories",
@@ -133,10 +135,17 @@ def test_all_list_filter_examples_match_pinned_fields_and_operators():
     }
     assert described == paths.keys()
     for name, path in paths.items():
-        description = NETWORK["paths"][path]["get"]["description"]
-        fields = {
-            field: set(re.findall(r"`([^`]+)`", funcs))
-            for field, funcs in re.findall(r"\|`([^`]+)`\|[^|]*\|([^|]*)\|", description)
-        }
+        fields = filter_functions(NETWORK["paths"][path]["get"]["description"])
         for field, operator in expression.findall(server[name]):
             assert operator in fields.get(field, set()), (name, field, operator)
+
+
+def test_end_hotspot_guests_access_filter_example_matches_pinned_operators():
+    """The bulk end-access example uses a field and function the DELETE route allows."""
+    path = NETWORK["paths"]["/v1/sites/{siteId}/hotspot/guests"]
+    fields = filter_functions(path["delete"]["description"])
+    arg = wrapper_docs()["end_hotspot_guests_access"].split("filter_expression:", 1)[1]
+    examples = re.findall(r"\b([\w.]+)\.(\w+)\(", arg)
+    assert examples
+    for field, operator in examples:
+        assert operator in fields.get(field, set()), (field, operator)

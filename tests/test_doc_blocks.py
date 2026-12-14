@@ -43,7 +43,7 @@ def _documents() -> list[Path]:
         if any(p.startswith(".") or p in _SKIP_DIRS for p in parts):
             continue
         found.append(path)
-    return sorted(found)
+    return sorted(set(found) | {ROOT / file for file in registry.files()})
 
 
 def test_every_generated_block_in_the_tree_is_registered_and_present_once() -> None:
@@ -72,9 +72,14 @@ def test_each_block_has_exactly_one_owner_and_that_owner_renders_it() -> None:
     reference_names = {b.name for b in registry.BLOCKS if b.owner == registry.REFERENCE}
     assert reference_names == set(reference.RENDERERS)
     catalog = [b for b in registry.BLOCKS if b.owner == registry.CATALOG]
-    assert {b.file for b in catalog} == {"README.md"}
-    rendered = figures.readme_blocks(figures.Figures(1, 0, {}, {}, 0, 0, 0, {}, {}, {}, 0, 0))
-    assert {b.name for b in catalog} == set(rendered)
+    assert "README.md" in {b.file for b in catalog}
+    fig = figures.Figures(1, 0, {}, {}, 0, 0, 0, {}, {}, {}, 0, 0)
+    for file in {b.file for b in catalog}:
+        text = (ROOT / file).read_text()
+        rendered = figures.install_pin_blocks(text, figures.PUBLISHED_VERSION)
+        if file == "README.md":
+            rendered = {**figures.readme_blocks(fig), **rendered}
+        assert {b.name for b in catalog if b.file == file} == set(rendered), file
 
 
 def test_registry_order_is_file_order_for_every_file() -> None:

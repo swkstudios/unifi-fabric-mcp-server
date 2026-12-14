@@ -44,11 +44,11 @@ class Header:
     workflows: tuple[str, ...]
     own_block: tuple[str, ...] = ()
 
-    def render(self) -> str:
+    def render(self, workflow: str) -> str:
         return (
             f"{MARKER}\n"
             "concurrency:\n"
-            f"  group: {self.group}\n"
+            f"  group: {self.group.replace('WORKFLOW_FILE', Path(workflow).stem)}\n"
             f"  cancel-in-progress: {self.cancel_in_progress}\n"
         )
 
@@ -75,7 +75,7 @@ def render(text: str, header: Header, name: str) -> str:
     blocks = BLOCK.findall(text)
     if len(blocks) != 1:
         raise ValueError(f"{name}: expected one top-level concurrency block, found {len(blocks)}")
-    return BLOCK.sub(lambda _: header.render(), text, count=1)
+    return BLOCK.sub(lambda _: header.render(name), text, count=1)
 
 
 def problems(header: Header, workflows: Path = WORKFLOWS, write: bool = False) -> list[str]:

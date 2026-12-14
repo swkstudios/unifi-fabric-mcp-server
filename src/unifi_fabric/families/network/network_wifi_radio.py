@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any, Literal, cast
-
-from fastmcp import FastMCP
 
 from ...client import (
     DRY_RUN_MESSAGE,
     UniFiClient,
     UniFiConnectionError,
+    keep_stored_secrets,
+    masked_read,
+    unmasked_read,
     upstream_error_value,
     validate_id,
 )
@@ -32,7 +32,6 @@ from ...shared_shapes._keys import with_context
 from ...shared_shapes._payload import strip_empty_list_values, upstream_hint
 from ...shared_shapes._results import requested_leaves_match, safe_read_after, with_read_after_error
 from ...switches import connector_writes_enabled
-from ...tool_annotations import READ_ONLY, WRITE
 from ..connector.connector import CONNECTOR_WRITE_ENV, connector_write_refusal
 from . import network
 
@@ -119,7 +118,7 @@ async def _post(
     dry_run: bool,
 ) -> Any:
     try:
-        guard_action(tool)
+        guard_action("POST")
     except ReadOnlyModeError:
         client.audit_refusal(tool=tool, reason="UNIFI_WRITE_POLICY")
         raise
@@ -207,7 +206,7 @@ async def apply_radio_ai_optimization(
             host,
             site,
             f"/radio-ai/optimize/apply/{calculation_id}",
-            None,
+            {"radios": radios},
             "apply_radio_ai_optimization",
             dry_run,
         )
@@ -376,7 +375,7 @@ async def start_spectrum_scan(
 ) -> Any:
     mac = _mac(access_point, "access_point")
     try:
-        guard_action("start_spectrum_scan")
+        guard_action("POST")
     except ReadOnlyModeError:
         client.audit_refusal(tool="start_spectrum_scan", reason="UNIFI_WRITE_POLICY")
         raise
@@ -524,7 +523,10 @@ async def configure_wifi_wan(
     ``wan_id``, or the only one); the merged record, unrelated read-back fields included,
     is written through :func:`network.update_wan_interface` (``purpose`` pinned to
     ``wan``) and the upstream envelope is returned with additive ``_readAfter`` /
-    ``_verified`` keys.
+    ``_verified`` keys. The record is read through :func:`unmasked_read`, so under
+    ``UNIFI_REDACT_SECRETS`` a stored secret (``x_uplink_password``, a PPPoE
+    ``x_wan_password``) is sent back as stored, never dropped as a mask, and a value
+    passed back as the mask keeps the stored one (:func:`keep_stored_secrets`).
     A non-object write body is kept whole under ``response`` so the verdict keys are never dropped.
     """
     if wan_id is not None:
@@ -545,7 +547,7 @@ async def configure_wifi_wan(
     if uplink_identity is not None:
         _wifi_string(uplink_identity, "uplink_identity")
     try:
-        guard_action("configure_wifi_wan")
+        guard_action("PUT")
     except ReadOnlyModeError:
         client.audit_refusal(tool="configure_wifi_wan", reason="UNIFI_WRITE_POLICY")
         raise
@@ -553,7 +555,8 @@ async def configure_wifi_wan(
         client.audit_refusal(tool="configure_wifi_wan", reason=CONNECTOR_WRITE_ENV)
         raise mark_write_denied(PermissionError(connector_write_refusal("configure_wifi_wan")))
     key, host_id, slug = await _site(registry, host, site)
-    records = await networkconf_records(client, host_id, slug, "wan", key=key)
+    with unmasked_read():  # the stored WAN secrets are written back as stored
+        records = await networkconf_records(client, host_id, slug, "wan", key=key)
     current = _select_wan(records, wan_id)
     classic_id = cast(str, current.get("_id"))
     validate_id(classic_id, "_id")
@@ -570,18 +573,18 @@ async def configure_wifi_wan(
         requested["x_uplink_password"] = x_uplink_password
     if uplink_identity is not None:
         requested["uplink_identity"] = uplink_identity
-    desired = {**current, **requested}
+    desired = keep_stored_secrets(client, {**current, **requested}, current, requested)
     if dry_run or client.dry_run:
-        body = addressed_body(
-            strip_empty_list_values(desired), classic_id, current.get("external_id")
+        path = classic_rest(host_id, slug, f"/networkconf/{classic_id}")
+        # The merged record holds the stored secrets read unmasked: the preview masks them.
+        body = masked_read(
+            client,
+            path,
+            addressed_body(
+                strip_empty_list_values(desired), classic_id, current.get("external_id")
+            ),
         )
-        client._audit_write(
-            "PUT",
-            classic_rest(host_id, slug, f"/networkconf/{classic_id}"),
-            "dry_run",
-            None,
-            body=body,
-        )
+        client._audit_write("PUT", path, "dry_run", None, body=body)
         return {
             "status": "dry_run",
             "dryRun": True,
@@ -589,7 +592,7 @@ async def configure_wifi_wan(
             "message": DRY_RUN_MESSAGE,
             "preview": {
                 "method": "PUT",
-                "path": classic_rest(host_id, slug, f"/networkconf/{classic_id}"),
+                "path": path,
                 "params": None,
                 "body": body,
             },
@@ -597,464 +600,25 @@ async def configure_wifi_wan(
     response = await network.update_wan_interface(client, registry, host, site, classic_id, desired)
 
     async def read_after() -> dict[str, Any]:
-        after_records = await networkconf_records(client, host_id, slug, "wan", key=key)
+        # Read unmasked so a written secret can be compared; the caller sees it masked.
+        with unmasked_read():
+            after_records = await networkconf_records(client, host_id, slug, "wan", key=key)
         for record in after_records:
             if record.get("_id") == classic_id:
                 return record
         raise ValueError(f"WAN networkconf record {classic_id!r} is absent after the write")
 
     after, error = await safe_read_after(read_after)
+    # Compare what was sent: a mask passed back was replaced by the stored secret.
+    sent = {field: desired[field] for field in requested if field in desired}
     verified = (
-        requested_leaves_match(requested, after)
-        if error is None and isinstance(after, dict)
-        else None
+        requested_leaves_match(sent, after) if error is None and isinstance(after, dict) else None
     )
+    if isinstance(after, dict):
+        after = masked_read(
+            client, classic_rest(host_id, slug, f"/networkconf/{classic_id}"), after
+        )
     if not isinstance(response, dict):
         response = {"response": response}
     result = with_context(response, {"_readAfter": after, "_verified": verified})
     return with_read_after_error(result, error, additive=True)
-
-
-def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
-    """Register N10 WiFi-radio tools as typed FastMCP functions."""
-
-    def deps() -> tuple[UniFiClient, Registry]:
-        return cast(tuple[UniFiClient, Registry], deps_fn())
-
-    @mcp.tool(name="get_radio_ai_isolation_matrix", annotations=READ_ONLY)
-    async def radio_ai_isolation(host: str, site: str, radio_band: str | None = None) -> Any:
-        """Read the radio-AI isolation matrix (per-AP RF isolation used by channel AI).
-
-        Returns the upstream v2 body verbatim (an object, or an array wrapped as result).
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-            radio_band: Optional radio band filter, e.g. "na".
-        """
-        return await get_radio_ai_isolation_matrix(*deps(), host, site, radio_band)
-
-    @mcp.tool(name="preview_radio_ai_optimization", annotations=WRITE)
-    async def radio_ai_preview(
-        host: str,
-        site: str,
-        calculation_id: str,
-        radios: list[dict[str, Any]],
-        method: str,
-        dry_run: bool = False,
-    ) -> Any:
-        """Create radio-AI preview. Consequence: creates controller calculation state.
-
-        POSTs calculation_id, radios and method to radio-ai/optimize/preview.
-        Returns the upstream v2 body verbatim (an object, or an array wrapped as result).
-        dry-run policy or dry_run=true returns status "dry_run", dryRun, sent: false, message and
-        preview (method, path, params, body) without sending; never a write result.
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site, calculation_id, radios, method.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-            calculation_id: Required calculation UUID, e.g. "3fa85f64-5717-4562-b3fc-2c963f66afa6".
-            radios: Required non-empty plan array, e.g. [{"mac":"02:00:5e:00:00:a1"}].
-                Shape: {mac:string}[]; keys the server reads: none, each entry is sent as given
-            method: Required optimization method, e.g. "balanced".
-            dry_run: Preview without POST, e.g. true.
-        """
-        return await preview_radio_ai_optimization(
-            *deps(), host, site, calculation_id, radios, method, dry_run=dry_run
-        )
-
-    @mcp.tool(name="apply_radio_ai_optimization", annotations=WRITE)
-    async def radio_ai_apply(
-        host: str,
-        site: str,
-        radios: list[dict[str, Any]],
-        calculation_id: str | None = None,
-        dry_run: bool = False,
-    ) -> Any:
-        """Apply radio-AI plan. Consequence: channels may change and clients may roam.
-
-        With calculation_id POSTs radio-ai/optimize/apply/{calculation_id}; without it
-        POSTs radios to radio-ai/optimize/apply-last. Never auto-retried.
-        Returns the upstream v2 body verbatim (an object, or an array wrapped as result).
-        dry-run policy or dry_run=true returns status "dry_run", dryRun, sent: false, message and
-        preview (method, path, params, body) without sending; never a write result.
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site, radios.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-            radios: Required non-empty radio array, e.g. [{"mac":"02:00:5e:00:00:a1"}].
-                Shape: {mac:string}[]; keys the server reads: none, each entry is sent as given
-            calculation_id: Optional preview UUID, e.g. "3fa85f64-5717-4562-b3fc-2c963f66afa6".
-            dry_run: Preview without POST, e.g. true.
-        """
-        return await apply_radio_ai_optimization(
-            *deps(), host, site, radios, calculation_id, dry_run=dry_run
-        )
-
-    @mcp.tool(name="get_radio_history", annotations=READ_ONLY)
-    async def radio_history(
-        host: str,
-        site: str,
-        view: Literal["timeline", "timestamps", "at"],
-        start: int | None = None,
-        end: int | None = None,
-        access_point: str | None = None,
-    ) -> Any:
-        """Read AP radio history (timeline, timestamps, or the snapshot at start).
-
-        Returns the upstream v2 body verbatim (an object, or an array wrapped as result).
-        View "at" takes only start; end or access_point with it fails before any request.
-        _warnings lists each epoch argument with its unit (EPOCH_MILLISECONDS).
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site, view.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-            view: Required history view, e.g. "timeline".
-            start: Required epoch milliseconds, e.g. 1710000000000.
-            end: Required for range views, epoch milliseconds, e.g. 1710003600000.
-            access_point: Optional AP MAC, e.g. "02:00:5e:00:00:a1".
-        """
-        return await get_radio_history(*deps(), host, site, view, start, end, access_point)
-
-    @mcp.tool(name="get_wifi_connectivity", annotations=READ_ONLY)
-    async def wifi_connectivity(
-        host: str,
-        site: str,
-        start: int,
-        end: int,
-        access_point: str | None = None,
-        client_mac: str | None = None,
-        radio_band: str | None = None,
-    ) -> Any:
-        """Read WiFi connectivity for a time range, optionally per AP, client or band.
-
-        Returns the upstream v2 body verbatim (an object, or an array wrapped as result).
-        _warnings lists each epoch argument with its unit (EPOCH_MILLISECONDS).
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site, start, end.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-            start: Required epoch milliseconds, e.g. 1710000000000.
-            end: Required epoch milliseconds, e.g. 1710003600000.
-            access_point: Optional AP MAC, e.g. "02:00:5e:00:00:a1".
-            client_mac: Optional client MAC, e.g. "02:00:5e:00:00:b2".
-            radio_band: Optional band, e.g. "na".
-        """
-        return await get_wifi_connectivity(
-            *deps(), host, site, start, end, access_point, client_mac, radio_band
-        )
-
-    @mcp.tool(name="control_wifi_doctor_optimization", annotations=WRITE)
-    async def wifi_doctor(
-        host: str, site: str, action: Literal["start", "stop"], dry_run: bool = False
-    ) -> Any:
-        """Start or stop WiFi Doctor. Consequence: may change radio behavior and client service.
-
-        POSTs wifi-doctor/optimization/{action}. Never auto-retried.
-        Returns the upstream v2 body verbatim (an object, or an array wrapped as result).
-        dry-run policy or dry_run=true returns status "dry_run", dryRun, sent: false, message and
-        preview (method, path, params, body) without sending; never a write result.
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site, action.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-            action: Required action, e.g. "start".
-            dry_run: Preview without POST, e.g. true.
-        """
-        return await control_wifi_doctor_optimization(*deps(), host, site, action, dry_run=dry_run)
-
-    @mcp.tool(name="get_wifi_stats", annotations=READ_ONLY)
-    async def wifi_stats(
-        host: str,
-        site: str,
-        view: Literal["details", "radios"],
-        start: int,
-        end: int,
-        access_point: str | None = None,
-    ) -> Any:
-        """Read WiFi statistics (details or per-radio) for a time range.
-
-        Returns the upstream v2 body verbatim (an object, or an array wrapped as result).
-        _warnings lists each epoch argument with its unit (EPOCH_MILLISECONDS).
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site, view, start, end.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-            view: Required view, e.g. "details".
-            start: Required epoch milliseconds, e.g. 1710000000000.
-            end: Required epoch milliseconds, e.g. 1710003600000.
-            access_point: Optional AP MAC, e.g. "02:00:5e:00:00:a1".
-        """
-        return await get_wifi_stats(*deps(), host, site, view, start, end, access_point)
-
-    @mcp.tool(name="get_wifi_tethering_scan", annotations=READ_ONLY)
-    async def tethering_scan(host: str, site: str, gateway_mac: str) -> Any:
-        """Read the WiFi networks a gateway saw in its tethering scan.
-
-        Returns the upstream v2 body verbatim (an object, or an array wrapped as result).
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site, gateway_mac.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-            gateway_mac: Required gateway MAC, e.g. "02:00:5e:00:00:a1".
-        """
-        return await get_wifi_tethering_scan(*deps(), host, site, gateway_mac)
-
-    @mcp.tool(name="get_wifiman_settings", annotations=READ_ONLY)
-    async def wifiman_settings(host: str, site: str) -> Any:
-        """Read the site WiFiman settings.
-
-        Returns the upstream v2 body verbatim (an object, or an array wrapped as result).
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-        """
-        return await get_wifiman_settings(*deps(), host, site)
-
-    @mcp.tool(name="get_wlan_capabilities", annotations=READ_ONLY)
-    async def wlan_capabilities(host: str, site: str) -> Any:
-        """Read the site WLAN capabilities (supported bands, security and features).
-
-        Returns the upstream v2 body verbatim (an object, or an array wrapped as result).
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-        """
-        return await get_wlan_capabilities(*deps(), host, site)
-
-    @mcp.tool(name="list_available_wifi_channels", annotations=READ_ONLY)
-    async def available_channels(host: str, site: str) -> Any:
-        """List the WiFi channels available per band (Classic stat/current-channel).
-
-        Returns the upstream Classic envelope verbatim (meta and data); an array is wrapped as
-        result.
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-        """
-        return await list_available_wifi_channels(*deps(), host, site)
-
-    @mcp.tool(name="get_access_point_neighbors", annotations=READ_ONLY)
-    async def ap_neighbors(host: str, site: str, access_point: str) -> Any:
-        """Read the neighbouring APs an access point hears.
-
-        Returns the upstream v2 body verbatim (an object, or an array wrapped as result).
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site, access_point.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-            access_point: Required AP MAC, e.g. "02:00:5e:00:00:a1".
-        """
-        return await get_access_point_neighbors(*deps(), host, site, access_point)
-
-    @mcp.tool(name="start_spectrum_scan", annotations=WRITE)
-    async def spectrum_scan(host: str, site: str, access_point: str, dry_run: bool = False) -> Any:
-        """Start spectrum scan. Consequence: may interrupt service on selected AP.
-
-        Sends Classic cmd/devmgr {"cmd": "spectrum-scan", "mac": ...}; success needs
-        meta.rc "ok", otherwise the full upstream meta is raised. Never auto-retried.
-        Returns the upstream Classic envelope verbatim (meta and data).
-        dry-run policy or dry_run=true returns status "dry_run", dryRun, sent: false, message and
-        preview (method, path, params, body) without sending; never a write result.
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site, access_point.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-            access_point: Required free AP MAC, e.g. "02:00:5e:00:00:a1".
-            dry_run: Preview without POST, e.g. true.
-        """
-        return await start_spectrum_scan(*deps(), host, site, access_point, dry_run=dry_run)
-
-    @mcp.tool(name="get_spectrum_scan_results", annotations=READ_ONLY)
-    async def spectrum_results(host: str, site: str, access_point: str | None = None) -> Any:
-        """Read spectrum scan results, for every AP or one access_point.
-
-        Returns the upstream Classic envelope verbatim (meta and data); an array is wrapped as
-        result.
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-            access_point: Optional AP MAC, e.g. "02:00:5e:00:00:a1".
-        """
-        return await get_spectrum_scan_results(*deps(), host, site, access_point)
-
-    @mcp.tool(name="start_wifi_quick_scan", annotations=WRITE)
-    async def quick_scan(host: str, site: str, radio_band: str, dry_run: bool = False) -> Any:
-        """Start WiFi quick scan. Consequence: may interrupt radio service while scanning.
-
-        POSTs {"band": radio_band} to quick-scan. Never auto-retried.
-        Returns the upstream v2 body verbatim (an object, or an array wrapped as result).
-        dry-run policy or dry_run=true returns status "dry_run", dryRun, sent: false, message and
-        preview (method, path, params, body) without sending; never a write result.
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site, radio_band.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-            radio_band: Required radio band: ng (2.4 GHz), na (5 GHz) or 6e (6 GHz), e.g. "na".
-            dry_run: Preview without POST, e.g. true.
-        """
-        return await start_wifi_quick_scan(*deps(), host, site, radio_band, dry_run=dry_run)
-
-    @mcp.tool(name="get_wifi_quick_scan_status", annotations=READ_ONLY)
-    async def quick_scan_status(host: str, site: str, radio_band: str | None = None) -> Any:
-        """Read the WiFi quick-scan status for one radio band.
-
-        GET quick-scan/status?band={radio_band}, one band per call as the web app reads it
-        (the console answers HTTP 400 without a band), e.g. {"in_progress": false}.
-        Returns the upstream v2 body verbatim (an object, or an array wrapped as result).
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-            radio_band: Optional band; observed values include ng, na and 6e, e.g. "na".
-        """
-        return await get_wifi_quick_scan_status(*deps(), host, site, radio_band)
-
-    @mcp.tool(name="get_wifi_uplink_scan_status", annotations=READ_ONLY)
-    async def wifi_uplink_scan_status(host: str, site: str) -> Any:
-        """Read the WiFi-uplink quick-scan status (SSIDs a gateway can tether to).
-
-        Returns the upstream v2 body verbatim (an object, or an array wrapped as result).
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-        """
-        return await get_wifi_uplink_scan_status(*deps(), host, site)
-
-    @mcp.tool(name="configure_wifi_wan", annotations=WRITE)
-    async def wifi_wan(
-        host: str,
-        site: str,
-        is_wifi_tethering: bool,
-        enabled: bool,
-        port: int,
-        uplink_ssid: str,
-        uplink_security: Literal[
-            "OPEN", "WPA2_PERSONAL", "WPA3_PERSONAL", "WPA2_ENTERPRISE", "WPA3_ENTERPRISE"
-        ],
-        uplink_band: Literal["RADIO_NG", "RADIO_NA", "RADIO_6E"],
-        x_uplink_password: str | None = None,
-        uplink_identity: str | None = None,
-        wan_id: str | None = None,
-        dry_run: bool = False,
-    ) -> Any:
-        """Configure a WAN for WiFi tethering. Consequence: can disconnect the site's WAN.
-
-        Reads the site's Classic networkconf records, picks the WAN record (wan_id, or the
-        only one), merges these fields over it and PUTs the whole record with purpose
-        "wan". Returns the upstream envelope verbatim plus _readAfter (the WAN record read
-        back) and _verified (requested fields match, type-strict); _readAfterError is added
-        when the read-back fails. A non-object write body is returned whole under response
-        with those keys beside it. x_uplink_password passes through unless
-        UNIFI_REDACT_SECRETS. Several WANs without wan_id fail listing valid records.
-        dry-run policy or dry_run=true returns status "dry_run", dryRun, sent: false, message and
-        preview (method, path, params, body: the merged record) without writing or verifying.
-        Provide host (console name or id from list_hosts) and site (Network site name or UUID
-        from list_local_sites).
-
-        Required arguments: host, site, is_wifi_tethering, enabled, port, uplink_ssid,
-        uplink_security, uplink_band.
-
-        Args:
-            host: Required console name or id, e.g. "my-console".
-            site: Required Network site name or UUID, e.g. "Default".
-            is_wifi_tethering: Required tethering state, e.g. true.
-            enabled: Required WAN state, e.g. true.
-            port: Required WAN port number, e.g. 9.
-            uplink_ssid: Required upstream WiFi SSID, e.g. "example-uplink".
-            uplink_security: Required security mode, e.g. "WPA2_PERSONAL".
-            uplink_band: Required WiFi band, e.g. "RADIO_NA".
-            x_uplink_password: Passphrase, required unless OPEN, e.g. "example-passphrase".
-            uplink_identity: Identity, required for enterprise security, e.g. "example-uplink".
-            wan_id: WAN id (Integration id or Classic _id) when the site has several WANs,
-                e.g. "3fa85f64-5717-4562-b3fc-2c963f66afa6".
-            dry_run: Preview the merged PUT without writing, e.g. true.
-        """
-        return await configure_wifi_wan(
-            *deps(),
-            host,
-            site,
-            is_wifi_tethering,
-            enabled,
-            port,
-            uplink_ssid,
-            uplink_security,
-            uplink_band,
-            x_uplink_password,
-            uplink_identity,
-            wan_id,
-            dry_run=dry_run,
-        )

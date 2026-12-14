@@ -660,6 +660,24 @@
       ],
       "type": "object"
     },
+    "arm_external_arm_profile": {
+      "additionalProperties": false,
+      "properties": {
+        "arm_profile_id": {
+          "description": "External arm profile id from list_external_arm_profiles (id).",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "arm_profile_id"
+      ],
+      "type": "object"
+    },
     "assign_carrier_subscriber_plan": {
       "additionalProperties": false,
       "properties": {
@@ -1071,7 +1089,7 @@
         },
         "filter_params": {
           "additionalProperties": true,
-          "description": "Query parameters sent with the DELETE; must contain `filter`, which selects\nthe vouchers to delete (Network 11.0.97 DELETE /v1/sites/{siteId}/hotspot/vouchers),\ne.g. {\"filter\": \"name.eq('Conference')\"}. Filter syntax as list_hotspot_vouchers.\nFree-form JSON object; no fixed body shape is published.",
+          "description": "Query parameters sent with the DELETE; must contain `filter`, which selects\nthe vouchers to delete (Network 11.1.61 DELETE /v1/sites/{siteId}/hotspot/vouchers),\ne.g. {\"filter\": \"name.eq('Conference')\"}. Filter syntax as list_hotspot_vouchers.\nFree-form JSON object; no fixed body shape is published.",
           "type": "object"
         },
         "host": {
@@ -1225,7 +1243,7 @@
       "additionalProperties": false,
       "properties": {
         "backup_id": {
-          "description": "Id of the running backup the controller reported, e.g.\n\"000000000000000000000107\".",
+          "description": "Id of the running backup the controller reported (list_backups entries\ncarry a filename, not an id), e.g. \"000000000000000000000107\".",
           "type": "string"
         },
         "host": {
@@ -1322,6 +1340,16 @@
         "host": {
           "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.",
           "type": "string"
+        },
+        "require_clear_state": {
+          "default": false,
+          "description": "Set true to require exact IDs and a fresh private read\nshowing the same sensor already clear before the POST. An alert can still\narrive between the read and POST. Use only where clearing it is permitted.",
+          "type": "boolean"
+        },
+        "require_exact_target": {
+          "default": false,
+          "description": "Set true to require the native console and sensor IDs, for\nexample host=\"aabbccddeeff:12345\" and sensor_id=\"00000000000000000000010c\".\nA target mismatch refuses the POST. The relay adds _resolvedProxyPath.",
+          "type": "boolean"
         },
         "sensor_id": {
           "description": "Protect sensor id (24-hex) from list_sensors (id), e.g.\n\"00000000000000000000010c\", or an unambiguous sensor name such as\n\"Back Door\".",
@@ -1455,7 +1483,7 @@
             }
           ],
           "default": null,
-          "description": "Optional system-log classes, each read as its own source (URL path\nsegment, sent as given). Only the read-allowlisted class \"all\" is accepted;\nany other class is refused before any request. Default [\"all\"]. Repeats are\nread once. Shape: string[]"
+          "description": "Optional system-log classes, each read as its own source (URL path\nsegment, sent as given), each one of the nine read-allowlisted classes: \"all\",\n\"device-alert\", \"client-alert\", \"admin-activity\", \"update-alert\",\n\"threat-alert\", \"next-ai-alert\", \"vpn-alert\", \"critical\". Any other class is\nrefused before any request. Default [\"all\"]. Repeats are read once.\nShape: string[]"
         },
         "site": {
           "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work.",
@@ -1495,7 +1523,9 @@
         },
         "poll_count": {
           "default": 6,
-          "description": "positive integer number of complete snapshots (default 6). At least two\npolls detect changes; elapsed time never interrupts an active snapshot.",
+          "description": "integer from 1 to 100, the number of complete snapshots (default 6). At least two\npolls detect changes; elapsed time never interrupts an active snapshot.",
+          "maximum": 100,
+          "minimum": 1,
           "type": "integer"
         },
         "poll_interval_seconds": {
@@ -1544,7 +1574,7 @@
             }
           ],
           "default": null,
-          "description": "Optional early stop: once this many distinct events are collected, stop and\nflag `_truncated=true`. Default None (omit it): no limit, all requested polls complete.\nA single poll is never truncated mid-page, so the count may slightly exceed it."
+          "description": "Optional early stop: once this many distinct events are collected, stop and\nflag `_truncated=true`. Default None: no event limit; all requested polls complete.\nA single poll is never truncated mid-page, so the count may slightly exceed it."
         },
         "order_direction": {
           "anyOf": [
@@ -1560,7 +1590,9 @@
         },
         "poll_count": {
           "default": 6,
-          "description": "positive integer number of complete polls in the bounded polling window\n(default 6). An active poll is never interrupted by elapsed time; lifecycle\ncancellation remains available.",
+          "description": "integer from 1 to 100, the number of complete polls in the bounded polling window\n(default 6). An active poll is never interrupted by elapsed time; lifecycle\ncancellation remains available.",
+          "maximum": 100,
+          "minimum": 1,
           "type": "integer"
         },
         "poll_interval_seconds": {
@@ -2641,6 +2673,28 @@
     "create_client_reservation": {
       "additionalProperties": false,
       "properties": {
+        "expected_route": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional two-entry array with the canonical console ID first\nand the Classic site slug second. If either differs from the resolved route,\nno create request is sent.\nShape: string[]."
+        },
         "fields": {
           "anyOf": [
             {
@@ -3017,6 +3071,108 @@
       ],
       "type": "object"
     },
+    "create_external_arm_profile": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.",
+          "type": "string"
+        },
+        "settings": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "properties": {
+                "activation_delay": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {}
+                  ],
+                  "description": "Delay in seconds."
+                },
+                "alarm_ids": {
+                  "anyOf": [
+                    {
+                      "type": "array"
+                    },
+                    {}
+                  ],
+                  "description": "Shape: string[]"
+                },
+                "deactivation_delay": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {}
+                  ],
+                  "description": "Delay in seconds."
+                },
+                "pin_code": {
+                  "anyOf": [
+                    {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    {}
+                  ],
+                  "description": "Deprecated: use `pin_codes`. Shape: string|null"
+                },
+                "pin_codes": {
+                  "anyOf": [
+                    {
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    {}
+                  ],
+                  "description": "Any of these PINs arms and disarms the profile. Shape: {code:string,title:string}[]|null"
+                },
+                "schedule": {
+                  "anyOf": [
+                    {
+                      "type": "object"
+                    },
+                    {}
+                  ],
+                  "description": "Shape: {fri?:T1|T2,mon?:T1|T2,sat?:T1|T2,sun?:T1|T2,thu?:T1|T2,tue?:T1|T2,wed?:T1|T2} where T1={entries:({end:T3|{hour:24,minute:0},start:T3})[],type:'intervals'};T2={type:'all_day'};T3={hour:integer,minute:integer}"
+                },
+                "title": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {}
+                  ],
+                  "description": "Title of the external arm profile."
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional rest of the body (Protect 7.4.114 POST /v1/external/arm-profiles).\nShape: {activation_delay?: integer, deactivation_delay?: integer,\nschedule?: object, alarm_ids?: string[], pin_codes?: {title: string, code: string}[]|null,\npin_code?: string|null}. Leave title out; it comes from the title argument.\nAdvisory spec fields; any JSON passes. externalArmProfileRequest Required: title."
+        },
+        "title": {
+          "description": "REQUIRED profile title, sent as the body field title.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "title"
+      ],
+      "type": "object"
+    },
     "create_firewall_policy": {
       "additionalProperties": false,
       "properties": {
@@ -3134,7 +3290,7 @@
                 },
                 {}
               ],
-              "description": "Shape (bare enum values are strings): {trafficFilter?:{portFilter?:T2&({type:'PORTS',items:({type:'PORT_NUMBER',value:integer}|{type:'PORT_NUMBER_RANGE',start:integer,stop:integer})[]}|T1)}&({type:'IPV6_IID',ipv6IidFilter:{ipv6Iid:string,matchOpposite:boolean},macAddressFilter?:string}|{type:'IP_ADDRESS',ipAddressFilter:T2&({type:'IP_ADDRESSES',items:({type:'IP_ADDRESS',value:string}|{type:'IP_ADDRESS_RANGE',start:string,stop:string}|{type:'SUBNET',value:string})[]}|T1),macAddressFilter?:string}|{type:'MAC_ADDRESS',macAddressFilter:{macAddresses:string[]}}|{type:'NETWORK',macAddressFilter?:string,networkFilter:{matchOpposite:boolean,networkIds:string(uuid)[]}}|{type:'PORT',portFilter:(required)}|{type:'REGION',regionFilter:{regions:(AD|AE|AF|AG|AI|AL|AM|AO|AQ|AR|AS|AT|AU|AW|AX|AZ|BA|BB|BD|BE|BF|BG|BH|BI|BJ|BL|BM|BN|BO|BQ|BR|BS|BT|BW|BY|BZ|CA|CC|CD|CF|CG|CH|CI|CK|CL|CM|CN|CO|CR|CU|CV|CW|CX|CY|CZ|DE|DJ|DK|DM|DO|DZ|EC|EE|EG|EH|ER|ES|ET|FI|FJ|FK|FM|FO|FR|GA|GB|GD|GE|GF|GG|GH|GI|GL|GM|GN|GP|GQ|GR|GS|GT|GU|GW|GY|HK|HN|HR|HT|HU|ID|IE|IL|IM|IN|IO|IQ|IR|IS|IT|JE|JM|JO|JP|KE|KG|KH|KI|KM|KN|KP|KR|KW|KY|KZ|LA|LB|LC|LI|LK|LR|LS|LT|LU|LV|LY|MA|MC|MD|ME|MF|MG|MH|MK|ML|MM|MN|MO|MP|MQ|MR|MS|MT|MU|MV|MW|MX|MY|MZ|NA|NC|NE|NF|NG|NI|NL|NO|NP|NR|NU|NZ|OM|PA|PE|PF|PG|PH|PK|PL|PM|PN|PR|PS|PT|PW|PY|QA|RE|RO|RS|RU|RW|SA|SB|SC|SD|SE|SG|SH|SI|SJ|SK|SL|SM|SN|SO|SR|SS|ST|SV|SX|SY|SZ|TC|TD|TF|TG|TH|TJ|TK|TL|TM|TN|TO|TR|TT|TV|TW|TZ|UA|UG|UM|US|UY|UZ|VA|VC|VE|VG|VI|VN|VU|WF|WS|XK|YE|YT|ZA|ZM|ZW)[]}}|{type:'SITE_TO_SITE_VPN_TUNNEL',siteToSiteVpnTunnelFilter:{siteToSiteVpnTunnelId:string(uuid)}}|{type:'VPN_SERVER',vpnServerFilter:{matchOpposite:boolean,vpnServerIds:string(uuid)[]}}),zoneId:string(uuid)} where T1={type:'TRAFFIC_MATCHING_LIST',trafficMatchingListId:string(uuid)};T2={matchOpposite:boolean}"
+              "description": "Shape (bare enum values are strings): {trafficFilter?:{portFilter?:T2&({type:'PORTS',items:({type:'PORT_NUMBER',value:integer}|{type:'PORT_NUMBER_RANGE',start:integer,stop:integer})[]}|T1)}&({type:'DOMAIN',domainFilter:{type:'DOMAINS',domains:string[]}}|{type:'IPV6_IID',ipv6IidFilter:{ipv6Iid:string,matchOpposite:boolean},macAddressFilter?:string}|{type:'IP_ADDRESS',ipAddressFilter:T2&({type:'IP_ADDRESSES',items:({type:'IP_ADDRESS',value:string}|{type:'IP_ADDRESS_RANGE',start:string,stop:string}|{type:'SUBNET',value:string})[]}|T1),macAddressFilter?:string}|{type:'MAC_ADDRESS',macAddressFilter:{macAddresses:string[]}}|{type:'NETWORK',macAddressFilter?:string,networkFilter:{matchOpposite:boolean,networkIds:string(uuid)[]}}|{type:'PORT',portFilter:(required)}|{type:'REGION',regionFilter:{regions:(AD|AE|AF|AG|AI|AL|AM|AO|AQ|AR|AS|AT|AU|AW|AX|AZ|BA|BB|BD|BE|BF|BG|BH|BI|BJ|BL|BM|BN|BO|BQ|BR|BS|BT|BW|BY|BZ|CA|CC|CD|CF|CG|CH|CI|CK|CL|CM|CN|CO|CR|CU|CV|CW|CX|CY|CZ|DE|DJ|DK|DM|DO|DZ|EC|EE|EG|EH|ER|ES|ET|FI|FJ|FK|FM|FO|FR|GA|GB|GD|GE|GF|GG|GH|GI|GL|GM|GN|GP|GQ|GR|GS|GT|GU|GW|GY|HK|HN|HR|HT|HU|ID|IE|IL|IM|IN|IO|IQ|IR|IS|IT|JE|JM|JO|JP|KE|KG|KH|KI|KM|KN|KP|KR|KW|KY|KZ|LA|LB|LC|LI|LK|LR|LS|LT|LU|LV|LY|MA|MC|MD|ME|MF|MG|MH|MK|ML|MM|MN|MO|MP|MQ|MR|MS|MT|MU|MV|MW|MX|MY|MZ|NA|NC|NE|NF|NG|NI|NL|NO|NP|NR|NU|NZ|OM|PA|PE|PF|PG|PH|PK|PL|PM|PN|PR|PS|PT|PW|PY|QA|RE|RO|RS|RU|RW|SA|SB|SC|SD|SE|SG|SH|SI|SJ|SK|SL|SM|SN|SO|SR|SS|ST|SV|SX|SY|SZ|TC|TD|TF|TG|TH|TJ|TK|TL|TM|TN|TO|TR|TT|TV|TW|TZ|UA|UG|UM|US|UY|UZ|VA|VC|VE|VG|VI|VN|VU|WF|WS|XK|YE|YT|ZA|ZM|ZW)[]}}|{type:'SITE_TO_SITE_VPN_TUNNEL',siteToSiteVpnTunnelFilter:{siteToSiteVpnTunnelId:string(uuid)}}|{type:'VPN_SERVER',vpnServerFilter:{matchOpposite:boolean,vpnServerIds:string(uuid)[]}}),zoneId:string(uuid)} where T1={type:'TRAFFIC_MATCHING_LIST',trafficMatchingListId:string(uuid)};T2={matchOpposite:boolean}"
             }
           },
           "type": "object"
@@ -3770,6 +3926,30 @@
         "host",
         "site",
         "rule"
+      ],
+      "type": "object"
+    },
+    "create_port_automation": {
+      "additionalProperties": false,
+      "properties": {
+        "automation": {
+          "additionalProperties": true,
+          "description": "Automation object in the shape list_port_automations returns, e.g.\n{\"name\": \"Phones\", \"enabled\": true, \"port_profile_id\": \"PORT_PROFILE_ID\",\n\"match\": {\"vendor_ids\": [], \"mac_ouis\": [\"00:11:22\"]},\n\"scope\": {\"switch_macs\": [], \"device_tag_ids\": [],\n\"port_range\": {\"from_port\": 1, \"to_port\": 24}}}. Free-form object.",
+          "type": "object"
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID from list_local_sites, e.g. \"Default\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "automation"
       ],
       "type": "object"
     },
@@ -4531,6 +4711,42 @@
       ],
       "type": "object"
     },
+    "create_stored_backup": {
+      "additionalProperties": false,
+      "properties": {
+        "days": {
+          "default": -1,
+          "description": "History days to include; -1 is the controller default, e.g. -1.",
+          "type": "integer"
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "poll_count": {
+          "default": 12,
+          "description": "Most list_backups reads after the write, from 1 to 100; e.g. 12. Each read counts toward the console's 100 requests per minute.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "poll_interval_seconds": {
+          "default": 5.0,
+          "description": "Pause before each read after the write; e.g. 5. It never cuts off a read in flight.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "site": {
+          "description": "Network site name or UUID from list_local_sites, e.g. \"Default\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site"
+      ],
+      "type": "object"
+    },
     "create_teleport_invitation": {
       "additionalProperties": false,
       "properties": {
@@ -4844,7 +5060,7 @@
       "properties": {
         "broadcast": {
           "additionalProperties": true,
-          "description": "Full object to create; spec Wifi broadcast create or update. 'type' selects\nvariant: IOT_OPTIMIZED|STANDARD.\nAdvisory spec fields; any JSON passes. Required: channel2gLockedTo6, clientIsolationEnabled, dtimPeriod2gLockedTo3, enabled, hideName, multicastToUnicastConversionEnabled, name, securityConfiguration, type, uapsdEnabled. Variants by type: IOT_OPTIMIZED; STANDARD (requires advertiseDeviceName, arpProxyEnabled, broadcastingFrequenciesGHz, bssTransitionEnabled; optional bandSteeringEnabled, dnsAssistanceConfiguration, dtimPeriodByFrequencyGHzOverride, handoffSuggestionsConfiguration, hotspotConfiguration, mloEnabled).\nFor OPEN securityConfiguration, supply an explicit network reference: network: {type: \"SPECIFIC\", networkId: UUID from list_networks}. The live controller requires it although the spec marks network optional.",
+          "description": "Full object to create; spec Wifi broadcast create or update. 'type' selects\nvariant: IOT_OPTIMIZED|STANDARD.\nAdvisory spec fields; any JSON passes. Required: channel2gLockedTo6, clientIsolationEnabled, dtimPeriod2gLockedTo3, enabled, hideName, multicastToUnicastConversionEnabled, name, securityConfiguration, type, uapsdEnabled. Variants by type: IOT_OPTIMIZED; STANDARD (requires advertiseDeviceName, arpProxyEnabled, broadcastingFrequenciesGHz, bssTransitionEnabled; optional bandSteeringEnabled, dnsAssistanceConfiguration, dtimPeriodByFrequencyGHzOverride, handoffSuggestionsConfiguration, hotspotConfiguration, mloEnabled).\nFor OPEN securityConfiguration, supply an explicit network reference. Use network: {type: \"SPECIFIC\", networkId: UUID from list_networks} for a non-default network. Verified live: network: {type: \"NATIVE\"} for the site's default network (create, update and delete; no residue). Live HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed refuses a SPECIFIC reference to that default network. The live controller requires a reference although the spec marks network optional.",
           "properties": {
             "advertiseDeviceName": {
               "anyOf": [
@@ -5307,7 +5523,7 @@
           "description": "Optional console device id the backup belongs to, e.g.\n\"000000000000000000000107\"."
         },
         "filename": {
-          "description": "Backup file name as the controller lists it, e.g.\n\"autobackup_11.0.81_20261001_0000_1759276800000.unf\".",
+          "description": "Backup file name from list_backups data[].filename, e.g.\n\"autobackup_11.0.81_20261001_0000_1759276800000.unf\".",
           "type": "string"
         },
         "host": {
@@ -5498,6 +5714,24 @@
         "host",
         "site",
         "policy_id"
+      ],
+      "type": "object"
+    },
+    "delete_external_arm_profile": {
+      "additionalProperties": false,
+      "properties": {
+        "arm_profile_id": {
+          "description": "External arm profile id from list_external_arm_profiles (id).",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "arm_profile_id"
       ],
       "type": "object"
     },
@@ -5819,6 +6053,29 @@
         "host",
         "site",
         "rule_id"
+      ],
+      "type": "object"
+    },
+    "delete_port_automation": {
+      "additionalProperties": false,
+      "properties": {
+        "automation_id": {
+          "description": "Port automation id from list_port_automations, e.g.\n\"000000000000000000000107\".",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID from list_local_sites, e.g. \"Default\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "automation_id"
       ],
       "type": "object"
     },
@@ -6856,6 +7113,42 @@
       ],
       "type": "object"
     },
+    "diagnose_wifi": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID from list_local_sites, e.g. \"Default\".",
+          "type": "string"
+        },
+        "thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional free-form object of threshold names to numbers that replaces\nthe defaults, e.g. {\"high_utilization_pct\": 60, \"weak_snr_db\": 18}. Names (default\nand unit): sticky_rssi_dbm (unset: the SSID's roaming-assistant setting,\nelse -75), sticky_min_associated_seconds (300), sticky_max_snr_db (25),\nhigh_tx_power_dbm (20), high_tx_retries_pct (15, 5 and 6 GHz),\nhigh_tx_retries_pct_2ghz (25), min_tx_packets (1000), min_connect_failures\n(3), min_connect_success_pct (90), high_utilization_pct (50),\nhigh_interference_pct (25), neighbor_min_signal_dbm (-75),\nneighbor_max_age_minutes (10), max_strong_neighbors (5), roam_churn_count\n(10), weak_snr_db (15), hog_traffic_share_pct (15), hog_max_phy_mbps (100),\nhigh_client_retries_pct (25), low_satisfaction (50),\nmax_2ghz_client_share_pct (25), ap_load_ratio (2.0),\nmax_spectrum_scan_age_hours (24), flap_window_days (7), flap_min_changes (3),\nmin_legacy_rate_kbps (12000). A value that is not a number or is outside its\nrange is rejected before any request; an unknown name is ignored and listed\nunder warnings."
+        },
+        "window_hours": {
+          "default": 24,
+          "description": "Hours of statistics and connection history to read, 1 to 168,\ne.g. 24.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "host",
+        "site"
+      ],
+      "type": "object"
+    },
     "disable_arm": {
       "additionalProperties": false,
       "properties": {
@@ -6912,6 +7205,24 @@
       "required": [
         "host",
         "camera_id"
+      ],
+      "type": "object"
+    },
+    "disarm_external_arm_profile": {
+      "additionalProperties": false,
+      "properties": {
+        "arm_profile_id": {
+          "description": "External arm profile id from list_external_arm_profiles (id).",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "arm_profile_id"
       ],
       "type": "object"
     },
@@ -7000,6 +7311,52 @@
       "required": [
         "host",
         "camera_id"
+      ],
+      "type": "object"
+    },
+    "end_hotspot_guest_access": {
+      "additionalProperties": false,
+      "properties": {
+        "guest_id": {
+          "description": "Guest authorization UUID from list_hotspot_guests, e.g. 3fa85f64-5717-4562-b3fc-2c963f66afa6.",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID, e.g. Default.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "guest_id"
+      ],
+      "type": "object"
+    },
+    "end_hotspot_guests_access": {
+      "additionalProperties": false,
+      "properties": {
+        "filter_expression": {
+          "description": "Required Network filter expression, e.g. guestDetails.roomNumber.eq('101').",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID, e.g. Default.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "filter_expression"
       ],
       "type": "object"
     },
@@ -7369,6 +7726,11 @@
           "description": "Id of the camera whose storage holds the recording, from\nlist_cameras; for example \"000000000000000000000103\".",
           "type": "string"
         },
+        "confirm": {
+          "default": false,
+          "description": "Accepted and ignored for compatibility; for example false.",
+          "type": "boolean"
+        },
         "end": {
           "anyOf": [
             {
@@ -7462,6 +7824,11 @@
           ],
           "default": null,
           "description": "Case id from list_protect_cases, for prepare only (with download it fails\nbefore any request); for example\n\"000000000000000000000c01\"."
+        },
+        "confirm": {
+          "default": false,
+          "description": "Accepted and ignored for compatibility; for example false.",
+          "type": "boolean"
         },
         "export_id": {
           "anyOf": [
@@ -7572,7 +7939,7 @@
             }
           ],
           "default": null,
-          "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.0.97 for network/integration/v1). Optional for DELETE.\nOmit to send no body; an explicit null is sent as the JSON body null.\nFree-form JSON object; the caller-chosen route determines its shape."
+          "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.61 for network/integration/v1). Optional for DELETE.\nOmit to send no body; an explicit null is sent as the JSON body null.\nFree-form JSON object; the caller-chosen route determines its shape."
         },
         "confirm": {
           "default": false,
@@ -7597,7 +7964,7 @@
           "description": "Optional query-string parameters sent with the write (and with the\nread-before/read-after GET for PUT/PATCH/DELETE), e.g. the\nsourceFirewallZoneId/destinationFirewallZoneId of an Integration ordering route.\nFree-form JSON object; the caller-chosen route determines its shape."
         },
         "path": {
-          "description": "Path AFTER /proxy/, e.g. 'network/integration/v1/sites/{site_id}/networks'. Mapped\nroutes carry their routeClass; unmapped routes relay as routeClass \"unclassified\".\nAn ordinary GET relays even while an area write opt-out is active. A GET of a\nstate-changing route (protect/api/cameras/{id}/enable-control or\nprotect/api/cameras/{id}/disable-control) is a write: it follows the area write\nopt-outs, family:connector=deny, read-only mode and dry-run, and is sent\nonce. Mutations on\nunclassified routes are refused only while an area write opt-out is active, with\nthe refusal naming its variable. Use the {site} (slug) or {site_id} (UUID)\nplaceholder for the site segment; '..', %-encoding and control characters are\nrejected.",
+          "description": "Path AFTER /proxy/, e.g. 'network/integration/v1/sites/{site_id}/networks'. Mapped\nroutes carry their routeClass; unmapped routes relay as routeClass \"unclassified\".\nAn ordinary GET relays even while an area write opt-out is active. A GET of a\nstate-changing route (protect/api/cameras/{id}/enable-control,\nprotect/api/cameras/{id}/disable-control, protect/api/edge-recording/{id}/prepare\nor protect/api/cases/{id}/export/prepare) is a write: it follows the area write\nopt-outs, family:connector=deny, read-only mode and dry-run, and is sent\nonce. Mutations on\nunclassified routes are refused only while an area write opt-out is active, with\nthe refusal naming its variable. Use the {site} (slug) or {site_id} (UUID)\nplaceholder for the site segment; '..', %-encoding and control characters are\nrejected.",
           "type": "string"
         },
         "scope": {
@@ -7652,7 +8019,7 @@
           "description": "optional query-string parameters.\nFree-form JSON object; the caller-chosen route determines its shape."
         },
         "path": {
-          "description": "the relay-relative application path AFTER ``/proxy/`` \u2014 e.g.\n``network/integration/v1/sites`` or ``network/api/s/{site}/stat/device``. Use the\n``{site}`` (slug) or ``{site_id}`` (UUID) placeholder for the site segment; the server\nresolves and substitutes it, and resolvedPath reports the path as sent (the console id\nand API key are never part of path or resolvedPath). Mapped application routes carry\ntheir routeClass; unmapped routes relay as\nrouteClass \"unclassified\". Ordinary GET reads relay while an area write opt-out\nis active. Mutations on unclassified routes are refused only while an area write\nopt-out is active, with the refusal naming its variable. ``..``, ``%``-encoding,\nand control characters are rejected.",
+          "description": "the relay-relative application path AFTER ``/proxy/`` \u2014 e.g.\n``network/integration/v1/sites`` or ``network/api/s/{site}/stat/device``. Use the\n``{site}`` (slug) or ``{site_id}`` (UUID) placeholder for the site segment; the server\nresolves and substitutes it, and resolvedPath reports the path as sent (the console id\nand API key are never part of path or resolvedPath). Mapped application routes carry\ntheir routeClass; unmapped routes relay as\nrouteClass \"unclassified\". Ordinary GET reads relay while an area write opt-out\nis active. State-changing GET examples are\n``protect/api/cameras/{id}/enable-control``,\n``protect/api/cameras/{id}/disable-control``,\n``protect/api/edge-recording/{id}/prepare`` and\n``protect/api/cases/{id}/export/prepare``. These need write authorization and\nfollow connector/area opt-outs, read-only mode and dry-run; they are sent once.\nMutations on unclassified routes are refused only while an area write\nopt-out is active, with the refusal naming its variable. ``..``, ``%``-encoding,\nand control characters are rejected.",
           "type": "string"
         },
         "scope": {
@@ -7711,7 +8078,7 @@
             }
           ],
           "default": null,
-          "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.0.97 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
+          "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.61 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
         },
         "confirm": {
           "default": false,
@@ -7736,7 +8103,7 @@
           "description": "Optional query-string parameters sent with the write (and with the\nread-before/read-after GET for PUT/PATCH/DELETE), e.g. the\nsourceFirewallZoneId/destinationFirewallZoneId of an Integration ordering route.\nFree-form JSON object; the caller-chosen route determines its shape."
         },
         "path": {
-          "description": "Path AFTER /proxy/, e.g. 'network/integration/v1/sites/{site_id}/networks'. Mapped\nroutes carry their routeClass; unmapped routes relay as routeClass \"unclassified\".\nAn ordinary GET relays even while an area write opt-out is active. A GET of a\nstate-changing route (protect/api/cameras/{id}/enable-control or\nprotect/api/cameras/{id}/disable-control) is a write: it follows the area write\nopt-outs, family:connector=deny, read-only mode and dry-run, and is sent\nonce. Mutations on\nunclassified routes are refused only while an area write opt-out is active, with\nthe refusal naming its variable. Use the {site} (slug) or {site_id} (UUID)\nplaceholder for the site segment; '..', %-encoding and control characters are\nrejected.",
+          "description": "Path AFTER /proxy/, e.g. 'network/integration/v1/sites/{site_id}/networks'. Mapped\nroutes carry their routeClass; unmapped routes relay as routeClass \"unclassified\".\nAn ordinary GET relays even while an area write opt-out is active. A GET of a\nstate-changing route (protect/api/cameras/{id}/enable-control,\nprotect/api/cameras/{id}/disable-control, protect/api/edge-recording/{id}/prepare\nor protect/api/cases/{id}/export/prepare) is a write: it follows the area write\nopt-outs, family:connector=deny, read-only mode and dry-run, and is sent\nonce. Mutations on\nunclassified routes are refused only while an area write opt-out is active, with\nthe refusal naming its variable. Use the {site} (slug) or {site_id} (UUID)\nplaceholder for the site segment; '..', %-encoding and control characters are\nrejected.",
           "type": "string"
         },
         "scope": {
@@ -7795,7 +8162,7 @@
             }
           ],
           "default": null,
-          "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.0.97 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
+          "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.61 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
         },
         "confirm": {
           "default": false,
@@ -7820,7 +8187,7 @@
           "description": "Optional query-string parameters sent with the write (and with the\nread-before/read-after GET for PUT/PATCH/DELETE), e.g. the\nsourceFirewallZoneId/destinationFirewallZoneId of an Integration ordering route.\nFree-form JSON object; the caller-chosen route determines its shape."
         },
         "path": {
-          "description": "Path AFTER /proxy/, e.g. 'network/integration/v1/sites/{site_id}/networks'. Mapped\nroutes carry their routeClass; unmapped routes relay as routeClass \"unclassified\".\nAn ordinary GET relays even while an area write opt-out is active. A GET of a\nstate-changing route (protect/api/cameras/{id}/enable-control or\nprotect/api/cameras/{id}/disable-control) is a write: it follows the area write\nopt-outs, family:connector=deny, read-only mode and dry-run, and is sent\nonce. Mutations on\nunclassified routes are refused only while an area write opt-out is active, with\nthe refusal naming its variable. Use the {site} (slug) or {site_id} (UUID)\nplaceholder for the site segment; '..', %-encoding and control characters are\nrejected.",
+          "description": "Path AFTER /proxy/, e.g. 'network/integration/v1/sites/{site_id}/networks'. Mapped\nroutes carry their routeClass; unmapped routes relay as routeClass \"unclassified\".\nAn ordinary GET relays even while an area write opt-out is active. A GET of a\nstate-changing route (protect/api/cameras/{id}/enable-control,\nprotect/api/cameras/{id}/disable-control, protect/api/edge-recording/{id}/prepare\nor protect/api/cases/{id}/export/prepare) is a write: it follows the area write\nopt-outs, family:connector=deny, read-only mode and dry-run, and is sent\nonce. Mutations on\nunclassified routes are refused only while an area write opt-out is active, with\nthe refusal naming its variable. Use the {site} (slug) or {site_id} (UUID)\nplaceholder for the site segment; '..', %-encoding and control characters are\nrejected.",
           "type": "string"
         },
         "scope": {
@@ -7879,7 +8246,7 @@
             }
           ],
           "default": null,
-          "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.0.97 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
+          "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.61 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
         },
         "confirm": {
           "default": false,
@@ -7904,7 +8271,7 @@
           "description": "Optional query-string parameters sent with the write (and with the\nread-before/read-after GET for PUT/PATCH/DELETE), e.g. the\nsourceFirewallZoneId/destinationFirewallZoneId of an Integration ordering route.\nFree-form JSON object; the caller-chosen route determines its shape."
         },
         "path": {
-          "description": "Path AFTER /proxy/, e.g. 'network/integration/v1/sites/{site_id}/networks'. Mapped\nroutes carry their routeClass; unmapped routes relay as routeClass \"unclassified\".\nAn ordinary GET relays even while an area write opt-out is active. A GET of a\nstate-changing route (protect/api/cameras/{id}/enable-control or\nprotect/api/cameras/{id}/disable-control) is a write: it follows the area write\nopt-outs, family:connector=deny, read-only mode and dry-run, and is sent\nonce. Mutations on\nunclassified routes are refused only while an area write opt-out is active, with\nthe refusal naming its variable. Use the {site} (slug) or {site_id} (UUID)\nplaceholder for the site segment; '..', %-encoding and control characters are\nrejected.",
+          "description": "Path AFTER /proxy/, e.g. 'network/integration/v1/sites/{site_id}/networks'. Mapped\nroutes carry their routeClass; unmapped routes relay as routeClass \"unclassified\".\nAn ordinary GET relays even while an area write opt-out is active. A GET of a\nstate-changing route (protect/api/cameras/{id}/enable-control,\nprotect/api/cameras/{id}/disable-control, protect/api/edge-recording/{id}/prepare\nor protect/api/cases/{id}/export/prepare) is a write: it follows the area write\nopt-outs, family:connector=deny, read-only mode and dry-run, and is sent\nonce. Mutations on\nunclassified routes are refused only while an area write opt-out is active, with\nthe refusal naming its variable. Use the {site} (slug) or {site_id} (UUID)\nplaceholder for the site segment; '..', %-encoding and control characters are\nrejected.",
           "type": "string"
         },
         "scope": {
@@ -7958,6 +8325,71 @@
             }
           ],
           "description": "Client MAC (any separator style, e.g. \"aa:bb:cc:dd:ee:ff\" or \"AABBCCDDEEFF\") or\na list of MACs to forget several clients in one request. Get them from\nlist_known_clients (mac; includes offline and blocked clients) or list_users\n(mac).\nShape: string|string[]"
+        },
+        "ownership": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "console_id": {
+                  "description": "Canonical console ID returned by the Classic list.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "mac": {
+                  "description": "Lowercase client MAC without separators.",
+                  "pattern": "^[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Exact name from the admitted Classic record; omit or use empty when absent."
+                },
+                "note": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Exact note from the admitted Classic record; omit or use empty when absent."
+                },
+                "site_slug": {
+                  "description": "Classic site slug returned by the Classic list.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "user_id": {
+                  "description": "Classic user _id from the admitted record.",
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "console_id",
+                "site_slug",
+                "user_id",
+                "mac"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional guard for one client. Requires its Classic _id, normalized MAC,\nname and note to identify one record on the specified console and site at send.\nShape: {console_id:string,site_slug:string,user_id:string,mac:string,name:string,note:string}."
         },
         "site": {
           "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work.",
@@ -9529,6 +9961,24 @@
       },
       "type": "object"
     },
+    "get_external_arm_profile": {
+      "additionalProperties": false,
+      "properties": {
+        "arm_profile_id": {
+          "description": "External arm profile id from list_external_arm_profiles (id).",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "arm_profile_id"
+      ],
+      "type": "object"
+    },
     "get_firewall_group": {
       "additionalProperties": false,
       "properties": {
@@ -9802,6 +10252,47 @@
       },
       "required": [
         "host"
+      ],
+      "type": "object"
+    },
+    "get_hotspot_guest": {
+      "additionalProperties": false,
+      "properties": {
+        "guest_id": {
+          "description": "Guest authorization UUID from list_hotspot_guests, e.g. 3fa85f64-5717-4562-b3fc-2c963f66afa6.",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID, e.g. Default.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "guest_id"
+      ],
+      "type": "object"
+    },
+    "get_hotspot_guest_webhook_delivery": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID, e.g. \"Default\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site"
       ],
       "type": "object"
     },
@@ -10933,6 +11424,29 @@
       "required": [
         "host",
         "site"
+      ],
+      "type": "object"
+    },
+    "get_port_automation": {
+      "additionalProperties": false,
+      "properties": {
+        "automation_id": {
+          "description": "Port automation id (the id field of a record), e.g.\n\"000000000000000000000107\".",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID from list_local_sites, e.g. \"Default\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "automation_id"
       ],
       "type": "object"
     },
@@ -12570,6 +13084,17 @@
         "log_class": {
           "default": "all",
           "description": "The log class (URL path segment), e.g. \"all\", \"device-alert\",\n\"client-alert\", \"admin-activity\", \"update-alert\", \"threat-alert\",\n\"next-ai-alert\", \"vpn-alert\", \"critical\". Default \"all\".",
+          "enum": [
+            "all",
+            "device-alert",
+            "client-alert",
+            "admin-activity",
+            "update-alert",
+            "threat-alert",
+            "next-ai-alert",
+            "vpn-alert",
+            "critical"
+          ],
           "type": "string"
         },
         "page": {
@@ -13557,6 +14082,29 @@
       "required": [
         "host",
         "server_host"
+      ],
+      "type": "object"
+    },
+    "issue_hotspot_guest_password": {
+      "additionalProperties": false,
+      "properties": {
+        "guest_id": {
+          "description": "Guest authorization UUID from list_hotspot_guests, e.g. 3fa85f64-5717-4562-b3fc-2c963f66afa6.",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID, e.g. Default.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "guest_id"
       ],
       "type": "object"
     },
@@ -14832,6 +15380,19 @@
       ],
       "type": "object"
     },
+    "list_external_arm_profiles": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "description": "Console name or id: the short name from list_hosts (data[].reportedState.hostname or\nreportedState.name, case-insensitive, e.g. \"my-console\") or the long data[].id\n(MAC:numericId composite). One console serves both Network and Protect. The console whose\nexternal alarm manager arm profiles are listed.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
     "list_firewall_app_blocks": {
       "additionalProperties": false,
       "properties": {
@@ -15143,6 +15704,60 @@
           ],
           "default": null,
           "description": "Window start, epoch seconds, e.g. 1757000000."
+        }
+      },
+      "required": [
+        "host",
+        "site"
+      ],
+      "type": "object"
+    },
+    "list_hotspot_guests": {
+      "additionalProperties": false,
+      "properties": {
+        "filter": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional Network filter expression, forwarded unchanged.\nExample: `id.eq('3fa85f64-5717-4562-b3fc-2c963f66afa6')`."
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Without offset, the record count gathered from the start in pages of at\nmost 200; fewer only when the collection ends. With offset, limit is sent\nunchanged as one page. The console clamps that page to 200, so fewer can\nreturn while more exist (compare _pageSize requested and returned). Omit\noffset and limit to drain every page.\nExample: `25`."
+        },
+        "offset": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional zero-based starting record; selects one page.\nExample: `25`."
+        },
+        "site": {
+          "description": "Network site name or UUID, e.g. Default.",
+          "type": "string"
         }
       },
       "required": [
@@ -16177,7 +16792,7 @@
             }
           ],
           "default": null,
-          "description": "Optional system-log class to read instead of \"all\" (URL path segment, sent\nas given), e.g. \"device-alert\" or \"admin-activity\". Default \"all\".\nExample: `device-alert`."
+          "description": "Optional system-log class to read instead of \"all\" (URL path segment), one of\nthe nine read-allowlisted classes: \"all\", \"device-alert\", \"client-alert\",\n\"admin-activity\", \"update-alert\", \"threat-alert\", \"next-ai-alert\",\n\"vpn-alert\", \"critical\". Any other class is refused before any request.\nDefault \"all\". Example: `device-alert`."
         },
         "vpn_user_id": {
           "anyOf": [
@@ -16355,6 +16970,24 @@
       ],
       "type": "object"
     },
+    "list_port_automations": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID from list_local_sites, e.g. \"Default\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site"
+      ],
+      "type": "object"
+    },
     "list_port_forwards": {
       "additionalProperties": false,
       "properties": {
@@ -16413,7 +17046,7 @@
       "additionalProperties": false,
       "properties": {
         "host": {
-          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id. The console whose Protect automations are listed.",
           "type": "string"
         }
       },
@@ -16626,7 +17259,7 @@
       "additionalProperties": false,
       "properties": {
         "file_type": {
-          "description": "Protect asset category (path fileType). Protect 7.3.74 documents one value,\n'animations'; the value is passed through as given. The GET\nendpoint does NOT validate this value \u2014 an unrecognised category returns HTTP 200 with\nan empty list rather than an error, so a wrong value is indistinguishable from a\ngenuinely empty category. Pass a known category exactly. Letters, digits, '-' and\n'_' only; anything else is rejected before any request.",
+          "description": "Protect asset category (path fileType). The documented category is 'animations';\nother path-safe categories are forwarded as given.",
           "type": "string"
         },
         "host": {
@@ -17293,7 +17926,7 @@
       "additionalProperties": false,
       "properties": {
         "host": {
-          "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.",
+          "description": "Console name or id: the short name from list_hosts (data[].reportedState.hostname or\nreportedState.name, case-insensitive, e.g. \"my-console\") or the long data[].id\n(MAC:numericId composite). One console serves both Network and Protect. The Protect console\nwhose speakers are listed.",
           "type": "string"
         }
       },
@@ -18213,7 +18846,7 @@
       "properties": {
         "action": {
           "default": "build",
-          "description": "build, sdp_answer, close or a devmgr command name; for example\n\"build\".",
+          "description": "build, sdp_answer or close (or their SSH command names); for example\n\"build\".",
           "type": "string"
         },
         "confirm": {
@@ -19217,6 +19850,11 @@
     "query_switch_mac_tables": {
       "additionalProperties": false,
       "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Preview the POST (method, path, body) without sending it, e.g. true.\ndry-run policy also previews; read-only and write opt-outs still apply.",
+          "type": "boolean"
+        },
         "host": {
           "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
           "type": "string"
@@ -19377,6 +20015,34 @@
         "site": {
           "description": "Required Network site name or UUID from list_local_sites, e.g. \"Default\".",
           "type": "string"
+        },
+        "threat_signature": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shape: string|integer|(string|integer)[]; sent as the body key\nips_signature_id (the key the Network 11.1.47 web app filters flows by IPS\nsignature with), as an array. Values are the console's IPS signature ids, as\nlisted under ips_signatures by GET traffic-flows/filter-data; any value is\nforwarded for the console to validate, e.g. 2027750."
         },
         "window": {
           "anyOf": [
@@ -19855,6 +20521,71 @@
         "host": {
           "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.",
           "type": "string"
+        },
+        "ownership": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "console_id": {
+                  "description": "Canonical console ID returned by the Classic list.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "mac": {
+                  "description": "Lowercase client MAC without separators.",
+                  "pattern": "^[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Exact name from the admitted Classic record; omit or use empty when absent."
+                },
+                "note": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Exact note from the admitted Classic record; omit or use empty when absent."
+                },
+                "site_slug": {
+                  "description": "Classic site slug returned by the Classic list.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "user_id": {
+                  "description": "Classic user _id from the admitted record.",
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "console_id",
+                "site_slug",
+                "user_id",
+                "mac"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional guard requiring the exact Classic client _id, normalized MAC,\nname and note on the specified console and site at send.\nShape: {console_id:string,site_slug:string,user_id:string,mac:string,name:string,note:string}."
         },
         "site": {
           "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work.",
@@ -20468,6 +21199,53 @@
           "default": null,
           "description": "Ports to clear. Shape: {port_idx:integer,unit_id?:integer}[].\nEach item names a port (unit_id for a stack member);\nfor example [{\"port_idx\": 5}]."
         },
+        "precondition": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "console_id": {
+                  "description": "Canonical console ID from the switch read.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "mac": {
+                  "description": "Lowercase switch MAC without separators.",
+                  "pattern": "^[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                "port_idx": {
+                  "description": "One-based physical switch port.",
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "site_slug": {
+                  "description": "Classic site slug from the switch read.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "switch_id": {
+                  "description": "Classic switch _id from the switch read.",
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "console_id",
+                "site_slug",
+                "switch_id",
+                "mac",
+                "port_idx"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional last-read guard binding console_id, site_slug, switch_id,\nnormalized mac and port_idx. Accepts one down port with no unit_id.\nRechecks the switch at send admission. _resetAccepted requires HTTP 204 with\nno body, or HTTP 200 with meta.rc \"ok\" and a data array. A mismatch sends nothing.\nCannot be used with legacy arguments.\nShape: {console_id:string,site_slug:string,switch_id:string,mac:string,port_idx:integer}."
+        },
         "site": {
           "description": "Network site name or id from list_local_sites; for example \"Default\".",
           "type": "string"
@@ -20721,6 +21499,29 @@
       ],
       "type": "object"
     },
+    "revoke_hotspot_guest_password": {
+      "additionalProperties": false,
+      "properties": {
+        "guest_id": {
+          "description": "Guest authorization UUID from list_hotspot_guests, e.g. 3fa85f64-5717-4562-b3fc-2c963f66afa6.",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID, e.g. Default.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "guest_id"
+      ],
+      "type": "object"
+    },
     "revoke_teleport_invitation": {
       "additionalProperties": false,
       "properties": {
@@ -20799,7 +21600,7 @@
       "additionalProperties": false,
       "properties": {
         "query": {
-          "description": "case-insensitive substring matched against a device's name, macAddress,\nipAddress or model, or a client's name, macAddress, ipAddress or hostname, e.g.\n\"02:00:5e\" or \"10.0.2.\". An empty or whitespace query applies no filter: every\ndevice and client record of every searched site is returned.",
+          "description": "case-insensitive substring matched against a device's name, macAddress,\nipAddress or model, or a client's name, macAddress, ipAddress or hostname, e.g.\n\"02:00:5e\" or \"10.0.2.\". MAC addresses and prefixes match normalized in colon,\ndash, dotted, or bare form (any case). An empty or whitespace query applies no\nfilter: every\ndevice and client record of every searched site is returned.",
           "type": "string"
         }
       },
@@ -20941,7 +21742,7 @@
           "description": "Optional configured API-key label (see list_configured_api_keys). Omit to\ncover every configured key: results are merged, each record carries an additive\n_keyLabel, and a key that fails is reported under errors."
         },
         "query": {
-          "description": "REQUIRED. Search string matched against device name, model, and MAC across the\nfleet. An empty or whitespace query applies no filter: every device is returned.",
+          "description": "REQUIRED. Search string matched against device name, model, and MAC across the\nfleet; MAC addresses and prefixes match normalized in colon, dash, dotted, or bare\nform (any case). An empty or whitespace query applies no filter: every device is\nreturned.",
           "type": "string"
         }
       },
@@ -21350,6 +22151,95 @@
           ],
           "default": null,
           "description": "Optional network the address belongs to: its name (e.g. \"Default\"), its\nIntegration id (list_networks data[].id) or its networkconf _id. Omitted, no\nnetwork_id is sent and the record keeps the one it has."
+        },
+        "precondition": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "console_id": {
+                  "description": "Canonical console ID returned by the Classic list.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "fixed_ip": {
+                  "description": "IPv4 address reserved on the admitted network.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "mac": {
+                  "description": "Lowercase client MAC without separators.",
+                  "pattern": "^[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Exact name from the admitted Classic record; omit or use empty when absent."
+                },
+                "network_digest": {
+                  "description": "SHA-256 of the JSON array [purpose, ip_subnet, dhcpd_enabled, dhcpd_start, dhcpd_stop], using Python json.dumps defaults (separators ', ' and ': ', ensure_ascii=True); missing fields are null.",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                "network_id": {
+                  "description": "Classic LAN _id from the admitted network.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "note": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Exact note from the admitted Classic record; omit or use empty when absent."
+                },
+                "site_id": {
+                  "description": "Network Integration site UUID for the Classic site.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "site_slug": {
+                  "description": "Classic site slug returned by the Classic list.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "user_id": {
+                  "description": "Classic user _id from the admitted record.",
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "console_id",
+                "site_slug",
+                "user_id",
+                "mac",
+                "site_id",
+                "network_id",
+                "fixed_ip",
+                "network_digest"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional guard binding the canonical console/site, Classic user _id\nand MAC, exact client name and note, and Classic LAN _id and DHCP configuration\ndigest. The digest is SHA-256 of the ordered JSON array [purpose, ip_subnet,\ndhcpd_enabled, dhcpd_start, dhcpd_stop], serialized with Python json.dumps\ndefaults (separators ', ' and ': ', ensure_ascii=True); missing fields are null.\nRequires exact IDs and rechecks ownership, LAN and conflicts before sending.\nShape: {console_id:string,site_slug:string,user_id:string,mac:string,name:string,note:string,site_id:string,network_id:string,fixed_ip:string,network_digest:string}."
         },
         "site": {
           "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work.",
@@ -22682,6 +23572,24 @@
       ],
       "type": "object"
     },
+    "stop_speaker_siren": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.",
+          "type": "string"
+        },
+        "speaker_id": {
+          "description": "Speaker id (24-hex) from list_speakers.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "speaker_id"
+      ],
+      "type": "object"
+    },
     "stop_speaker_stream": {
       "additionalProperties": false,
       "properties": {
@@ -23532,7 +24440,7 @@
                 },
                 {}
               ],
-              "description": "Current video mode of the camera One of: 'default', 'highFps', 'sport', 'slowShutter', 'lprReflex', 'lprNoneReflex'."
+              "description": "Current video mode of the camera One of: 'default', 'highFps', 'sport', 'slowShutter', 'lprReflex', 'lprNoneReflex', 'antiFlicker'."
             }
           },
           "type": "object"
@@ -24945,6 +25853,113 @@
       ],
       "type": "object"
     },
+    "update_external_arm_profile": {
+      "additionalProperties": false,
+      "properties": {
+        "arm_profile_id": {
+          "description": "External arm profile id from list_external_arm_profiles (id).",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.",
+          "type": "string"
+        },
+        "settings": {
+          "additionalProperties": true,
+          "description": "Partial update (PATCH; only listed keys change); spec Protect 7.4.114 PATCH\n/v1/external/arm-profiles/{id} body. Keys: title, activation_delay,\ndeactivation_delay, schedule, alarm_ids, pin_codes, pin_code.\nAdvisory spec fields; any JSON passes. externalArmProfilePatch",
+          "properties": {
+            "activation_delay": {
+              "anyOf": [
+                {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                {}
+              ],
+              "description": "Delay in seconds. Shape: integer|null"
+            },
+            "alarm_ids": {
+              "anyOf": [
+                {
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                {}
+              ],
+              "description": "Omit to retain the existing associations; use null or an empty array to clear them. Shape: string[]|null"
+            },
+            "deactivation_delay": {
+              "anyOf": [
+                {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                {}
+              ],
+              "description": "Delay in seconds. Shape: integer|null"
+            },
+            "pin_code": {
+              "anyOf": [
+                {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                {}
+              ],
+              "description": "Deprecated: use `pin_codes`. Shape: string|null"
+            },
+            "pin_codes": {
+              "anyOf": [
+                {
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                {}
+              ],
+              "description": "Replaces every PIN of the profile, in order. Shape: {code:string,title:string}[]|null"
+            },
+            "schedule": {
+              "anyOf": [
+                {
+                  "type": [
+                    "null",
+                    "object"
+                  ]
+                },
+                {}
+              ],
+              "description": "Omit to retain the existing schedule; use null to clear it. Shape: {fri?:T1|T2,mon?:T1|T2,sat?:T1|T2,sun?:T1|T2,thu?:T1|T2,tue?:T1|T2,wed?:T1|T2}|null where T1={entries:({end:T3|{hour:24,minute:0},start:T3})[],type:'intervals'};T2={type:'all_day'};T3={hour:integer,minute:integer}"
+            },
+            "title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {}
+              ],
+              "description": "Omit to retain the existing title."
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "host",
+        "arm_profile_id",
+        "settings"
+      ],
+      "type": "object"
+    },
     "update_firewall_policy": {
       "additionalProperties": false,
       "properties": {
@@ -25062,7 +26077,7 @@
                 },
                 {}
               ],
-              "description": "Shape (bare enum values are strings): {trafficFilter?:{portFilter?:T2&({type:'PORTS',items:({type:'PORT_NUMBER',value:integer}|{type:'PORT_NUMBER_RANGE',start:integer,stop:integer})[]}|T1)}&({type:'IPV6_IID',ipv6IidFilter:{ipv6Iid:string,matchOpposite:boolean},macAddressFilter?:string}|{type:'IP_ADDRESS',ipAddressFilter:T2&({type:'IP_ADDRESSES',items:({type:'IP_ADDRESS',value:string}|{type:'IP_ADDRESS_RANGE',start:string,stop:string}|{type:'SUBNET',value:string})[]}|T1),macAddressFilter?:string}|{type:'MAC_ADDRESS',macAddressFilter:{macAddresses:string[]}}|{type:'NETWORK',macAddressFilter?:string,networkFilter:{matchOpposite:boolean,networkIds:string(uuid)[]}}|{type:'PORT',portFilter:(required)}|{type:'REGION',regionFilter:{regions:(AD|AE|AF|AG|AI|AL|AM|AO|AQ|AR|AS|AT|AU|AW|AX|AZ|BA|BB|BD|BE|BF|BG|BH|BI|BJ|BL|BM|BN|BO|BQ|BR|BS|BT|BW|BY|BZ|CA|CC|CD|CF|CG|CH|CI|CK|CL|CM|CN|CO|CR|CU|CV|CW|CX|CY|CZ|DE|DJ|DK|DM|DO|DZ|EC|EE|EG|EH|ER|ES|ET|FI|FJ|FK|FM|FO|FR|GA|GB|GD|GE|GF|GG|GH|GI|GL|GM|GN|GP|GQ|GR|GS|GT|GU|GW|GY|HK|HN|HR|HT|HU|ID|IE|IL|IM|IN|IO|IQ|IR|IS|IT|JE|JM|JO|JP|KE|KG|KH|KI|KM|KN|KP|KR|KW|KY|KZ|LA|LB|LC|LI|LK|LR|LS|LT|LU|LV|LY|MA|MC|MD|ME|MF|MG|MH|MK|ML|MM|MN|MO|MP|MQ|MR|MS|MT|MU|MV|MW|MX|MY|MZ|NA|NC|NE|NF|NG|NI|NL|NO|NP|NR|NU|NZ|OM|PA|PE|PF|PG|PH|PK|PL|PM|PN|PR|PS|PT|PW|PY|QA|RE|RO|RS|RU|RW|SA|SB|SC|SD|SE|SG|SH|SI|SJ|SK|SL|SM|SN|SO|SR|SS|ST|SV|SX|SY|SZ|TC|TD|TF|TG|TH|TJ|TK|TL|TM|TN|TO|TR|TT|TV|TW|TZ|UA|UG|UM|US|UY|UZ|VA|VC|VE|VG|VI|VN|VU|WF|WS|XK|YE|YT|ZA|ZM|ZW)[]}}|{type:'SITE_TO_SITE_VPN_TUNNEL',siteToSiteVpnTunnelFilter:{siteToSiteVpnTunnelId:string(uuid)}}|{type:'VPN_SERVER',vpnServerFilter:{matchOpposite:boolean,vpnServerIds:string(uuid)[]}}),zoneId:string(uuid)} where T1={type:'TRAFFIC_MATCHING_LIST',trafficMatchingListId:string(uuid)};T2={matchOpposite:boolean}"
+              "description": "Shape (bare enum values are strings): {trafficFilter?:{portFilter?:T2&({type:'PORTS',items:({type:'PORT_NUMBER',value:integer}|{type:'PORT_NUMBER_RANGE',start:integer,stop:integer})[]}|T1)}&({type:'DOMAIN',domainFilter:{type:'DOMAINS',domains:string[]}}|{type:'IPV6_IID',ipv6IidFilter:{ipv6Iid:string,matchOpposite:boolean},macAddressFilter?:string}|{type:'IP_ADDRESS',ipAddressFilter:T2&({type:'IP_ADDRESSES',items:({type:'IP_ADDRESS',value:string}|{type:'IP_ADDRESS_RANGE',start:string,stop:string}|{type:'SUBNET',value:string})[]}|T1),macAddressFilter?:string}|{type:'MAC_ADDRESS',macAddressFilter:{macAddresses:string[]}}|{type:'NETWORK',macAddressFilter?:string,networkFilter:{matchOpposite:boolean,networkIds:string(uuid)[]}}|{type:'PORT',portFilter:(required)}|{type:'REGION',regionFilter:{regions:(AD|AE|AF|AG|AI|AL|AM|AO|AQ|AR|AS|AT|AU|AW|AX|AZ|BA|BB|BD|BE|BF|BG|BH|BI|BJ|BL|BM|BN|BO|BQ|BR|BS|BT|BW|BY|BZ|CA|CC|CD|CF|CG|CH|CI|CK|CL|CM|CN|CO|CR|CU|CV|CW|CX|CY|CZ|DE|DJ|DK|DM|DO|DZ|EC|EE|EG|EH|ER|ES|ET|FI|FJ|FK|FM|FO|FR|GA|GB|GD|GE|GF|GG|GH|GI|GL|GM|GN|GP|GQ|GR|GS|GT|GU|GW|GY|HK|HN|HR|HT|HU|ID|IE|IL|IM|IN|IO|IQ|IR|IS|IT|JE|JM|JO|JP|KE|KG|KH|KI|KM|KN|KP|KR|KW|KY|KZ|LA|LB|LC|LI|LK|LR|LS|LT|LU|LV|LY|MA|MC|MD|ME|MF|MG|MH|MK|ML|MM|MN|MO|MP|MQ|MR|MS|MT|MU|MV|MW|MX|MY|MZ|NA|NC|NE|NF|NG|NI|NL|NO|NP|NR|NU|NZ|OM|PA|PE|PF|PG|PH|PK|PL|PM|PN|PR|PS|PT|PW|PY|QA|RE|RO|RS|RU|RW|SA|SB|SC|SD|SE|SG|SH|SI|SJ|SK|SL|SM|SN|SO|SR|SS|ST|SV|SX|SY|SZ|TC|TD|TF|TG|TH|TJ|TK|TL|TM|TN|TO|TR|TT|TV|TW|TZ|UA|UG|UM|US|UY|UZ|VA|VC|VE|VG|VI|VN|VU|WF|WS|XK|YE|YT|ZA|ZM|ZW)[]}}|{type:'SITE_TO_SITE_VPN_TUNNEL',siteToSiteVpnTunnelFilter:{siteToSiteVpnTunnelId:string(uuid)}}|{type:'VPN_SERVER',vpnServerFilter:{matchOpposite:boolean,vpnServerIds:string(uuid)[]}}),zoneId:string(uuid)} where T1={type:'TRAFFIC_MATCHING_LIST',trafficMatchingListId:string(uuid)};T2={matchOpposite:boolean}"
             }
           },
           "type": "object"
@@ -26221,6 +27236,35 @@
       ],
       "type": "object"
     },
+    "update_port_automation": {
+      "additionalProperties": false,
+      "properties": {
+        "automation": {
+          "additionalProperties": true,
+          "description": "Leaves to change, e.g. {\"enabled\": false}. Free-form object.",
+          "type": "object"
+        },
+        "automation_id": {
+          "description": "Port automation id from list_port_automations, e.g.\n\"000000000000000000000107\".",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID from list_local_sites, e.g. \"Default\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "automation_id",
+        "automation"
+      ],
+      "type": "object"
+    },
     "update_port_forward": {
       "additionalProperties": false,
       "properties": {
@@ -26346,7 +27390,7 @@
         },
         "policy": {
           "additionalProperties": true,
-          "description": "Nonempty partial official policy object, for example {'enabled': False}.\nFields use the published Network 11.0.97 shape; see its properties.\nRead-only id, index and metadata are not sent; all unrequested\nwritable fields are preserved.\nAdvisory spec fields; any JSON passes. Required: action, destination, enabled, ipProtocolScope, loggingEnabled, name, source.",
+          "description": "Nonempty partial official policy object, for example {'enabled': False}.\nFields use the published Network 11.1.61 shape; see its properties.\nRead-only id, index and metadata are not sent; all unrequested\nwritable fields are preserved.\nAdvisory spec fields; any JSON passes. Required: action, destination, enabled, ipProtocolScope, loggingEnabled, name, source.",
           "properties": {
             "action": {
               "anyOf": [
@@ -26454,7 +27498,7 @@
                 },
                 {}
               ],
-              "description": "Shape (bare enum values are strings): {trafficFilter?:{portFilter?:T2&({type:'PORTS',items:({type:'PORT_NUMBER',value:integer}|{type:'PORT_NUMBER_RANGE',start:integer,stop:integer})[]}|T1)}&({type:'IPV6_IID',ipv6IidFilter:{ipv6Iid:string,matchOpposite:boolean},macAddressFilter?:string}|{type:'IP_ADDRESS',ipAddressFilter:T2&({type:'IP_ADDRESSES',items:({type:'IP_ADDRESS',value:string}|{type:'IP_ADDRESS_RANGE',start:string,stop:string}|{type:'SUBNET',value:string})[]}|T1),macAddressFilter?:string}|{type:'MAC_ADDRESS',macAddressFilter:{macAddresses:string[]}}|{type:'NETWORK',macAddressFilter?:string,networkFilter:{matchOpposite:boolean,networkIds:string(uuid)[]}}|{type:'PORT',portFilter:(required)}|{type:'REGION',regionFilter:{regions:(AD|AE|AF|AG|AI|AL|AM|AO|AQ|AR|AS|AT|AU|AW|AX|AZ|BA|BB|BD|BE|BF|BG|BH|BI|BJ|BL|BM|BN|BO|BQ|BR|BS|BT|BW|BY|BZ|CA|CC|CD|CF|CG|CH|CI|CK|CL|CM|CN|CO|CR|CU|CV|CW|CX|CY|CZ|DE|DJ|DK|DM|DO|DZ|EC|EE|EG|EH|ER|ES|ET|FI|FJ|FK|FM|FO|FR|GA|GB|GD|GE|GF|GG|GH|GI|GL|GM|GN|GP|GQ|GR|GS|GT|GU|GW|GY|HK|HN|HR|HT|HU|ID|IE|IL|IM|IN|IO|IQ|IR|IS|IT|JE|JM|JO|JP|KE|KG|KH|KI|KM|KN|KP|KR|KW|KY|KZ|LA|LB|LC|LI|LK|LR|LS|LT|LU|LV|LY|MA|MC|MD|ME|MF|MG|MH|MK|ML|MM|MN|MO|MP|MQ|MR|MS|MT|MU|MV|MW|MX|MY|MZ|NA|NC|NE|NF|NG|NI|NL|NO|NP|NR|NU|NZ|OM|PA|PE|PF|PG|PH|PK|PL|PM|PN|PR|PS|PT|PW|PY|QA|RE|RO|RS|RU|RW|SA|SB|SC|SD|SE|SG|SH|SI|SJ|SK|SL|SM|SN|SO|SR|SS|ST|SV|SX|SY|SZ|TC|TD|TF|TG|TH|TJ|TK|TL|TM|TN|TO|TR|TT|TV|TW|TZ|UA|UG|UM|US|UY|UZ|VA|VC|VE|VG|VI|VN|VU|WF|WS|XK|YE|YT|ZA|ZM|ZW)[]}}|{type:'SITE_TO_SITE_VPN_TUNNEL',siteToSiteVpnTunnelFilter:{siteToSiteVpnTunnelId:string(uuid)}}|{type:'VPN_SERVER',vpnServerFilter:{matchOpposite:boolean,vpnServerIds:string(uuid)[]}}),zoneId:string(uuid)} where T1={type:'TRAFFIC_MATCHING_LIST',trafficMatchingListId:string(uuid)};T2={matchOpposite:boolean}"
+              "description": "Shape (bare enum values are strings): {trafficFilter?:{portFilter?:T2&({type:'PORTS',items:({type:'PORT_NUMBER',value:integer}|{type:'PORT_NUMBER_RANGE',start:integer,stop:integer})[]}|T1)}&({type:'DOMAIN',domainFilter:{type:'DOMAINS',domains:string[]}}|{type:'IPV6_IID',ipv6IidFilter:{ipv6Iid:string,matchOpposite:boolean},macAddressFilter?:string}|{type:'IP_ADDRESS',ipAddressFilter:T2&({type:'IP_ADDRESSES',items:({type:'IP_ADDRESS',value:string}|{type:'IP_ADDRESS_RANGE',start:string,stop:string}|{type:'SUBNET',value:string})[]}|T1),macAddressFilter?:string}|{type:'MAC_ADDRESS',macAddressFilter:{macAddresses:string[]}}|{type:'NETWORK',macAddressFilter?:string,networkFilter:{matchOpposite:boolean,networkIds:string(uuid)[]}}|{type:'PORT',portFilter:(required)}|{type:'REGION',regionFilter:{regions:(AD|AE|AF|AG|AI|AL|AM|AO|AQ|AR|AS|AT|AU|AW|AX|AZ|BA|BB|BD|BE|BF|BG|BH|BI|BJ|BL|BM|BN|BO|BQ|BR|BS|BT|BW|BY|BZ|CA|CC|CD|CF|CG|CH|CI|CK|CL|CM|CN|CO|CR|CU|CV|CW|CX|CY|CZ|DE|DJ|DK|DM|DO|DZ|EC|EE|EG|EH|ER|ES|ET|FI|FJ|FK|FM|FO|FR|GA|GB|GD|GE|GF|GG|GH|GI|GL|GM|GN|GP|GQ|GR|GS|GT|GU|GW|GY|HK|HN|HR|HT|HU|ID|IE|IL|IM|IN|IO|IQ|IR|IS|IT|JE|JM|JO|JP|KE|KG|KH|KI|KM|KN|KP|KR|KW|KY|KZ|LA|LB|LC|LI|LK|LR|LS|LT|LU|LV|LY|MA|MC|MD|ME|MF|MG|MH|MK|ML|MM|MN|MO|MP|MQ|MR|MS|MT|MU|MV|MW|MX|MY|MZ|NA|NC|NE|NF|NG|NI|NL|NO|NP|NR|NU|NZ|OM|PA|PE|PF|PG|PH|PK|PL|PM|PN|PR|PS|PT|PW|PY|QA|RE|RO|RS|RU|RW|SA|SB|SC|SD|SE|SG|SH|SI|SJ|SK|SL|SM|SN|SO|SR|SS|ST|SV|SX|SY|SZ|TC|TD|TF|TG|TH|TJ|TK|TL|TM|TN|TO|TR|TT|TV|TW|TZ|UA|UG|UM|US|UY|UZ|VA|VC|VE|VG|VI|VN|VU|WF|WS|XK|YE|YT|ZA|ZM|ZW)[]}}|{type:'SITE_TO_SITE_VPN_TUNNEL',siteToSiteVpnTunnelFilter:{siteToSiteVpnTunnelId:string(uuid)}}|{type:'VPN_SERVER',vpnServerFilter:{matchOpposite:boolean,vpnServerIds:string(uuid)[]}}),zoneId:string(uuid)} where T1={type:'TRAFFIC_MATCHING_LIST',trafficMatchingListId:string(uuid)};T2={matchOpposite:boolean}"
             }
           },
           "type": "object"
@@ -26824,6 +27868,18 @@
           "description": "Accepted and ignored, for example true (kept for backward compatibility); the\ncall executes immediately.",
           "type": "boolean"
         },
+        "expected_settings_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional lowercase SHA-256 of the current settings JSON\nwith sorted keys, compact separators and non-ASCII characters escaped,\nfor example \"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"\nfor {}. Use the console ID from list_hosts. If the bootstrap settings differ,\nno PATCH is sent."
+        },
         "host": {
           "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (for example \"Home NVR\") or data[].id.",
           "type": "string"
@@ -26852,6 +27908,18 @@
           "default": false,
           "description": "Accepted and ignored, for example true (kept for backward compatibility); the\ncall executes immediately.",
           "type": "boolean"
+        },
+        "expected_settings_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional lowercase SHA-256 of the current settings JSON\nwith sorted keys, compact separators and non-ASCII characters escaped,\nfor example \"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"\nfor {}. Use the console ID from list_hosts. If the bootstrap settings differ,\nno PATCH is sent."
         },
         "group_id": {
           "description": "Required user-group id, for example \"000000000000000000000103\".",
@@ -27455,7 +28523,7 @@
                 },
                 {}
               ],
-              "description": "Mic volume: 1-100; mute with isMicEnabled."
+              "description": "Mic volume: a number from 0-100."
             },
             "name": {
               "anyOf": [
@@ -27647,7 +28715,79 @@
             }
           ],
           "default": null,
-          "description": "Ports to change, one entry per port, e.g. [{\"port_idx\": 5,\n\"portconf_id\": \"000000000000000000000001\"}, {\"port_idx\": 1, \"op_mode\": \"aggregate\",\n\"aggregate_num_ports\": 2}]. Each needs port_idx (integer, 1-based) and at\nleast one native port_overrides field to set; null values are refused (omit a\nfield to keep it). Free-form native fields; no published schema."
+          "description": "Ports to change, one entry per port, e.g. [{\"port_idx\": 5,\n\"portconf_id\": \"000000000000000000000001\"}, {\"port_idx\": 1, \"op_mode\": \"aggregate\",\n\"aggregate_num_ports\": 2}]. Each needs port_idx (integer, 1-based) and at\nleast one native port_overrides field to set; null values are refused (omit a\nfield to keep it). native_networkconf_id or voice_networkconf_id \"\" clears that\nnetwork, as the controller stores it. Free-form native fields; no published\nschema."
+        },
+        "precondition": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "before_digest": {
+                  "anyOf": [
+                    {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Ordered JSON SHA-256 of the prior port overrides."
+                },
+                "console_id": {
+                  "description": "Canonical console ID from the switch read.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "mac": {
+                  "description": "Lowercase switch MAC without separators.",
+                  "pattern": "^[0-9a-f]{12}$",
+                  "type": "string"
+                },
+                "port_idx": {
+                  "description": "One-based physical switch port.",
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                "probe_name": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Exact name of the override to remove."
+                },
+                "site_slug": {
+                  "description": "Classic site slug from the switch read.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "switch_id": {
+                  "description": "Classic switch _id from the switch read.",
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "console_id",
+                "site_slug",
+                "switch_id",
+                "mac",
+                "port_idx"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional last-read guard binding console_id, site_slug, switch_id,\nnormalized mac and port_idx. Use before_digest (ordered JSON SHA-256 of\n_port_overrides) to add a name to a down port without an override, or\nprobe_name to remove only that name-only entry. Rechecks the switch at send admission. Mismatches send nothing.\nShape: {console_id:string,site_slug:string,switch_id:string,mac:string,port_idx:integer,before_digest?:string,probe_name?:string}."
         },
         "remove_ports": {
           "anyOf": [
@@ -27992,7 +29132,7 @@
         },
         "wan": {
           "additionalProperties": true,
-          "description": "Native Classic networkconf fields to change, e.g. name, wan_type, wan_dns1,\nwan_load_balance_weight, wan_failover_priority, wan_vlan_enabled. Sent unchanged\n(empty-string list placeholders dropped); an absent or null purpose is sent as\nwan, another is sent as given (an upstream error then gets a hint).\nA purpose-only update is refused.\nFree-form JSON object; no fixed body shape is published.",
+          "description": "Native Classic networkconf fields to change, e.g. name, wan_type, wan_dns1,\nwan_load_balance_weight, wan_failover_priority, wan_vlan_enabled. Sent unchanged\n(empty-string list placeholders dropped); an absent or null purpose is sent as\nwan, another is sent as given (an upstream error then gets a hint).\nA purpose-only update is refused. Network 11.1.47 passthrough VLANs:\ntagged_networkconf_ids (array of VLAN Only network _ids;\nsetting_preference is not added automatically; an empty array clears them), and the WAN's own VLAN in\nwan_vlan_enabled, wan_vlan and wan_vlan_networkconf_id.\nFree-form JSON object; no fixed body shape is published.",
           "type": "object"
         },
         "wan_id": {
@@ -28088,7 +29228,7 @@
       "properties": {
         "broadcast": {
           "additionalProperties": true,
-          "description": "FULL replacement object (PUT; omitted fields reset); spec Wifi broadcast create\nor update. 'type' selects variant: IOT_OPTIMIZED|STANDARD.\nAdvisory spec fields; any JSON passes. Required: channel2gLockedTo6, clientIsolationEnabled, dtimPeriod2gLockedTo3, enabled, hideName, multicastToUnicastConversionEnabled, name, securityConfiguration, type, uapsdEnabled. Variants by type: IOT_OPTIMIZED; STANDARD (requires advertiseDeviceName, arpProxyEnabled, broadcastingFrequenciesGHz, bssTransitionEnabled; optional bandSteeringEnabled, dnsAssistanceConfiguration, dtimPeriodByFrequencyGHzOverride, handoffSuggestionsConfiguration, hotspotConfiguration, mloEnabled).\nFor OPEN securityConfiguration, supply an explicit network reference: network: {type: \"SPECIFIC\", networkId: UUID from list_networks}. The live controller requires it although the spec marks network optional.",
+          "description": "FULL replacement object (PUT; omitted fields reset); spec Wifi broadcast create\nor update. 'type' selects variant: IOT_OPTIMIZED|STANDARD.\nAdvisory spec fields; any JSON passes. Required: channel2gLockedTo6, clientIsolationEnabled, dtimPeriod2gLockedTo3, enabled, hideName, multicastToUnicastConversionEnabled, name, securityConfiguration, type, uapsdEnabled. Variants by type: IOT_OPTIMIZED; STANDARD (requires advertiseDeviceName, arpProxyEnabled, broadcastingFrequenciesGHz, bssTransitionEnabled; optional bandSteeringEnabled, dnsAssistanceConfiguration, dtimPeriodByFrequencyGHzOverride, handoffSuggestionsConfiguration, hotspotConfiguration, mloEnabled).\nFor OPEN securityConfiguration, supply an explicit network reference. Use network: {type: \"SPECIFIC\", networkId: UUID from list_networks} for a non-default network. Verified live: network: {type: \"NATIVE\"} for the site's default network (create, update and delete; no residue). Live HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed refuses a SPECIFIC reference to that default network. The live controller requires a reference although the spec marks network optional.",
           "properties": {
             "advertiseDeviceName": {
               "anyOf": [
@@ -28608,7 +29748,7 @@
           "type": "string"
         },
         "file_type": {
-          "description": "Protect asset category (path fileType); Protect 7.3.74 documents one value,\n'animations'. Letters, digits, '-' and '_' only; anything else is rejected before\nany request.",
+          "description": "Protect asset category (path fileType); 'animations' is the documented value.\nOther values containing only letters, digits, '-' and '_' are forwarded.",
           "type": "string"
         },
         "filename": {
@@ -28722,7 +29862,30 @@
         "pin"
       ],
       "type": "object"
+    },
+    "wake_client": {
+      "additionalProperties": false,
+      "properties": {
+        "client_id": {
+          "description": "Client UUID or MAC (AA:BB:CC:DD:EE:FF, aa-bb-..., AABBCCDDEEFF). A MAC\nis sent to the controller as is (lowercase colon form) with no list lookup, so\nan offline machine can be woken. A UUID is resolved to the MAC with the client\nGET, which answers only while the machine is online; an unknown UUID fails\nasking for the MAC. Network-app id, not a Protect id.",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "client_id"
+      ],
+      "type": "object"
     }
   },
-  "tool_count": 798
+  "tool_count": 821
 }

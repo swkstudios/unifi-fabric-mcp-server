@@ -65,7 +65,7 @@ UPSTREAM_CARRIERS = frozenset({"response"})
 #: body follows: (OpenAPI fixture, path, method).
 PASS_THROUGH_SPEC = {
     "get_network_references": (
-        "network-11.0.97.json",
+        "network-11.1.61.json",
         "/v1/sites/{siteId}/networks/{networkId}/references",
         "get",
     ),
@@ -333,6 +333,15 @@ async def _payloads(monkeypatch, name: str) -> list[Any]:
         with monkeypatch.context() as mp:
             dry = {"UNIFI_WRITE_POLICY": "dry-run"}
             out.append(uh.result_payload(await cti._call(mp, name, uh.FakeUpstream(), env=dry)))
+    # CD-L22: limit without offset has its documented object result.
+    if name == "list_protect_events":
+        args = cti.tool_args.generated_args(tools_by_name()[name])
+        args["limit"] = 2
+        args.pop("offset", None)
+        with monkeypatch.context() as mp:
+            result = uh.result_payload(await cti._call(mp, name, uh.FakeUpstream(), args))
+            assert {"data", "_count", "_pageSize"} <= result.keys()
+            out.append(result)
     if name == "list_carrier_subscribers":
         records = [{"id": uh.ARG_ID, "name": "synthetic subscriber"}]
         requests = []

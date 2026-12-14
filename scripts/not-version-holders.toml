@@ -41,3 +41,13 @@ reason = "the audit stream without the opt-in hash chain is the 0.7.1 format, by
 path = "src/unifi_fabric/config.py"
 version = "0.7.1"
 reason = "UNIFI_AUDIT_CHAIN off keeps the audit stream byte-identical to the 0.7.1 format"
+
+[[excuse]]
+path = "src/unifi_fabric/removed_tools.py"
+version = "0.7.2"
+reason = "fixed historical removal version and its immutable migration-guide reference"
+
+[[excuse]]
+path = "scripts/codeql_alert_ledger.py"
+version = "0.7.2"
+reason = "immutable HMAC and decode-once benchmark measurements on the v0.7.2 tree"

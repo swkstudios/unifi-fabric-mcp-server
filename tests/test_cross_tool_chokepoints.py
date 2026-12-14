@@ -582,7 +582,7 @@ async def test_bq_full_replace_missing_spec_required_key_raises(monkeypatch, nam
 def test_bq_required_body_keys_match_the_published_spec():
     """REQUIRED_BODY_KEYS is the vendored spec's ``required`` list of each operation."""
     spec = json.loads(
-        (pathlib.Path(__file__).parent / "fixtures/openapi/network-11.0.97.json").read_text()
+        (pathlib.Path(__file__).parent / "fixtures/openapi/network-11.1.61.json").read_text()
     )
     paths = {
         "set_acl_rule_ordering": "/v1/sites/{siteId}/acl-rules/ordering",
@@ -1052,7 +1052,19 @@ _DATA_MARKERS = (
 
 
 def _types(spec: dict[str, Any]) -> set[str]:
-    return {spec.get("type")} | {s.get("type") for s in spec.get("anyOf", []) or []} - {None}
+    return ({spec.get("type")} | {s.get("type") for s in spec.get("anyOf", []) or []}) - {None}
+
+
+def test_types_never_holds_none_and_unions_anyof_branches():
+    """``-`` binds tighter than ``|``: ``{type} | {anyOf types} - {None}`` removed None from the
+    anyOf set only, so an ``anyOf``-only spec (no top-level ``type``) returned None among the
+    types."""
+    assert _types({"anyOf": [{"type": "string"}, {"type": "null"}]}) == {"string", "null"}
+    assert _types({"anyOf": [{"type": "integer"}, {"enum": [1]}]}) == {"integer"}
+    assert _types({"type": "array", "anyOf": [{"type": "object"}]}) == {"array", "object"}
+    assert _types({"type": "string"}) == {"string"}
+    assert _types({}) == set()
+    assert _types({"anyOf": None}) == set()
 
 
 def _invalid_values(tool: Any, pname: str, spec: dict[str, Any]) -> list[Any]:
@@ -1093,7 +1105,7 @@ def _invalid_values(tool: Any, pname: str, spec: dict[str, Any]) -> list[Any]:
 
 
 def test_integer_negative_battery_respects_declared_bounds_and_work_counts():
-    """No arbitrary upper limit is invented for an unbounded positive work count."""
+    """CD-L24: negative probes follow the declared 1..100 poll-count range."""
     from unifi_fabric.families.protect.protect import _validate_collector_controls
 
     for name in ("collect_protect_events", "collect_protect_device_changes"):
@@ -1101,14 +1113,14 @@ def test_integer_negative_battery_respects_declared_bounds_and_work_counts():
         spec = tool.parameters["properties"]["poll_count"]
         invalid = _invalid_values(tool, "poll_count", spec)
         assert {0, -1, 1.5, "not-an-integer"} <= set(invalid)
-        assert not any(isinstance(value, int) and value > 0 for value in invalid)
-        assert ("poll_count", 10**13) not in _battery(name)
-        # Validate the huge count without executing trillions of polls. The
-        # real two-poll collector tests separately prove completed work.
-        for valid in (1, 2, 10**13):
+        assert spec["minimum"] == 1 and spec["maximum"] == 100
+        assert 101 in invalid
+        assert ("poll_count", 101) in _battery(name)
+        # Validate admission without running 100 polls; execution is tested separately.
+        for valid in (1, 2, 100):
             _validate_collector_controls(valid, 0)
         for value in invalid:
-            with pytest.raises(ValueError, match="positive integer"):
+            with pytest.raises(ValueError, match="poll_count"):
                 _validate_collector_controls(value, 0)
         bounded = {"type": "integer", "minimum": 1, "maximum": 8}
         assert 0 in _invalid_values(tool, "bounded", bounded)

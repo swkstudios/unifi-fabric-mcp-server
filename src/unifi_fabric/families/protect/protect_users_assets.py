@@ -11,21 +11,23 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
+import json
+import re
 import sys
-from collections.abc import Callable
 from typing import Any
 
-from fastmcp import FastMCP
+from fastmcp.tools.base import ToolResult
 
-from ..._read_only_audit import write_verbs_for
 from ...client import (
     UniFiClient,
-    is_dry_run_preview,
+    UniFiConnectionError,
     path_segment,
     upstream_error_value,
     validate_id,
 )
 from ...matching import same_id, with_upstream_id
+from ...protect_patch_provenance import record_protect_patch
 from ...read_only import guard_action
 from ...registry import Registry
 from ...shared_shapes._keys import with_context
@@ -34,7 +36,7 @@ from ...shared_shapes._results import (
     requested_leaves_match,
     safe_read_after,
 )
-from ...tool_annotations import for_tool
+from ...switches import dry_run_active
 from .protect import (
     _as_list,
     _fields_to_send,
@@ -67,8 +69,6 @@ def _result(response: Any, **metadata: Any) -> Any:
     key of the same name (``_verified``, ``_before`` ...) keeps its value, and the server's
     value goes in the ``_wrapperFields`` collision bucket.
     """
-    if is_dry_run_preview(response):
-        return response
     result = response if isinstance(response, dict) else {"response": response}
     return with_context(result, {f"_{k}": v for k, v in metadata.items()})
 
@@ -166,14 +166,12 @@ async def update_protect_device_tag(
     key, host_id = await _resolve(registry, host)
     before = _find(await _device_tags(client, key, host_id), tag_id, "Protect device tag")
     body = with_upstream_id(body, "id", before["id"])
-    if not client.dry_run and requested_leaves_match(body, before):
+    path = _private(host_id, f"/device-tags/{_segment(str(before['id']), 'tag_id')}")
+    dry_run = client.dry_run or dry_run_active(path=path)
+    if not dry_run and requested_leaves_match(body, before):
         return _result(before, status="noop", verified=True)
-    response = await client.patch(
-        _private(host_id, f"/device-tags/{_segment(str(before['id']), 'tag_id')}"),
-        key=key,
-        json=_merge(before, body),
-    )
-    if is_dry_run_preview(response):
+    response = await client.patch(path, key=key, json=_merge(before, body))
+    if dry_run:
         return response
 
     async def read_tag() -> dict[str, Any]:
@@ -211,14 +209,20 @@ async def create_protect_user_group(
 
 
 async def update_protect_user_group(
-    client: UniFiClient, registry: Registry, host: str, group_id: str, changes: dict[str, Any]
-) -> dict[str, Any]:
+    client: UniFiClient,
+    registry: Registry,
+    host: str,
+    group_id: str,
+    changes: dict[str, Any],
+    expected_settings_digest: str | None = None,
+) -> Any:
     group_id = _segment(group_id, "group_id")
     body = _body(changes, "update_protect_user_group")
     _require_mutations()
     guard_action("PATCH")
-    key, host_id = await _resolve(registry, host)
-    return await _patch_record(client, key, host_id, "groups", group_id, body)
+    return await _patch_record(
+        client, registry, host, "groups", group_id, body, expected_settings_digest
+    )
 
 
 async def delete_protect_user_group(
@@ -237,48 +241,101 @@ async def delete_protect_user_group(
 
 async def _patch_record(
     client: UniFiClient,
-    key: Any,
-    host_id: str,
+    registry: Registry,
+    host: str,
     family: str,
     item_id: str,
     body: dict[str, Any],
+    expected_settings_digest: str | None,
 ) -> Any:
-    record = await _bootstrap_record(client, key, host_id, family, item_id)
-    body = with_upstream_id(body, "id", record["id"])
-    path = f"/{family}/{_segment(record['id'], 'id')}"
-    before = record
-    if not client.dry_run and requested_leaves_match(body, before):
-        return _result(before, status="noop", verified=True)
-    response = await client.patch(_private(host_id, path), key=key, json=body)
-    if is_dry_run_preview(response):
+    if expected_settings_digest is not None and not re.fullmatch(
+        r"[a-f0-9]{64}", expected_settings_digest
+    ):
+        raise ValueError("expected_settings_digest must be a lowercase SHA-256 hex digest")
+    key, host_id = await _resolve(registry, host)
+    path = _private(host_id, f"/{family}/{item_id}")
+    audit_tool = "update_protect_user" if family == "users" else "update_protect_user_group"
+    if expected_settings_digest is not None and host != host_id:
+        client.audit_refusal(
+            tool=audit_tool, method="PATCH", path=path, reason="protect_target_mismatch"
+        )
+        return _patch_refused(
+            path, expected_settings_digest, "Guard requires the resolved console ID"
+        )
+
+    before = await _bootstrap_record(client, key, host_id, family, item_id)
+
+    body = with_upstream_id(body, "id", before["id"])
+    path = _private(host_id, f"/{family}/{_segment(before['id'], 'id')}")
+    if expected_settings_digest is not None:
+        settings = before.get("settings")
+        actual = (
+            hashlib.sha256(
+                json.dumps(
+                    settings, sort_keys=True, separators=(",", ":"), allow_nan=False
+                ).encode()
+            ).hexdigest()
+            if isinstance(settings, dict)
+            else None
+        )
+        if actual != expected_settings_digest:
+            client.audit_refusal(
+                tool=audit_tool, method="PATCH", path=path, reason="protect_settings_changed"
+            )
+            return _patch_refused(
+                path, expected_settings_digest, "Protect settings changed before PATCH"
+            )
+
+    dry_run = client.dry_run or dry_run_active(path=path)
+    if not dry_run and requested_leaves_match(body, before):
+        result = _result(before, status="noop", verified=True)
+        record_protect_patch(result, path, outcome="noop", guard=expected_settings_digest)
+        return result
+    try:
+        response = await client.patch(path, key=key, json=body)
+    except UniFiConnectionError as connection_error:
+        if (
+            expected_settings_digest is None
+            or connection_error.request_sent
+            or connection_error.status is not None
+        ):
+            raise
+        return _patch_refused(path, expected_settings_digest, str(connection_error))
+    if dry_run:
+        record_protect_patch(response, path, outcome="preview", guard=expected_settings_digest)
         return response
 
     async def read_record() -> dict[str, Any]:
-        return await _bootstrap_record(client, key, host_id, family, record["id"])
+        return await _bootstrap_record(client, key, host_id, family, before["id"])
 
-    after, error = await safe_read_after(read_record)
-    return _verified_result(response, body, before, after, error)
+    after, readback_error = await safe_read_after(read_record)
+    result = _verified_result(response, body, before, after, readback_error)
+    record_protect_patch(
+        result, path, outcome="sent", before=before, guard=expected_settings_digest
+    )
+    return result
 
 
-async def _patch_user(
+def _patch_refused(path: str, guard: str, reason: str) -> ToolResult:
+    record_protect_patch({}, path, outcome="refused", guard=guard)
+    return ToolResult(content=reason, is_error=True)
+
+
+async def update_protect_user(
     client: UniFiClient,
     registry: Registry,
     host: str,
     user_id: str,
     changes: dict[str, Any],
-) -> dict[str, Any]:
+    expected_settings_digest: str | None = None,
+) -> Any:
     user_id = _segment(user_id, "user_id")
     body = _body(changes, "update_protect_user")
     _require_mutations()
     guard_action("PATCH")
-    key, host_id = await _resolve(registry, host)
-    return await _patch_record(client, key, host_id, "users", user_id, body)
-
-
-async def update_protect_user(
-    client: UniFiClient, registry: Registry, host: str, user_id: str, changes: dict[str, Any]
-) -> Any:
-    return await _patch_user(client, registry, host, user_id, changes)
+    return await _patch_record(
+        client, registry, host, "users", user_id, body, expected_settings_digest
+    )
 
 
 async def set_protect_notifications_muted(
@@ -304,12 +361,13 @@ async def set_protect_notifications_muted(
     path = _private(host_id, f"/users/{_segment(user['id'], 'user_id')}/notifications/mute")
     before = user.get("notificationSnoozeSettings")
     body = {"validUntil": valid_until} if muted else {}
+    dry_run = client.dry_run or dry_run_active(path=path)
     response = await (
         client.post(path, key=key, json=_merge(before if isinstance(before, dict) else {}, body))
         if muted
         else client.delete(path, key=key)
     )
-    if is_dry_run_preview(response):
+    if dry_run:
         return response
     after_user, error = await safe_read_after(
         lambda: _bootstrap_record(client, key, host_id, "users", user["id"])
@@ -410,8 +468,13 @@ async def upload_ringtone(
     content_type: str = "audio/mpeg",
 ) -> dict[str, Any]:
     """Upload one ringtone using multipart form data."""
-    if not isinstance(filename, str):
-        raise ValueError("filename must be a string")
+    from .protect import upload_content_type
+
+    if not isinstance(filename, str) or any(c in filename for c in "\r\n"):
+        raise ValueError("filename must be a string without CR or LF")
+    if not isinstance(content_type, str) or any(c in content_type for c in "\r\n"):
+        raise ValueError("content_type must be a MIME type without CR or LF")
+    content_type = upload_content_type(filename, content_type)
     if not isinstance(content_base64, str):
         raise ValueError("content_base64 must be a base64 string")
     try:
@@ -456,382 +519,3 @@ async def delete_liveview(
     key, host_id = await _resolve(registry, host)
     response = await client.delete(_private(host_id, f"/liveviews/{liveview_id}"), key=key)
     return deletion_result(f"Liveview {liveview_id} deleted.", response)
-
-
-def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
-    """Register the GS3 P06 private Protect tools."""
-
-    def tool(fn: Callable[..., Any]) -> Any:
-        return mcp.tool(annotations=for_tool(writes=bool(write_verbs_for(fn))))(fn)
-
-    @tool
-    async def list_protect_device_tags(host: str) -> Any:
-        """List Protect device tags. host is a console from list_hosts, for example "Home NVR".
-
-        GET protect/api/device-tags. Returns: the upstream body unchanged (an array arrives as {result: [...]}).
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-        """
-        return await _impl.list_protect_device_tags(*deps_fn(), host)
-
-    @tool
-    async def create_protect_device_tag(
-        host: str, tag: dict[str, Any], confirm: bool = False
-    ) -> Any:
-        """Create a device tag from a JSON object.
-
-        POST protect/api/device-tags with tag sent as given. Returns: the upstream response
-        unchanged.
-
-        Under dry-run policy nothing is sent and the tool returns the dry-run preview
-        {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params,
-        body}}.
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-            tag: Device-tag JSON body, for example {"name": "Loading"}. Free-form object.
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
-        """
-        return await _impl.create_protect_device_tag(*deps_fn(), host, tag)
-
-    @tool
-    async def update_protect_device_tag(
-        host: str, tag_id: str, changes: dict[str, Any], confirm: bool = False
-    ) -> Any:
-        """Update a known device tag.
-
-        tag_id is resolved in list_protect_device_tags (an unknown id fails listing the valid
-        ids), changes are merged into the tag and sent with PATCH protect/api/device-tags/{id}.
-        Returns: the PATCH response with _before, _after, _verified (every requested leaf re-read) and
-        _readAfterError (null unless the re-read failed); when every requested leaf already matches,
-        nothing is sent and the current record is returned with _status "noop" and _verified true.
-
-        Under dry-run policy nothing is sent and the tool returns the dry-run preview
-        {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params,
-        body}}.
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-            tag_id: Required device-tag id from list_protect_device_tags, for example "000000000000000000000103".
-            changes: Requested JSON leaves, for example {"name": "Operators", "settings": {"enabled": true}}.
-                Free-form object.
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
-        """
-        return await _impl.update_protect_device_tag(*deps_fn(), host, tag_id, changes)
-
-    @tool
-    async def delete_protect_device_tag(host: str, tag_id: str, confirm: bool = False) -> Any:
-        """Delete a device tag. Consequence: assignments are removed.
-
-        tag_id is resolved in list_protect_device_tags first, then DELETE
-        protect/api/device-tags/{id}. Returns {deleted, message, response}: deleted is true, message
-        summarizes the delete, and response is the upstream body verbatim (decoded JSON, raw text,
-        or null when the body is empty).
-
-        Under dry-run policy nothing is sent and the tool returns {status: "dry_run",
-        deleted: false, message, response}, where response is the dry-run preview
-        {status, dryRun, sent: false, message, preview: {method, path, params, body}}.
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-            tag_id: Required device-tag id from list_protect_device_tags, for example "000000000000000000000103".
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
-        """
-        return await _impl.delete_protect_device_tag(*deps_fn(), host, tag_id)
-
-    @tool
-    async def create_protect_user_group(
-        host: str, group: dict[str, Any], confirm: bool = False
-    ) -> Any:
-        """Create a Protect user group.
-
-        POST protect/api/groups with group sent as given. Returns: the upstream response
-        unchanged.
-
-        Under dry-run policy nothing is sent and the tool returns the dry-run preview
-        {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params,
-        body}}.
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-            group: User-group JSON body, for example {"name": "Operators"}. Free-form object.
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
-        """
-        client, registry = deps_fn()
-        return await _impl.create_protect_user_group(client, registry, host, group)
-
-    @tool
-    async def update_protect_user_group(
-        host: str, group_id: str, changes: dict[str, Any], confirm: bool = False
-    ) -> Any:
-        """Update a Protect user group.
-
-        group_id is resolved in the Protect bootstrap groups (an unknown id fails listing the
-        valid ids), changes are sent with PATCH protect/api/groups/{id}.
-        Returns: the PATCH response with _before, _after, _verified (every requested leaf re-read) and
-        _readAfterError (null unless the re-read failed); when every requested leaf already matches,
-        nothing is sent and the current record is returned with _status "noop" and _verified true.
-
-        Under dry-run policy nothing is sent and the tool returns the dry-run preview
-        {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params,
-        body}}.
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-            group_id: Required user-group id, for example "000000000000000000000103".
-            changes: Requested JSON leaves, for example {"name": "Operators", "settings": {"enabled": true}}.
-                Free-form object.
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
-        """
-        client, registry = deps_fn()
-        return await _impl.update_protect_user_group(client, registry, host, group_id, changes)
-
-    @tool
-    async def delete_protect_user_group(host: str, group_id: str, confirm: bool = False) -> Any:
-        """Delete a Protect user group. Consequence: its permissions disappear.
-
-        group_id is resolved in the Protect bootstrap groups first, then DELETE
-        protect/api/groups/{id}. Returns {deleted, message, response}: deleted is true, message
-        summarizes the delete, and response is the upstream body verbatim (decoded JSON, raw text,
-        or null when the body is empty).
-
-        Under dry-run policy nothing is sent and the tool returns {status: "dry_run",
-        deleted: false, message, response}, where response is the dry-run preview
-        {status, dryRun, sent: false, message, preview: {method, path, params, body}}.
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-            group_id: Required user-group id, for example "000000000000000000000103".
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
-        """
-        client, registry = deps_fn()
-        return await _impl.delete_protect_user_group(client, registry, host, group_id)
-
-    @tool
-    async def update_protect_user(
-        host: str, user_id: str, changes: dict[str, Any], confirm: bool = False
-    ) -> Any:
-        """Update a Protect user.
-
-        user_id is resolved in the Protect bootstrap users (an unknown id fails listing the
-        valid ids), changes are sent with PATCH protect/api/users/{id}.
-        Returns: the PATCH response with _before, _after, _verified (every requested leaf re-read) and
-        _readAfterError (null unless the re-read failed); when every requested leaf already matches,
-        nothing is sent and the current record is returned with _status "noop" and _verified true.
-
-        Under dry-run policy nothing is sent and the tool returns the dry-run preview
-        {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params,
-        body}}.
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-            user_id: Required id from list_protect_users, for example "000000000000000000000103".
-            changes: Requested JSON leaves, for example {"name": "Operators", "settings": {"enabled": true}}.
-                Free-form object.
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
-        """
-        client, registry = deps_fn()
-        return await _impl.update_protect_user(client, registry, host, user_id, changes)
-
-    @tool
-    async def set_protect_notifications_muted(
-        host: str, user_id: str, muted: bool, valid_until: int | None = None, confirm: bool = False
-    ) -> Any:
-        """Mute or unmute user notifications.
-
-        Consequence: muted, the user gets no Protect notifications until valid_until (or the
-        upstream default) passes or they are unmuted; unmuted, notifications resume at once.
-
-        user_id is resolved in the Protect bootstrap users; muted true sends POST
-        protect/api/users/{id}/notifications/mute {validUntil}, false sends DELETE on it.
-        Returns: the upstream response with _before, _after, _verified, _readAfterError and
-        _warnings (the epoch-milliseconds reminder) added to an object response.
-        When valid_until is null, _verified checks that notificationSnoozeSettings is a
-        non-null object; a concrete expiry must read back equal.
-
-        Under dry-run policy nothing is sent and the tool returns the dry-run preview
-        {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params,
-        body}}.
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-            user_id: Required id from list_protect_users, for example "000000000000000000000103".
-            muted: Whether to mute notifications, for example true.
-            valid_until: Mute expiry in epoch milliseconds, for example 1893456000000; null uses the upstream default.
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
-        """
-        return await _impl.set_protect_notifications_muted(
-            *deps_fn(), host, user_id, muted, valid_until
-        )
-
-    @tool
-    async def get_protect_device_password(host: str) -> Any:
-        """Get the NVR device password.
-
-        GET protect/api/nvr/device-password. Returns: the upstream body unchanged
-        (an array arrives as {result: [...]}); the password is masked only under UNIFI_REDACT_SECRETS.
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-        """
-        return await _impl.get_protect_device_password(*deps_fn(), host)
-
-    @tool
-    async def update_protect_device_password(
-        host: str, device_password: str, confirm: bool = False
-    ) -> Any:
-        """Set the NVR device password. Consequence: integrations can require updating.
-
-        PATCH protect/api/nvr/device-password with {devicePassword}. Returns: the upstream
-        response unchanged.
-
-        Under dry-run policy nothing is sent and the tool returns the dry-run preview
-        {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params,
-        body}}.
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-            device_password: Device password string, for example "example-device-password".
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
-        """
-        return await _impl.update_protect_device_password(*deps_fn(), host, device_password)
-
-    @tool
-    async def get_protect_file(host: str, file_id: str, asset_id: str) -> Any:
-        """Download an uploaded Protect file.
-
-        GET protect/api/files/{file_id}/{asset_id}. Returns: {content_base64, content_type,
-        size_bytes}, the bytes base64-encoded with the upstream Content-Type.
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-            file_id: Required file collection id, for example "000000000000000000000103".
-            asset_id: Required asset id, for example "000000000000000000000104".
-        """
-        return await _impl.get_protect_file(*deps_fn(), host, file_id, asset_id)
-
-    @tool
-    async def delete_protect_file(
-        host: str,
-        file_id: str,
-        asset_id: str,
-        ignore_file_extension: bool = False,
-        confirm: bool = False,
-    ) -> Any:
-        """Delete an uploaded file. Consequence: the selected asset is permanently removed.
-
-        DELETE protect/api/files/{file_id}/{asset_id} with ignoreFileExtension.
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, and
-        response is the upstream body verbatim (decoded JSON, raw text, or null when the body is
-        empty).
-
-        Under dry-run policy nothing is sent and the tool returns {status: "dry_run",
-        deleted: false, message, response}, where response is the dry-run preview
-        {status, dryRun, sent: false, message, preview: {method, path, params, body}}.
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-            file_id: Required file collection id, for example "000000000000000000000103".
-            asset_id: Required asset id, for example "000000000000000000000104".
-            ignore_file_extension: Whether to ignore the extension, for example false.
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
-        """
-        return await _impl.delete_protect_file(
-            *deps_fn(), host, file_id, asset_id, ignore_file_extension
-        )
-
-    @tool
-    async def upload_ringtone(
-        host: str,
-        filename: str,
-        content_base64: str,
-        content_type: str = "audio/mpeg",
-        confirm: bool = False,
-    ) -> Any:
-        """Upload a ringtone.
-
-        Consequence: the sound is stored on the console as a ringtone that chimes can be set
-        to play; existing ringtones are not changed.
-
-        Multipart POST protect/api/ringtones with the decoded bytes as the file part named
-        filename. Returns: the upstream response unchanged.
-
-        Under dry-run policy nothing is sent and the tool returns the dry-run preview
-        {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params,
-        body, multipart}}, where multipart names each part without its bytes.
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-            filename: Multipart filename, for example "chime.mp3".
-            content_base64: Base64-encoded ringtone bytes, for example "SUQz".
-            content_type: Media type, for example "audio/mpeg".
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
-        """
-        return await _impl.upload_ringtone(*deps_fn(), host, filename, content_base64, content_type)
-
-    @tool
-    async def delete_ringtone(host: str, ringtone_id: str, confirm: bool = False) -> Any:
-        """Delete a ringtone. Consequence: the sound is permanently removed.
-
-        DELETE protect/api/ringtones/{ringtone_id}. Returns {deleted, message, response}: deleted is
-        true, message summarizes the delete, and response is the upstream body verbatim (decoded
-        JSON, raw text, or null when the body is empty).
-
-        Under dry-run policy nothing is sent and the tool returns {status: "dry_run",
-        deleted: false, message, response}, where response is the dry-run preview
-        {status, dryRun, sent: false, message, preview: {method, path, params, body}}.
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-            ringtone_id: Required ringtone id, for example "000000000000000000000103".
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
-        """
-        client, registry = deps_fn()
-        return await _impl.delete_ringtone(client, registry, host, ringtone_id)
-
-    @tool
-    async def get_ringtone(host: str, ringtone_id: str) -> Any:
-        """Get ringtone metadata.
-
-        GET protect/api/ringtones/{ringtone_id}. Returns: the ringtone's metadata, the
-        upstream body unchanged.
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-            ringtone_id: Required ringtone id, for example "000000000000000000000103".
-        """
-        client, registry = deps_fn()
-        return await _impl.get_ringtone(client, registry, host, ringtone_id)
-
-    @tool
-    async def delete_liveview(host: str, liveview_id: str, confirm: bool = False) -> Any:
-        """Delete a liveview. Consequence: its layout is permanently removed.
-
-        DELETE protect/api/liveviews/{liveview_id}. Returns {deleted, message, response}: deleted is
-        true, message summarizes the delete, and response is the upstream body verbatim (decoded
-        JSON, raw text, or null when the body is empty).
-
-        Under dry-run policy nothing is sent and the tool returns {status: "dry_run",
-        deleted: false, message, response}, where response is the dry-run preview
-        {status, dryRun, sent: false, message, preview: {method, path, params, body}}.
-
-        Args:
-            host: Required console selector from list_hosts, for example "Home NVR".
-            liveview_id: Required liveview id, for example "000000000000000000000103".
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
-        """
-        return await _impl.delete_liveview(*deps_fn(), host, liveview_id)

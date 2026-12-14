@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import ast
 import functools
+import hashlib
 import logging
 from pathlib import Path
 from typing import Any
@@ -91,11 +92,16 @@ VALID_SAMPLES: dict[str, Any] = {
     # the _id of a generated networkconf record (set_client_fixed_ip and
     # create_client_reservation resolve it by _id, Integration id or name)
     "network": uh.ARG_HEX,
+    # The guarded PATCH baseline serves an empty settings object from bootstrap.
+    "expected_settings_digest": hashlib.sha256(b"{}").hexdigest(),
 }
 
 #: Samples that hold for one tool only: an argument name another tool types differently
 #: (get_camera_analytics' ``step`` is an integer bucket size).
 TOOL_SAMPLES: dict[tuple[str, str], Any] = {
+    ("create_client_reservation", "expected_route"): [uh.HOST_ID, "default"],
+    ("query_traffic_flows", "window"): "5m",
+    ("manage_device_ssh_session", "action"): "build",
     ("enroll_doorbell_credential", "step"): "enroll",  # enroll / assign / cancel
     # HOUR / DAY / WEEK / MONTH, live-probed on Network 11.0.89; DAY is the default
     ("get_latest_traffic_flow_stats", "period"): "HOUR",
@@ -166,6 +172,21 @@ EXCLUSIVE: dict[str, frozenset[str]] = {
 }
 
 
+PROTECT_SETTINGS_PATCH_TOOLS = frozenset({"update_protect_user", "update_protect_user_group"})
+PROTECT_GUARD_TOOLS = PROTECT_SETTINGS_PATCH_TOOLS | {"clear_sensor_tamper"}
+
+
+def _bind_protect_target(tool: str, args: dict[str, Any]) -> dict[str, Any]:
+    if (
+        tool in PROTECT_SETTINGS_PATCH_TOOLS and args.get("expected_settings_digest") is not None
+    ) or (
+        tool == "clear_sensor_tamper"
+        and (args.get("require_exact_target") or args.get("require_clear_state"))
+    ):
+        return {**args, "host": uh.HOST_ID}
+    return args
+
+
 def combinations(tool: Any) -> list[tuple[str, dict[str, Any]]]:
     """(label, arguments): each optional argument the generated call omits, given alone,
     then all of them at once."""
@@ -176,7 +197,9 @@ def combinations(tool: Any) -> list[tuple[str, dict[str, Any]]]:
         for a, s in sorted(props.items())
         if a not in base and (v := _sample(tool.name, a, s)) is not None
     }
-    out = [(f"given-{a}", {**base, a: v}) for a, v in omitted.items()]
+    out = [
+        (f"given-{a}", _bind_protect_target(tool.name, {**base, a: v})) for a, v in omitted.items()
+    ]
     out.append(("given-all-optional", all_optional(tool)))
     return out
 
@@ -186,13 +209,18 @@ def all_optional(tool: Any) -> dict[str, Any]:
     the arguments :data:`EXCLUSIVE` says exclude another."""
     base = tool_args.generated_args(tool)
     props = (tool.parameters or {}).get("properties") or {}
-    skip = EXCLUSIVE.get(tool.name, frozenset())
+    # A state proof cannot be populated with a synthetic generic object. The
+    # standalone combinations and perturbations still exercise invalid proof
+    # arguments, and the Network acceptance tests supply real bound fixtures.
+    skip = EXCLUSIVE.get(tool.name, frozenset()) | (
+        tool_args.STATE_PROOF_ARGS.get(tool.name, frozenset()) - {"expected_route"}
+    )
     extra = {
         a: v
         for a, s in sorted(props.items())
         if a not in base and a not in skip and (v := _sample(tool.name, a, s)) is not None
     }
-    return {**base, **extra}
+    return _bind_protect_target(tool.name, {**base, **extra})
 
 
 @pytest.mark.parametrize(("name", "arg"), sorted(LOGICAL_PAGINATION_COUNT_ARGS))
@@ -236,6 +264,20 @@ def perturbations(tool: Any) -> list[tuple[str, str, Any]]:
     return out
 
 
+def refusal_upstream(
+    name: str, args: dict[str, Any], *, replay_recordings: bool
+) -> uh.FakeUpstream:
+    """Serve the synthetic records that the shared Protect guard samples prove."""
+    up = uh.FakeUpstream(replay_recordings=replay_recordings)
+    if name in PROTECT_SETTINGS_PATCH_TOOLS:
+        up.replay_recordings = False
+        up.overlay["settings"] = {}
+    elif name == "clear_sensor_tamper" and args.get("require_clear_state"):
+        up.replay_recordings = False
+        up.overlay.update(id=uh.ARG_HEX, isTampered=False)
+    return up
+
+
 async def _attempt(name: str, args: dict[str, Any]) -> tuple[str, str | None, uh.FakeUpstream]:
     """('ok' | 'error', message, upstream) for one call with default flags.
 
@@ -244,7 +286,7 @@ async def _attempt(name: str, args: dict[str, Any]) -> tuple[str, str | None, uh
     LookupError instead of a response. Whether a call reaches the upstream does not depend
     on the recorded content, so every route is answered with generated data.
     """
-    up = uh.FakeUpstream(replay_recordings=False)
+    up = refusal_upstream(name, args, replay_recordings=False)
     with pytest.MonkeyPatch.context() as mp:
         if name in {"collect_protect_events", "collect_protect_device_changes"}:
             # Poll count controls completed work; replace pacing with a no-op,
@@ -346,6 +388,9 @@ async def test_every_pre_upstream_failure_is_a_registered_refusal(name):
     assert outcome != "error" or _reached(name, up), (
         f"{name}: the all-optional baseline never reaches the upstream: {message!r}"
     )
+    if name in PROTECT_GUARD_TOOLS:
+        # A structured refusal may return normally. Require the valid proof to reach the write.
+        assert _reached(name, up), f"{name}: guard rejected the all-optional baseline"
     problems = []
     for arg, label, value in perturbations(tool):
         # each perturbation on the generated call AND paired with every optional argument
@@ -417,8 +462,34 @@ _PROVIDER_STARTUP = (
 )
 
 #: Raise sites that are not pre-upstream argument refusals: {module.py:qualname: reason}.
+_STAGE_L_AUTHORITY = (
+    "Stage L send authority of the private live-acceptance harness (env-gated by "
+    "UNIFI_STAGEL_SEND_STATE): its state checks fail closed and are not tool refusals"
+)
+_DEFERRED_INTERNAL = (
+    "deferred loading (public #41) internals: a snapshot or loader-map inconsistency, an "
+    "unknown server attribute, or a stub/real tool comparison, raised at import, in the "
+    "generator or inside a step build, where it becomes family_load_failed"
+)
+_PRELOAD_SETTING = "startup setting validation (UNIFI_PRELOAD), refused before any call"
+_LANE_HEADER = (
+    "a malformed or repeated X-UF-Lane accounting label is refused before any upstream call; the "
+    "label carries no policy, credential or routing, so it is not a policy refusal"
+)
+
 NON_REFUSAL_RAISES: dict[str, str] = {
+    "catalog/deferred.py:Controller.__init__": _DEFERRED_INTERNAL,
+    "catalog/deferred.py:Controller._verify": _DEFERRED_INTERNAL,
+    "catalog/deferred.py:Controller.attribute": _DEFERRED_INTERNAL,
+    "catalog/deferred.py:Controller.register_stubs": _DEFERRED_INTERNAL,
+    "catalog/deferred.py:read_snapshot": _DEFERRED_INTERNAL,
+    "catalog/deferred.py:tool_record": _DEFERRED_INTERNAL,
+    "catalog/deferred.py:parse_preload": _PRELOAD_SETTING,
+    "server.py:__getattr__": _DEFERRED_INTERNAL,
     "audit.py:AuditStream._put": _CHAIN_STARTUP,
+    "lane.py:LaneMiddleware.on_call_tool": _LANE_HEADER,
+    "lane.py:parse_lane": _LANE_HEADER,
+    "pacing.py:validate_max_rpm": "start-up settings validation of UNIFI_CONNECTOR_MAX_RPM (1-100)",
     "audit.py:_build_chain": _CHAIN_STARTUP,
     "audit_verify.py:_Parser.error": _VERIFY_CLI,
     "audit_verify.py:_anchor": _VERIFY_CLI,
@@ -476,12 +547,12 @@ NON_REFUSAL_RAISES: dict[str, str] = {
         "re-raises an observed upstream archive.speedtest error; only a 403 host-not-found "
         "response gets host-id guidance appended, with status and request_sent preserved"
     ),
-    "families/site_manager/site_manager.py:register.query_isp_metrics": (
+    "families/site_manager/registrar.py:register.query_isp_metrics": (
         "re-raises a selector-resolution failure gathered from the per-key resolvers: an "
         "invalid selector fails the whole call before any metrics request, a partial or "
         "failed listing is scoped to its key, and a cancellation propagates"
     ),
-    "families/site_manager/site_manager.py:register.query_isp_metrics._query": (
+    "families/site_manager/registrar.py:register.query_isp_metrics._query": (
         "re-raises an already-observed host/site selector-resolution failure through the "
         "existing per-key fan-out; selector ValueErrors propagate before metrics requests"
     ),
@@ -543,11 +614,48 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "audit_unavailable notice appended while the audit sink is failing",
     "profiles.py:Profile.__post_init__": "configuration (a profile naming unknown families)",
     "profiles.py:selection_profile": "configuration (family allowlist / exclusion list)",
-    "catalog.py:Catalog.from_dict": "catalog generation/validation (startup:catalog), "
+    "catalog/__init__.py:Catalog.from_dict": "catalog generation/validation (startup:catalog), "
     "never a tool call",
-    "catalog.py:overlay": "catalog contract fixture overlay (startup:catalog), never a tool call",
-    "catalog.py:validate_catalog": "catalog validation at startup/generation "
+    "catalog/loaders.py:load.add": (
+        "the loader map binds a server name to two objects; import-time registration, "
+        "never a tool call"
+    ),
+    "catalog/membership.py:verify": (
+        "the registration differs from the explicit inventory; import-time registration "
+        "refuses startup, never a tool call"
+    ),
+    "catalog/__init__.py:overlay": (
+        "catalog contract fixture overlay (startup:catalog), never a tool call"
+    ),
+    "catalog/__init__.py:validate_catalog": "catalog validation at startup/generation "
     "(startup:catalog:<reason>), never a tool call",
+    "catalog/inventory.py:": "the inventory check command exits with its status, never a tool call",
+    "catalog/inventory.py:inventory_from": "catalog inventory build (generation/test time), "
+    "never a tool call",
+    "catalog/inventory.py:sample_arguments": "catalog inventory check invariant (its sample "
+    "routes), generation/test time, never a tool call",
+    "catalog/inventory.py:_check_membership": "catalog inventory validation (generation/test "
+    "time), never a tool call",
+    "catalog/inventory.py:_check_fields": "catalog inventory validation (generation/test time), "
+    "never a tool call",
+    "catalog/inventory.py:_check_families": "catalog inventory validation (generation/test "
+    "time), never a tool call",
+    "catalog/inventory.py:_check_policy": "catalog inventory validation (generation/test time), "
+    "never a tool call",
+    # MCP background tasks (UNIFI_BACKGROUND_TASKS, public #45): protocol errors of the
+    # tasks/* methods, never a tool call's refusal (a task runs the tool call unchanged).
+    "background_tasks.py:BackgroundTasksExtension._task": "tasks/* JSON-RPC error: the "
+    "request did not declare the tasks extension (-32021), never a tool call",
+    "background_tasks.py:TaskStore.get": "tasks/* JSON-RPC error: an unknown or expired task "
+    "id, or another caller's (-32602), never a tool call",
+    "background_tasks.py:_check_name_header": "tasks/* JSON-RPC error: the Mcp-Name header "
+    "does not match the taskId (-32020), never a tool call",
+    "background_tasks.py:_call_result": "internal invariant: a finished call returned no tool "
+    "result; recorded as the task's failure, never raised to a caller",
+    "catalog/models.py:CallPolicy.__post_init__": "a malformed catalog inventory policy record "
+    "(generation/test time), never a tool call",
+    "catalog/models.py:Inventory.family": "catalog inventory lookup of an unknown family id "
+    "(generation/test time), never a tool call",
     "catalog_build.py:registered_tools": "catalog generation invariant (discovery meta tools "
     "registered), never a tool call",
     "catalog_build.py:build_catalog": "catalog generation (unclassified source), never a tool call",
@@ -616,6 +724,7 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     # (startup), plus the invariants of the closed policy record; none is a tool-call refusal.
     "policy.py:Catalog.build": "policy catalog construction (startup), never a tool call",
     "policy.py:_family_id": "configuration grammar (family id in UNIFI_WRITE_EXCEPTIONS)",
+    "policy.py:_module_id": "configuration grammar (module:<module> in UNIFI_EXCLUDE)",
     "policy.py:_tokens": "configuration grammar (list separators and empty items)",
     "policy.py:_tool_target": "configuration grammar (tool:<name> in UNIFI_WRITE_EXCEPTIONS)",
     "policy.py:check_retired_settings": "configuration (a retired setting refuses startup)",
@@ -659,11 +768,18 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "client.py:gather_or_cancel": "re-raise concurrent upstream failure after cancellation",
     "families/protect/protect.py:_collector_id": "upstream poll-record identity shape",
     "families/devices/_device_config.py:require_classic_success": "failed or malformed upstream Classic read",
+    "families/devices/device_radios.py:_read_device": "ambiguous or missing exact device evidence",
+    "families/clients/client_records.py:_reserve_exact_fixed_ip.validate_send": (
+        "fixed-IP network or owner evidence changed at send validation"
+    ),
     "families/devices/device_radios.py:_radio_rows": "upstream radio table shape",
     "families/devices/device_radios.py:_radios_by_band": "ambiguous or malformed upstream radio band",
     "families/devices/device_radios.py:_validated_changes": "device-reported capability bounds after GET",
     "families/devices/device_radios.py:_update_device_radio.read_after": "post-read device identity changed",
-    "families/devices/switch_port_overrides.py:_update_switch_port_overrides.read_after": (
+    "families/devices/switch_port_overrides.py:_update_switch_port_overrides": (
+        "preserves proven-unsent disposition for pre-PUT refusal"
+    ),
+    "families/devices/switch_port_overrides.py:_edit_switch_port_overrides.read_after": (
         "post-write device identity changed; reported as readAfterError"
     ),
     "families/devices/switch_port_overrides.py:_by_port": (
@@ -690,6 +806,9 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "families/network/network_dpi_policy.py:_collection_record": "upstream v2 collection shape",
     "families/network/network_dpi_policy.py:_v2_rows": "upstream v2 collection shape",
     "families/network/network_dpi_policy.py:_batch_delete_firewall_policies": "upstream DELETE error",
+    "families/network/network_controller_admin.py:restore_controller_backup": (
+        "upstream restore error after the backup selection"
+    ),
     "families/network/network_dpi_policy.py:_official_record": "upstream Integration object shape",
     "families/protect/protect_ptz_doorbell.py:_verified_update._read": (
         "post-write read-after did not locate the updated record (reported, never raised)"
@@ -702,7 +821,45 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "client.py:page_has_more": "upstream paging control of the wrong type",
     "client.py:object_records": "upstream records of the wrong shape",
     "client.py:UniFiClient.paginate": "upstream shape / paging protocol failure",
+    "client.py:_StageLSendBoundary.__init__": _STAGE_L_AUTHORITY,
+    "client.py:_StageLSendBoundary._bind": _STAGE_L_AUTHORITY,
+    "client.py:_StageLSendBoundary._reject_repeated_send": _STAGE_L_AUTHORITY,
+    "client.py:_StageLSendBoundary._response": _STAGE_L_AUTHORITY,
+    "client.py:_StageLSendBoundary.confirm_send": _STAGE_L_AUTHORITY,
+    "client.py:_StageLSendBoundary.enter": _STAGE_L_AUTHORITY,
+    "client.py:_StageLSendBoundary.record_response": _STAGE_L_AUTHORITY,
+    "client.py:_StageLJournal.apply": _STAGE_L_AUTHORITY,
+    "client.py:_StageLJournal.from_checkpoint": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_journal": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_journal_commitments": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_append_record": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_authority_records": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_durable_call": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_journal_io": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_logical_window": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_pending_response": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_pin_lock": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_record_event": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_response_fence": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_settle_response_fence": _STAGE_L_AUTHORITY,
+    "client.py:trip_stagel_event": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_atomic_write": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_file_identity": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_lock_identity": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_match_identity": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_private_file": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_remember": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_state": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_validate_progress": _STAGE_L_AUTHORITY,
+    "client.py:_stagel_write_lock": _STAGE_L_AUTHORITY,
+    "client.py:_try_stagel_send_slot": _STAGE_L_AUTHORITY,
+    "client.py:load_stagel_known_upstream_snapshot": _STAGE_L_AUTHORITY,
+    "client.py:load_stagel_known_upstream_snapshot.unique": _STAGE_L_AUTHORITY,
+    "client.py:provision_stagel_state": _STAGE_L_AUTHORITY,
+    "client.py:raise_if_stagel_stopped": _STAGE_L_AUTHORITY,
+    "client.py:read_stagel_stop": _STAGE_L_AUTHORITY,
     "client.py:UniFiClient.paginate_offset": "upstream shape / paging protocol failure",
+    "families/devices/_device_config.py:update_device_config": "transport failure on the guarded PUT before send",
     "client.py:UniFiClient.paginate_links": "upstream shape / paging protocol failure",
     "registry.py:ea_site_labels": "upstream site meta of the wrong type",
     "shared_shapes/_pagination.py:_page_items": "upstream page of the wrong shape",
@@ -730,16 +887,35 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "families/network/network.py:list_wan_interfaces": "upstream shape",
     "families/network/network_services_proxy.py:_classic_records": "upstream shape",
     "families/network/network_services_proxy.py:_setting_state": "upstream shape",
-    "families/protect/protect.py:_as_list": "upstream shape",
+    "shared_shapes/_protect_shared.py:_as_list": "upstream shape",
     "families/protect/protect.py:_require_object": "upstream shape",
     "families/site_manager/site_manager.py:_object_body": "upstream shape",
     "families/site_manager/site_manager.py:isp_metric_records": "upstream shape",
     "families/site_manager/site_manager.py:search_across_sites._search_site": "upstream field of the wrong type",
-    "families/network/site_config.py:_config_rows": "upstream shape",
+    "shared_shapes/_site_config_shared.py:_config_rows": "upstream shape",
     "families/statistics/statistics.py:_stat_records": "upstream shape",
     "shared_shapes/_pagination.py:collect_batch": "upstream page shape / pagination protocol",
     "shared_shapes/_pagination.py:PageSizeBatch.observe": "upstream page-size metadata shape",
     # upstream errors re-raised (with a hint appended) or aggregated
+    "client.py:UniFiClient._request.send_once.require_fresh_slot": "console admission changed before handoff",
+    "client.py:UniFiClient._request.send_once": _STAGE_L_AUTHORITY,
+    "client.py:UniFiClient._request.send_once.admit_shared": _STAGE_L_AUTHORITY,
+    "client.py:_require_mutation_reconciliation": (
+        "console write outcome must be reconciled before guarded handoff"
+    ),
+    "client.py:UniFiClient._request.check_evidence": (
+        "guarded write evidence was superseded by a console mutation"
+    ),
+    "client.py:UniFiClient._request.wait_for_settlement": (
+        "console write must settle or be reconciled before validating again"
+    ),
+    "client.py:UniFiClient._request.admit_and_send": _STAGE_L_AUTHORITY,
+    "client.py:UniFiClient._request.send_attempt": (
+        "guarded write validation refused or exhausted with proven-unsent disposition"
+    ),
+    "client.py:_GuardCapacity.remaining": "guard capacity deadline before header handoff",
+    "client.py:UniFiClient._response_trace.trace": "duplicate mutation handoff after an origin start",
+    "client.py:UniFiClient._request.send_recorded_attempt": "transport and guard disposition",
     "client.py:UniFiClient._request": "transport / HTTP errors of the request it sent (its "
     "pre-send refusals are registered: unsafe-api-path, empty-update)",
     "shared_shapes/_keys.py:fan_out_scopes": "every API key failed upstream",
@@ -747,7 +923,7 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "families/site_manager/aggregation.py:_fleet_devices": "every API key failed upstream",
     "families/site_manager/aggregation.py:_fleet_summary": "every API key failed upstream",
     "families/site_manager/aggregation.py:_list_all_clients_fleet": "every key / site failed upstream",
-    "families/site_manager/site_manager.py:_aggregate_lists_over_keys": "every API key failed upstream",
+    "shared_shapes/_site_manager_shared.py:_aggregate_lists_over_keys": "every API key failed upstream",
     "families/site_manager/site_manager.py:compare_site_performance": "every site failed upstream",
     "families/site_manager/site_manager.py:search_across_sites": "no site could be searched upstream",
     "families/innerspace/innerspace.py:_fetch_integration_list": "upstream error re-raised with context",
@@ -761,7 +937,6 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "families/clients/clients.py:_stamgr_mac": "upstream client without a MAC",
     "families/protect/protect.py:collect_protect_events": "a failing first poll re-raises its error",
     "families/protect/protect.py:list_protect_events": "upstream error re-raised with a host hint",
-    "families/network/network.py:create_wifi_broadcast": "upstream SSID-limit error re-raised with a hint",
     "families/network/network_dpi_policy.py:update_predefined_firewall_policy": (
         "upstream system-defined-policy refusal re-raised with a patch_firewall_policy hint"
     ),
@@ -794,6 +969,8 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "re-raised as outcome unknown",
     "redaction.py:install_response_redaction": "server construction: UNIFI_REDACT_SECRETS "
     "is on but no tool handler could be wrapped; fails closed, never a tool call",
+    "redaction.py:_charge": "internal signal of the error-mask work bound, always caught by "
+    "mask_error_text, which withholds the text; never reaches a caller",
     "families/innerspace/innerspace_internal.py:get_innerspace_ucore_manifest": "upstream 403 re-raised "
     "with a permission hint",
     "families/innerspace/innerspace_internal.py:list_innerspace_doors": "upstream 502 re-raised with a "
@@ -1172,7 +1349,10 @@ def test_retired_collector_window_is_not_registered_as_a_current_control():
 )
 def test_legacy_reset_compatibility_calls_have_no_refusal_entry(message):
     assert refusals.classify(message) is None
-    assert (
-        "families/network/network_device_operations.py:register.reset_switch_port"
-        not in refusals.registered_sites()
+    # The legacy call remains supported; only requiring a last-read proof with
+    # the legacy inputs is a refusal at this registrar.
+    guarded = refusals.classify(
+        "Switch port precondition failed before send: reset requires device and ports"
     )
+    assert guarded is not None
+    assert "families/network/registrar.py:register_17.reset_switch_port" in guarded.sites

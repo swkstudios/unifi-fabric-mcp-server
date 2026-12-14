@@ -726,6 +726,7 @@ class TestGetInnerspaceAsset:
     async def test_rejects_bad_plan_id(self, client, registry):
         with pytest.raises(ValueError, match="plan_id"):
             await get_innerspace_asset(client, registry, "myhost", "bad/plan", "x.png")
+        client.get_binary.assert_not_called()
 
     async def test_namespace_403_translated(self, client, registry):
         client.get_binary.side_effect = UniFiConnectionError(

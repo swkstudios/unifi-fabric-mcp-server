@@ -351,15 +351,75 @@ async def test_purpose_is_pinned_in_the_body(monkeypatch, name, given):
     assert puts[0].sent_json == {"name": "probe-renamed", "purpose": purpose}, puts[0].sent_json
 
 
+#: Where ``purpose`` is pinned (``with_purpose``) and matched (the purpose filters).
+_PURPOSE_HELPER_MODULE = "shared_shapes/_classic_objects.py"
+#: Reads of a listed record's purpose that are not body handling: (module, function).
+_PURPOSE_READS_ALLOWED = {
+    # Guarded fixed-IP admission reads the LAN kind without shaping any write body.
+    ("shared_shapes/_fixed_ip_precondition.py", "validate_fixed_ip_lan"),
+    # Quotes the purpose of each listed network in the unknown-network error text.
+    ("families/clients/client_records.py", "_resolve_network_id"),
+}
+
+
+def _purpose_handling(source: str) -> list[tuple[str, int]]:
+    """(enclosing function, line) of each ``x["purpose"]`` and ``x.get|pop|setdefault("purpose")``.
+
+    The key must be the constant ``"purpose"``; text inside a string literal is not code.
+    """
+    import ast
+
+    found: list[tuple[str, int]] = []
+
+    def visit(node: ast.AST, function: str) -> None:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            function = node.name
+        key = None
+        if isinstance(node, ast.Subscript):
+            key = node.slice
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"get", "pop", "setdefault"}
+            and node.args
+        ):
+            key = node.args[0]
+        if isinstance(key, ast.Constant) and key.value == "purpose":
+            found.append((function, node.lineno))
+        for child in ast.iter_child_nodes(node):
+            visit(child, function)
+
+    visit(ast.parse(source), "<module>")
+    return found
+
+
+def test_purpose_scan_flags_direct_handling():
+    """Negative control: the scanner below sees each form of direct purpose handling."""
+    source = (
+        "def pin(body):\n"
+        "    body['purpose'] = 'wan'\n"
+        "    body.setdefault('purpose', 'wan')\n"
+        "    return body.get(\"purpose\") or body.pop('purpose')\n"
+        "TEXT = 'body.get(\"purpose\")'\n"
+    )
+    assert _purpose_handling(source) == [("pin", 2), ("pin", 3), ("pin", 4), ("pin", 4)]
+
+
 def test_one_purpose_helper():
     from pathlib import Path
 
-    src = Path(statistics.__file__).parent
-    offenders = [
-        p.name
-        for p in sorted(src.glob("*.py"))
-        if p.name != "_classic_objects.py" and 'get("purpose")' in p.read_text()
-    ]
+    import unifi_fabric
+
+    src = Path(unifi_fabric.__file__).parent
+    helper = src / _PURPOSE_HELPER_MODULE
+    assert _purpose_handling(helper.read_text()), "the scan no longer sees with_purpose"
+    offenders = sorted(
+        (path.relative_to(src).as_posix(), function, line)
+        for path in src.rglob("*.py")
+        if path != helper
+        for function, line in _purpose_handling(path.read_text())
+        if (path.relative_to(src).as_posix(), function) not in _PURPOSE_READS_ALLOWED
+    )
     assert offenders == [], f"purpose handled outside with_purpose: {offenders}"
     assert with_purpose("t", {"purpose": None, "a": 1}, "wan") == {"purpose": "wan", "a": 1}
     # Another purpose is sent as given (the controller judges it).

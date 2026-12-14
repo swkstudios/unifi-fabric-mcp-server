@@ -15,7 +15,11 @@ case-insensitive and anchored (never a free substring search):
    ``wireguard_private_key``, ``utm_token``) and its value is a string;
 3. it is a controller hidden ``x_`` field (not an ``x_has_`` presence flag) whose name
    ends with an ending in :data:`X_FIELD_CREDENTIAL_ENDINGS` (``x_authkey``,
-   ``x_stripe_api_key``, ``x_ssh_sha512passwd``) and its value is a string.
+   ``x_stripe_api_key``, ``x_ssh_sha512passwd``) and its value is a string;
+4. it is a child key listed in :data:`CREDENTIAL_ITEM_FIELDS` for an object item of a
+   list under a documented parent key (``pin_codes[].code``, the Protect external arm
+   profile PINs), and its value is not null or the empty string. The item's other keys
+   (the PIN's ``title``) are kept.
 
 A pagination cursor (:data:`CURSOR_FIELDS`: ``nextToken``, ``page_token`` ...) is
 never a credential field, under any rule.
@@ -23,7 +27,11 @@ never a credential field, under any rule.
 Rules 2 and 3 never mask a boolean, number, null, object or list (a flag such as
 ``radius_macacl_empty_password: false`` is a setting, not a credential); containers are
 recursed into instead. Every non-credential field is left byte-identical to the
-unmasked response.
+unmasked response, except that a private-key block inside any string value (a PEM
+``PRIVATE KEY`` block, an OpenVPN static key, an SSH2 or PuTTY private key,
+:func:`mask_private_key_blocks`) is replaced by the mask whatever its key, and so is each
+list item that continues a block an earlier item opens; the text around a block is kept
+and a certificate is never masked.
 
 Coverage is installed once, server-wide, by :func:`install_response_redaction`,
 which wraps every registered tool's handler. The wrapper reads the flag at call
@@ -36,7 +44,9 @@ field whose value is exactly :data:`REDACTION_MASK` is left out of the request o
 when redaction is enabled (so a
 redacted read fed back into an update never overwrites the stored secret with the
 mask) and the dropped paths are reported on the tool result under
-:data:`MASKED_FIELDS_KEY`. This is not a refusal; the rest of the write is sent.
+:data:`MASKED_FIELDS_KEY`. A write is refused if any remaining string contains the mask,
+including a list element or a string with surrounding text
+(:func:`unresolved_mask_paths`).
 """
 
 from __future__ import annotations
@@ -134,6 +144,7 @@ CREDENTIAL_FIELDS: frozenset[str] = frozenset(
         "radiussecret",
         "pppoepassword",
         "sshpassword",
+        "devicepassword",  # Protect changeDevicePassword request/response credential.
         # Controller x_ aliases for the documented camelCase fields.
         "x_shared_secret",
         "x_auth_server_secret",
@@ -143,6 +154,8 @@ CREDENTIAL_FIELDS: frozenset[str] = frozenset(
         "x_access_token",
         "x_refresh_token",
         "x_pppoe_password",
+        # Protect 7.4.96 external arm profile PIN (write-only; the profile reports has_pin)
+        "pin_code",
         # Generic named credential fields (WLAN, Dynamic DNS, hotspot operator,
         # RADIUS account, settings objects)
         "passphrase",
@@ -223,6 +236,42 @@ X_FIELD_CREDENTIAL_ENDINGS: tuple[str, ...] = (
     "signature",
 )
 
+#: Opt-in rule 4: credential keys nested in the object items of a documented list. The
+#: key is the list's field name and the value the item keys whose value is masked (any
+#: value but null or the empty string, as rule 1); both matched case-insensitively. The
+#: child names are too generic to be credentials anywhere else (``code`` is also an
+#: error or country code), so they are masked only inside these lists. Keep this table
+#: and the docs/CONFIGURATION.md "Credential redaction" section in sync.
+CREDENTIAL_ITEM_FIELDS: dict[str, frozenset[str]] = {
+    # Protect 7.4.114 externalArmProfileRequest / externalArmProfilePatch pin_codes:
+    # [{title, code}], code a 4-digit PIN that arms and disarms the profile.
+    "pin_codes": frozenset({"code"}),
+}
+
+
+def _mask_credential_items(key: Any, value: Any) -> Any:
+    """``value`` with rule 4 applied to its own object items, when ``key`` names a list.
+
+    Only the listed child keys of each object item are replaced; every other key, item
+    and value is kept as it is, for the caller's own walk to recurse into. The input is
+    never mutated.
+    """
+    children = CREDENTIAL_ITEM_FIELDS.get(key.lower()) if isinstance(key, str) else None
+    if not children or not isinstance(value, list | tuple):
+        return value
+    items = [
+        {
+            child: REDACTION_MASK
+            if isinstance(child, str) and child.lower() in children and not _is_empty(field)
+            else field
+            for child, field in item.items()
+        }
+        if isinstance(item, dict)
+        else item
+        for item in value
+    ]
+    return items if isinstance(value, list) else tuple(items)
+
 
 def _is_pattern_credential_key(lowered: str) -> bool:
     """Rules 2 and 3 on an already lower-cased key (value type checked by the caller)."""
@@ -273,53 +322,266 @@ def _should_mask(key: Any, value: Any) -> bool:
     return isinstance(value, str) and _is_pattern_credential_key(lowered)
 
 
+def _may_mask_key(key: str) -> bool:
+    """False when :func:`_should_mask` is False for ``key`` whatever its value."""
+    lowered = key.lower()
+    if lowered in CURSOR_FIELDS:
+        return False
+    return (
+        lowered in CREDENTIAL_FIELDS
+        or lowered in CREDENTIAL_STRING_FIELDS
+        or _is_pattern_credential_key(lowered)
+    )
+
+
+#: Keys that name a field in a validation echo (``{"field": "x_passphrase", "value": v}``)
+#: and the keys that carry its value. Lower case; matched case-insensitively.
+_ECHO_NAME_KEYS = frozenset({"field", "fieldname", "field_name", "property", "parameter", "param"})
+_ECHO_VALUE_KEYS = frozenset({"value", "rejectedvalue", "rejected_value", "invalidvalue"})
+
+
+def _echoed_credential_keys(obj: dict) -> frozenset[Any]:
+    """The value keys of ``obj`` to mask because a sibling names a credential field.
+
+    An upstream validation error can echo a rejected credential as
+    ``{"field": "x_passphrase", "value": "<v>"}``: the credential name is a value, not a
+    key, so the key rules alone never see it.
+    """
+    named = [
+        value
+        for key, value in obj.items()
+        if isinstance(key, str) and key.lower() in _ECHO_NAME_KEYS and isinstance(value, str)
+    ]
+    if not named:
+        return frozenset()
+    return frozenset(
+        key
+        for key, value in obj.items()
+        if isinstance(key, str)
+        and key.lower() in _ECHO_VALUE_KEYS
+        and any(_should_mask(name, value) for name in named)
+    )
+
+
+#: A private-key block, from its BEGIN line through the END line of the same label:
+#:
+#: * a PEM ``PRIVATE KEY`` block of any type (plain, ``ENCRYPTED``, ``RSA``, ``EC``,
+#:   ``DSA``, ``OPENSSH``, ``X9.42 DH``, a PGP ``PRIVATE KEY BLOCK``) or an OpenVPN static
+#:   or tls-crypt-v2 key;
+#: * an SSH2 (SSH.com, RFC 4716 style) private key with four-dash lines
+#:   (``---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----``);
+#: * a PuTTY ``.ppk`` private key, from its ``PuTTY-User-Key-File-`` header through the
+#:   ``Private-Lines`` block and the ``Private-MAC`` line.
+#:
+#: A block whose END line is missing or differs runs to the end of the text: it is still
+#: key material. The span between the lines is matched whatever its line endings or
+#: escapes, so a block written into a JSON string inside a text body is found too. A
+#: certificate, public key or certificate request never matches: those are public. The
+#: labels are bounded, so the scan is linear in the text. The named ``*end`` groups are
+#: set only when the block's own END line closed it.
+_PRIVATE_KEY_BLOCK = re.compile(
+    r"-----BEGIN (?P<label>(?:[A-Z0-9.]+ ){0,4}PRIVATE KEY(?: BLOCK)?"
+    r"|OpenVPN Static key V[0-9]{1,3}|OpenVPN tls-crypt-v2 (?:client|server) key)-----"
+    r".*?(?:(?P<end>-----END (?P=label)-----)|\Z)"
+    r"|---- BEGIN (?P<ssh2>(?:[A-Z0-9.]+ ){0,4}PRIVATE KEY) ----"
+    r".*?(?:(?P<ssh2end>---- END (?P=ssh2) ----)|\Z)"
+    r"|PuTTY-User-Key-File-[0-9]{1,3}:.*?(?:(?P<ppkend>Private-MAC:[ \t]*[0-9A-F]*)|\Z)",
+    re.DOTALL | re.IGNORECASE,
+)
+
+#: Cheap pre-check: text without any of these holds no private-key block.
+_KEY_BLOCK_HINT = re.compile(r"----|PuTTY-User-Key-File-", re.IGNORECASE)
+
+
+def _may_hold_key_block(text: str) -> bool:
+    return _KEY_BLOCK_HINT.search(text) is not None
+
+
+def mask_private_key_blocks(text: str) -> str:
+    """``text`` with every private-key block replaced by :data:`REDACTION_MASK`.
+
+    The text around each block is kept as it is, so an OpenVPN profile or a PEM bundle
+    keeps its directives and certificates. ``text`` itself is returned when it holds no
+    block. Used only on the ``UNIFI_REDACT_SECRETS`` paths.
+    """
+    if not _may_hold_key_block(text):
+        return text
+    masked, count = _PRIVATE_KEY_BLOCK.subn(REDACTION_MASK, text)
+    return masked if count else text
+
+
+def holds_private_key_block(text: str) -> bool:
+    """True when ``text`` holds a private-key block (:func:`mask_private_key_blocks`)."""
+    return _may_hold_key_block(text) and _PRIVATE_KEY_BLOCK.search(text) is not None
+
+
+#: The END line of any private-key block :data:`_PRIVATE_KEY_BLOCK` opens, with the same
+#: bounded labels; :func:`_open_block_end` names which one closes an open block.
+_KEY_BLOCK_END = re.compile(
+    r"-----END (?P<label>(?:[A-Z0-9.]+ ){0,4}PRIVATE KEY(?: BLOCK)?"
+    r"|OpenVPN Static key V[0-9]{1,3}|OpenVPN tls-crypt-v2 (?:client|server) key)-----"
+    r"|---- END (?P<ssh2>(?:[A-Z0-9.]+ ){0,4}PRIVATE KEY) ----"
+    r"|(?P<ppk>Private-MAC:)",
+    re.IGNORECASE,
+)
+
+
+def _open_block_end(text: str) -> tuple[str, str] | None:
+    """The END line that closes a private-key block ``text`` opens but does not close.
+
+    Returned as the :data:`_KEY_BLOCK_END` group and the case-folded label it must carry;
+    ``None`` when ``text`` holds no block, or its last block is closed by its own END line.
+    """
+    if not _may_hold_key_block(text):
+        return None
+    last = None
+    for last in _PRIVATE_KEY_BLOCK.finditer(text):  # noqa: B007 - only the last is needed
+        pass
+    if last is None or last["end"] or last["ssh2end"] or last["ppkend"]:
+        return None
+    if last["label"]:
+        return "label", last["label"].casefold()
+    if last["ssh2"]:
+        return "ssh2", last["ssh2"].casefold()
+    return "ppk", ""
+
+
+def _closing_end(text: str, closing: tuple[str, str]) -> int | None:
+    """Where the END line ``closing`` names ends in ``text``; ``None`` when it is absent."""
+    group, label = closing
+    for found in _KEY_BLOCK_END.finditer(text):
+        value = found[group]
+        if value is not None and (group == "ppk" or value.casefold() == label):
+            return found.end()
+    return None
+
+
+def split_key_block_items(items: list[Any] | tuple[Any, ...]) -> frozenset[int]:
+    """Indices of the list items that continue a private-key block an earlier item opens.
+
+    A key written one line per list item leaves its body and END line in the items after
+    the one holding its BEGIN line. When a string item opens a block without its END line,
+    every following string item through the one holding that END line is a continuation;
+    a non-string item, or the end of the list, ends the run. The opening item itself is
+    masked by :func:`mask_private_key_blocks` (to its end); the continuations are masked
+    whole by the callers. Used only on the ``UNIFI_REDACT_SECRETS`` paths.
+    """
+    continued: set[int] = set()
+    closing: tuple[str, str] | None = None
+    for index, item in enumerate(items):
+        if not isinstance(item, str):
+            closing = None
+            continue
+        rest = item
+        if closing is not None:
+            continued.add(index)
+            end = _closing_end(item, closing)
+            if end is None:
+                continue
+            # The text after the END line may open the next block.
+            rest = item[end:]
+        closing = _open_block_end(rest)
+    return frozenset(continued)
+
+
+def mask_private_key_blocks_in(obj: Any) -> Any:
+    """``obj`` with :func:`mask_private_key_blocks` applied to every string value.
+
+    Recurses through dicts, lists and tuples; keys and non-string values are kept. A list
+    item that continues a key block an earlier item opens (:func:`split_key_block_items`)
+    is masked whole. The same object is returned when nothing was masked, and the input is
+    never mutated.
+    """
+    if isinstance(obj, str):
+        return mask_private_key_blocks(obj)
+    if isinstance(obj, dict):
+        masked = {key: mask_private_key_blocks_in(value) for key, value in obj.items()}
+        return masked if any(masked[key] is not value for key, value in obj.items()) else obj
+    if isinstance(obj, list | tuple):
+        continued = split_key_block_items(obj)
+        items = [
+            REDACTION_MASK if index in continued else mask_private_key_blocks_in(item)
+            for index, item in enumerate(obj)
+        ]
+        if all(new is old for new, old in zip(items, obj, strict=True)):
+            return obj
+        return items if isinstance(obj, list) else tuple(items)
+    return obj
+
+
 def redact_credentials(obj: Any) -> Any:
     """Return a deep copy of ``obj`` with every documented credential field masked.
 
     Recurses through dicts, lists and tuples. The value of any key in
     :data:`CREDENTIAL_FIELDS`, and the string value of any key matching
-    :data:`CREDENTIAL_SUFFIXES` or the ``x_`` rule, is replaced with
-    :data:`REDACTION_MASK`; all other keys and values are preserved unchanged. The
-    input object is never mutated.
+    :data:`CREDENTIAL_SUFFIXES` or the ``x_`` rule, and each :data:`CREDENTIAL_ITEM_FIELDS`
+    child of an item of its documented list, is replaced with
+    :data:`REDACTION_MASK`, and every private-key block in any other string is masked
+    (:func:`mask_private_key_blocks`, :func:`split_key_block_items`); all other keys and
+    values are preserved unchanged. The input object is never mutated.
     """
     if isinstance(obj, dict):
+        echoed = _echoed_credential_keys(obj)
         return {
-            k: (REDACTION_MASK if _should_mask(k, v) else redact_credentials(v))
+            k: (
+                REDACTION_MASK
+                if k in echoed or _should_mask(k, v)
+                else redact_credentials(_mask_credential_items(k, v))
+            )
             for k, v in obj.items()
         }
-    if isinstance(obj, list):
-        return [redact_credentials(item) for item in obj]
-    if isinstance(obj, tuple):
-        return tuple(redact_credentials(item) for item in obj)
+    if isinstance(obj, list | tuple):
+        continued = split_key_block_items(obj)
+        items = [
+            REDACTION_MASK if index in continued else redact_credentials(item)
+            for index, item in enumerate(obj)
+        ]
+        return items if isinstance(obj, list) else tuple(items)
+    if isinstance(obj, str):
+        return mask_private_key_blocks(obj)
     return obj
 
 
-#: The longest quoted key read in error text (a key never spans a line either).
-_ERROR_KEY_MAX = 1024
-#: A JSON or Python escape written into a bare key (``pass\u0077ord=v``), at any depth.
-_ERROR_KEY_ESCAPE = r"\\+(?:u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|x[0-9A-Fa-f]{2})"
-#: Where a key in error text starts: the opening quote of a quoted key, as JSON or a
-#: Python repr writes it at any escape depth (``"k"``, ``'k'``, ``\"k\"``, ``\\'k\\'``;
-#: its complete content and the ``:`` or ``=`` after it are read by
-#: :func:`_quoted_error_key`), or a bare key before ``=`` (``k=v``: a keyword argument, a
-#: query or form parameter). A bare key is any run of word characters (Unicode, digits
-#: first included), ``.:/@$+-`` and escapes, starting after a delimiter or a ``\n``,
-#: ``\r`` or ``\t`` escape, at most a quarter of :data:`_ERROR_KEY_MAX` long.
-_ERROR_KEY = re.compile(
-    r"(?P<q>\\*[\"'])"
-    r"|(?:(?<![\w\\\"'-])|(?<=\\[nrt]))"
-    rf"(?P<bare>(?:[\w.:/@$+-]|{_ERROR_KEY_ESCAPE}){{1,{_ERROR_KEY_MAX // 4}}})"
-    r"[ \t]?=(?!=)[ \t]?"
-)
-#: The separator between a quoted key and its value.
-_ERROR_KEY_SEPARATOR = re.compile(r"\s*[:=]\s*")
-#: How many escape layers a key is decoded through (a repr of JSON-encoded JSON is 3).
+#: How many enclosing string layers the error-text mask decodes (a repr of JSON-encoded
+#: JSON is 3); deeper text goes to the fail-closed scan as it is.
 _ERROR_KEY_DEPTH = 6
 #: Maximum fallback escape-decoding iterations; scan the result of every iteration.
 _ERROR_ESCAPE_ITERATIONS = 128
 _ERROR_WITHHELD = (
     "upstream error withheld: it contained credential-shaped content (UNIFI_REDACT_SECRETS)"
 )
+#: The work one :func:`mask_error_text` call may do, in characters scanned or parsed per
+#: input character (plus a floor for short texts). Ordinary messages use a small
+#: multiple; only shapes built to defeat the scans reach it.
+_ERROR_WORK_PER_CHAR = 64
+_ERROR_WORK_FLOOR = 1 << 16
+_ERROR_OVER_BUDGET = (
+    "error text withheld: it is too large or too deeply structured to mask within the "
+    "work bound (UNIFI_REDACT_SECRETS)"
+)
+#: The work left in the current :func:`mask_error_text` call (None outside one).
+_error_work: ContextVar[list[int] | None] = ContextVar("unifi_error_mask_work", default=None)
+
+
+class _MaskBudgetExceeded(Exception):
+    """The masking work bound was reached: the whole text is withheld (fail closed)."""
+
+
+def _charge(units: int) -> None:
+    """Spend ``units`` of the current call's work budget; raise when it runs out."""
+    left = _error_work.get()
+    if left is None:
+        return
+    left[0] -= units
+    if left[0] < 0:
+        raise _MaskBudgetExceeded
+
+
+#: The separator after a key token in the fallback scan, and a tool-header name.
+_FALLBACK_SEPARATOR = re.compile(r"[\"']?\s*[:=]\s*")
+_FALLBACK_TOOL_HEADER = re.compile(r"[\w.-]+':")
+_FALLBACK_TOKEN = re.compile(r"[\w./@$+-]+")
+_FALLBACK_SEGMENT = re.compile(r"[./@$+-]")
 #: One JSON or Python string escape: ``\uXXXX``, ``\UXXXXXXXX``, ``\xXX``, ``\N{name}``,
 #: an octal escape, or a backslash before any other character.
 _KEY_ESCAPE = re.compile(
@@ -340,8 +602,6 @@ _KEY_SIMPLE_ESCAPES = {
 _ERROR_QUOTE = re.compile(r"\\*[\"']")
 #: An unquoted value: a JSON scalar, a repr'd number or a bare ``k=v`` value.
 _ERROR_BARE_VALUE = re.compile(r"[^\s,;&)\]}]+")
-_ERROR_PAIR_BARE_VALUE = re.compile(r"[^,;&\n\r)\]}]+")
-_ERROR_LITERAL_PREFIX = re.compile(r"""(?i:br|rb|rf|fr|b|r|u|f)(?=["'])""")
 _ERROR_SCALARS: dict[str, Any] = {
     "null": None,
     "None": None,
@@ -352,51 +612,28 @@ _ERROR_SCALARS: dict[str, Any] = {
 }
 
 
-def _quoted_value_end(
-    text: str,
-    start: int,
-    quote: str,
-    stop: int | None = None,
-    *,
-    escape_scale: int | None = None,
-) -> tuple[int, int]:
+def _quoted_value_end(text: str, start: int, quote: str) -> tuple[int, int]:
     """Find the closing quote at the enclosing representation's escape parity.
 
     Each enclosing string doubles the backslashes representing an escape. A closing
     quote can also follow any number of literal backslashes; only its delimiter's
-    backslashes belong outside the masked content. Unclosed values run to ``stop``.
+    backslashes belong outside the masked content. An unclosed value runs to the end
+    of the text.
     """
     depth, char = len(quote) - 1, quote[-1]
-    if escape_scale is None:
-        escape_scale = max(1, depth + 1)
-    limit = len(text) if stop is None else stop
+    escape_scale = depth + 1
+    limit = len(text)
     cursor = start
     while (found := text.find(char, cursor, limit)) >= 0:
         first = found
         while first > start and text[first - 1] == "\\":
             first -= 1
         if (found - first - depth) % (2 * escape_scale) == 0:
+            _charge(found + 1 - start)
             return found - depth, found + 1
         cursor = found + 1
+    _charge(limit - start + 1)
     return limit, limit
-
-
-def _quoted_error_key(text: str, start: int, quote: str) -> tuple[str, int] | None:
-    """``(raw key, value start)`` for a quoted key whose ``quote`` ends at ``start``.
-
-    The key is the COMPLETE quoted content, any characters and escapes included, closed
-    by the quote of the opening's depth (:func:`_quoted_value_end`) on the same line and
-    followed by ``:`` or ``=``. ``None`` when the quote opens no key.
-    """
-    newline = text.find("\n", start)
-    stop = min(len(text) if newline < 0 else newline, start + _ERROR_KEY_MAX)
-    last, end = _quoted_value_end(text, start, quote, stop)
-    if last == end:
-        return None  # Unclosed on this line: not a key.
-    separator = _ERROR_KEY_SEPARATOR.match(text, end)
-    if separator is None:
-        return None
-    return text[start:last], separator.end()
 
 
 def _unescape_key(key: str) -> str:
@@ -426,40 +663,6 @@ def _unescape_key(key: str) -> str:
     return _KEY_ESCAPE.sub(decode, key) if "\\" in key else key
 
 
-def _error_key_forms(raw: str) -> list[str]:
-    """``raw`` and each decoding of it, one escape layer at a time.
-
-    An error key is written at the escape depth of the message around it (a key inside a
-    repr of JSON carries ``pass\\\\u0077ord``), so every layer down to the plain key is
-    tried against the credential rules: a key is a credential field when any form is.
-    """
-    forms = [raw]
-    for _ in range(_ERROR_KEY_DEPTH):
-        decoded = _unescape_key(forms[-1])
-        if decoded == forms[-1]:
-            break
-        forms.append(decoded)
-    return forms
-
-
-def _structure_end(text: str, start: int) -> int:
-    """Consume a complete credential container, or fail closed on ambiguity."""
-    end = _literal_end(text, start)
-    if end is not None:
-        span = text[start:end]
-        try:
-            json.loads(span)
-            return end
-        except ValueError:
-            try:
-                ast.literal_eval(span)
-                return end
-            except (ValueError, TypeError, SyntaxError, RecursionError):
-                pass
-    # An invalid/unclosed representation cannot safely establish a delimiter.
-    return len(text)
-
-
 def _bare_value(token: str) -> Any:
     """An unquoted value as the type it spells (``null`` -> None, ``12`` -> 12)."""
     if token in _ERROR_SCALARS:
@@ -474,16 +677,24 @@ def _bare_value(token: str) -> Any:
         return token
 
 
-def _literal_end(text: str, start: int) -> int | None:
+def _literal_end(text: str, start: int, unclosed: set[int] | None = None) -> int | None:
     """Scan one balanced literal with local quote and backslash state.
 
     Prose apostrophes never establish representation depth. Only completely
     parsed literals may decode an enclosing representation.
+
+    A failed scan adds to ``unclosed`` every start it proves fails too: each bracket
+    still open when it failed (a scan from it meets the same mismatch or the same end of
+    text) and the quote it ended inside. A caller scanning many starts skips those, so
+    a run of unclosed openers costs one scan, not one per opener.
     """
     stack: list[str] = []
+    opened: list[int] = []
     quote = ""
+    quote_at = -1
     cursor = start
-    while cursor < len(text):
+    end = len(text)
+    while cursor < end:
         char = text[cursor]
         if quote:
             if char == "\\":
@@ -492,25 +703,39 @@ def _literal_end(text: str, start: int) -> int | None:
             if char == quote:
                 quote = ""
                 if not stack:
+                    _charge(cursor + 1 - start)
                     return cursor + 1
         elif char in "\"'":
             quote = char
+            quote_at = cursor
         elif char in "{[(":
             stack.append({"{": "}", "[": "]", "(": ")"}[char])
+            opened.append(cursor)
         elif char in "}])":
-            if not stack or stack.pop() != char:
-                return None
+            if not stack or stack[-1] != char:
+                break
+            stack.pop()
+            opened.pop()
             if not stack:
+                _charge(cursor + 1 - start)
                 return cursor + 1
         cursor += 1
+    _charge(min(cursor, end) + 1 - start)
+    if unclosed is not None:
+        unclosed.update(opened)
+        if quote:
+            unclosed.add(quote_at)
     return None
 
 
 def _mask_literal_value(value: Any, depth: int) -> Any:
     """Apply the shared predicate, including structures encoded inside strings."""
     if isinstance(value, dict):
+        echoed = _echoed_credential_keys(value)
         return {
-            key: REDACTION_MASK if _should_mask(key, item) else _mask_literal_value(item, depth)
+            key: REDACTION_MASK
+            if key in echoed or _should_mask(key, item)
+            else _mask_literal_value(_mask_credential_items(key, item), depth)
             for key, item in value.items()
         }
     if isinstance(value, list):
@@ -529,6 +754,7 @@ def _split_string_container(value: str) -> bool:
     prose, only the first container matters: its quoted values may contain
     arbitrary unmatched braces.
     """
+    _charge(2 * len(value))
     try:
         json.loads(value)
         return False
@@ -549,6 +775,7 @@ def _mask_embedded_json(text: str, depth: int) -> str:
     its escape grammar and expose the remainder of a credential value.
     """
     literals: list[tuple[int, int, str]] = []
+    unclosed: set[int] = set()
     position = 0
     while position < len(text):
         char = text[position]
@@ -559,11 +786,12 @@ def _mask_embedded_json(text: str, depth: int) -> str:
         ):
             position += 1
             continue
-        end = _literal_end(text, position)
+        end = None if position in unclosed else _literal_end(text, position, unclosed)
         if end is None:
             position += 1
             continue
         span = text[position:end]
+        _charge(2 * len(span))
         try:
             value = json.loads(span)
             is_json = True
@@ -580,17 +808,22 @@ def _mask_embedded_json(text: str, depth: int) -> str:
             position += 1
             continue
         if isinstance(value, str):
+            _charge(len(value))
             try:
-                inner = ast.literal_eval(value)
-            except (ValueError, TypeError, SyntaxError, RecursionError):
-                position += 1
-                continue
+                inner = json.loads(value)
+            except (ValueError, RecursionError):
+                try:
+                    inner = ast.literal_eval(value)
+                except (ValueError, TypeError, SyntaxError, RecursionError):
+                    position += 1
+                    continue
             if not isinstance(inner, (dict, list, tuple, str)):
                 position += 1
                 continue
         masked = _mask_literal_value(value, depth)
         if masked != value:
             rendered = json.dumps(masked, ensure_ascii=False) if is_json else repr(masked)
+            _charge(len(rendered))
             # Render before the quoting-agnostic final fallback scan.
             literals.append((position, end, rendered))
             position = end
@@ -620,30 +853,44 @@ def mask_error_text(text: str) -> str:
     ``UNIFI_REDACT_SECRETS`` (``server.SecretScrubMiddleware``); the per-site renderings
     (``client.upstream_error_value`` and friends) mask first, and this is the guarantee
     behind them. The keys are the documented credential fields (:func:`_should_mask`,
-    the list :func:`redact_credentials` and ``route_secrets`` use), in every form an
-    upstream value takes once formatted into a message:
+    the list :func:`redact_credentials` and ``route_secrets`` use). Every private-key
+    block is masked first (:func:`mask_private_key_blocks`). The text is then masked
+    in two passes:
 
-    * an embedded JSON object or array, parsed and re-rendered masked;
-    * a JSON or Python-repr pair (``"k": "v"``, ``'k': 'v'``, ``'k': "it's"``) at any
-      escape depth: inside a repr'd or JSON-encoded string (``\\"k\\": \\"v\\"``), with
-      escaped quotes and apostrophes in the value, and with an object, array, number or
-      ``true``/``false`` value (masked under the same type rules as a response);
-    * a ``k=v`` pair, quoted (``password='v'``) or bare (``api_key=v``).
+    * :func:`_mask_embedded_json` finds every complete JSON or Python-repr literal in
+      the text (an object, an array, a tuple, or a quoted string that encodes one, read
+      through up to six enclosing string layers), masks the credential fields in it
+      under the same type rules as a response and renders it back in place. The text
+      around the literal and its other fields are kept, so a single-level JSON or repr
+      diagnostic stays readable.
+    * :func:`_fail_closed_error_text` then scans the result for a credential key that
+      is followed by ``:`` or ``=`` (``password='v'``, ``api_key=v``, a ``"token": "v``
+      pair of a truncated body): the key as written, decoded through its escape layers
+      (``pass\\u0077ord``), and read from each later segment of a dotted or hyphenated
+      name too (``service.password=v`` is read as ``password``). A value outside a
+      complete literal has no reliable end, so the text from that key to the end of the
+      message is replaced by the mask: identifiers and reasons after it are withheld.
+      A message builder therefore puts a credential-named path or pair last. A quoted
+      value that already is the mask is left alone, and a complete ``Error calling tool
+      '<name>':`` header is not read as a key.
 
-    A key is read whole, any characters included (``1_password``,
-    ``service.auth_password``, ``é_password``), and decoded through its escape layers
-    (``pass\\u0077ord``) before the same rules :func:`redact_credentials` applies to a
-    response key decide whether it is a credential field. A bare key that is not one is
-    retried from each later segment (``service.password=v`` is read as ``password``).
-
-    Single-level JSON/repr diagnostics are preserved. Nested strings are decoded
-    up to six layers; ambiguous credential spans fail closed through the end of
-    the message and may discard following identifiers and reasons. Parser errors
-    never escape this boundary. Masking is idempotent.
+    Parser errors never escape this boundary. Masking is idempotent. The work is linear
+    in the text: a text that would need more than :data:`_ERROR_WORK_PER_CHAR` steps per
+    character is withheld whole (:data:`_ERROR_OVER_BUDGET`).
     """
     if not isinstance(text, str) or not text:
         return text
-    return _mask_error_text(text, 0)
+    # A private-key block is masked where it stands first, whatever form encloses it.
+    text = mask_private_key_blocks(text)
+    # Linear time: every scan and parse draws on one budget proportional to the text, and
+    # a text that exhausts it is withheld whole, never returned partly masked.
+    token = _error_work.set([_ERROR_WORK_FLOOR + _ERROR_WORK_PER_CHAR * len(text)])
+    try:
+        return _mask_error_text(text, 0)
+    except _MaskBudgetExceeded:
+        return _ERROR_OVER_BUDGET
+    finally:
+        _error_work.reset(token)
 
 
 def _fail_closed_error_text(text: str) -> str:
@@ -658,39 +905,55 @@ def _fail_closed_error_text(text: str) -> str:
     offsets = list(range(len(text)))
     earliest = len(text)
     for iteration in range(_ERROR_ESCAPE_ITERATIONS + 1):
-        for token in re.finditer(r"[\w./@$+-]+", decoded):
+        _charge(len(decoded))
+        unclosed: set[int] = set()
+        for token in _FALLBACK_TOKEN.finditer(decoded):
             # Only keys qualify; prose and longer tool identifiers are preserved.
-            separator = re.match(r"[\"']?\s*[:=]\s*", decoded[token.end() :])
+            separator = _FALLBACK_SEPARATOR.match(decoded, token.end())
             if separator is None:
                 continue
-            if decoded[: token.start()].endswith("Error calling tool '") and re.match(
-                r"[\w.-]+':", decoded[token.start() :]
-            ):
+            if decoded.endswith(
+                "Error calling tool '", 0, token.start()
+            ) and _FALLBACK_TOOL_HEADER.match(decoded, token.start()):
                 continue  # Only a complete, identifier-only tool header is exempt.
-            value_start = token.end() + separator.end()
-            value: Any = decoded[value_start:]
+            value_start = separator.end()
+            word = token.group()
+            starts = [0, *(match.end() for match in _FALLBACK_SEGMENT.finditer(word))]
+            _charge(sum(len(word) - start + 1 for start in starts))
+            keys = [word[start:] for start in starts]
+            if not any(_may_mask_key(key) for key in keys):
+                continue  # _should_mask is False for these keys whatever the value.
+            # Unless a narrower form below matches, the value runs to the end of the text.
+            # _should_mask reads only its type and emptiness, so its first character (or
+            # "" at the end) stands in for it: copying the rest of the text for every
+            # token is quadratic in the number of tokens.
+            value: Any = decoded[value_start : value_start + 1]
             if (quote := _ERROR_QUOTE.match(decoded, value_start)) is not None:
                 last, end = _quoted_value_end(decoded, quote.end(), quote.group())
-                quoted = decoded[quote.end() : last]
-                if last != end and quoted == REDACTION_MASK:
-                    continue  # Proven masked value, not a trusted container span.
-                # Empty quoted values are valid; a third quote is ambiguous.
-                closed = last != end
-                triple = not quoted and decoded.startswith(quote.group(), end)
-                value = quoted if closed and not triple else decoded[value_start:]
+                if last != end:  # closed: the quoted content, already charged by the scan
+                    quoted = decoded[quote.end() : last]
+                    if quoted == REDACTION_MASK:
+                        continue  # Proven masked value, not a trusted container span.
+                    # Empty quoted values are valid; a third quote is ambiguous.
+                    if quoted or not decoded.startswith(quote.group(), end):
+                        value = quoted
             elif value_start < len(decoded) and decoded[value_start] in "{[(":
-                literal_end = _literal_end(decoded, value_start)
+                literal_end = (
+                    None
+                    if value_start in unclosed
+                    else _literal_end(decoded, value_start, unclosed)
+                )
                 if literal_end is not None:
+                    _charge(literal_end - value_start)
                     try:
                         value = ast.literal_eval(decoded[value_start:literal_end])
                     except (ValueError, TypeError, SyntaxError, RecursionError):
                         pass
             elif (bare := _ERROR_BARE_VALUE.match(decoded, value_start)) is not None:
+                _charge(bare.end() - value_start)
                 value = _bare_value(bare.group())
-            word = token.group()
-            starts = [0, *(match.end() for match in re.finditer(r"[./@$+-]", word))]
-            for start in starts:
-                if _should_mask(word[start:], value):
+            for start, key in zip(starts, keys, strict=True):
+                if _should_mask(key, value):
                     earliest = min(earliest, offsets[token.start() + start])
         matches = list(_KEY_ESCAPE.finditer(decoded))
         if not matches:
@@ -724,75 +987,15 @@ def _mask_error_text(text: str, depth: int) -> str:
         if depth >= _ERROR_KEY_DEPTH:
             return _fail_closed_error_text(text)
         return _mask_embedded_json(text, depth)
+    except _MaskBudgetExceeded:
+        raise
     except Exception:
         try:
             return _fail_closed_error_text(text)
+        except _MaskBudgetExceeded:
+            raise
         except Exception:
             return REDACTION_MASK
-
-
-def _mask_error_pairs(text: str, literals: list[tuple[int, int, str]]) -> str:
-    """Scan original grammar outside literals, allowing enclosing credential pairs."""
-    replacements = list(literals)
-    position = literal_index = 0
-    while (match := _ERROR_KEY.search(text, position)) is not None:
-        while literal_index < len(literals) and literals[literal_index][1] <= match.start():
-            literal_index += 1
-        if literal_index < len(literals):
-            first, end, _ = literals[literal_index]
-            if first <= match.start() < end:
-                position = end
-                continue
-        if (opening := match.group("q")) is not None:
-            found = _quoted_error_key(text, match.end(), opening)
-            if found is None:
-                position = match.start() + 1  # A shallower opening, or the next quote.
-                continue
-            raw, start = found
-        else:
-            raw, start = match.group("bare"), match.end()
-        keys = _error_key_forms(raw)
-        if not any(is_credential_field(key) for key in keys):
-            # A non-credential value (a JSON string, an object) is scanned too, and a
-            # bare key's later segments are tried as keys of their own.
-            position = start if opening is not None else match.start() + 1
-            continue
-        position = start
-        value: Any
-        prefix = _ERROR_LITERAL_PREFIX.match(text, start)
-        quote_start = prefix.end() if prefix else start
-        if (quote := _ERROR_QUOTE.match(text, quote_start)) is not None:
-            content_start = quote.end()
-            last, end = _quoted_value_end(text, content_start, quote.group())
-            value = text[content_start:last]
-            if prefix:
-                first, last = start, end
-            else:
-                first = content_start
-        elif start < len(text) and text[start] in "{[":
-            first, end = start, _structure_end(text, start)
-            last, value = end, {"value": text[start:end]}  # An object: masked by name only.
-        elif (bare := _ERROR_PAIR_BARE_VALUE.match(text, start)) is not None:
-            first, last = bare.span()
-            end, value = last, _bare_value(bare.group())
-        else:
-            continue
-        if value == REDACTION_MASK or not any(_should_mask(key, value) for key in keys):
-            continue
-        replacements.append((first, last, REDACTION_MASK))
-        position = end
-    pieces: list[str] = []
-    cursor = 0
-    # An enclosing credential value wins over any literals parsed inside it.
-    # Reverse insertion order so a whole-value mask also wins an identical span.
-    for first, last, rendered in sorted(
-        reversed(replacements), key=lambda item: (item[0], -item[1])
-    ):
-        if first < cursor:
-            continue
-        pieces.extend((text[cursor:first], rendered))
-        cursor = last
-    return "".join((*pieces, text[cursor:])) if pieces else text
 
 
 #: Additive key on a write tool's result listing the body fields that held exactly
@@ -868,12 +1071,61 @@ def drop_masked_fields(body: Any) -> tuple[Any, list[str]]:
                 changed = changed or new_v is not v
                 out[k] = new_v
             return out if changed else node
-        if isinstance(node, list):
+        if isinstance(node, list | tuple):
             items = [walk(item, f"{path}[{i}]") for i, item in enumerate(node)]
-            return items if any(a is not b for a, b in zip(items, node, strict=True)) else node
+            if all(a is b for a, b in zip(items, node, strict=True)):
+                return node
+            return tuple(items) if isinstance(node, tuple) else items
         return node
 
     return walk(body, ""), dropped
+
+
+def _shown_key(key: str) -> str:
+    """``key`` when it is an explicit credential name (ASCII case variants), else ``<key>``."""
+    names = CREDENTIAL_FIELDS | CREDENTIAL_STRING_FIELDS
+    if key.isascii() and "[" not in key and "]" not in key and key.lower() in names:
+        return key
+    return "<key>"
+
+
+def masked_field_path(path: str) -> str:
+    """A dropped path for output: only explicit credential names may be echoed.
+
+    Allow ASCII case variants of the explicit credential-name sets only. Suffix
+    and x_ pattern matches, and every bracketed segment, are withheld. Raw paths
+    stay internal so stored-secret readback can withdraw the right notice.
+    """
+    return ".".join(_shown_key(segment) for segment in path.split("."))
+
+
+def unresolved_mask_paths(body: Any) -> list[str]:
+    """Output paths of string values containing a mask that the write would send.
+
+    Skip object fields holding exactly the mask because :func:`drop_masked_fields`
+    drops them. Other string values containing :data:`REDACTION_MASK` require a real
+    value, including a bare body or a list element. Return no paths with redaction off.
+    Only explicit credential names and list indices appear in the output paths.
+    """
+    if not write_redaction_enabled():
+        return []
+    found: list[str] = []
+
+    def walk(node: Any, path: str) -> None:
+        if isinstance(node, str) and REDACTION_MASK in node:
+            found.append(path or "body root")
+        elif isinstance(node, dict):
+            for key, value in node.items():
+                if isinstance(value, str) and value == REDACTION_MASK:
+                    continue
+                shown = _shown_key(str(key))
+                walk(value, f"{path}.{shown}" if path else shown)
+        elif isinstance(node, list | tuple):
+            for index, item in enumerate(node):
+                walk(item, f"{path}[{index}]")
+
+    walk(body, "")
+    return found
 
 
 def note_dropped_fields(paths: list[str]) -> None:
@@ -881,6 +1133,13 @@ def note_dropped_fields(paths: list[str]) -> None:
     sink = _dropped_masked_fields.get()
     if sink is not None:
         sink.extend(p for p in paths if p not in sink)
+
+
+def unnote_dropped_fields(paths: list[str]) -> None:
+    """Withdraw paths from the current call's report: their stored value was sent."""
+    sink = _dropped_masked_fields.get()
+    if sink is not None:
+        sink[:] = [p for p in sink if p not in paths]
 
 
 def drop_and_note_masked_fields(body: Any) -> Any:
@@ -901,6 +1160,7 @@ def _with_dropped_report(result: Any, dropped: list[str]) -> Any:
     """
     if not dropped:
         return result
+    dropped = list(dict.fromkeys(masked_field_path(path) for path in dropped))
     # Local import: the tools' client imports redaction during module initialization.
     from .shared_shapes._keys import with_context
 

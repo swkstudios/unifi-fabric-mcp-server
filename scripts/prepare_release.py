@@ -12,15 +12,17 @@ VERSION (a clean ``X.Y.Z``) is the only version input. Two sets of fields follow
 
 Version fields always name VERSION: ``pyproject.toml`` ``[project] version``;
 ``server.json`` ``version``, the PyPI package ``version`` and the OCI image tag; the
-``version`` of the Claude Code plugin, the Codex plugin, the Claude Desktop bundle manifest
-and the Gemini CLI extension; the Homebrew formula's tagged-archive ``url``; the
+``version`` of the Claude Code plugin, the Codex plugin, the Claude Desktop bundle manifest,
+the Antigravity plugin and the Gemini CLI extension; the Homebrew formula's tagged-archive
+``url``; the
 ``version`` tag in ``docs/site-stats.json``; the ``Version X.Y.Z.`` statement in the
 ``llms.txt`` agent index; the "describes X.Y.Z source" notes in ``README.md`` and
 ``docs/CLIENT-SETUP.md``. The Dockerfile carries no version label.
 
-Install pins (``unifi-fabric-mcp-server==X.Y.Z``, image tags, bundle links, ``support=``
-markers and every other current mention in the documentation set and the client
-manifests) name the latest PUBLISHED release, recorded in ``scripts/published-version.txt``.
+Install pins (``unifi-fabric-mcp-server==X.Y.Z``, image tags, bundle links
+and every other current mention in the documentation set and the client
+manifests) name the dated release baseline at or below ``scripts/published-version.txt``.
+The record can name a pending dating commit; an undated entry does not prove publication.
 A bump leaves them alone, so an install never points at an unpublished package. At
 publication, ``--published`` flips the pins and ``published-version.txt`` to VERSION
 together. When ``published-version.txt`` does not exist yet, the currently pinned version
@@ -85,7 +87,9 @@ _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 # The same rule tests/test_docs_currency.py applies: a line that says it is historical
 # keeps the version it names.
 HISTORICAL = re.compile(
-    r"docs-currency: historical|upgrading from|recorded (live )?sweep|sweep", re.I
+    r"docs-currency: historical|upgrading from|recorded (?:live )?sweep"
+    r"|^\s*(?:[-*]\s*)?historical sweep\b",
+    re.I,
 )
 # Released history and dated documents: never rendered, never scanned.
 _HISTORY_NAMES = ("CHANGELOG", "MIGRATING-")
@@ -322,19 +326,30 @@ FORMULA = "packaging/homebrew/unifi-fabric-mcp-server.rb"
 _FORMULA_SHA = re.compile(
     r'(?m)^(  url "[^"]+/archive/refs/tags/v[^"]+\.tar\.gz"\n  sha256 ")([^"]*)(")'
 )
-# Client manifests: install pins only (their "version" lines are version fields).
-PIN_MANIFESTS = (
-    "plugins/claude/.claude-plugin/plugin.json",
-    "plugins/codex/.codex-plugin/plugin.json",
-    "plugins/codex/.mcp.json",
-    ".agents/plugins/marketplace.json",
-    "plugins/antigravity/plugin.json",
-    "plugins/antigravity/mcp_config.json",
-    "plugins/claude-desktop/manifest.json",
-    "gemini-extension.json",
-    "Dockerfile",
-)
-_VERSION_FIELD_LINE = re.compile(r'^\s*"version":')
+
+
+def manifest_paths(root: Path) -> tuple[str, ...]:
+    """Structured launchers, derived from version fields and integration/config trees."""
+    paths = {
+        field.path
+        for field in VERSION_FIELDS
+        if field.path.endswith(".json")
+        and (field.path.startswith("plugins/") or "extension" in field.path)
+    }
+    for folder in ("plugins", ".agents/plugins", "config", ".github/ISSUE_TEMPLATE"):
+        directory = root / folder
+        if directory.is_dir():
+            paths.update(
+                path.relative_to(root).as_posix()
+                for path in directory.rglob("*")
+                if path.is_file() and path.suffix in {".json", ".yaml", ".yml", ".toml"}
+            )
+    paths.add("Dockerfile")
+    return tuple(sorted(path for path in paths if (root / path).is_file()))
+
+
+# Compatibility for launcher readers; the contents are derived, never a second pin list.
+PIN_MANIFESTS = manifest_paths(ROOT)
 
 
 def is_historical(rel: str) -> bool:
@@ -345,22 +360,26 @@ def is_historical(rel: str) -> bool:
     )
 
 
-def pin_files(root: Path) -> list[str]:
-    """The documentation set and client manifests whose current mentions follow the pins.
-
-    The public documentation set every documentation gate reads (README, docs/ and
-    plugins/), AGENTS, CONTRIBUTING, PRIVACY and the ``llms.txt`` agent index, the client
-    manifests, the Dockerfile, config/ and the GitHub issue templates (the bug report names
-    the image tag a reporter should pull), minus historical documents.
-    """
+def pin_documents(root: Path) -> list[str]:
+    """The prose corpus whose install pins belong to marked generator regions."""
     docs = [p.relative_to(root).as_posix() for p in public_documents(root)]
-    extra = ["AGENTS.md", "CONTRIBUTING.md", "PRIVACY.md", "llms.txt", *PIN_MANIFESTS]
-    for folder in ("config", ".github/ISSUE_TEMPLATE"):
-        path = root / folder
-        if path.is_dir():
-            extra += sorted(p.relative_to(root).as_posix() for p in path.iterdir() if p.is_file())
-    found = dict.fromkeys(rel for rel in [*docs, *extra] if (root / rel).is_file())
-    return [rel for rel in found if not is_historical(rel)]
+    extra = ["AGENTS.md", "CONTRIBUTING.md", "PRIVACY.md", "llms.txt"]
+    directory = root / ".github/ISSUE_TEMPLATE"
+    if directory.is_dir():
+        extra.extend(p.relative_to(root).as_posix() for p in directory.glob("*.md"))
+    return list(
+        dict.fromkeys(
+            rel for rel in [*docs, *extra] if (root / rel).is_file() and not is_historical(rel)
+        )
+    )
+
+
+def pin_files(root: Path) -> list[str]:
+    """Only structured launchers where a committed literal is unavoidable.
+
+    Prose pins are generated regions from pin_documents(), never an in-place corpus.
+    """
+    return [rel for rel in manifest_paths(root) if has_install_pin(read_text(root / rel))]
 
 
 # ----------------------------------------------------------- holders outside the render
@@ -420,7 +439,12 @@ def version_lines(text: str, version: str) -> list[tuple[int, str]]:
 
 def rendered_files(root: Path) -> set[str]:
     """Every file a run writes a version into: the version fields and the pin corpus."""
-    return {field.path for field in VERSION_FIELDS} | {FORMULA} | set(pin_files(root))
+    return (
+        {field.path for field in VERSION_FIELDS}
+        | {FORMULA}
+        | set(pin_files(root))
+        | set(pin_documents(root))
+    )
 
 
 def _is_tool_state(directory: Path) -> bool:
@@ -482,15 +506,50 @@ def _scanned_files(root: Path):
             yield rel, path
 
 
-def unrendered_holders(root: Path, versions: set[str]) -> list[str]:
+def _pin_rendered(rel: str, line: str, version: str) -> bool:
+    """Every mention of ``version`` in ``line`` of ``rel`` is written by the render.
+
+    A pin file is rendered by pattern, so a mention of the release in prose that no pattern
+    reaches would go stale: it is a holder like any line outside the render. A line that
+    holds a patterned pin and also names the release in plain words is such a line, so the
+    test is that the rendered line no longer names ``version``. The one mention allowed to
+    remain is a version field's own (``describes X.Y.Z source``): it is cut out, and anything
+    else on that line that still names ``version`` is a holder, as on any other line.
+    """
+    rest = render_doc_pins(line, "0.0.0" if version == "9.9.9" else "9.9.9")
+    for field in VERSION_FIELDS:
+        found = field.pattern.search(rest) if field.path == rel else None
+        if found is not None and found[2] == version:
+            rest = rest[: found.start(2)] + rest[found.end(2) :]
+    return not _token(version).search(rest)
+
+
+def pin_file_holders(root: Path, versions: set[str]) -> list[str]:
+    """``path:line: text`` for every line of a pin file that names one of ``versions`` and
+    that neither a pin pattern nor a version field writes."""
+    excused = not_holders(root)
+    found: list[str] = []
+    for rel in [*pin_files(root), *pin_documents(root)]:
+        text = read_text(root / rel)
+        for version in sorted(versions - {v for (r, v) in excused if r == rel}):
+            found += [
+                f"{rel}:{n}: {line.strip()}"
+                for n, line in version_lines(text, version)
+                if not _pin_rendered(rel, line, version)
+            ]
+    return found
+
+
+def unrendered_holders(root: Path, versions: set[str], *, pin_files_too: bool = True) -> list[str]:
     """``path:line: text`` for every line outside the render that names one of ``versions``.
 
     Historical documents and lines, generated records and ``not_holders()`` excuses are
-    skipped; whatever is left would go stale at the next release.
+    skipped; whatever is left would go stale at the next release. A pin file is rendered by
+    pattern, so with ``pin_files_too`` a line in one that no pattern or field reaches counts.
     """
     skip = rendered_files(root) | set(GENERATED_RECORDS) | {NOT_HOLDERS_FILE}
     excused = not_holders(root)
-    found: list[str] = []
+    found: list[str] = pin_file_holders(root, versions) if pin_files_too else []
     for rel, path in _scanned_files(root):
         if rel in skip or is_historical(rel):
             continue
@@ -524,34 +583,89 @@ def published_version(root: Path) -> str | None:
     if not path.is_file():
         return None
     text = read_text(path).strip()
-    parse_version(text)
-    return text
+    recorded = parse_version(text)
+    # The dating commit may record the next version before publication. An undated
+    # section cannot establish that a package is released; use the dated baseline.
+    changelog = root / "CHANGELOG.md"
+    if not changelog.is_file():
+        raise PrepareError("cannot establish published baseline: CHANGELOG.md is missing")
+    dated = re.findall(
+        r"^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}\s*$",
+        read_text(changelog),
+        re.M,
+    )
+    eligible = [value for value in dated if parse_version(value) <= recorded]
+    if not eligible:
+        raise PrepareError(
+            "cannot establish published baseline: no dated release at or below record"
+        )
+    return max(eligible, key=parse_version)
 
 
-def _sub_pin_line(line: str, old: str, new: str) -> str:
-    pattern = re.compile(r"(?<![\w.])(v?)" + re.escape(old) + r"(?![\w.]*\d)")
-    return pattern.sub(lambda m: m[1] + new, line)
+def _pin_renderer():
+    """scripts/gen_catalog_figures.py, loaded by path: it owns the install-pin patterns."""
+    import hashlib
+    import importlib.util
+
+    path = Path(__file__).resolve().with_name("gen_catalog_figures.py")
+    name = "gen_catalog_figures_pins_" + hashlib.sha256(str(path).encode()).hexdigest()
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, path)
+        if spec is None or spec.loader is None:
+            raise RuntimeError("scripts/gen_catalog_figures.py is missing")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            sys.modules.pop(name, None)
+            raise
+    return sys.modules[name]
 
 
-def render_pins(text: str, rel: str, old: str, new: str) -> str:
-    """Move every current mention of ``old`` in ``text`` to ``new``, line by line.
+def render_doc_pins(text: str, version: str) -> str:
+    """Every install pin in ``text`` set to ``version``, line by line.
 
-    Historical lines keep their version; JSON ``"version"`` lines are version fields,
-    rendered separately.
+    The one renderer for every pin: ``gen_catalog_figures.render_install_versions`` (package
+    pins, image tags, bundle links, the encoded install badges and the pins in prose), also
+    what ``scripts/regen_docs.py`` runs. A line that says it is historical keeps its version;
+    JSON ``"version"`` fields are version fields, which the patterns never touch.
     """
-    if old == new:
-        return text
-    out = []
-    for line in text.splitlines(keepends=True):
-        if (
-            HISTORICAL.search(line)
-            or "clientInfo" in line
-            or (rel.endswith(".json") and _VERSION_FIELD_LINE.match(line))
-        ):
-            out.append(line)
+    render = _pin_renderer().render_install_versions
+    return "".join(
+        line if HISTORICAL.search(line) or "clientInfo" in line else render(line, version)
+        for line in text.splitlines(keepends=True)
+    )
+
+
+def has_install_pin(text: str) -> bool:
+    """Detect pins even when their value equals one of the probe versions."""
+    return any(render_doc_pins(text, probe) != text for probe in ("0.0.0", "9.9.9"))
+
+
+def render_marked_doc_pins(text: str, version: str, where: str) -> str:
+    """Render pins only inside intact generator markers; refuse unmarked pin lines."""
+    output: list[str] = []
+    inside = False
+    for number, line in enumerate(text.splitlines(keepends=True), 1):
+        if re.match(r"^\s*<!-- BEGIN GENERATED: [a-z0-9-]+ -->\s*$", line):
+            if inside:
+                raise PrepareError(f"{where}:{number}: nested generated marker")
+            inside = True
+            output.append(line)
+        elif re.match(r"^\s*<!-- END GENERATED -->\s*$", line):
+            if not inside:
+                raise PrepareError(f"{where}:{number}: unmatched generated marker")
+            inside = False
+            output.append(line)
         else:
-            out.append(_sub_pin_line(line, old, new))
-    return "".join(out)
+            rendered = render_doc_pins(line, version)
+            if not inside and has_install_pin(line):
+                raise PrepareError(f"{where}:{number}: install pin outside a generated marker")
+            output.append(rendered if inside else line)
+    if inside:
+        raise PrepareError(f"{where}: unclosed generated marker")
+    return "".join(output)
 
 
 @dataclass
@@ -669,9 +783,10 @@ def plan(
         raise PrepareError("release identity disagrees: " + "; ".join(problems))
 
     before = current_version(root)
-    recorded = published_version(root)
-    pinned_before = recorded or before
-    if strays := unrendered_holders(root, {before, pinned_before}):
+    recorded_path = root / PUBLISHED_FILE
+    recorded = read_text(recorded_path).strip() if recorded_path.is_file() else None
+    pinned_before = published_version(root) or before
+    if strays := unrendered_holders(root, {before, pinned_before}, pin_files_too=False):
         raise PrepareError(
             f"{len(strays)} line(s) name the release outside the rendered files and would go "
             "stale: read the version at generate time, add a VERSION_FIELDS entry, or mark the "
@@ -708,10 +823,18 @@ def plan(
     if archive_sha256 is None and url_changed:
         notes.append(f"{FORMULA}: archive url moved to v{version}; sha256 reset to the placeholder")
 
+    if strays := pin_file_holders(root, {before, pinned_before}):
+        raise PrepareError(
+            f"{len(strays)} line(s) of the pin files name the release where no pin pattern or "
+            "version field writes it and would go stale: use a pattern the renderer knows, or "
+            "mark the line docs-currency: historical: " + "; ".join(strays[:20])
+        )
     for rel in pin_files(root):
-        texts[rel] = render_pins(read(rel), rel, pinned_before, pinned_after)
+        texts[rel] = render_doc_pins(read(rel), pinned_after)
+    for rel in pin_documents(root):
+        texts[rel] = render_marked_doc_pins(read(rel), pinned_after, rel)
 
-    if recorded != pinned_after:
+    if (published or recorded is None) and recorded != pinned_after:
         path = root / PUBLISHED_FILE
         originals[PUBLISHED_FILE] = read_text(path) if path.is_file() else ""
         texts[PUBLISHED_FILE] = f"{pinned_after}\n"

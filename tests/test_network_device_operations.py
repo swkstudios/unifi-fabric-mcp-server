@@ -1,4 +1,4 @@
-"""Network device operations (GS3 lane N03).
+"""Network device operations.
 
 Every tool is exercised against the real ``UniFiClient`` with only the HTTP transport
 mocked: routes, bodies and query parameters sent, verbatim pass-through, device
@@ -23,12 +23,14 @@ import httpx
 import pytest
 from fastmcp import FastMCP
 
+from tests._family_steps import register_module
 from tests.conftest import MULTIKEY_HOSTS_BY_LABEL
 from unifi_fabric import refusals, route_secrets, server
 from unifi_fabric._read_only_audit import classify_tool_verbs
 from unifi_fabric.client import ClassicApiError, RateLimitError, UniFiClient, _key_fingerprint
 from unifi_fabric.config import APIKeyConfig, Settings
 from unifi_fabric.families.network import network_device_operations as ndo
+from unifi_fabric.families.network import registrar as network_registrar
 from unifi_fabric.redaction import REDACTION_MASK
 
 HOST = "console-n03"
@@ -682,7 +684,7 @@ async def test_multikey_beta_owned_host_rides_the_beta_key(
 
 def _registered() -> dict[str, Any]:
     mcp = FastMCP("n03-test")
-    ndo.register(mcp, lambda: (None, None))
+    network_registrar.register_17(mcp, lambda: (None, None))
     res = mcp.list_tools()
     tools = asyncio.run(res) if inspect.isawaitable(res) else res
     return {t.name: t for t in tools}
@@ -731,7 +733,7 @@ async def test_confirm_is_accepted_and_ignored():
     up = Upstream({("POST", DEVMGR): OK})
     c = client(up)
     mcp = FastMCP("n03-confirm")
-    ndo.register(mcp, lambda: (c, registry()))
+    network_registrar.register_17(mcp, lambda: (c, registry()))
     try:
         for confirm in (True, False):
             await mcp.call_tool(
@@ -811,7 +813,7 @@ async def test_legacy_reset_preserves_precedence_and_optional_body(kwargs):
     up = Upstream({("POST", route): response})
     c = client(up)
     mcp = FastMCP("legacy-reset")
-    ndo.register(mcp, lambda: (c, registry()))
+    network_registrar.register_17(mcp, lambda: (c, registry()))
     tool = await mcp.get_tool("reset_switch_port")
     try:
         assert await tool.fn(HOST, SITE, **kwargs) == response
@@ -827,7 +829,7 @@ async def test_legacy_reset_preserves_object_body(selector):
     up = Upstream({("POST", f"{V2S}/ports/{SWITCH_MAC}/reset"): {}})
     c = client(up)
     mcp = FastMCP("legacy-reset")
-    ndo.register(mcp, lambda: (c, registry()))
+    network_registrar.register_17(mcp, lambda: (c, registry()))
     tool = await mcp.get_tool("reset_switch_port")
     try:
         await tool.fn(HOST, SITE, body={"port_idx": 3}, **selector)
@@ -846,7 +848,6 @@ async def test_read_post_and_mixed_tools_hidden_by_both_write_policies(monkeypat
     )
 
     names = {
-        "get_system_log",
         "query_power_supervisor_logs",
         "query_switch_mac_tables",
         "query_port_system_logs",
@@ -864,7 +865,7 @@ async def test_read_post_and_mixed_tools_hidden_by_both_write_policies(monkeypat
             client_records,
             network_proav_sandbox,
         ):
-            module.register(app, lambda: (None, None))
+            register_module(app, module, lambda: (None, None))
         return app
 
     app = app_with_tools()
@@ -879,9 +880,6 @@ async def test_read_post_and_mixed_tools_hidden_by_both_write_policies(monkeypat
 @pytest.mark.parametrize(
     "module_name,tool_name",
     [
-        ("system_log", "get_system_log"),
-        ("system_log", "list_network_events"),
-        ("system_log", "list_ips_events"),
         ("network_switching_power", "query_power_supervisor_logs"),
         ("network_switching_power", "query_switch_mac_tables"),
         ("network_switching_power", "query_port_system_logs"),
@@ -894,7 +892,7 @@ async def test_read_post_description_explains_area_opt_out(module_name, tool_nam
 
     module = import_module(tool_module_name(module_name))
     app = FastMCP("read-post-guidance")
-    module.register(app, lambda: (None, None))
+    register_module(app, module, lambda: (None, None))
     tool = await app.get_tool(tool_name)
     assert "family:network=deny" in tool.description
     assert "UNIFI_WRITE_POLICY" in tool.description
@@ -915,7 +913,7 @@ async def test_mixed_action_description_explains_whole_tool_filter(module_name, 
 
     module = import_module(tool_module_name(module_name))
     app = FastMCP("mixed-action-guidance")
-    module.register(app, lambda: (None, None))
+    register_module(app, module, lambda: (None, None))
     tool = await app.get_tool(tool_name)
     assert "whole tool" in tool.description
     assert "UNIFI_WRITE_POLICY" in tool.description
@@ -940,3 +938,374 @@ async def test_adoption_404_preserves_error_and_explains_pending_state():
     assert "pending device not found" in str(caught.value)
     assert "pending adoption" in str(caught.value)
     assert len(up.seen) == 1
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "down",
+        "contradictory-ack",
+        "unrecognized-ack",
+        "occupied",
+        "partial",
+        "nested-pagination",
+        "nested-offset",
+        "wrong-scope",
+        "legacy",
+    ],
+)
+async def test_served_reset_port_precondition_binds_to_the_fresh_classic_read(case):
+    from unifi_fabric.macs import normalize_mac
+    from unifi_fabric.shared_shapes._switch_port_precondition import SwitchPortPrecondition
+
+    route = f"{V2S}/ports/{SWITCH_MAC}/reset"
+    record = {**DEVICES["data"][0], "port_table": [{"port_idx": 5, "up": case == "occupied"}]}
+    devices = {"meta": {"rc": "ok"}, "data": [record], "incomplete": case == "partial"}
+    if case == "nested-pagination":
+        devices["meta"]["pagination"] = {"nextCursor": "fixture-next-page"}
+    if case == "nested-offset":
+        devices["meta"]["pagination"] = {"nextOffset": 1}
+    payload = {
+        "contradictory-ack": {**OK, "errors": [{"message": "rejected"}]},
+        "unrecognized-ack": {"sent": False},
+    }.get(case, OK)
+    up = Upstream({("POST", route): payload}, devices=devices)
+    c = client(up)
+    mcp = FastMCP("guarded-reset")
+    network_registrar.register_17(mcp, lambda: (c, registry()))
+    tool = await mcp.get_tool("reset_switch_port")
+    condition = SwitchPortPrecondition(
+        console_id=HOST,
+        site_slug="other" if case == "wrong-scope" else SLUG,
+        switch_id=SWITCH_ID,
+        mac=normalize_mac(SWITCH_MAC),
+        port_idx=5,
+    )
+    args = {"device": SWITCH_MAC, "ports": [{"port_idx": 5}], "precondition": condition}
+    try:
+        if case in {"down", "contradictory-ack", "unrecognized-ack"}:
+            assert await tool.fn(HOST, SITE, **args) == {
+                **payload,
+                "_resetAccepted": case == "down",
+            }
+            assert [request.method for request in up.seen] == ["GET", "GET", "POST"]
+            assert body_of(up.writes()[0]) == [{"port_idx": 5}]
+        else:
+            if case == "legacy":
+                args["body"] = {"port_idx": 9}
+            with pytest.raises(ValueError, match="Switch port precondition failed before send"):
+                await tool.fn(HOST, SITE, **args)
+            assert up.writes() == []
+    finally:
+        await c.close()
+
+
+def _raise_on_request(exc_type: type[httpx.HTTPError], message: str) -> Any:
+    def _handler(req: httpx.Request) -> httpx.Response:
+        raise exc_type(message, request=req)
+
+    return _handler
+
+
+def _reset_tool_result_text(result: Any) -> str:
+    return "\n".join(getattr(block, "text", str(block)) for block in result.content)
+
+
+def _install_reset_mcp(
+    monkeypatch,
+    up: Upstream,
+    *,
+    read_only: bool = False,
+) -> UniFiClient:
+    c = client(up)
+    r = registry()
+    monkeypatch.setattr(server, "_client", c)
+    monkeypatch.setattr(server, "_registry", r)
+    if read_only:
+        monkeypatch.setenv("UNIFI_WRITE_POLICY", "deny")
+    return c
+
+
+@pytest.mark.parametrize(
+    ("case", "expected_message"),
+    [
+        ("console_changed", "console or site changed"),
+        ("site_changed", "console or site changed"),
+        ("selector_not_mac", "device selector does not identify the admitted MAC"),
+        ("selector_wrong_mac", "device selector does not identify the admitted MAC"),
+        ("request_wrong_port", "reset request differs from the admitted port"),
+        ("request_unit_id", "reset request differs from the admitted port"),
+        ("request_multiple_ports", "reset request differs from the admitted port"),
+        ("legacy_body", "reset requires device and ports"),
+        ("legacy_port_id", "reset requires device and ports"),
+        ("incomplete_read", "incomplete switch read"),
+        ("nested_pagination", "incomplete switch read"),
+        ("switch_missing", "switch identity is ambiguous or missing"),
+        ("switch_ambiguous", "switch identity is ambiguous or missing"),
+        ("switch_id_changed", "switch identity changed"),
+        ("switch_mac_changed", "switch identity changed"),
+        ("port_occupied", "port is missing, occupied or its state is unproven"),
+        ("port_missing_from_table", "port is missing, occupied or its state is unproven"),
+        ("port_state_unproven", "port is missing, occupied or its state is unproven"),
+    ],
+)
+async def test_reset_switch_port_precondition_mismatches_refuse_unsent(
+    monkeypatch, case: str, expected_message: str
+):
+    from unifi_fabric.client import UNSENT_META_KEY, WriteNotSentError
+    from unifi_fabric.macs import normalize_mac
+    from unifi_fabric.shared_shapes._switch_port_precondition import (
+        REFUSAL,
+        SwitchPortPrecondition,
+    )
+
+    def build_upstream() -> Upstream:
+        port_table: list[dict[str, Any]] = [{"port_idx": 5, "up": False}]
+        if case == "port_occupied":
+            port_table = [{"port_idx": 5, "up": True}]
+        elif case == "port_missing_from_table":
+            port_table = [{"port_idx": 6, "up": False}]
+        elif case == "port_state_unproven":
+            port_table = [{"port_idx": 5, "up": None}]
+        record = {**DEVICES["data"][0], "port_table": port_table}
+        rows: list[dict[str, Any]] = [record]
+        if case == "switch_missing":
+            rows = []
+        elif case == "switch_ambiguous":
+            other = {**record, "_id": "f" * 24, "mac": record["mac"]}
+            first = {**record, "mac": "aa:bb:cc:dd:ee:01"}
+            rows = [first, other]
+        elif case == "switch_id_changed":
+            rows = [{**record, "_id": "f" * 24}]
+        elif case == "switch_mac_changed":
+            rows = [{**record, "mac": "aa:bb:cc:dd:ee:01"}]
+        devices: dict[str, Any] = {"meta": {"rc": "ok"}, "data": rows}
+        if case == "incomplete_read":
+            devices["incomplete"] = True
+        elif case == "nested_pagination":
+            devices["meta"] = {"rc": "ok", "pagination": {"nextCursor": "fixture-next"}}
+        return Upstream({("POST", f"{V2S}/ports/{SWITCH_MAC}/reset"): OK}, devices=devices)
+
+    precond_kwargs: dict[str, Any] = {
+        "console_id": HOST,
+        "site_slug": SLUG,
+        "switch_id": SWITCH_ID,
+        "mac": normalize_mac(SWITCH_MAC),
+        "port_idx": 5,
+    }
+    device: str | None = SWITCH_MAC
+    ports: list[dict[str, Any]] | None = [{"port_idx": 5}]
+    extra: dict[str, Any] = {}
+
+    if case == "console_changed":
+        precond_kwargs["console_id"] = "other-console"
+    elif case == "site_changed":
+        precond_kwargs["site_slug"] = "other-site"
+    elif case == "selector_not_mac":
+        device = SWITCH_ID
+    elif case == "selector_wrong_mac":
+        device = "aa:bb:cc:dd:ee:ff"
+    elif case == "request_wrong_port":
+        ports = [{"port_idx": 6}]
+    elif case == "request_unit_id":
+        ports = [{"port_idx": 5, "unit_id": 1}]
+    elif case == "request_multiple_ports":
+        ports = [{"port_idx": 5}, {"port_idx": 6}]
+    elif case == "legacy_body":
+        extra["body"] = {"port_idx": 5}
+    elif case == "legacy_port_id":
+        extra["port_id"] = SWITCH_MAC
+
+    condition = SwitchPortPrecondition(**precond_kwargs)
+
+    # 1) Registered tool function raises WriteNotSentError and sends no POST.
+    up_direct = build_upstream()
+    c_direct = client(up_direct)
+    mcp = FastMCP("guarded-reset-direct")
+    network_registrar.register_17(mcp, lambda: (c_direct, registry()))
+    tool = await mcp.get_tool("reset_switch_port")
+    try:
+        with pytest.raises(WriteNotSentError) as caught:
+            await tool.fn(
+                HOST,
+                SITE,
+                device=device,
+                ports=ports,
+                precondition=condition,
+                **extra,
+            )
+        assert REFUSAL in str(caught.value)
+        assert expected_message in str(caught.value)
+        assert up_direct.writes() == []
+    finally:
+        await c_direct.close()
+
+    # 2) Full MCP server call returns a typed unsent ToolResult and sends no POST.
+    up_mcp = build_upstream()
+    c_mcp = _install_reset_mcp(monkeypatch, up_mcp)
+    try:
+        mcp_args: dict[str, Any] = {
+            "host": HOST,
+            "site": SITE,
+            "device": device,
+            "ports": ports,
+            "precondition": condition.model_dump(exclude_none=True),
+            **extra,
+        }
+        result = await server.mcp.call_tool("reset_switch_port", mcp_args)
+        assert result.is_error is True
+        assert result.meta == {UNSENT_META_KEY: "unsent"}
+        text = _reset_tool_result_text(result)
+        assert REFUSAL in text
+        assert expected_message in text
+        assert up_mcp.writes() == []
+    finally:
+        await c_mcp.close()
+
+
+@pytest.mark.parametrize(
+    ("case", "expect_write_denied"),
+    [
+        ("read_only_policy", True),
+        ("lookup_transport_error", False),
+        ("pre_send_connection_error", False),
+    ],
+)
+async def test_reset_switch_port_precondition_wraps_pre_post_exceptions_as_unsent(
+    monkeypatch, case: str, expect_write_denied: bool
+):
+    from fastmcp.exceptions import ToolError
+
+    from unifi_fabric.client import UNSENT_META_KEY, UniFiConnectionError, WriteNotSentError
+    from unifi_fabric.macs import normalize_mac
+    from unifi_fabric.read_only import is_write_denied
+    from unifi_fabric.shared_shapes._switch_port_precondition import SwitchPortPrecondition
+
+    record = {**DEVICES["data"][0], "port_table": [{"port_idx": 5, "up": False}]}
+    devices = {"meta": {"rc": "ok"}, "data": [record]}
+    condition = SwitchPortPrecondition(
+        console_id=HOST,
+        site_slug=SLUG,
+        switch_id=SWITCH_ID,
+        mac=normalize_mac(SWITCH_MAC),
+        port_idx=5,
+    )
+
+    def make_env():
+        routes: dict[tuple[str, str], Any] = {("POST", f"{V2S}/ports/{SWITCH_MAC}/reset"): OK}
+        if case == "lookup_transport_error":
+            routes[("GET", STAT_DEVICE)] = _raise_on_request(
+                httpx.ConnectError, "lookup failed before POST"
+            )
+        up = Upstream(routes, devices=devices)
+        c = _install_reset_mcp(monkeypatch, up, read_only=case == "read_only_policy")
+        if case == "pre_send_connection_error":
+            real_request = c.request
+
+            async def fail_post_before_wire(method: str, *args: Any, **kwargs: Any) -> Any:
+                if method == "POST":
+                    raise UniFiConnectionError("blocked before wire", request_sent=False)
+                return await real_request(method, *args, **kwargs)
+
+            monkeypatch.setattr(c, "request", fail_post_before_wire)
+        return up, c
+
+    # 1) Direct handler wraps pre-POST exceptions into WriteNotSentError and preserves write_denied.
+    up_direct, c_direct = make_env()
+    try:
+        with pytest.raises(WriteNotSentError) as caught:
+            await ndo.reset_switch_port(
+                c_direct,
+                registry(),
+                HOST,
+                SITE,
+                SWITCH_MAC,
+                [{"port_idx": 5}],
+                resolve_device=False,
+                precondition=condition,
+            )
+        assert is_write_denied(caught.value) is expect_write_denied
+        assert up_direct.writes() == []
+    finally:
+        await c_direct.close()
+
+    # 2) MCP tool call enforces write_denied policy or returns a typed unsent ToolResult.
+    up_mcp, c_mcp = make_env()
+    mcp_args = {
+        "host": HOST,
+        "site": SITE,
+        "device": SWITCH_MAC,
+        "ports": [{"port_idx": 5}],
+        "precondition": condition.model_dump(exclude_none=True),
+    }
+    try:
+        if expect_write_denied:
+            with pytest.raises(ToolError, match="write_denied"):
+                await server.mcp.call_tool("reset_switch_port", mcp_args)
+        else:
+            result = await server.mcp.call_tool("reset_switch_port", mcp_args)
+            assert result.is_error is True
+            assert result.meta == {UNSENT_META_KEY: "unsent"}
+        assert up_mcp.writes() == []
+    finally:
+        await c_mcp.close()
+
+
+@pytest.mark.parametrize("via_mcp", [False, True])
+@pytest.mark.parametrize("case", ["post_http_500", "post_read_timeout"])
+async def test_reset_switch_port_precondition_does_not_convert_post_send_failures_to_unsent(
+    monkeypatch, case: str, via_mcp: bool
+):
+    from fastmcp.exceptions import ToolError
+
+    from unifi_fabric.client import UniFiConnectionError, UniFiHTTPError, WriteNotSentError
+    from unifi_fabric.macs import normalize_mac
+    from unifi_fabric.shared_shapes._switch_port_precondition import SwitchPortPrecondition
+
+    record = {**DEVICES["data"][0], "port_table": [{"port_idx": 5, "up": False}]}
+    devices = {"meta": {"rc": "ok"}, "data": [record]}
+    condition = SwitchPortPrecondition(
+        console_id=HOST,
+        site_slug=SLUG,
+        switch_id=SWITCH_ID,
+        mac=normalize_mac(SWITCH_MAC),
+        port_idx=5,
+    )
+    route = ("POST", f"{V2S}/ports/{SWITCH_MAC}/reset")
+    post_outcome: Any = (
+        httpx.Response(500, json={"error": "upstream failure"})
+        if case == "post_http_500"
+        else _raise_on_request(httpx.ReadTimeout, "timed out after POST sent")
+    )
+    up = Upstream({route: post_outcome}, devices=devices)
+    c = _install_reset_mcp(monkeypatch, up)
+    expected_exc = UniFiHTTPError if case == "post_http_500" else UniFiConnectionError
+    try:
+        if via_mcp:
+            with pytest.raises(ToolError):
+                await server.mcp.call_tool(
+                    "reset_switch_port",
+                    {
+                        "host": HOST,
+                        "site": SITE,
+                        "device": SWITCH_MAC,
+                        "ports": [{"port_idx": 5}],
+                        "precondition": condition.model_dump(exclude_none=True),
+                    },
+                )
+        else:
+            with pytest.raises(expected_exc) as caught:
+                await ndo.reset_switch_port(
+                    c,
+                    registry(),
+                    HOST,
+                    SITE,
+                    SWITCH_MAC,
+                    [{"port_idx": 5}],
+                    resolve_device=False,
+                    precondition=condition,
+                )
+            assert not isinstance(caught.value, WriteNotSentError)
+        assert len(up.writes()) == 1
+    finally:
+        await c.close()

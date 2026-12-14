@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.test_network_clients_guests import DHCP_OPTION, TIMELINE
+
 ROOT = Path(__file__).resolve().parent.parent
 RUNNER = ROOT / "scripts" / "run_tool_usage_examples.py"
 
@@ -41,7 +43,7 @@ def _run_all(runner, examples):
 
 def test_tool_usage_examples_all_pass_against_mock(runner):
     examples = runner.parse_examples(runner.DOC.read_text())
-    assert len(examples) == 38, "docs/TOOL-USAGE.md now holds a different number of examples"
+    assert len(examples) == 47, "docs/TOOL-USAGE.md now holds a different number of examples"
     records = _run_all(runner, examples)
     assert [r["example_id"] for r in records] == list(range(1, len(examples) + 1))
     assert {r["tool"] for r in records} == {e["tool"] for e in examples}
@@ -62,7 +64,7 @@ def test_runner_report_and_exit_status(tmp_path):
     )
     assert done.returncode == 0, done.stdout + done.stderr
     records = json.loads(report.read_text())
-    assert len(records) == 38
+    assert len(records) == 47
     assert set(records[0]) >= {
         "example_id",
         "doc_line",
@@ -174,3 +176,24 @@ def test_mock_site_client_counts_match_served_clients():
         assert counts["wifiClient"] == sum(not c["is_wired"] for c in clients)
         assert counts["wiredClient"] == sum(c["is_wired"] for c in clients)
         assert counts["guestClient"] == sum(c["is_guest"] for c in clients)
+
+
+def test_mock_timeline_and_dhcp_option_match_live_shapes(runner):
+    mock = runner.mock_api
+    model = mock.build(json.loads(mock.FIXTURES.read_text()))
+    console = next(iter(model["consoles"].values()))
+    timeline_path = (
+        "network/v2/api/site/default/observability/client/aa%3Abb%3Acc%3Add%3Aee%3Aff/timeline"
+    )
+    status, timeline = mock.console_route(console, timeline_path)
+    assert status == 200
+    assert type(timeline) is type(TIMELINE)
+    assert timeline and set(timeline[0]) == set(TIMELINE[0])
+
+    status, options = mock.console_route(console, "network/api/s/default/rest/dhcpoption")
+    expected = {"meta": {"rc": "ok"}, "data": [DHCP_OPTION]}
+    assert status == 200
+    assert type(options) is type(expected)
+    assert set(options) == set(expected)
+    assert type(options["data"]) is type(expected["data"])
+    assert options["data"] and set(options["data"][0]) == set(DHCP_OPTION)

@@ -506,7 +506,8 @@ def _control_cases() -> list[Any]:
 @lazy_parametrize(("tool", "arg", "value"), _control_cases)
 async def test_smallest_meaningful_pagination_value_reaches_the_route(tool, arg, value):
     message, up = await _call(tool, {**(await _base(tool)), arg: value})
-    assert message is None or not message.split(": ")[-1].startswith(f"{arg} "), message
+    # The smallest valid value is accepted: the call completes with no refusal at all.
+    assert message is None, message
     # A console or site listing tool's own route is the enumeration endpoint.
     primary = {"list_hosts", "list_sites", "list_local_sites", "list_all_sites_aggregated"}
     assert any(tool in primary or not served.resolution for served in up.served), (

@@ -14,8 +14,11 @@ What is replaced, in every record field, in the JSON and text formats and on eve
   the value of a MAC-named field (``mac``, ``clientMac``, ``sta_mac`` ...). Every form of
   one address gives the same token.
 * **User identifiers**: the value of a user-named field (``user``, ``user_id``,
-  ``username``, ``admin_id``, ``email`` ...) and the path segment after ``user``,
-  ``users``, ``admin`` or ``admins`` when it is an identifier (contains a digit or ``@``).
+  ``username``, ``admin_id``, ``email`` ...): a string or an integer, and every string
+  and integer inside a list or an object held there (a debug-level record carries the
+  call's arguments and body, where such a field may hold several addresses or a whole
+  user object). Also the path segment after ``user``, ``users``, ``admin`` or ``admins``
+  when it is an identifier (contains a digit or ``@``).
 
 Free-text fields (``reason``, ``message``) are covered for MAC shapes only; a user
 identifier in prose has no reliable shape. The HMAC input is domain-separated
@@ -116,7 +119,7 @@ class IdentifierHasher:
     # -- structured values
     def value(self, obj: Any, depth: int = 0) -> Any:
         if depth > _MAX_DEPTH:
-            return obj
+            return self.token("user", repr(obj))
         if isinstance(obj, str):
             return self.text(obj)
         if isinstance(obj, list):
@@ -129,12 +132,59 @@ class IdentifierHasher:
             return out
         return obj
 
+    def _user_value(self, value: Any, depth: int) -> Any:
+        """The value of a user-named field with every identifier in it replaced.
+
+        A string or an integer is one identifier. A list or an object is walked: every
+        string and integer in it is one too, at any depth, except under a MAC-named key,
+        which keeps its MAC token. A flag, null, a float and the empty string identify
+        nobody and are kept. A value nested deeper than the walk goes is replaced whole by
+        one token, never written in clear.
+        """
+        if isinstance(value, str):
+            return self.token("user", value) if value else value
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, int):
+            return self.token("user", str(value))
+        if not isinstance(value, list | dict):
+            return value
+        if depth > _MAX_DEPTH:
+            return self.token("user", repr(value))
+        if isinstance(value, list):
+            return [self._user_value(item, depth + 1) for item in value]
+        out: dict[Any, Any] = {}
+        for k, v in value.items():
+            if isinstance(k, str):
+                normalized = k.replace("%3A", ":").replace("%3a", ":")
+                name = self.mac_token(k) if is_mac(normalized) else self.token("user", k)
+            elif isinstance(k, int) and not isinstance(k, bool):
+                name = self.token("user", str(k))
+            else:
+                name = k
+            out[name] = (
+                self._user_mac_value(v, depth + 1)
+                if _mac_key(str(k))
+                else self._user_value(v, depth + 1)
+            )
+        return out
+
+    def _user_mac_value(self, value: Any, depth: int) -> Any:
+        """Preserve MAC correlation without dropping the enclosing user context."""
+        if depth > _MAX_DEPTH:
+            return self.token("user", repr(value))
+        if isinstance(value, str):
+            normalized = value.replace("%3A", ":").replace("%3a", ":")
+            if is_mac(normalized):
+                return self.mac_token(value)
+            return self._user_value(value, depth)
+        if isinstance(value, list):
+            return [self._user_mac_value(item, depth + 1) for item in value]
+        return self._user_value(value, depth)
+
     def _field(self, key: str, value: Any, depth: int) -> Any:
         if _norm_key(key) in USER_KEYS:
-            if isinstance(value, str) and value:
-                return self.token("user", value)
-            if isinstance(value, int) and not isinstance(value, bool):
-                return self.token("user", str(value))
+            return self._user_value(value, depth)
         if _mac_key(key):
             if isinstance(value, str):
                 return self._mac_value(value)

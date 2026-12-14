@@ -142,10 +142,10 @@ def test_changed_default_names_the_variable_and_both_values():
         ),
     )
     default = next(s for s in found.symbols if s.kind == "default")
-    assert default.name == "UNIFI_PAGE_SIZE"
+    assert default.name == "PAGE_SIZE"
     assert {"100", "250"} <= set(default.needs_any)
-    assert "env:UNIFI_PAGE_SIZE" in labels(found)
-    assert "env:UNIFI_LOG_LEVEL" not in labels(found)  # unchanged default
+    assert "env:PAGE_SIZE" in labels(found)
+    assert "env:LOG_LEVEL" not in labels(found)  # unchanged default
 
 
 def test_env_vars_come_from_code_lines_in_source_only():

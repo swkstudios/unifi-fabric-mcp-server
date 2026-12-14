@@ -143,7 +143,12 @@ def test_the_real_readme_has_every_registered_block_intact() -> None:
     assert registry.problems("README.md", text) == []
     for name in README_BLOCKS:
         assert text.count(f"<!-- BEGIN GENERATED: {name} -->") == 1, name
-    assert set(OWNED) == {"catalog-headline", "how-it-works-catalog", "verification-status"}
+    assert set(OWNED) == {
+        "catalog-headline",
+        "how-it-works-catalog",
+        "verification-status",
+        *figures.install_pin_blocks(text, figures.PUBLISHED_VERSION),
+    }
 
 
 # --- gen_reference_blocks ----------------------------------------------------------------

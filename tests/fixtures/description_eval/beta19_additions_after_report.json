@@ -1,0 +1,372 @@
+{
+  "rows": [
+    {
+      "id": "added001",
+      "mode": "full",
+      "expected_tool": "arm_external_arm_profile",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "arm_external_arm_profile",
+        "arm_external_arm_profile",
+        "arm_external_arm_profile"
+      ],
+      "after_tool": 2,
+      "after_args": 2,
+      "after_chose": [
+        "arm_external_arm_profile",
+        "arm_external_arm_profile",
+        "disarm_external_arm_profile"
+      ]
+    },
+    {
+      "id": "added002",
+      "mode": "full",
+      "expected_tool": "create_external_arm_profile",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "create_external_arm_profile",
+        "create_external_arm_profile",
+        "create_external_arm_profile"
+      ],
+      "after_tool": 3,
+      "after_args": 3,
+      "after_chose": [
+        "create_external_arm_profile",
+        "create_external_arm_profile",
+        "create_external_arm_profile"
+      ]
+    },
+    {
+      "id": "added003",
+      "mode": "full",
+      "expected_tool": "create_port_automation",
+      "before_tool": 3,
+      "before_args": 0,
+      "before_chose": [
+        "create_port_automation",
+        "create_port_automation",
+        "create_port_automation"
+      ],
+      "after_tool": 3,
+      "after_args": 0,
+      "after_chose": [
+        "create_port_automation",
+        "create_port_automation",
+        "create_port_automation"
+      ]
+    },
+    {
+      "id": "added004",
+      "mode": "full",
+      "expected_tool": "delete_external_arm_profile",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "delete_external_arm_profile",
+        "delete_external_arm_profile",
+        "delete_external_arm_profile"
+      ],
+      "after_tool": 3,
+      "after_args": 3,
+      "after_chose": [
+        "delete_external_arm_profile",
+        "delete_external_arm_profile",
+        "delete_external_arm_profile"
+      ]
+    },
+    {
+      "id": "added005",
+      "mode": "full",
+      "expected_tool": "delete_port_automation",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "delete_port_automation",
+        "delete_port_automation",
+        "delete_port_automation"
+      ],
+      "after_tool": 3,
+      "after_args": 3,
+      "after_chose": [
+        "delete_port_automation",
+        "delete_port_automation",
+        "delete_port_automation"
+      ]
+    },
+    {
+      "id": "added006",
+      "mode": "full",
+      "expected_tool": "diagnose_wifi",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "diagnose_wifi",
+        "diagnose_wifi",
+        "diagnose_wifi"
+      ],
+      "after_tool": 3,
+      "after_args": 3,
+      "after_chose": [
+        "diagnose_wifi",
+        "diagnose_wifi",
+        "diagnose_wifi"
+      ]
+    },
+    {
+      "id": "added007",
+      "mode": "full",
+      "expected_tool": "disarm_external_arm_profile",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "disarm_external_arm_profile",
+        "disarm_external_arm_profile",
+        "disarm_external_arm_profile"
+      ],
+      "after_tool": 3,
+      "after_args": 3,
+      "after_chose": [
+        "disarm_external_arm_profile",
+        "disarm_external_arm_profile",
+        "disarm_external_arm_profile"
+      ]
+    },
+    {
+      "id": "added008",
+      "mode": "full",
+      "expected_tool": "get_external_arm_profile",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "get_external_arm_profile",
+        "get_external_arm_profile",
+        "get_external_arm_profile"
+      ],
+      "after_tool": 3,
+      "after_args": 3,
+      "after_chose": [
+        "get_external_arm_profile",
+        "get_external_arm_profile",
+        "get_external_arm_profile"
+      ]
+    },
+    {
+      "id": "added009",
+      "mode": "full",
+      "expected_tool": "get_hotspot_guest_webhook_delivery",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "get_hotspot_guest_webhook_delivery",
+        "get_hotspot_guest_webhook_delivery",
+        "get_hotspot_guest_webhook_delivery"
+      ],
+      "after_tool": 3,
+      "after_args": 3,
+      "after_chose": [
+        "get_hotspot_guest_webhook_delivery",
+        "get_hotspot_guest_webhook_delivery",
+        "get_hotspot_guest_webhook_delivery"
+      ]
+    },
+    {
+      "id": "added010",
+      "mode": "full",
+      "expected_tool": "get_port_automation",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "get_port_automation",
+        "get_port_automation",
+        "get_port_automation"
+      ],
+      "after_tool": 3,
+      "after_args": 3,
+      "after_chose": [
+        "get_port_automation",
+        "get_port_automation",
+        "get_port_automation"
+      ]
+    },
+    {
+      "id": "added011",
+      "mode": "full",
+      "expected_tool": "list_external_arm_profiles",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "list_external_arm_profiles",
+        "list_external_arm_profiles",
+        "list_external_arm_profiles"
+      ],
+      "after_tool": 3,
+      "after_args": 3,
+      "after_chose": [
+        "list_external_arm_profiles",
+        "list_external_arm_profiles",
+        "list_external_arm_profiles"
+      ]
+    },
+    {
+      "id": "added012",
+      "mode": "full",
+      "expected_tool": "list_port_automations",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "list_port_automations",
+        "list_port_automations",
+        "list_port_automations"
+      ],
+      "after_tool": 3,
+      "after_args": 3,
+      "after_chose": [
+        "list_port_automations",
+        "list_port_automations",
+        "list_port_automations"
+      ]
+    },
+    {
+      "id": "added013",
+      "mode": "full",
+      "expected_tool": "stop_speaker_siren",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "stop_speaker_siren",
+        "stop_speaker_siren",
+        "stop_speaker_siren"
+      ],
+      "after_tool": 3,
+      "after_args": 3,
+      "after_chose": [
+        "stop_speaker_siren",
+        "stop_speaker_siren",
+        "stop_speaker_siren"
+      ]
+    },
+    {
+      "id": "added014",
+      "mode": "full",
+      "expected_tool": "update_external_arm_profile",
+      "before_tool": 3,
+      "before_args": 0,
+      "before_chose": [
+        "update_external_arm_profile",
+        "update_external_arm_profile",
+        "update_external_arm_profile"
+      ],
+      "after_tool": 3,
+      "after_args": 0,
+      "after_chose": [
+        "update_external_arm_profile",
+        "update_external_arm_profile",
+        "update_external_arm_profile"
+      ]
+    },
+    {
+      "id": "added015",
+      "mode": "full",
+      "expected_tool": "update_port_automation",
+      "before_tool": 3,
+      "before_args": 0,
+      "before_chose": [
+        "update_port_automation",
+        "update_port_automation",
+        "update_port_automation"
+      ],
+      "after_tool": 3,
+      "after_args": 0,
+      "after_chose": [
+        "update_port_automation",
+        "update_port_automation",
+        "update_port_automation"
+      ]
+    },
+    {
+      "id": "added016",
+      "mode": "full",
+      "expected_tool": "wake_client",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "wake_client",
+        "wake_client",
+        "wake_client"
+      ],
+      "after_tool": 3,
+      "after_args": 3,
+      "after_chose": [
+        "wake_client",
+        "wake_client",
+        "wake_client"
+      ]
+    },
+    {
+      "id": "added017",
+      "mode": "full",
+      "expected_tool": "create_stored_backup",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "create_stored_backup",
+        "create_stored_backup",
+        "create_stored_backup"
+      ],
+      "after_tool": 3,
+      "after_args": 3,
+      "after_chose": [
+        "create_stored_backup",
+        "create_stored_backup",
+        "create_stored_backup"
+      ]
+    }
+  ],
+  "selection_losses": [
+    {
+      "id": "added001",
+      "mode": "full",
+      "expected_tool": "arm_external_arm_profile",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "arm_external_arm_profile",
+        "arm_external_arm_profile",
+        "arm_external_arm_profile"
+      ],
+      "after_tool": 2,
+      "after_args": 2,
+      "after_chose": [
+        "arm_external_arm_profile",
+        "arm_external_arm_profile",
+        "disarm_external_arm_profile"
+      ]
+    }
+  ],
+  "argument_repeat_drops": [
+    {
+      "id": "added001",
+      "mode": "full",
+      "expected_tool": "arm_external_arm_profile",
+      "before_tool": 3,
+      "before_args": 3,
+      "before_chose": [
+        "arm_external_arm_profile",
+        "arm_external_arm_profile",
+        "arm_external_arm_profile"
+      ],
+      "after_tool": 2,
+      "after_args": 2,
+      "after_chose": [
+        "arm_external_arm_profile",
+        "arm_external_arm_profile",
+        "disarm_external_arm_profile"
+      ]
+    }
+  ],
+  "scope": "full mode; historical before and refreshed after use different protocol versions",
+  "before_protocol_sha256": "a0de4573bec3e702f0ad3b54df7dc0cb44266029c5922ab7a3b5360fd39a879b",
+  "after_protocol_sha256": "0d8bad74633a691c99f4752af8e9754a9b346981827ffb941e8b333b83f08dd8"
+}

@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._tracked_tree import copy_tracked_tree
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "prepare_release.py"
 
@@ -65,7 +67,7 @@ def test_pristine_copy_excludes_runtime_artifacts(tmp_path: Path) -> None:
         (source / name / "entry").write_text("runtime")
     (source / "tracked.txt").write_text("working tree change")
     copy = tmp_path / "copy"
-    shutil.copytree(source, copy, ignore=_IGNORE)
+    copy_tracked_tree(source, copy, ignore=_IGNORE)
     assert sorted(p.name for p in copy.iterdir()) == ["tracked.txt"]
     assert (copy / "tracked.txt").read_text() == "working tree change"
 
@@ -82,7 +84,7 @@ NEXT = _bump(CURRENT)
 @pytest.fixture(scope="module")
 def pristine(tmp_path_factory: pytest.TempPathFactory) -> Path:
     tree = tmp_path_factory.mktemp("pristine") / "tree"
-    shutil.copytree(ROOT, tree, ignore=_IGNORE)
+    copy_tracked_tree(ROOT, tree, ignore=_IGNORE)
     return tree
 
 
@@ -110,10 +112,17 @@ def _norm(line: str) -> str:
     return re.sub(r"[0-9a-f]{64}", "H", re.sub(r"\d+\.\d+\.\d+", "X", line))
 
 
+def _pin_corpus(root: Path) -> list[str]:
+    """Retain the original complete prose/literal coverage after the writer split."""
+    return list(
+        dict.fromkeys([*pr.manifest_paths(root), *pr.pin_files(root), *pr.pin_documents(root)])
+    )
+
+
 def _published_mode_pins(root: Path) -> set[str]:
     return {
         pin
-        for rel in pr.pin_files(root)
+        for rel in _pin_corpus(root)
         for line in (root / rel).read_text().splitlines()
         if not pr.HISTORICAL.search(line)
         for pin in PIN_RE.findall(line)
@@ -199,7 +208,7 @@ def test_bump_leaves_historical_text_byte_identical(tree: Path) -> None:
 def test_historical_lines_keep_their_version(tree: Path) -> None:
     lines = {
         rel: [line for line in (tree / rel).read_text().splitlines() if pr.HISTORICAL.search(line)]
-        for rel in pr.pin_files(tree)
+        for rel in _pin_corpus(tree)
     }
     pr.apply(tree, pr.plan(tree, NEXT, published=True))
     for rel, kept in lines.items():
@@ -231,7 +240,7 @@ def test_publication_flips_pins_and_published_version_together(tree: Path) -> No
     images = re.compile(r"ghcr\.io/[^/\s]+/unifi-fabric-mcp-server:(\d+\.\d+\.\d+)")
     tags = {
         tag
-        for rel in pr.pin_files(tree)
+        for rel in _pin_corpus(tree)
         for line in (tree / rel).read_text().splitlines()
         if not pr.HISTORICAL.search(line)
         for tag in images.findall(line)
@@ -427,11 +436,11 @@ def test_server_json_pypi_version_is_checked() -> None:
 def test_pin_corpus_covers_every_image_tag_the_docs_check_reads() -> None:
     """Every file the image-tag check reads that names a release image tag is rendered by the
     published flip, so dating a release never leaves a stale pull command behind (0.7.1:
-    the flip skipped .github/ISSUE_TEMPLATE/bug_report.md, CA-20261107-293)."""
+    the flip skipped .github/ISSUE_TEMPLATE/bug_report.md)."""
     from tests import test_docs_references as references
 
     # server.json's OCI tag is a version field (VERSION_FIELDS), rendered on every prepare.
-    rendered = set(pr.pin_files(ROOT)) | {field.path for field in pr.VERSION_FIELDS}
+    rendered = set(_pin_corpus(ROOT)) | {field.path for field in pr.VERSION_FIELDS}
     assert "server.json" in rendered
     image = re.compile(r"ghcr\.io/[\w.-]+/unifi-fabric-mcp-server:v?\d+\.\d+")
     holders = {
@@ -454,7 +463,7 @@ def test_pin_corpus_covers_the_docs_currency_corpus() -> None:
         for p in currency.SNIPPET_FILES
         if p.is_file() and p.name != "server.json" and not p.name.startswith("MIGRATING-")
     }
-    assert wanted <= set(pr.pin_files(ROOT)), sorted(wanted - set(pr.pin_files(ROOT)))
+    assert wanted <= set(_pin_corpus(ROOT)), sorted(wanted - set(_pin_corpus(ROOT)))
 
 
 # ------------------------------------------------------------ holders outside the render
@@ -476,7 +485,7 @@ def test_a_stray_version_holder_stops_the_render(tree: Path) -> None:
     """A generator that embeds the release instead of reading it fails the bump, naming
     the file and line, and nothing is written."""
     stray = tree / "scripts" / "stray_generator.sh"
-    stray.write_text(f"#!/bin/sh\necho '<!-- support={_published()} -->'\n")
+    stray.write_text(f"#!/bin/sh\necho 'release {_published()}'\n")
     before = _snapshot(tree)
     with pytest.raises(pr.PrepareError, match=r"scripts/stray_generator\.sh:2"):
         pr.plan(tree, NEXT)
@@ -486,6 +495,80 @@ def test_a_stray_version_holder_stops_the_render(tree: Path) -> None:
     # A line that says it is historical keeps its version and is not a holder.
     stray.write_text(f"#!/bin/sh\n# docs-currency: historical: added in {_published()}\n")
     assert pr.plan(tree, NEXT).changes
+
+
+def test_a_bare_release_next_to_a_patterned_pin_stops_the_render(tree: Path) -> None:
+    """A line holding a pip pin and also the release in plain words is not rendered away:
+    the pin moves, the words would stay stale. The bump must refuse, naming the line."""
+    published = _published()
+    page = tree / "docs" / "DOCKER.md"
+    original = page.read_text()
+    pin = f"`pip install unifi-fabric-mcp-server=={published}`"
+    page.write_text(original + f"Install with {pin} (see the {published} notes).\n")
+    line = len(page.read_text().splitlines())
+    assert any(f"docs/DOCKER.md:{line}:" in s for s in pr.pin_file_holders(tree, {published}))
+    before = _snapshot(tree)
+    with pytest.raises(pr.PrepareError, match=rf"docs/DOCKER\.md:{line}"):
+        pr.plan(tree, NEXT, published=True)
+    assert pr.main([NEXT, "--published", "--write", "--root", str(tree)]) == 2
+    assert _snapshot(tree) == before, "a refused render writes nothing"
+    # The same line with only the pin is rendered away; a historical line keeps its notes.
+    marker = "<!-- docs-currency: historical -->"
+    page.write_text(
+        original.replace(
+            "<!-- END GENERATED -->",
+            f"Install with {pin}.\n<!-- END GENERATED -->",
+            1,
+        )
+        + f"Upgrading from {published}? See the {published} notes. {marker}\n"
+    )
+    assert pr.pin_file_holders(tree, {published}) == []
+    assert pr.plan(tree, NEXT, published=True).changes
+
+
+@pytest.mark.parametrize(
+    ("rel", "marker"),
+    [
+        ("docs/CLIENT-SETUP.md", "the guide describes "),
+        ("README.md", "> describes "),
+    ],
+)
+def test_a_plain_mention_beside_a_version_field_stops_the_render(
+    tree: Path, rel: str, marker: str
+) -> None:
+    """A release statement line ("describes X.Y.Z source") that also says "See the X.Y.Z
+    notes." keeps that second mention through a bump: the field moves, the words stay stale.
+    The bump must refuse and name the line."""
+    page = tree / rel
+    lines = page.read_text().splitlines(keepends=True)
+    index = next(n for n, text in enumerate(lines) if marker in text and "source." in text)
+    assert pr.pin_file_holders(tree, {CURRENT}) == []
+    lines[index] = lines[index].rstrip("\n") + f" See the {CURRENT} notes.\n"
+    page.write_text("".join(lines))
+    assert any(f"{rel}:{index + 1}:" in s for s in pr.pin_file_holders(tree, {CURRENT}))
+    before = _snapshot(tree)
+    with pytest.raises(pr.PrepareError, match=rf"{re.escape(rel)}:{index + 1}"):
+        pr.plan(tree, NEXT)
+    assert pr.main([NEXT, "--write", "--root", str(tree)]) == 2
+    assert _snapshot(tree) == before, "a refused render writes nothing"
+    lines[index] = lines[index].rstrip("\n") + " <!-- docs-currency: historical -->\n"
+    page.write_text("".join(lines))
+    assert pr.pin_file_holders(tree, {CURRENT}) == []
+
+
+def test_a_version_field_may_share_a_line_with_a_pin() -> None:
+    """The setup guide's opening line names the published pin and the described source."""
+    line = (
+        "The package commands in this guide install the published 0.7.2 release, "
+        "and the guide describes 0.7.3 source."
+    )
+    assert pr._pin_rendered("docs/CLIENT-SETUP.md", line, "0.7.2")
+    assert pr._pin_rendered("docs/CLIENT-SETUP.md", line, "0.7.3")
+    assert not pr._pin_rendered("docs/CLIENT-SETUP.md", line + " See the 0.7.3 notes.", "0.7.3")
+    assert not pr._pin_rendered("docs/CLIENT-SETUP.md", line + " See the 0.7.2 notes.", "0.7.2")
+    assert not pr._pin_rendered("docs/OTHER.md", line, "0.7.3"), (
+        "only a field's own file is excused"
+    )
 
 
 def test_excused_holders_are_exact_and_still_needed() -> None:
@@ -510,6 +593,7 @@ def test_every_version_field_is_rendered_and_skipped_by_the_scan() -> None:
     rendered = pr.rendered_files(ROOT)
     assert {field.path for field in pr.VERSION_FIELDS} <= rendered
     assert set(pr.pin_files(ROOT)) <= rendered
+    assert set(pr.pin_documents(ROOT)) <= rendered
 
 
 @pytest.mark.parametrize(

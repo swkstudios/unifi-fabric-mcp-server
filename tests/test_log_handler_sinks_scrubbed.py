@@ -28,6 +28,36 @@ import unifi_fabric.secret_scrub as module
 
 SECRETS = ("731902", "sinkSecret73")
 
+# The socket, datagram and HTTP sinks ship the whole record dict, so the captured text also
+# holds the record's runtime metadata: the thread id (an address-sized integer such as
+# 139731902552960), the process id, the timestamps and the test file's path. Their digits
+# change from run to run and can contain the short numeric secret by chance, which made the
+# property flaky (shard 17 of fixture run 44988772959). The secret stays a short number on
+# purpose (it is the case the typed-argument path and the short-secret boundary rule
+# exist for); the metadata is pinned instead, so every run sends the same bytes and only the
+# formatted arguments can carry the secret.
+_PINNED_METADATA = {
+    "pathname": "sink_test.py",
+    "filename": "sink_test.py",
+    "module": "sink_test",
+    "created": 1.5,
+    "msecs": 500.0,
+    "relativeCreated": 1.0,
+    "thread": 1,
+    "threadName": "MainThread",
+    "process": 1,
+    "processName": "MainProcess",
+}
+
+
+def _sink_record(argument: Any) -> logging.LogRecord:
+    """A record for the sink property whose metadata never varies between runs."""
+    record = logging.getLogRecordFactory()(
+        "sink-test", logging.WARNING, "sink_test.py", 1, "value %s", (argument,), None
+    )
+    record.__dict__.update(_PINNED_METADATA)
+    return record
+
 
 class _ArgsFormatter(logging.Formatter):
     """A custom formatter that renders the typed arguments itself (no base format)."""
@@ -209,9 +239,7 @@ def test_every_sink_receives_only_scrubbed_output(monkeypatch, tmp_path, sink, s
     handler = SINKS[sink](captured, tmp_path, monkeypatch)
     handler.setFormatter(_ArgsFormatter())
     argument: Any = int(secret) if secret.isdecimal() else secret
-    record = logging.getLogRecordFactory()(
-        "sink-test", logging.WARNING, __file__, 1, "value %s", (argument,), None
-    )
+    record = _sink_record(argument)
     try:
         handler.handle(record)
         handler.flush()
@@ -229,6 +257,29 @@ def test_every_sink_receives_only_scrubbed_output(monkeypatch, tmp_path, sink, s
     assert secret not in diagnostic.getvalue()
     # The record's argument keeps its type (formatters that unpack typed args work).
     assert type(record.args[0]) is type(argument)  # type: ignore[index]
+
+
+@pytest.mark.parametrize("sink", ["http", "socket", "datagram"])
+def test_record_metadata_cannot_carry_the_numeric_secret(monkeypatch, tmp_path, sink):
+    """The collision that made the property flaky, forced: the process's thread id contains
+    the secret's digits. The sinks still never see the secret, because the record metadata
+    is pinned, so the outcome no longer depends on the thread id the OS hands out."""
+    secret = SECRETS[0]
+    monkeypatch.setattr(logging.threading, "get_ident", lambda: int("139" + secret + "552960"))
+    monkeypatch.setattr(module, "_log_secrets", lambda: (secret,))
+    module.install_log_scrubber()
+    captured = _Captured()
+    handler = SINKS[sink](captured, tmp_path, monkeypatch)
+    handler.setFormatter(_ArgsFormatter())
+    record = _sink_record(int(secret))
+    try:
+        handler.handle(record)
+        handler.flush()
+    finally:
+        handler.close()
+    sent = captured.text()
+    assert sent, f"{sink}: nothing reached the sink"
+    assert secret not in sent, f"{sink} received the secret: {sent!r}"
 
 
 def test_handler_format_is_scrubbed_for_any_formatter_object(monkeypatch):

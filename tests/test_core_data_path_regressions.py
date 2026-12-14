@@ -547,7 +547,9 @@ class TestSearchAcrossSitesContext:
             return [{"hostId": host, "siteId": key.label * 4}]
 
         multikey_registry.get_ea_sites = AsyncMock(side_effect=ea_sites)
-        multikey_client.get = AsyncMock(return_value={"data": [{"name": "match"}], "totalCount": 1})
+        multikey_client.get = AsyncMock(
+            return_value={"data": [{"id": "fixture-match", "name": "match"}], "totalCount": 1}
+        )
 
         async def proxy_site(registry, record, key):
             return {"id": U1 if record["hostId"] == "AA:1" else U2}
@@ -563,7 +565,9 @@ class TestSearchAcrossSitesContext:
 
     async def test_single_key_matches_name_their_console_only(self):
         client = UniFiClient(Settings(api_key="k"))
-        client.get = AsyncMock(return_value={"data": [{"name": "match"}], "totalCount": 1})  # type: ignore[method-assign]
+        client.get = AsyncMock(
+            return_value={"data": [{"id": "fixture-match", "name": "match"}], "totalCount": 1}
+        )  # type: ignore[method-assign]
         registry = MagicMock()
         registry.get_ea_sites = AsyncMock(return_value=[{"hostId": H, "siteId": "a" * 24}])
         registry.resolve_key_for_host = AsyncMock(return_value=None)

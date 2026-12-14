@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -61,7 +62,7 @@ class DocumentationMutations(unittest.TestCase):
             cwd=self.root,
             text=True,
         ).strip()
-        self.marker = f"<!-- doc-provenance: source=git:{self.pin} support=0.6.4 case=pip-wheel -->"
+        self.marker = f"<!-- doc-provenance: source=git:{self.pin} case=pip-wheel -->"
         self.valid = (
             self.marker
             + "\n<!-- install-case: pip-wheel mode=pip -->\n```bash\npip install package.whl\n```\n"
@@ -120,9 +121,11 @@ class DocumentationMutations(unittest.TestCase):
 
     def test_current_changelog_install_bullets_are_unique_and_current(self):
         changelog = (SCRIPTS.parent / "CHANGELOG.md").read_text()
-        current = changelog.split("## [0.7.0]", 1)[1].split("\n## [", 1)[0]
-        self.assertEqual(current.count("- Claude Code plugin (`plugins/claude/`)"), 1)
-        self.assertEqual(current.count("- Setup for more MCP clients"), 1)
+        current_match = re.search(r"(?ms)^## \[(?!Unreleased)[^]]+\].*?(?=^## \[|\Z)", changelog)
+        self.assertIsNotNone(current_match, "missing current release section")
+        current = current_match.group()
+        self.assertEqual(current.count("brew install swkstudios/tap/unifi-fabric-mcp-server"), 1)
+        self.assertEqual(current.count("no setup example puts the API key on a command line"), 1)
         self.assertNotIn("unifi-fabric-mcp-server==0.6.4", current)
 
     def test_remove_provenance_marker(self):
@@ -185,8 +188,7 @@ class DocumentationMutations(unittest.TestCase):
         digest = hashlib.sha256((self.root / "source.py").read_bytes()).hexdigest()
         pin = f"file:source.py@sha256:{digest}"
         example = (
-            f"<!-- doc-provenance: source={pin} support=0.6.4 citation={pin} -->\n"
-            "```yaml\nservices: {}\n```\n"
+            f"<!-- doc-provenance: source={pin} citation={pin} -->\n```yaml\nservices: {{}}\n```\n"
         )
         readme = self.root / "README.md"
         readme.write_text("# t\n" + REGION_HEADINGS + "## Read-only mode\n" + example)
@@ -241,9 +243,18 @@ class DocumentationMutations(unittest.TestCase):
         failures = provenance.check(self.root, {"pip-wheel", "other-case"})
         self.assertTrue(any("does not match install-case pip-wheel" in f for f in failures))
 
+    def test_support_field_is_rejected(self):
+        """support= was removed: it named a release, nothing read it, and every release
+        rewrote it. A marker that still carries it fails and says to delete it."""
+        self.doc.write_text(self.valid.replace("case=pip-wheel", "support=0.6.4 case=pip-wheel"))
+        failures = provenance.check(self.root, {"pip-wheel"})
+        self.assertTrue(any("support= was removed" in f for f in failures), failures)
+        self.doc.write_text(self.valid)
+        self.assertEqual(provenance.check(self.root, {"pip-wheel"}), [])
+
     def test_unmarked_install_example_with_citation_is_not_accepted(self):
         self.doc.write_text(
-            f"<!-- doc-provenance: source=git:{self.pin} support=0.6.4 "
+            f"<!-- doc-provenance: source=git:{self.pin} "
             f"citation=git:source.py@{self.pin} -->\n```bash\npip install package.whl\n```\n"
         )
         self.assertTrue(
@@ -483,7 +494,6 @@ class DocumentationMutations(unittest.TestCase):
                             "section": identity[1],
                             "body_sha256": identity[2],
                             "source": f"git:{self.pin}",
-                            "support": "0.6.4",
                             "citation": f"git:source.py@{self.pin}",
                         }
                     ]
@@ -530,6 +540,7 @@ class DocumentationMutations(unittest.TestCase):
         self.assertTrue(images.check(self.root))
         (self.root / "scripts").mkdir(exist_ok=True)
         (self.root / "scripts/published-version.txt").write_text("0.6.4\n")
+        (self.root / "CHANGELOG.md").write_text("## [0.6.4] - 2026-01-01\n")
         self.assertEqual(images.check(self.root), [])
 
     def test_migration_guide_image_tag_names_the_release_it_migrates_to(self):

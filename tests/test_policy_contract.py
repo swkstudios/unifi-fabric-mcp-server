@@ -670,6 +670,22 @@ async def test_exclude_all_domain_fixture_against_the_real_server(monkeypatch) -
     assert len(await server.mcp.list_tools(run_middleware=False)) > 700
 
 
+async def test_exclude_all_domain_discovery_fixture_against_the_real_server(monkeypatch) -> None:
+    """The discovery-mode ``listed_tools`` of the fixture is what the real server lists.
+
+    ``test_fixture_outcome`` can only compare the fixture with ``DISCOVERY_META`` (a test
+    constant) in discovery mode; this starts the server in its default (discovery) mode
+    and reads the product's own ``tools/list``.
+    """
+    data = _load(FIXTURES / "accept-exclude-all-domain-discovery-mode.json")
+    env = {k: v for k, v in data["input"]["env"].items() if k != "UNIFI_API_KEY"}
+    assert "UNIFI_TOOL_MODE" not in env  # the fixture runs in the default mode: discovery
+    monkeypatch.delenv("UNIFI_TOOL_MODE", raising=False)
+    listed = await _run_lifespan(monkeypatch, env)
+    assert listed == data["expected"]["listed_tools"]
+    assert listed == sorted(DISCOVERY_META)
+
+
 def test_unparsable_source_token_fails_closed() -> None:
     bad = EffectivePolicy("allow", (), policy.FAMILIES, frozenset({"source:Nope"}))
     with pytest.raises(ValueError, match="unparsable"):
@@ -809,8 +825,9 @@ def _no_upstream(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return sent
 
 
-# Families whose registered catalog has no write tool: nothing for family:<id>=deny to refuse.
-FAMILIES_WITHOUT_WRITE_TOOL = frozenset({"site_manager"})
+# Families whose registered catalog has no write tool: nothing for family:<id>=deny to refuse
+# (statistics lost its only write tools when the system-log readers became reads).
+FAMILIES_WITHOUT_WRITE_TOOL = frozenset({"site_manager", "statistics"})
 
 
 @functools.cache
@@ -833,8 +850,9 @@ def _family_write_tools() -> dict[str, str]:
     return first
 
 
-def test_every_family_but_site_manager_registers_a_write_tool() -> None:
-    """A new site_manager write tool fails here until the deny tests below cover it."""
+def test_every_family_but_site_manager_and_statistics_register_a_write_tool() -> None:
+    """A new site_manager or statistics write tool fails here until the deny tests below
+    cover it (``FAMILIES_WITHOUT_WRITE_TOOL`` is exactly those two families)."""
     writes = _family_write_tools()
     assert set(writes) <= policy.FAMILIES
     assert policy.FAMILIES - set(writes) == FAMILIES_WITHOUT_WRITE_TOOL

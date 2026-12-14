@@ -15,8 +15,7 @@ import re
 import socket
 import ssl
 import threading
-import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -44,34 +43,13 @@ def _settings(**kw: Any) -> Settings:
     return Settings(api_key="k-test", **kw)
 
 
-def _wait(cond: Callable[[], bool], polls: int = 1500) -> bool:
-    """Poll ``cond`` a fixed number of times (20 ms apart), then fail the test instead of
-    hanging.
-
-    No pytest timeout plugin or job limit is configured, so an unbounded poll would hold a
-    shard until the runner's own limit; a poll count bounds it without a clock.
-    """
-    for _ in range(polls):
-        if cond():
-            return True
-        time.sleep(0.02)
-    if cond():
-        return True
-    raise AssertionError(f"condition not met after {polls} polls")
-
-
-def test_wait_fails_instead_of_hanging():
-    with pytest.raises(AssertionError, match="not met after"):
-        _wait(lambda: False, polls=5)
-    assert _wait(lambda: True)
-
-
 # ------------------------------------------------------------------------- collector
 class _Collector:
     """A minimal NDJSON collector (HTTP or HTTPS, optional client-certificate check)."""
 
     def __init__(self, ctx: ssl.SSLContext | None = None, status: int = 200) -> None:
         self.requests: list[dict[str, Any]] = []
+        self.delivered = threading.Condition()
         self.status = status
         owner = self
 
@@ -95,6 +73,8 @@ class _Collector:
                         ),
                     }
                 )
+                with owner.delivered:
+                    owner.delivered.notify_all()
                 self.send_response(owner.status)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
@@ -123,6 +103,12 @@ class _Collector:
         self._server.shutdown()
         self._server.server_close()
         self._thread.join()
+
+    def wait_records(self, count: int) -> None:
+        """Wake on collector delivery, without polling or an elapsed bound."""
+        with self.delivered:
+            while len(self.records()) < count:
+                self.delivered.wait()
 
     def records(self) -> list[dict[str, Any]]:
         return [json.loads(line) for r in self.requests for line in r["body"].decode().splitlines()]
@@ -251,7 +237,13 @@ def _server_ctx(certs: _Certs, *, wrong_name: bool = False, mtls: bool = False) 
 
 
 def _record(event: str = "call", **extra: Any) -> dict[str, Any]:
-    return {"schema_version": "1", "timestamp_utc": "2026-01-01T00:00:00+00:00", "event": event}
+    """A minimal audit record; ``extra`` fields are kept, as the sender contract's helper does."""
+    return {
+        "schema_version": "1",
+        "timestamp_utc": "2026-01-01T00:00:00+00:00",
+        "event": event,
+        **extra,
+    }
 
 
 def _sender(cfg: RemoteConfig, attempts: list[dict[str, Any]]) -> RemoteSender:
@@ -264,6 +256,18 @@ def tracked_streams() -> Iterator[list[AuditStream]]:
     yield streams
     for stream in streams:
         close_audit_stream(stream)
+        if isinstance(stream.sink, RemoteSink) and stream.sink._thread is not None:
+            stream.sink._thread.join()
+
+
+def test_record_helper_keeps_extra_fields() -> None:
+    """A field a test passes to ``_record`` reaches the record instead of vanishing."""
+    assert _record("refusal", tool="list_sites") == {
+        "schema_version": "1",
+        "timestamp_utc": "2026-01-01T00:00:00+00:00",
+        "event": "refusal",
+        "tool": "list_sites",
+    }
 
 
 # ============================================================================ settings
@@ -469,7 +473,7 @@ def test_plaintext_end_to_end_through_the_audit_stream(
                 separators=(",", ":"),
             )
         )
-        assert _wait(lambda: len(collector.records()) >= 4)
+        collector.wait_records(4)
     records = collector.records()
     assert [r["event"] for r in records] == ["startup", "audit", "call", "policy.startup"]
     startup = records[0]
@@ -507,7 +511,7 @@ def test_tls_end_to_end_with_pinned_ca_and_client_certificate(
         assert stream is not None
         tracked_streams.append(stream)
         stream.record(method="DELETE", path="/x", outcome="success", status=204)
-        assert _wait(lambda: len(collector.records()) >= 1)
+        collector.wait_records(1)
     assert collector.records()[0]["event"] == "audit"
     peer = collector.requests[0]["peer_cert"]
     assert peer and ((("commonName", "audit-client"),),) == peer["subject"]
@@ -750,12 +754,20 @@ def test_stall_signal_counts_records_behind_the_in_flight_batch() -> None:
         RemoteConfig(url="http://127.0.0.1:9/a", plaintext=True, batch_max_records=5)
     )
     release = threading.Event()
-    sender._send = lambda _batch: (release.wait(), "acked")[1]  # type: ignore[method-assign]
+    started = threading.Event()
+
+    def send(_batch):
+        started.set()
+        release.wait()
+        return "acked"
+
+    sender._send = send  # type: ignore[method-assign]
     sender.emit(_record())
     worker = threading.Thread(target=sender.pump)
     worker.start()
     try:
-        assert _wait(lambda: sender._inflight == 1)
+        started.wait()
+        assert sender._inflight == 1
         for _ in range(4):  # 4 behind the in-flight batch: a full batch is not yet waiting
             sender.emit(_record())
         assert not sender.failing
@@ -794,10 +806,21 @@ def test_a_silent_collector_or_stalled_handshake_is_flagged_before_the_buffer_fi
             flush_interval=0.01,
         )
     )
+    started = threading.Event()
+    original_post = sink.sender._post
+
+    def post(*args):
+        started.set()
+        return original_post(*args)
+
+    sink.sender._post = post  # type: ignore[method-assign]
     stream = AuditStream(sink=sink, calls=True)
+    peer = None
     try:
         stream.call("first")
-        assert _wait(lambda: sink.sender._inflight == 1)
+        started.wait()
+        peer, _ = blocker.accept()
+        assert sink.sender._inflight == 1
         assert not stream.unavailable
         for i in range(5):
             stream.call(f"t{i}")
@@ -805,7 +828,11 @@ def test_a_silent_collector_or_stalled_handshake_is_flagged_before_the_buffer_fi
         assert "audit_remote_dropped" not in sink.sender.buffered_events()  # nothing dropped
     finally:
         sink.close()
+        if peer is not None:
+            peer.close()
         blocker.close()
+        if sink._thread is not None:
+            sink._thread.join()
 
 
 # ======================================================== S3: the shutdown trace
@@ -931,7 +958,8 @@ def test_generated_reference_labels_the_numeric_remote_settings() -> None:
         "BUFFER_MAX_RECORDS",
         "BUFFER_MAX_BYTES",
     ):
-        assert rows[f"UNIFI_AUDIT_REMOTE_{name}"].strip() == "integer, 1 or more"
+        minimum = 1024 if name == "BATCH_MAX_BYTES" else 1
+        assert rows[f"UNIFI_AUDIT_REMOTE_{name}"].strip() == f"integer, {minimum} or more"
     for name in ("RETRY_BACKOFF_SECONDS", "FLUSH_INTERVAL_SECONDS"):
         assert rows[f"UNIFI_AUDIT_REMOTE_{name}"].strip() == "number above 0"
     assert "audit HMAC key (Code Mode argument audit and pseudonymised audit identifiers)" in text

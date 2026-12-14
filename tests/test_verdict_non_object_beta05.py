@@ -19,7 +19,7 @@ async def test_update_protect_automation_wraps_a_non_object_body(monkeypatch):
     async def resolve(*_: Any) -> Any:
         return None, "host"
 
-    async def known(*_: Any) -> Any:
+    async def known(*_: Any, read_after: bool = False) -> Any:
         return {"id": "abc", "name": "old"}
 
     monkeypatch.setattr(mod, "_resolve", resolve)

@@ -22,6 +22,7 @@ from unifi_fabric._read_only_audit import classify_tool_verbs
 from unifi_fabric.client import UniFiClient, UniFiConnectionError, _key_fingerprint
 from unifi_fabric.config import APIKeyConfig, Settings
 from unifi_fabric.families.protect import protect_door_locks as pdk
+from unifi_fabric.families.protect import registrar as protect_registrar
 
 HOST = "console-dl"
 PRIV = f"/v1/connector/consoles/{HOST}/proxy/protect/api"
@@ -392,9 +393,18 @@ async def test_the_consoles_offset_limit_is_reported_not_hit_as_an_error():
 
 
 @pytest.mark.asyncio
-async def test_reads_work_under_read_only_mode_and_the_protect_write_opt_out():
+@pytest.mark.parametrize("mode", ["read-only", "protect-opt-out"])
+async def test_reads_work_under_read_only_mode_and_the_protect_write_opt_out(mode, monkeypatch):
+    from unifi_fabric import switches
+
     console = Console(events=2)
-    settings = {"write_policy": "deny"}
+    settings: dict[str, Any] = {}
+    if mode == "read-only":
+        settings["write_policy"] = "deny"
+    else:
+        # The Protect write opt-out: UNIFI_WRITE_EXCEPTIONS denies the protect family.
+        monkeypatch.setenv("UNIFI_WRITE_EXCEPTIONS", "family:protect=deny")
+        assert switches.family_denied("protect")
     assert (await run(console, pdk.get_door_lock, LOCK, settings=settings))["id"] == LOCK
     events = await run(console, pdk.list_door_lock_unlock_events, LOCK, settings=settings)
     assert events["_count"] == 2
@@ -430,7 +440,7 @@ def _registered() -> dict[str, Any]:
     import asyncio
 
     mcp = FastMCP("t")
-    pdk.register(mcp, lambda: (None, None))
+    protect_registrar.register_12(mcp, lambda: (None, None))
     return {tool.name: tool for tool in asyncio.run(mcp.list_tools())}
 
 

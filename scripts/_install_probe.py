@@ -1,18 +1,9 @@
-"""Synthetic Site Manager upstream shared by the install-path probes.
+"""Synthetic Site Manager upstream for installed-server probes.
 
-``scripts/install_smoke.py`` and ``scripts/install_matrix.py`` both start the installed
-server against a local stand-in for the Site Manager API: a request carrying the accepted
-key lists one synthetic host, any other key gets the upstream 401 body. The two callers
-differ only in two parameters, which each passes explicitly:
-
-``bind``          the listening address. The install smoke binds every interface so a
-                  Docker container can reach the mock through the host gateway; the
-                  install matrix binds the loopback address only.
-``accepted_key``  the key policy: the one ``X-API-KEY`` value the mock accepts (each caller
-                  has its own synthetic key, so a key from one probe never passes the other).
-
-The returned base URL always names the loopback address; a container rewrites the host
-part itself.
+An accepted X-API-KEY lists one synthetic host; any other key receives the upstream
+401 body. Callers select the listening address and a nonempty synthetic accepted key.
+Loopback is the default bind; an all-interface bind supports container probes.
+The returned URL always names loopback, so a container caller rewrites its host.
 """
 
 from __future__ import annotations

@@ -1,0 +1,1329 @@
+{
+  "source_head": "64a30f103dbe4dc8966c47bd96aa8ecd31729f34",
+  "tools": {
+    "create_network": [
+      "dry_run"
+    ],
+    "update_network": [
+      "dry_run"
+    ],
+    "delete_network": [
+      "dry_run"
+    ],
+    "create_wifi_broadcast": [
+      "dry_run"
+    ],
+    "update_wifi_broadcast": [
+      "dry_run"
+    ],
+    "delete_wifi_broadcast": [
+      "dry_run"
+    ],
+    "update_wan_interface": [
+      "dry_run"
+    ],
+    "update_camera_private": [
+      "dry_run"
+    ],
+    "update_nvr": [
+      "dry_run"
+    ],
+    "update_sensor_private": [
+      "dry_run"
+    ],
+    "reboot_protect_device": [
+      "dry_run"
+    ],
+    "adopt_protect_device": [
+      "dry_run"
+    ],
+    "unadopt_protect_device": [
+      "dry_run"
+    ],
+    "clear_sensor_tamper": [
+      "dry_run"
+    ],
+    "adopt_device": [
+      "dry_run"
+    ],
+    "unadopt_device": [
+      "dry_run"
+    ],
+    "execute_device_action": [
+      "dry_run"
+    ],
+    "execute_port_action": [
+      "dry_run"
+    ],
+    "restart_device": [
+      "dry_run"
+    ],
+    "locate_device": [
+      "dry_run"
+    ],
+    "upgrade_device": [
+      "dry_run"
+    ],
+    "create_device_tag": [
+      "dry_run"
+    ],
+    "update_device_tag": [
+      "dry_run"
+    ],
+    "delete_device_tag": [
+      "dry_run"
+    ],
+    "approve_pending_device": [
+      "dry_run"
+    ],
+    "forget_device": [
+      "dry_run"
+    ],
+    "provision_device": [
+      "dry_run"
+    ],
+    "cancel_rolling_upgrade": [
+      "dry_run"
+    ],
+    "migrate_device": [
+      "dry_run"
+    ],
+    "advanced_adopt_device": [
+      "dry_run"
+    ],
+    "run_speedtest": [
+      "dry_run"
+    ],
+    "upgrade_all_devices": [
+      "dry_run"
+    ],
+    "start_rolling_upgrade": [
+      "dry_run"
+    ],
+    "move_device_to_site": [
+      "dry_run"
+    ],
+    "create_backup": [
+      "dry_run"
+    ],
+    "export_site": [
+      "dry_run"
+    ],
+    "create_scheduled_task": [
+      "dry_run"
+    ],
+    "update_scheduled_task": [
+      "dry_run"
+    ],
+    "delete_scheduled_task": [
+      "dry_run"
+    ],
+    "delete_nat_rule": [
+      "dry_run"
+    ],
+    "delete_qos_rule": [
+      "dry_run"
+    ],
+    "delete_content_filter": [
+      "dry_run"
+    ],
+    "execute_client_action": [
+      "dry_run"
+    ],
+    "block_client": [
+      "dry_run"
+    ],
+    "unblock_client": [
+      "dry_run"
+    ],
+    "reconnect_client": [
+      "dry_run"
+    ],
+    "wake_client": [
+      "dry_run"
+    ],
+    "authorize_guest": [
+      "dry_run"
+    ],
+    "revoke_guest_access": [
+      "dry_run"
+    ],
+    "set_client_icon": [
+      "dry_run"
+    ],
+    "set_client_fingerprint_override": [
+      "dry_run"
+    ],
+    "report_incorrect_wifi_experience": [
+      "dry_run"
+    ],
+    "create_dhcp_option": [
+      "dry_run"
+    ],
+    "update_dhcp_option": [
+      "dry_run"
+    ],
+    "delete_dhcp_option": [
+      "dry_run"
+    ],
+    "create_hotspot_package": [
+      "dry_run"
+    ],
+    "update_hotspot_package": [
+      "dry_run"
+    ],
+    "delete_hotspot_package": [
+      "dry_run"
+    ],
+    "delete_guest_portal_file": [
+      "dry_run"
+    ],
+    "reset_guest_access_settings": [
+      "dry_run"
+    ],
+    "delete_energy_saving_policy": [
+      "dry_run"
+    ],
+    "delete_port_automation": [
+      "dry_run"
+    ],
+    "delete_power_supervisor": [
+      "dry_run"
+    ],
+    "delete_power_supervisor_link": [
+      "dry_run"
+    ],
+    "set_camera_control_enabled": [
+      "dry_run",
+      "enabled"
+    ],
+    "set_camera_door_lock": [
+      "dry_run",
+      "locked"
+    ],
+    "reset_camera_image_settings": [
+      "dry_run",
+      "reset"
+    ],
+    "set_camera_resolution_scale": [
+      "dry_run",
+      "sent"
+    ],
+    "transfer_camera_management": [
+      "dry_run",
+      "sent"
+    ],
+    "turn_on_camera_flashlight": [
+      "dry_run",
+      "sent"
+    ],
+    "configure_camera_wifi": [
+      "dry_run",
+      "sent"
+    ],
+    "set_camera_video_codec": [
+      "dry_run",
+      "sent"
+    ],
+    "export_edge_recording": [
+      "dry_run"
+    ],
+    "set_edge_storage_mount_state": [
+      "dry_run",
+      "sent"
+    ],
+    "reformat_edge_storage": [
+      "dry_run",
+      "sent"
+    ],
+    "update_edge_recording_settings": [
+      "dry_run",
+      "updated"
+    ],
+    "delete_recordings": [
+      "dry_run"
+    ],
+    "create_stored_backup": [
+      "dry_run"
+    ],
+    "delete_controller_backup": [
+      "dry_run"
+    ],
+    "delete_bgp_config": [
+      "dry_run"
+    ],
+    "delete_ospf_router": [
+      "dry_run"
+    ],
+    "manage_mclag_group": [
+      "dry_run"
+    ],
+    "commission_matter_node": [
+      "dry_run"
+    ],
+    "rename_matter_node": [
+      "dry_run"
+    ],
+    "remove_matter_node": [
+      "dry_run"
+    ],
+    "create_firewall_policy": [
+      "dry_run"
+    ],
+    "update_firewall_policy": [
+      "dry_run"
+    ],
+    "patch_firewall_policy": [
+      "dry_run"
+    ],
+    "delete_firewall_policy": [
+      "dry_run"
+    ],
+    "set_firewall_policy_ordering": [
+      "dry_run"
+    ],
+    "create_firewall_zone_proxy": [
+      "dry_run"
+    ],
+    "update_firewall_zone_proxy": [
+      "dry_run"
+    ],
+    "delete_firewall_zone_proxy": [
+      "dry_run"
+    ],
+    "create_acl_rule": [
+      "dry_run"
+    ],
+    "update_acl_rule": [
+      "dry_run"
+    ],
+    "delete_acl_rule": [
+      "dry_run"
+    ],
+    "set_acl_rule_ordering": [
+      "dry_run"
+    ],
+    "create_dns_policy": [
+      "dry_run"
+    ],
+    "update_dns_policy": [
+      "dry_run"
+    ],
+    "delete_dns_policy": [
+      "dry_run"
+    ],
+    "create_traffic_matching_list": [
+      "dry_run"
+    ],
+    "update_traffic_matching_list": [
+      "dry_run"
+    ],
+    "delete_traffic_matching_list": [
+      "dry_run"
+    ],
+    "create_hotspot_vouchers": [
+      "dry_run"
+    ],
+    "delete_hotspot_voucher": [
+      "dry_run"
+    ],
+    "bulk_delete_hotspot_vouchers": [
+      "dry_run"
+    ],
+    "update_camera": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "enable_camera_share_link": [
+      "dry_run"
+    ],
+    "disable_camera_share_link": [
+      "dry_run"
+    ],
+    "create_rtsps_stream": [
+      "created",
+      "dry_run"
+    ],
+    "delete_rtsps_stream": [
+      "dry_run"
+    ],
+    "start_talkback_session": [
+      "dry_run",
+      "sent"
+    ],
+    "disable_camera_mic_permanently": [
+      "dry_run",
+      "sent"
+    ],
+    "ptz_goto_preset": [
+      "dry_run",
+      "sent"
+    ],
+    "ptz_patrol_start": [
+      "dry_run",
+      "sent"
+    ],
+    "ptz_patrol_stop": [
+      "dry_run",
+      "sent"
+    ],
+    "update_sensor": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "update_light": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "update_chime": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "update_viewer": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "create_liveview": [
+      "created",
+      "dry_run"
+    ],
+    "update_liveview": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "upload_protect_file": [
+      "dry_run",
+      "uploaded"
+    ],
+    "trigger_alarm_webhook": [
+      "dry_run",
+      "sent"
+    ],
+    "create_arm_profile": [
+      "created",
+      "dry_run"
+    ],
+    "update_arm_profile": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "delete_arm_profile": [
+      "dry_run"
+    ],
+    "update_arm_profile_settings": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "enable_arm": [
+      "dry_run",
+      "sent"
+    ],
+    "disable_arm": [
+      "dry_run",
+      "sent"
+    ],
+    "create_external_arm_profile": [
+      "created",
+      "dry_run"
+    ],
+    "update_external_arm_profile": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "delete_external_arm_profile": [
+      "dry_run"
+    ],
+    "arm_external_arm_profile": [
+      "dry_run",
+      "sent"
+    ],
+    "disarm_external_arm_profile": [
+      "dry_run",
+      "sent"
+    ],
+    "stop_speaker_siren": [
+      "dry_run",
+      "sent"
+    ],
+    "update_siren": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "siren_play": [
+      "dry_run",
+      "sent"
+    ],
+    "siren_stop": [
+      "dry_run",
+      "sent"
+    ],
+    "siren_test_sound": [
+      "dry_run",
+      "sent"
+    ],
+    "update_fob": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "update_relay": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "relay_activate_output": [
+      "dry_run",
+      "sent"
+    ],
+    "update_speaker": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "speaker_test_sound": [
+      "dry_run",
+      "sent"
+    ],
+    "update_bridge": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "update_link_station": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "update_alarm_hub": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "alarm_hub_trigger_output": [
+      "dry_run",
+      "sent"
+    ],
+    "pos_ingest_transaction": [
+      "dry_run",
+      "sent"
+    ],
+    "create_port_forward": [
+      "dry_run"
+    ],
+    "update_port_forward": [
+      "dry_run"
+    ],
+    "delete_port_forward": [
+      "dry_run"
+    ],
+    "create_site_to_site_tunnel": [
+      "dry_run"
+    ],
+    "update_site_to_site_tunnel": [
+      "dry_run"
+    ],
+    "delete_site_to_site_tunnel": [
+      "dry_run"
+    ],
+    "create_vpn_server": [
+      "dry_run"
+    ],
+    "update_vpn_server": [
+      "dry_run"
+    ],
+    "delete_vpn_server": [
+      "dry_run"
+    ],
+    "create_radius_profile": [
+      "dry_run"
+    ],
+    "create_static_dns_record": [
+      "dry_run"
+    ],
+    "update_static_dns_record": [
+      "dry_run"
+    ],
+    "delete_static_dns_record": [
+      "dry_run"
+    ],
+    "update_ipsec_settings": [
+      "dry_run"
+    ],
+    "restart_vpn_server": [
+      "dry_run"
+    ],
+    "create_wireguard_users": [
+      "dry_run"
+    ],
+    "update_wireguard_users": [
+      "dry_run"
+    ],
+    "delete_wireguard_users": [
+      "dry_run"
+    ],
+    "create_teleport_invitation": [
+      "dry_run"
+    ],
+    "revoke_teleport_invitation": [
+      "dry_run"
+    ],
+    "query_teleport_invitations": [
+      "dry_run"
+    ],
+    "remove_teleport_client": [
+      "dry_run"
+    ],
+    "create_site_vpn": [
+      "dry_run"
+    ],
+    "delete_site_vpn": [
+      "dry_run"
+    ],
+    "control_site_vpn": [
+      "dry_run"
+    ],
+    "create_user_group": [
+      "dry_run"
+    ],
+    "update_user_group": [
+      "dry_run"
+    ],
+    "delete_user_group": [
+      "dry_run"
+    ],
+    "set_client_user_group": [
+      "dry_run"
+    ],
+    "create_static_route": [
+      "dry_run"
+    ],
+    "update_static_route": [
+      "dry_run"
+    ],
+    "delete_static_route": [
+      "dry_run"
+    ],
+    "create_radius_account": [
+      "dry_run"
+    ],
+    "update_radius_account": [
+      "dry_run"
+    ],
+    "delete_radius_account": [
+      "dry_run"
+    ],
+    "create_ap_group": [
+      "dry_run"
+    ],
+    "update_ap_group": [
+      "dry_run"
+    ],
+    "delete_ap_group": [
+      "dry_run"
+    ],
+    "create_port_profile": [
+      "dry_run"
+    ],
+    "delete_port_profile": [
+      "dry_run"
+    ],
+    "create_dynamic_dns": [
+      "dry_run"
+    ],
+    "delete_dynamic_dns": [
+      "dry_run"
+    ],
+    "update_radius_profile": [
+      "dry_run"
+    ],
+    "delete_radius_profile": [
+      "dry_run"
+    ],
+    "create_hotspot_operator": [
+      "dry_run"
+    ],
+    "update_hotspot_operator": [
+      "dry_run"
+    ],
+    "delete_hotspot_operator": [
+      "dry_run"
+    ],
+    "set_protect_event_favorite": [
+      "dry_run",
+      "favorited",
+      "unfavorited"
+    ],
+    "create_protect_case": [
+      "created",
+      "dry_run"
+    ],
+    "update_protect_case": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "delete_protect_case": [
+      "dry_run"
+    ],
+    "add_protect_case_asset": [
+      "created",
+      "dry_run"
+    ],
+    "update_protect_case_asset": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "remove_protect_case_asset": [
+      "dry_run"
+    ],
+    "export_protect_case": [
+      "dry_run"
+    ],
+    "get_sites_overview": [
+      "dry_run"
+    ],
+    "set_ups_pairing": [
+      "dry_run"
+    ],
+    "reset_dpi_counters": [
+      "dry_run"
+    ],
+    "create_policy_engine_rule": [
+      "dry_run"
+    ],
+    "update_policy_engine_rule": [
+      "dry_run"
+    ],
+    "delete_policy_engine_rule": [
+      "dry_run"
+    ],
+    "preview_policy_engine_rule": [
+      "dry_run"
+    ],
+    "create_network_members_group": [
+      "dry_run"
+    ],
+    "update_network_members_group": [
+      "dry_run"
+    ],
+    "delete_network_members_group": [
+      "dry_run"
+    ],
+    "set_firewall_app_blocks": [
+      "dry_run"
+    ],
+    "preview_firewall_group": [
+      "dry_run"
+    ],
+    "update_predefined_firewall_policy": [
+      "dry_run"
+    ],
+    "batch_delete_acl_rules": [
+      "dry_run"
+    ],
+    "batch_delete_firewall_policies": [
+      "dry_run"
+    ],
+    "batch_delete_firewall_zones": [
+      "dry_run"
+    ],
+    "create_protect_device_tag": [
+      "dry_run"
+    ],
+    "update_protect_device_tag": [
+      "dry_run"
+    ],
+    "delete_protect_device_tag": [
+      "dry_run"
+    ],
+    "create_protect_user_group": [
+      "dry_run"
+    ],
+    "update_protect_user_group": [
+      "dry_run"
+    ],
+    "delete_protect_user_group": [
+      "dry_run"
+    ],
+    "update_protect_user": [
+      "dry_run"
+    ],
+    "set_protect_notifications_muted": [
+      "dry_run"
+    ],
+    "update_protect_device_password": [
+      "dry_run"
+    ],
+    "delete_protect_file": [
+      "dry_run"
+    ],
+    "upload_ringtone": [
+      "dry_run"
+    ],
+    "delete_ringtone": [
+      "dry_run"
+    ],
+    "delete_liveview": [
+      "dry_run"
+    ],
+    "create_protect_automation": [
+      "dry_run"
+    ],
+    "update_protect_automation": [
+      "dry_run"
+    ],
+    "delete_protect_automation": [
+      "dry_run"
+    ],
+    "reset_protect_automations": [
+      "dry_run"
+    ],
+    "set_protect_notification_receivers": [
+      "dry_run"
+    ],
+    "create_protect_backup": [
+      "dry_run"
+    ],
+    "delete_protect_backup": [
+      "dry_run"
+    ],
+    "import_protect_backup": [
+      "dry_run"
+    ],
+    "restore_protect_backup": [
+      "dry_run"
+    ],
+    "restore_protect_database": [
+      "dry_run"
+    ],
+    "start_cloud_video_archive": [
+      "dry_run"
+    ],
+    "connect_cloud_archive_provider": [
+      "dry_run"
+    ],
+    "cancel_cloud_archive_task": [
+      "dry_run"
+    ],
+    "disconnect_cloud_archive_provider": [
+      "dry_run"
+    ],
+    "connect_unifi_video_server": [
+      "dry_run"
+    ],
+    "accept_ironclad_terms": [
+      "dry_run"
+    ],
+    "create_ssl_inspection_certificate": [
+      "dry_run"
+    ],
+    "delete_ssl_inspection_certificate": [
+      "dry_run"
+    ],
+    "activate_ssl_inspection_certificate": [
+      "dry_run"
+    ],
+    "create_ssl_inspection_profile": [
+      "dry_run"
+    ],
+    "update_ssl_inspection_profile": [
+      "dry_run"
+    ],
+    "delete_ssl_inspection_profile": [
+      "dry_run"
+    ],
+    "update_ssl_inspection_settings": [
+      "dry_run"
+    ],
+    "update_ips_signatures": [
+      "dry_run"
+    ],
+    "update_system_log_settings": [
+      "dry_run"
+    ],
+    "mark_critical_logs_read": [
+      "dry_run"
+    ],
+    "acknowledge_critical_alert": [
+      "dry_run"
+    ],
+    "control_packet_capture": [
+      "dry_run"
+    ],
+    "control_ping_test": [
+      "dry_run"
+    ],
+    "delete_proav_group": [
+      "dry_run"
+    ],
+    "delete_test_config": [
+      "dry_run"
+    ],
+    "delete_digital_twin_layout": [
+      "dry_run"
+    ],
+    "move_ptz_camera": [
+      "dry_run",
+      "sent"
+    ],
+    "ptz_home": [
+      "dry_run",
+      "sent"
+    ],
+    "set_ptz_event_control_window": [
+      "dry_run",
+      "sent"
+    ],
+    "create_ptz_patrol": [
+      "created",
+      "dry_run"
+    ],
+    "update_ptz_patrol": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "delete_ptz_patrol": [
+      "dry_run"
+    ],
+    "create_ptz_preset": [
+      "created",
+      "dry_run"
+    ],
+    "update_ptz_preset": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "delete_ptz_preset": [
+      "dry_run"
+    ],
+    "create_camera_shortcut": [
+      "created",
+      "dry_run"
+    ],
+    "update_camera_shortcut": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "delete_camera_shortcut": [
+      "dry_run"
+    ],
+    "trigger_camera_shortcut": [
+      "dry_run",
+      "sent"
+    ],
+    "calibrate_camera": [
+      "dry_run",
+      "sent"
+    ],
+    "test_doorbell_ringtone": [
+      "dry_run",
+      "sent"
+    ],
+    "enroll_doorbell_credential": [
+      "assigned",
+      "cancelled",
+      "dry_run",
+      "enrolling"
+    ],
+    "delete_doorbell_credential": [
+      "dry_run"
+    ],
+    "create_recognition_group": [
+      "dry_run"
+    ],
+    "update_recognition_group": [
+      "dry_run",
+      "noop"
+    ],
+    "delete_recognition_group": [
+      "dry_run"
+    ],
+    "assign_detections_to_recognition_group": [
+      "dry_run"
+    ],
+    "enhance_face_detection_image": [
+      "dry_run"
+    ],
+    "set_recognition_group_image": [
+      "dry_run"
+    ],
+    "merge_recognition_groups": [
+      "dry_run"
+    ],
+    "recognize_image": [
+      "dry_run"
+    ],
+    "bulk_upload_vehicle_groups": [
+      "dry_run"
+    ],
+    "report_ai_false_positive": [
+      "dry_run"
+    ],
+    "hide_face_detection_enhanced_image": [
+      "dry_run"
+    ],
+    "apply_recognized_image": [
+      "dry_run"
+    ],
+    "create_recognition_object_group": [
+      "dry_run"
+    ],
+    "readopt_protect_device": [
+      "dry_run",
+      "readopt_requested"
+    ],
+    "upgrade_protect_device_firmware": [
+      "dry_run",
+      "upgrade_requested"
+    ],
+    "locate_protect_device": [
+      "dry_run",
+      "locating"
+    ],
+    "update_protect_device_settings": [
+      "dry_run",
+      "noop",
+      "updated"
+    ],
+    "set_ai_port_pairing": [
+      "dry_run",
+      "paired"
+    ],
+    "control_retroactive_ai_processing": [
+      "cancel_requested",
+      "dry_run",
+      "pause_requested",
+      "resume_requested",
+      "start_requested"
+    ],
+    "analyze_footage_with_ai": [
+      "dry_run",
+      "sent"
+    ],
+    "check_protect_firmware_updates": [
+      "check_requested",
+      "dry_run"
+    ],
+    "upgrade_all_protect_devices": [
+      "dry_run",
+      "upgrade_requested"
+    ],
+    "assign_sensor_to_bridge": [
+      "assigned",
+      "dry_run"
+    ],
+    "stop_speaker_stream": [
+      "dry_run",
+      "stopped"
+    ],
+    "play_chime_sound": [
+      "dry_run",
+      "played"
+    ],
+    "set_door_lock_state": [
+      "dry_run",
+      "unlock_requested"
+    ],
+    "adopt_third_party_camera": [
+      "adopt_requested",
+      "dry_run"
+    ],
+    "set_nvr_stack_membership": [
+      "adopt_requested",
+      "dry_run"
+    ],
+    "get_lte_subscription_status": [
+      "dry_run"
+    ],
+    "activate_lte_trial": [
+      "dry_run"
+    ],
+    "authorize_lte_device": [
+      "dry_run"
+    ],
+    "set_lte_apn_profile": [
+      "dry_run"
+    ],
+    "verify_sim_pin": [
+      "dry_run"
+    ],
+    "update_lte_device": [
+      "dry_run"
+    ],
+    "manage_esim_profile": [
+      "dry_run"
+    ],
+    "get_inactive_sim_slot": [
+      "dry_run"
+    ],
+    "reset_mobile_data_usage": [
+      "dry_run"
+    ],
+    "set_lte_failover": [
+      "dry_run"
+    ],
+    "update_wan_load_balancing": [
+      "dry_run"
+    ],
+    "create_wan_sla": [
+      "dry_run"
+    ],
+    "update_wan_sla": [
+      "dry_run"
+    ],
+    "delete_wan_sla": [
+      "dry_run"
+    ],
+    "manage_device_ssh_session": [
+      "dry_run"
+    ],
+    "clear_switch_counters": [
+      "dry_run"
+    ],
+    "clone_device_config": [
+      "dry_run"
+    ],
+    "set_outlet_power": [
+      "dry_run"
+    ],
+    "recover_switch_port": [
+      "dry_run"
+    ],
+    "run_device_self_test": [
+      "dry_run"
+    ],
+    "set_device_alignment_mode": [
+      "dry_run"
+    ],
+    "set_priority_uplink": [
+      "dry_run"
+    ],
+    "set_device_rearrange_mode": [
+      "dry_run"
+    ],
+    "disconnect_remote_vpn_user": [
+      "dry_run"
+    ],
+    "locate_switch_port": [
+      "dry_run"
+    ],
+    "unpair_building_bridge": [
+      "dry_run"
+    ],
+    "reset_switch_port": [
+      "dry_run"
+    ],
+    "get_rolling_upgrade_plan": [
+      "dry_run"
+    ],
+    "replace_device": [
+      "dry_run"
+    ],
+    "control_device_battery": [
+      "dry_run"
+    ],
+    "update_device_battery_settings": [
+      "dry_run"
+    ],
+    "set_device_tag_assignments": [
+      "dry_run"
+    ],
+    "bulk_update_objects": [
+      "dry_run"
+    ],
+    "forget_client": [
+      "dry_run"
+    ],
+    "list_guests": [
+      "dry_run"
+    ],
+    "extend_guest": [
+      "dry_run"
+    ],
+    "set_client_name": [
+      "dry_run"
+    ],
+    "set_client_note": [
+      "dry_run"
+    ],
+    "set_client_fixed_ip": [
+      "dry_run"
+    ],
+    "remove_client_fixed_ip": [
+      "dry_run"
+    ],
+    "create_client_reservation": [
+      "dry_run"
+    ],
+    "create_vpn_client": [
+      "dry_run"
+    ],
+    "update_vpn_client": [
+      "dry_run"
+    ],
+    "delete_vpn_client": [
+      "dry_run"
+    ],
+    "create_site": [
+      "dry_run"
+    ],
+    "rename_site": [
+      "dry_run"
+    ],
+    "delete_site": [
+      "dry_run"
+    ],
+    "update_user": [
+      "dry_run"
+    ],
+    "create_traffic_route": [
+      "dry_run"
+    ],
+    "update_traffic_route": [
+      "dry_run"
+    ],
+    "delete_traffic_route": [
+      "dry_run"
+    ],
+    "update_setting": [
+      "dry_run"
+    ],
+    "update_dynamic_dns": [
+      "dry_run"
+    ],
+    "update_port_profile": [
+      "dry_run"
+    ],
+    "allow_network_on_port_profile": [
+      "dry_run"
+    ],
+    "exclude_network_on_port_profile": [
+      "dry_run"
+    ],
+    "update_wlan_config": [
+      "dry_run"
+    ],
+    "create_firewall_rule": [
+      "dry_run"
+    ],
+    "import_innerspace_captures": [
+      "dry_run"
+    ],
+    "create_innerspace_plan": [
+      "dry_run"
+    ],
+    "delete_innerspace_plan": [
+      "dry_run"
+    ],
+    "reorder_innerspace_plans": [
+      "dry_run"
+    ],
+    "update_innerspace_plan_map": [
+      "dry_run"
+    ],
+    "update_innerspace_plan": [
+      "dry_run"
+    ],
+    "update_innerspace_project": [
+      "dry_run"
+    ],
+    "upload_innerspace_plan_asset": [
+      "dry_run"
+    ],
+    "update_innerspace_wall_type": [
+      "dry_run"
+    ],
+    "update_innerspace_attenuation_type": [
+      "dry_run"
+    ],
+    "import_innerspace_dc_shapes": [
+      "dry_run"
+    ],
+    "retry_innerspace_plan_maps": [
+      "dry_run"
+    ],
+    "import_innerspace_shared_project": [
+      "dry_run"
+    ],
+    "transform_innerspace_shapes": [
+      "dry_run"
+    ],
+    "export_innerspace_backup": [
+      "dry_run"
+    ],
+    "import_innerspace_backup": [
+      "dry_run"
+    ],
+    "create_innerspace_support_dump": [
+      "dry_run"
+    ],
+    "clean_innerspace_storage": [
+      "dry_run"
+    ],
+    "create_carrier_subscriber": [
+      "created",
+      "dry_run"
+    ],
+    "update_carrier_subscriber": [
+      "dry_run",
+      "no_op",
+      "updated"
+    ],
+    "attach_carrier_subscriber_host": [
+      "attached",
+      "dry_run",
+      "no_op"
+    ],
+    "detach_carrier_subscriber_host": [
+      "detached",
+      "dry_run",
+      "no_op"
+    ],
+    "assign_carrier_subscriber_plan": [
+      "assigned",
+      "dry_run",
+      "no_op"
+    ],
+    "suspend_carrier_subscriber": [
+      "dry_run",
+      "no_op",
+      "suspended"
+    ],
+    "resume_carrier_subscriber": [
+      "dry_run",
+      "no_op",
+      "resumed"
+    ],
+    "update_mobility_device_name": [
+      "dry_run",
+      "no_op",
+      "updated"
+    ],
+    "update_mobility_device_network": [
+      "dry_run",
+      "no_op",
+      "updated"
+    ],
+    "update_mobility_device_wireless": [
+      "dry_run",
+      "updated"
+    ]
+  },
+  "validated_source_head": "199fc35d915fbe2e6e933f7059bd8778e8c436e8",
+  "validated_catalog_sha256": "fcd079bf7af785eff1e2d0082cff2f988bc9d6be0f8326ad23558b5acc00b88d",
+  "validation": "Original status obligations checked against the freshly measured catalog; no obligation removed."
+}

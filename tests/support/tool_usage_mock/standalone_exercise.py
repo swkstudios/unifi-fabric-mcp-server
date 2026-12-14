@@ -10,17 +10,28 @@ log and fails unless it holds only GET requests. Nothing leaves 127.0.0.1.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import os
 import shutil
 import sys
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
 
 BASE = os.environ.get("UNIFI_API_BASE_URL", "http://127.0.0.1:8765").rstrip("/")
+parsed = urlsplit(BASE)
+try:
+    loopback = (
+        parsed.hostname == "localhost" or ipaddress.ip_address(parsed.hostname or "").is_loopback
+    )
+except ValueError:
+    loopback = False
+if parsed.scheme not in {"http", "https"} or not loopback or parsed.username or parsed.password:
+    raise ValueError("UNIFI_API_BASE_URL must be an HTTP(S) loopback URL without userinfo")
 KEY = "api-key-1"
 READS = ("list_hosts", "list_sites", "list_devices")
 

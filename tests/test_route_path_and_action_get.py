@@ -119,12 +119,9 @@ async def test_shared_project_client_exception_scrubs_path_token(redact):
     "gate", ["UNIFI_WRITE_POLICY", "family:connector=deny", "family:protect=deny"]
 )
 async def test_action_get_refused_before_host_resolution(monkeypatch, registry, action, gate):
-    monkeypatch.setenv("UNIFI_WRITE_POLICY", "dry-run")
-    (
-        monkeypatch.setenv("UNIFI_WRITE_POLICY", "deny")
-        if gate == "UNIFI_WRITE_POLICY"
-        else monkeypatch.setenv("UNIFI_WRITE_EXCEPTIONS", gate)
-    )
+    monkeypatch.setenv("UNIFI_WRITE_POLICY", "deny" if gate == "UNIFI_WRITE_POLICY" else "dry-run")
+    if gate.startswith("family:"):
+        monkeypatch.setenv("UNIFI_WRITE_EXCEPTIONS", gate)
     client = UniFiClient(Settings(api_key="synthetic-action-key"))
     with pytest.raises((ValueError, RuntimeError), match=gate):
         await connector.connector_get(client, registry, HOST, f"protect/api/cameras/fake/{action}")
@@ -180,7 +177,6 @@ async def test_action_get_429_is_sent_once(registry, action, surface, monkeypatc
 
 
 async def test_ordinary_get_keeps_retries_and_ignores_write_opt_outs(registry, monkeypatch):
-    monkeypatch.setenv("UNIFI_WRITE_POLICY", "dry-run")
     monkeypatch.setenv("UNIFI_WRITE_POLICY", "deny")
     monkeypatch.setenv("UNIFI_WRITE_EXCEPTIONS", "family:connector=deny;family:protect=deny")
     client = UniFiClient(Settings(api_key="synthetic-action-key"))
@@ -219,13 +215,9 @@ async def _relay_app(monkeypatch, registry, client, scopes):
 async def test_registered_action_get_authorization_and_discovery(
     monkeypatch, registry, action, surface, gate
 ):
-    monkeypatch.setenv("UNIFI_WRITE_POLICY", "dry-run")
-    if gate != "oauth":
-        (
-            monkeypatch.setenv("UNIFI_WRITE_POLICY", "deny")
-            if gate == "UNIFI_WRITE_POLICY"
-            else monkeypatch.setenv("UNIFI_WRITE_EXCEPTIONS", gate)
-        )
+    monkeypatch.setenv("UNIFI_WRITE_POLICY", "deny" if gate == "UNIFI_WRITE_POLICY" else "dry-run")
+    if gate.startswith("family:"):
+        monkeypatch.setenv("UNIFI_WRITE_EXCEPTIONS", gate)
     client = UniFiClient(Settings(api_key="synthetic-action-key"))
     scopes = ["unifi.read"] if gate == "oauth" else ["unifi.read", "unifi.write"]
     app = await _relay_app(monkeypatch, registry, client, scopes)

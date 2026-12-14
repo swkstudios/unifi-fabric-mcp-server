@@ -72,9 +72,9 @@ jobs:
         if: github.event_name == 'pull_request' && github.repository == 'swkstudios/unifi-fabric-mcp-server'
         env:
           FORBIDDEN: ${{ steps.patterns.outputs.regex }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          BASE="${{ github.event.pull_request.base.sha }}"
-          HEAD="${{ github.event.pull_request.head.sha }}"
           FAIL=0
           while IFS= read -r sha; do
             MSG=$(git log --format='%B' -1 "$sha")
@@ -91,9 +91,10 @@ jobs:
 
       - name: Scan commit author emails
         if: github.event_name == 'pull_request' && github.repository == 'swkstudios/unifi-fabric-mcp-server'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          BASE="${{ github.event.pull_request.base.sha }}"
-          HEAD="${{ github.event.pull_request.head.sha }}"
           FAIL=0
           ALLOWED='^[0-9]+\+[^@]+@users\.noreply\.github\.com$|^noreply@swkstudios\.com$'
           while IFS= read -r line; do

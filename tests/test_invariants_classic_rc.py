@@ -281,7 +281,10 @@ def test_ci_helper_routes_and_statuses():
     assert is_classic_route(_CLASSIC)
     assert is_classic_route("/v1/connector/consoles/h1/proxy/network/api/self/sites")
     assert is_classic_route("/v1/connector/consoles/h1/proxy/network/api/stat/sites?x=1")
+    assert is_classic_route("/ea/sites/site-id/rest/firewallrule?x=1")
     for other in (
+        "/ea/sites/site-id",
+        "/ea/sites/site-id/restoration",
         "/v1/connector/consoles/h1/proxy/network/integration/v1/sites",
         "/v1/connector/consoles/h1/proxy/network/v2/api/site/default/trafficroutes",
         "/v1/connector/consoles/h1/proxy/protect/api/cameras",
@@ -308,12 +311,13 @@ def _client(**kw: Any) -> UniFiClient:
     return UniFiClient(Settings(api_key="probe-key-1", api_base_url=BASE, **kw))
 
 
+@pytest.mark.parametrize("path", [_CLASSIC, "/ea/sites/000000000000000000000123/rest/firewallrule"])
 @respx.mock
-async def test_ci_client_raises_with_the_full_body(tmp_path):
+async def test_ci_client_raises_with_the_full_body(tmp_path, path):
     long_msg = "api.err.Sample " + "x" * 5000
     body = {"meta": {"rc": "error", "msg": long_msg, "extra": 1}, "data": [{"k": "v"}]}
     text = json.dumps(body, separators=(",", ":"))
-    respx.post(BASE + _CLASSIC).mock(
+    respx.post(BASE + path).mock(
         return_value=httpx.Response(
             200, content=text.encode(), headers={"content-type": "application/json"}
         )
@@ -321,15 +325,15 @@ async def test_ci_client_raises_with_the_full_body(tmp_path):
     audit = tmp_path / "audit.jsonl"
     client = _client(audit_log=str(audit), audit_log_format="json")
     with pytest.raises(ClassicApiError) as exc:
-        await client.post(_CLASSIC, json={"name": "n"})
+        await client.post(path, json={"name": "n"})
     assert isinstance(exc.value, UniFiConnectionError)
     assert text in str(exc.value)  # complete, never truncated
-    assert str(exc.value).startswith(f"Classic API error from POST {_CLASSIC}: HTTP 200")
+    assert str(exc.value).startswith(f"Classic API error from POST {path}: HTTP 200")
     rec = json.loads(audit.read_text().strip())
     assert rec["outcome"] == "classic_rc_error" and rec["status"] == 200
     # raise_on_error=False (the relay) gets the response back, body verbatim.
-    resp = await client.request("POST", _CLASSIC, json={"name": "n"}, raise_on_error=False)
-    assert resp.status_code == 200 and resp.json() == body
+    resp = await client.request("POST", path, json={"name": "n"}, raise_on_error=False)
+    assert resp.status_code == 200 and resp.content == text.encode()
 
 
 @respx.mock

@@ -58,17 +58,12 @@ _RE_FUNCS = {
 MATCH_ONLY = {
     "[\\w.-]+':": "redaction: tool header is only match()ed at an already found key position",
     "[\\w./@$+-]+": "redaction: lone finditer class consumes whole runs; no failing suffix",
-    "[^,;&\\n\\r)\\]}]+": "redaction: bare pair value only match()ed at a found value position",
     "[^\\s,;&)\\]}]+": "redaction: bare scalar only match()ed at a found value position",
     "\\\\*[\\\"']": "redaction: opening value quote only match()ed at a found value position",
-    "\\s*[:=]\\s*": "redaction: key separator only match()ed after a closing key quote",
-    r"[A-Za-z0-9]*": "secret_scrub: matched at a found position to skip a letter/digit run",
     r"[A-Za-z0-9+/_-]*": "secret_scrub: matched at a found position to expand a base64 token",
     r"=*": "secret_scrub: matched at the token end to take its padding",
     r"\s*\d+(\.\d+)?\s*": "site_manager: an epoch string, only ever fullmatch()ed",
     r"\s*+([+-]?[0-9]+(?:_[0-9]+)*)(?:\.0*)?\s*+": "argument_values: only ever fullmatch()ed",
-    r"[0-9]*": "secret_scrub: matched at a found position to take an entity's digit run",
-    r"[0-9A-Fa-f]*": "secret_scrub: matched at a found position to take an entity's hex run",
     r"\s+": (
         "registry: console-name whitespace collapse by re.sub; a lone class with nothing "
         "after it, so each start consumes its whole run or fails at once"
@@ -147,6 +142,20 @@ DYNAMIC = {
         "search",
         _expression("refusal.pattern"),
     ): "same exhaustive REFUSALS registry; both dispatch paths are exercised",
+    (
+        "client.py",
+        "_stage_l_route_template",
+        "fullmatch",
+        _expression('row["path_regex"]'),
+    ): "Validated Stage L policy patterns are bounded and contain no nested repeats",
+    (
+        "client.py",
+        "match_stagel_known_upstream",
+        "fullmatch",
+        _expression('row["path_regex"]'),
+    ): "Stage L known-upstream table patterns; load_stagel_known_upstream_snapshot admits only "
+    "\\A/ ... \\Z over literal path characters and [^/]+ segments, at most 64 routes of 512 "
+    "characters: linear, no nested repeat",
 }
 
 # Dynamic schema inputs are not a closed finite runtime registry. Exercise the
@@ -609,7 +618,9 @@ def text_of(pattern: re.Pattern[Any]) -> str:
     return raw.decode("latin-1") if isinstance(raw, bytes) else raw
 
 
-_N = 5000
+# Each adversarial body has at most 64 characters plus one tail character.
+# Structural rejection runs before any engine execution; this is an input bound, not a clock.
+_N = 64
 
 
 def _samples(pattern: re.Pattern[Any]) -> list[Any]:
@@ -648,6 +659,7 @@ def _literals(pattern: re.Pattern[Any]) -> list[str]:
 
 @pytest.mark.parametrize("key", sorted(PATTERNS))
 def test_adversarial_inputs_complete_with_consistent_matches(key: str) -> None:
+    test_no_catastrophic_backtracking_shape(key)
     pattern = PATTERNS[key]
     is_bytes = isinstance(pattern.pattern, bytes)
     samples = _samples(pattern)
@@ -684,3 +696,22 @@ def test_adversarial_inputs_complete_with_consistent_matches(key: str) -> None:
                 assert matched is not None
             completed += 1
     assert completed == len(units) * len(tails)
+
+
+def test_match_only_allowlist_names_only_live_patterns() -> None:
+    live = {text_of(pattern) for pattern in PATTERNS.values()}
+    assert not (MATCH_ONLY.keys() - live), sorted(MATCH_ONLY.keys() - live)
+
+
+@pytest.mark.parametrize("bad", [r"(a+)+$", r"(?:a|ab)*c"])
+def test_adversarial_driver_rejects_catastrophic_patterns_before_execution(monkeypatch, bad):
+    def forbidden_execution(pattern):
+        raise AssertionError("dynamic execution started")
+
+    monkeypatch.setattr(
+        __import__(__name__, fromlist=["_samples"]), "_samples", forbidden_execution
+    )
+    key = ("negative-control", 0)
+    monkeypatch.setitem(PATTERNS, key, re.compile(bad))
+    with pytest.raises(AssertionError, match=re.escape(repr(bad))):
+        test_adversarial_inputs_complete_with_consistent_matches(key)

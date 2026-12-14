@@ -92,6 +92,58 @@ def api_base_url_problem(url: str, *, allow_query: bool = False) -> str | None:
     return None
 
 
+def _is_loopback_host(host: str) -> bool:
+    """True for ``localhost`` (and ``*.localhost``) and loopback IP literals.
+
+    The rule of ``transport_security.is_loopback_host``, kept here so the startup gate
+    does not import the HTTP stack. Tests keep the two rules equivalent.
+    """
+    import ipaddress
+
+    name = host.strip().lower()
+    if name.startswith("[") and name.endswith("]"):
+        name = name[1:-1]
+    if name == "localhost" or name.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
+def api_base_url_warning(url: str) -> str | None:
+    """The startup WARNING line for a plain-``http://`` ``UNIFI_API_BASE_URL``, or None.
+
+    ``http://`` is accepted (a proxy or a test server on this host), but to any other
+    host every request carries the UniFi API key in cleartext. None for ``https://``, for
+    a loopback host. Returns None when :func:`api_base_url_problem` refuses the URL;
+    the settings load reports that error. The URL is never echoed: it may carry credentials.
+    """
+    from urllib.parse import urlsplit
+
+    if api_base_url_problem(url) is not None:
+        return None
+    try:
+        parts = urlsplit(url.strip())
+        host = parts.hostname or ""
+    except ValueError:
+        return None
+    if parts.scheme.lower() != "http" or not host or _is_loopback_host(host):
+        return None
+    return (
+        "WARNING: UNIFI_API_BASE_URL uses plain http:// to a host that is not loopback: "
+        "every request sends the UniFi API key in cleartext, so anyone on the network "
+        "path can read it. Fix: use the https:// URL of the API (unset the variable for "
+        "the default https://api.ui.com); keep http:// only for a proxy on this host. "
+        "See docs/CONFIGURATION.md."
+    )
+
+
+#: Startup warning lines already printed by this process (the gate runs once in the
+#: entrypoint and once in the server's own main).
+_startup_warned: set[str] = set()
+
+
 def _utf8_encodable(value: str) -> bool:
     try:
         value.encode("utf-8")
@@ -142,6 +194,7 @@ _SCOPE_CHARS = frozenset(chr(c) for c in range(0x21, 0x7F)) - {'"', "\\"}
 #: being silently accepted (a page cap of 0 or below).
 _MIN_ONE_INTS: dict[str, str] = {
     "max_concurrency": "0 would block every upstream request forever",
+    "connector_max_rpm": "0 would never send a request to a console",
     "cache_max_hosts": "0 would make every host-cache write raise",
     "cache_max_sites": "0 would make every site-cache write raise",
     "paginate_max_pages": "a cap below 1 would stop every list before its first page; "
@@ -166,6 +219,14 @@ _AUDIT_REMOTE_FILES = (
     "audit_remote_cert_file",
     "audit_remote_key_file",
 )
+
+#: Upper bounds of integer settings, with what a value above the bound would do.
+_MAX_INTS: dict[str, tuple[int, str]] = {
+    "connector_max_rpm": (
+        100,
+        "the Fabric connector answers HTTP 429 above 100 requests per minute per console",
+    ),
+}
 
 #: Integer settings that may be 0 but not negative.
 _MIN_ZERO_INTS: dict[str, str] = {
@@ -506,7 +567,7 @@ class MCPTransportSettings(BaseSettings):
         default=300,
         validation_alias="UNIFI_MCP_CACHE_TTL",
         description="Seconds MCP clients may cache the tool list and other list results "
-        "(UNIFI_MCP_CACHE_TTL). Sent as a public cache hint to clients that negotiate MCP "
+        "(UNIFI_MCP_CACHE_TTL). Sent as a private cache hint to clients that negotiate MCP "
         "protocol 2026-07-28; older clients ignore it. Unset -> 300; 0 -> ttlMs 0 (do not "
         "reuse).",
     )
@@ -682,7 +743,7 @@ class MCPTransportSettings(BaseSettings):
             raise ValueError(
                 "UNIFI_MCP_CACHE_TTL must be a whole number of seconds, 0 or greater, "
                 "written with ASCII digits only (no sign, '_' or decimal point); "
-                "0 sends ttlMs 0 (do not reuse)."
+                "0 sends ttlMs 0 (do not reuse)"
             )
         return ttl
 
@@ -777,6 +838,29 @@ class MCPTransportSettings(BaseSettings):
                 "MCP_OAUTH_WRITE_SCOPE applies only to MCP_AUTH_MODE=oauth (resolved "
                 f"auth_mode={self.auth_mode!r}); unset it, or set MCP_AUTH_MODE=oauth"
             )
+        else:
+            # Fail-closed: an OAuth setting outside oauth mode is ignored, so the server
+            # would start with bearer or no authentication while the operator believes
+            # OAuth guards it (an unset or misspelled MCP_AUTH_MODE).
+            stray = [
+                env
+                for env, value in (
+                    ("MCP_OAUTH_ISSUER", self.oauth_issuer),
+                    ("MCP_OAUTH_JWKS_URI", self.oauth_jwks_uri),
+                    ("MCP_OAUTH_AUDIENCE", self.oauth_audience),
+                    ("MCP_OAUTH_BASE_URL", self.oauth_base_url),
+                    ("MCP_OAUTH_REQUIRED_SCOPES", self.oauth_required_scopes),
+                    ("MCP_OAUTH_AUTHORIZATION_SERVERS", self.oauth_authorization_servers),
+                    ("MCP_OAUTH_ALGORITHM", self.oauth_algorithm != "RS256"),
+                )
+                if value
+            ]
+            if stray:
+                raise ValueError(
+                    f"{', '.join(stray)} apply only to MCP_AUTH_MODE=oauth (resolved "
+                    f"auth_mode={self.auth_mode!r}), so the server would start without "
+                    "OAuth authentication; set MCP_AUTH_MODE=oauth, or unset them"
+                )
 
         # HTTPS/mTLS require a server cert + key; mTLS additionally a client CA.
         if self.tls_mode in ("https", "mtls"):
@@ -823,7 +907,7 @@ class MCPTransportSettings(BaseSettings):
                 f"{', '.join(active)} is set. "
                 "Auth and TLS apply to HTTP transports only — set "
                 "FASTMCP_TRANSPORT=streamable-http (or sse), or clear "
-                "MCP_AUTH_MODE/MCP_BEARER_TOKEN and MCP_TLS_MODE."
+                "MCP_AUTH_MODE/MCP_BEARER_TOKEN and MCP_TLS_MODE"
             )
         return self
 
@@ -886,7 +970,7 @@ class Settings(BaseSettings):
         default=None,
         repr=False,
         description="Absolute path of a file holding the single API key (UNIFI_API_KEY_FILE), "
-        "read once at startup; a trailing line break is removed. Set exactly one of "
+        "read once at startup; trailing line breaks are removed. Set exactly one of "
         "UNIFI_API_KEY, UNIFI_API_KEY_FILE or UNIFI_API_KEY_COMMAND.",
     )
     api_key_command: str | None = Field(
@@ -894,7 +978,7 @@ class Settings(BaseSettings):
         repr=False,
         description="Helper command whose standard output is the single API key "
         "(UNIFI_API_KEY_COMMAND), run once at startup without a shell: POSIX-quoted words, "
-        "the first an absolute path or a name on PATH. A trailing line break is removed.",
+        "the first an absolute path or a name on PATH. Trailing line breaks are removed.",
     )
     api_keys_file: str | None = Field(
         default=None,
@@ -930,6 +1014,14 @@ class Settings(BaseSettings):
         ge=1,
         description="Max concurrent requests for cross-site aggregation.",
     )
+    connector_max_rpm: int = Field(
+        default=95,
+        ge=1,
+        le=100,
+        description="Max requests sent to one Fabric connector console in any 60 seconds "
+        "(1-100, default 95). The connector answers HTTP 429 above 100 per minute per "
+        "console; writes start only 5 below this cap.",
+    )
     request_timeout_seconds: None = Field(
         default=None,
         description="Removed setting. Leave unset: UniFi HTTP calls await completion "
@@ -948,7 +1040,9 @@ class Settings(BaseSettings):
         default="INFO",
         description="Logging level for the server. Accepts standard Python logging levels: "
         "DEBUG, INFO, WARNING, ERROR, CRITICAL. Logs go to stderr only — no file handlers. "
-        "Request/response bodies are never logged.",
+        "Request/response bodies are not logged, except that with the audit log on, a "
+        "failed write logs the first 2 KB of the upstream error body at WARNING, "
+        "scrubbed and with credential fields masked.",
     )
     redact_secrets: bool = Field(
         default=False,
@@ -1117,6 +1211,23 @@ class Settings(BaseSettings):
         "codemode (experimental, read-only, opt-in) advertises search_tools, describe_tool "
         "and execute, which runs a sandboxed Python script over the read tools.",
     )
+    preload: str = Field(
+        default="none",
+        description="Tool families loaded at startup (UNIFI_PRELOAD): none (default) loads each "
+        "family's tools on their first call; all loads every exposed family at startup; "
+        "family:<id>[,<id>...] loads those families. Startup time and memory only: the "
+        "advertised tools and schemas are the same in every value. The container image sets "
+        "all. Empty means none; other values fail startup.",
+    )
+    background_tasks: Literal["off", "on"] = Field(
+        default="off",
+        description="MCP background tasks (UNIFI_BACKGROUND_TASKS): off (default) or on. On, a "
+        "client that opts in to the io.modelcontextprotocol/tasks extension on a 2026-07-28 "
+        "request may run search_across_sites, collect_network_incident_evidence and "
+        "collect_protect_incident_evidence as a task it polls with tasks/get; every other "
+        "client and tool runs synchronously, unchanged. Tasks are held in this process only. "
+        "Empty means off; other values fail startup.",
+    )
     write_policy: str | None = Field(
         default=None,
         description="Global write policy (UNIFI_WRITE_POLICY): allow (default), dry-run or deny. "
@@ -1142,6 +1253,9 @@ class Settings(BaseSettings):
     exclude: str | None = Field(
         default=None,
         description="Exclusions (UNIFI_EXCLUDE): one comma list of family:<id>, tool:<name>, "
+        "module:<module> (a sub-area module, unifi_fabric.catalog.membership.modules(); a "
+        "module can span families: network_services_proxy holds network, vpn, devices and "
+        "firewall tools, network_dpi_policy network and firewall tools), "
         "source:<selector> (unifi_fabric.api_sources.valid_selectors(), case-sensitive) and "
         "unofficial (every tool whose primary API source is private). Excluded tools are not "
         "registered; no token removes a meta tool. Unset means none; a blank value fails "
@@ -1171,11 +1285,15 @@ class Settings(BaseSettings):
     @field_validator("request_timeout_seconds", mode="before")
     @classmethod
     def _retired_request_deadline(cls, _value: object) -> None:
-        """Fail clearly rather than silently accepting an obsolete deadline knob."""
+        """Fail clearly rather than silently accepting an obsolete deadline knob.
+
+        Like every settings error, the message ends without a period: the startup line
+        appends ``. See docs/CONFIGURATION.md`` to it.
+        """
         if _value is not None and (not isinstance(_value, str) or _value.strip()):
             raise ValueError(
                 "UNIFI_REQUEST_TIMEOUT_SECONDS setting removed; delete it "
-                "from configuration. Requests await completion or cancellation."
+                "from configuration. Requests await completion or cancellation"
             )
         return None
 
@@ -1403,6 +1521,26 @@ class Settings(BaseSettings):
             )
         return self
 
+    @field_validator("preload", mode="before")
+    @classmethod
+    def _preload(cls, value: object) -> str:
+        from .catalog.deferred import parse_preload
+
+        text = "" if value is None else str(value).strip()
+        if not text:
+            return "none"
+        parse_preload(text)
+        return text
+
+    @field_validator("background_tasks", mode="before")
+    @classmethod
+    def _background_tasks(cls, value: object) -> str:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return "off"
+        if isinstance(value, str) and value.strip().lower() in {"off", "on"}:
+            return value.strip().lower()
+        raise ValueError("UNIFI_BACKGROUND_TASKS must be on or off")
+
     @field_validator("tool_mode", mode="before")
     @classmethod
     def _tool_mode(cls, value: object) -> str:
@@ -1542,7 +1680,13 @@ class Settings(BaseSettings):
         if number < floor:
             raise ValueError(
                 f"{_env_name(field)} must be >= {floor}: {why}. "
-                f"Set it to {floor} or more, or unset it for the default."
+                f"Set it to {floor} or more, or unset it for the default"
+            )
+        if field in _MAX_INTS and number > _MAX_INTS[field][0]:
+            ceiling, ceiling_why = _MAX_INTS[field]
+            raise ValueError(
+                f"{_env_name(field)} must be <= {ceiling}: {ceiling_why}. "
+                f"Set it to {ceiling} or less, or unset it for the default"
             )
         return number
 
@@ -1614,7 +1758,7 @@ class Settings(BaseSettings):
                 "UNIFI_API_KEYS has duplicate key labels at entries "
                 + ", ".join(str(index) for index in duplicates)
                 + ". Give every key a unique 'label' (labels select the key for "
-                "key_label arguments and route each request with that key)."
+                "key_label arguments and route each request with that key)"
             )
         return self
 
@@ -1654,12 +1798,25 @@ _HARNESS_VARIABLES: frozenset[str] = frozenset(
     }
 )
 
+#: Variables the server reads only during the maintainers' live acceptance runs
+#: (the shared send ceiling state file, the known-upstream route table, and the
+#: opt-in transport handoff observer). Unset, they change nothing; they are not operator
+#: settings, so they have no settings-model field or configuration-reference row.
+_ACCEPTANCE_VARIABLES: frozenset[str] = frozenset(
+    {
+        "UNIFI_B15_OBSERVE_HANDOFF",
+        "UNIFI_STAGEL_KNOWN_UPSTREAM",
+        "UNIFI_STAGEL_SEND_STATE",
+    }
+)
+
 
 def known_setting_names() -> frozenset[str]:
-    """Every current ``UNIFI_*`` setting name: both settings models, their aliases and the
-    settings read directly. Any other ``UNIFI_*`` name in the environment is retired and
-    refuses startup (:func:`unifi_fabric.policy.check_retired_settings`)."""
-    names: set[str] = set(_DIRECT_SETTINGS) | _HARNESS_VARIABLES
+    """Every current ``UNIFI_*`` setting name: both settings models, their aliases, the
+    settings read directly and the harness and acceptance-run variables. Any other
+    ``UNIFI_*`` name in the environment is retired and refuses startup
+    (:func:`unifi_fabric.policy.check_retired_settings`)."""
+    names: set[str] = set(_DIRECT_SETTINGS) | _HARNESS_VARIABLES | _ACCEPTANCE_VARIABLES
     for model in (Settings, MCPTransportSettings):
         prefix = str(model.model_config.get("env_prefix") or "")
         for field_name, field in model.model_fields.items():
@@ -1679,6 +1836,10 @@ def startup_gate(environ: Mapping[str, str] | None = None) -> None:
     checked for form here and against the registered catalog in the server lifespan). A
     refusal prints its startup token as the last stderr line and exits 2; an unrecognized
     ``UNIFI_*`` name also prints the migration line before it.
+
+    A start that passes prints one WARNING line when ``UNIFI_API_BASE_URL`` is plain
+    ``http://`` to a host that is not loopback (:func:`api_base_url_warning`); the
+    server still starts. The line is printed once per process.
     """
     from .policy import StartupRefusal, check_retired_settings, operator_policy
 
@@ -1689,3 +1850,7 @@ def startup_gate(environ: Mapping[str, str] | None = None) -> None:
     except StartupRefusal as exc:
         print(exc.stderr_text(), end="", file=sys.stderr, flush=True)
         raise SystemExit(2) from None
+    warning = api_base_url_warning(env.get("UNIFI_API_BASE_URL") or "")
+    if warning is not None and warning not in _startup_warned:
+        _startup_warned.add(warning)
+        print(f"unifi-fabric-mcp: {warning}", file=sys.stderr, flush=True)

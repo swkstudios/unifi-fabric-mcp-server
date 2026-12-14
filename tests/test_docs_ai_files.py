@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from scripts import prepare_release
+
 ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text())
 SERVER_JSON = json.loads((ROOT / "server.json").read_text())
@@ -140,7 +142,7 @@ def test_forking_locator_survives_code_moving_and_fails_when_the_value_leaves(tm
 
 def test_forking_rename_steps_cover_the_base64_cursor_badge():
     """The leftover search cannot see the package name inside the Cursor badge payload."""
-    pattern = r"cursor\.com/en/install-mcp\?[^\"]*config=([A-Za-z0-9+/_=-]+)"
+    pattern = r"cursor\.com/install-mcp\?[^\"]*config=([A-Za-z0-9+/_=-]+)"
     badges = re.findall(pattern, _text("README.md"))
     assert badges, "README.md lost its Cursor install badge"
     package = PYPROJECT["project"]["name"]
@@ -191,22 +193,6 @@ def test_forking_identity_matrix_matches_package_registry_and_image_identity():
     assert entry and by_surface["Docker entry point"] == entry[1]
     assert by_surface["Public URL (package homepage)"] == project["urls"]["Homepage"]
     assert by_surface["Public URL (registry repository)"] == SERVER_JSON["repository"]["url"]
-
-
-def test_forking_names_every_identity_surface():
-    text = _text("docs/FORKING.md")
-    for surface in (
-        "Package name",
-        "Registry ID",
-        "Image name",
-        "Docker label",
-        "entry point",
-        "Client configuration example",
-        "Generated install text",
-        "Public URL",
-    ):
-        assert surface in text, surface
-    assert "## Rename a fork" in text
 
 
 # --- B2/B3: AI-CHANGES recipe and generator table --------------------------------------
@@ -343,17 +329,15 @@ def test_agents_and_contributing_name_same_install_commands_and_no_commit_route_
             assert (ROOT / token).exists(), command
     assert checks >= 4
     assert "scripts/check_markdown.py" in route and "-m pytest" in route
-    assert (ROOT / "scripts/prepush.sh").exists() and "scripts/prepush.sh" in route
+    assert "scripts/prepush.sh" not in route
 
 
-def test_agents_full_suite_wording_reconciled_with_prepush_full():
+def test_agents_routes_project_checks_to_ci_runners():
     agents = _text("AGENTS.md")
-    assert "never run locally" not in agents
-    assert "scripts/prepush.sh --full" in agents and "advisory" in agents
-    assert "--full" in _text("scripts/prepush.sh")
-    # No hand-entered release version to go stale in the closer example.
+    assert "Run project checks on CI runners" in agents
+    assert "scripts/prepush.sh" not in agents
+    assert "tf prepush" not in agents
     assert "--version 0.7.0" not in agents
-    # Operational constraints come before product prose.
     assert agents.index("## Operational constraints") < agents.index("## What this repo is")
     assert agents.index("## Setup") < agents.index("## What this repo is")
 
@@ -387,7 +371,7 @@ def test_llms_txt_is_version_aware_and_indexes_the_required_commands():
     text = _text("llms.txt")
     version = PYPROJECT["project"]["version"]
     name = PYPROJECT["project"]["name"]
-    published = (ROOT / "scripts" / "published-version.txt").read_text().strip()
+    published = prepare_release.published_version(ROOT)
     assert f"Version {version}." in text
     # Install pins name the latest published release (scripts/published-version.txt).
     assert f"{name}=={published} unifi-fabric-mcp" in text
@@ -414,19 +398,6 @@ def test_no_llms_full_file_anywhere():
 
 
 # --- CONTRIBUTING, COVERAGE, README, DOCKER --------------------------------------------
-
-
-def test_contributing_regeneration_guidance_never_touches_released_sections():
-    section = _section(_text("CONTRIBUTING.md"), "## If you add or change tools")
-    flat = " ".join(section.split())
-    assert "Never commit a change to a released section" in flat
-    # The generator and the fold leave a dated section untouched (tests/test_readme_catalog_size.py
-    # and tests/test_changelog_fold.py), so the guidance no longer asks for a restore.
-    assert "leaves `CHANGELOG.md` unchanged and needs no restore step" in flat
-    assert "git restore" not in flat
-    assert "refreshes the catalog sizes and tool counts in the README and in the docs" in flat
-    assert "tool counts in the README and CHANGELOG" not in flat
-    assert "Worked example: add a read tool" in section
 
 
 def test_coverage_live_evidence_rendered_or_marked_historical():

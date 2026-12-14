@@ -6,10 +6,44 @@ import difflib
 import sys
 
 
-def _validate_api_key_configuration() -> None:
-    """Exit before catalog import when upstream key configuration is invalid."""
+def _configuration_error_line(exc: ValueError) -> str:
+    """One line for a malformed setting: each validator's message, never an input value."""
     from pydantic import ValidationError
 
+    if isinstance(exc, ValidationError):
+        reasons = [
+            str(err.get("msg", "")).removeprefix("Value error, ")
+            for err in exc.errors(include_url=False, include_context=False, include_input=False)
+        ]
+    else:
+        reasons = [str(exc)]
+    reason = "; ".join(" ".join(item.split()) for item in reasons if item.strip())
+    return (
+        f"unifi-fabric-mcp: invalid configuration: {reason or type(exc).__name__}. "
+        "See docs/CONFIGURATION.md"
+    )
+
+
+def _validate_transport_configuration() -> None:
+    """Exit before catalog import when an ``MCP_*`` transport setting is invalid.
+
+    Importing the server registers the catalog, and that loads every tool family when the
+    snapshot cannot be used. A malformed auth, TLS or cache setting is reported first, as
+    a missing key is. The server validates the same model again when it starts.
+    """
+    from .config import MCPTransportSettings
+    from .secret_scrub import configured_secrets, scrub
+
+    try:
+        MCPTransportSettings()
+    except ValueError as exc:  # pydantic ValidationError and SettingsError included
+        line = _configuration_error_line(exc)
+        print(scrub(line, configured_secrets(include_call=False)), file=sys.stderr)
+        raise SystemExit(1) from None
+
+
+def _validate_api_key_configuration() -> None:
+    """Exit before catalog import when upstream key configuration is invalid."""
     from .config import Settings
     from .header_credentials import HEADER_MODE, StartupRefusal, key_mode
 
@@ -23,19 +57,7 @@ def _validate_api_key_configuration() -> None:
     try:
         key_configs = Settings().get_key_configs()
     except ValueError as exc:
-        if isinstance(exc, ValidationError):
-            reasons = [
-                str(err.get("msg", "")).removeprefix("Value error, ")
-                for err in exc.errors(include_url=False, include_context=False, include_input=False)
-            ]
-        else:
-            reasons = [str(exc)]
-        reason = "; ".join(" ".join(item.split()) for item in reasons if item.strip())
-        print(
-            f"unifi-fabric-mcp: invalid configuration: {reason or type(exc).__name__}. "
-            "See docs/CONFIGURATION.md",
-            file=sys.stderr,
-        )
+        print(_configuration_error_line(exc), file=sys.stderr)
         raise SystemExit(1) from None
     if key_configs:
         return
@@ -171,6 +193,7 @@ def main() -> None:
     _reject_unknown_command(sys.argv[1:])
 
     _validate_api_key_configuration()
+    _validate_transport_configuration()
 
     from .server import main as server_main
 

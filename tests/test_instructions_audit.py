@@ -8,7 +8,7 @@ carries a gate for each:
    ``tool-not-found`` with no recovery path. ``test_instructions_names_no_phantom_tools``
    parses every tool reference and asserts each is really registered.
 
-2. **Wrong parameter-scope claims** — a real tool is filed under a bucket ("host + site
+2. **Wrong parameter-scope claims** — a tool is in a TOOL-USAGE.md bucket ("host + site
    required", "host only", "no host/site") that disagrees with its registered ``host``/
    ``site`` parameters. ``test_instructions_param_scope_matches_schema`` compares each
    explicitly-filed tool's bucket against its live schema.
@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import re
 
 from unifi_fabric import server
 from unifi_fabric._instructions_audit import (
@@ -94,6 +95,20 @@ def _registered_tool_required() -> dict[str, list[str]]:
 # ---------------------------------------------------------------------------
 
 
+def _plain_instruction_tool_refs(instructions: str, names: list[str]) -> set[str]:
+    # Served INSTRUCTIONS uses plain snake_case names, rather than backticks.
+    words = re.findall(r"\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b", instructions)
+    verbs = tool_verbs(names)
+    return {word for word in words if word.split("_", 1)[0] in verbs}
+
+
+def test_plain_instruction_tool_refs_detect_a_phantom() -> None:
+    assert _plain_instruction_tool_refs("Use list_missing after list_hosts.", ["list_hosts"]) == {
+        "list_missing",
+        "list_hosts",
+    }
+
+
 def test_instructions_names_no_phantom_tools() -> None:
     from tests.test_discovery import clone_app
     from unifi_fabric.discovery import apply_tool_mode
@@ -109,9 +124,9 @@ def test_instructions_names_no_phantom_tools() -> None:
 
     names = asyncio.run(live_names())
     assert names, "no tools registered — introspection is broken"
-    phantoms = phantom_tool_refs(_usage_workflows(), names) + phantom_tool_refs(
-        server.INSTRUCTIONS, names
-    )
+    served_refs = _plain_instruction_tool_refs(server.INSTRUCTIONS, names)
+    assert served_refs, "served INSTRUCTIONS has no parsed tool references"
+    phantoms = phantom_tool_refs(_usage_workflows(), names) + sorted(served_refs - set(names))
     assert phantoms == [], (
         "INSTRUCTIONS references tool name(s) that are not registered: "
         f"{phantoms}. Either build the tool(s) or remove the reference from the "
@@ -131,10 +146,10 @@ def test_instructions_param_scope_matches_schema() -> None:
         _usage_workflows(), tool_params, _registered_tool_required()
     )
     assert violations == [], (
-        "INSTRUCTIONS 'Parameter Scope Quick Reference' files tool(s) under a bucket that "
+        "TOOL-USAGE.md 'Parameter Scope Quick Reference' files tool(s) under a bucket that "
         "disagrees with their registered host/site parameters:\n  "
         + "\n  ".join(violations)
-        + "\nMove the tool to the correct bucket in the INSTRUCTIONS constant in server.py."
+        + "\nMove the tool to the correct bucket in docs/TOOL-USAGE.md."
     )
 
 
@@ -157,7 +172,7 @@ def test_every_required_param_named_in_description() -> None:
 
 def test_param_scope_buckets_are_populated() -> None:
     # Guard against the section header being renamed/removed and the check silently
-    # degrading to a no-op: the three buckets must parse and name real tools.
+    # degrading to a no-op: all six buckets must parse and name real tools.
     buckets = parse_param_scope_buckets(_usage_workflows())
     assert set(buckets) == {
         "host + site required",
@@ -168,7 +183,7 @@ def test_param_scope_buckets_are_populated() -> None:
         "no host/site",
     }
     registered = set(_registered_tool_names())
-    # 'no host/site' names its members only by category, so it may be empty; the other two
+    # 'no host/site' names its members only by category, so it may be empty; the buckets below
     # explicitly name tools that must resolve to real registrations.
     assert buckets["host + site required"] & registered
     assert buckets["host only"] & registered

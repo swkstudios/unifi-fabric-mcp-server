@@ -1143,7 +1143,7 @@ async def test_tool_setting_controls_write_masks_and_restores_context(
     result = _make_redacting_fn(async_tool if async_handler else sync_tool, lambda: enabled)()
     if async_handler:
         result = await result
-    assert result == ({MASKED_FIELDS_KEY: ["note"]} if enabled else body)
+    assert result == ({MASKED_FIELDS_KEY: ["<key>"]} if enabled else body)
     assert write_redaction_enabled() is not enabled
 
 
@@ -1165,3 +1165,103 @@ async def test_redaction_middleware_binds_setting_before_handler_and_restores_it
     with pytest.raises(RuntimeError, match="synthetic handler failure"):
         await middleware.on_call_tool(SimpleNamespace(), next_call)
     assert write_redaction_enabled() is not enabled
+
+
+# --------------------------------------------------------------------------- #
+# Protect 7.4.114 external arm profile PINs: pin_codes[].code (opt-in rule 4)
+# --------------------------------------------------------------------------- #
+
+_PIN_PROFILE = {
+    "id": "000000000000000000000ab1",
+    "title": "Night",
+    "has_pin": True,
+    "pin_codes": [
+        {"title": "Front door", "code": "4821"},
+        {"title": "Garage", "code": "7390"},
+    ],
+    "error": {"code": "E_OK"},
+}
+
+
+def test_pin_codes_code_masked_and_title_kept():
+    from unifi_fabric.redaction import CREDENTIAL_ITEM_FIELDS
+
+    assert CREDENTIAL_ITEM_FIELDS["pin_codes"] == frozenset({"code"})
+    out = redact_credentials(_PIN_PROFILE)
+    assert [item["code"] for item in out["pin_codes"]] == [REDACTION_MASK] * 2
+    assert [item["title"] for item in out["pin_codes"]] == ["Front door", "Garage"]
+    # ``code`` is masked only inside the documented list: an error code is not a PIN.
+    assert out["error"] == {"code": "E_OK"}
+    assert out["has_pin"] is True
+    assert "4821" not in json.dumps(out) and "7390" not in json.dumps(out)
+    assert _PIN_PROFILE["pin_codes"][0]["code"] == "4821"  # input not mutated
+
+
+def test_pin_codes_rule_edges():
+    assert redact_credentials({"PIN_CODES": ({"Title": "a", "CODE": "1234"},)}) == {
+        "PIN_CODES": ({"Title": "a", "CODE": REDACTION_MASK},)
+    }
+    # An integer PIN is still a PIN; null and the empty string hold nothing to mask.
+    assert redact_credentials({"pin_codes": [{"code": 1234}]}) == {
+        "pin_codes": [{"code": REDACTION_MASK}]
+    }
+    cleared = {"pin_codes": [{"title": "a", "code": None}, {"title": "b", "code": ""}]}
+    assert redact_credentials(cleared) == cleared
+    assert redact_credentials({"pin_codes": None}) == {"pin_codes": None}
+    assert redact_credentials({"pin_codes": ["4821"]}) == {"pin_codes": ["4821"]}
+    # Other documented rules still apply inside an item.
+    assert redact_credentials({"pin_codes": [{"code": "1", "password": "p"}]}) == {
+        "pin_codes": [{"code": REDACTION_MASK, "password": REDACTION_MASK}]
+    }
+
+
+def test_pin_codes_masked_in_error_text():
+    from unifi_fabric.redaction import mask_error_text
+
+    text = 'HTTP 400: {"pin_codes": [{"title": "Front door", "code": "4821"}], "code": 400}'
+    masked = mask_error_text(text)
+    assert "4821" not in masked
+    assert "Front door" in masked
+    assert '"code": 400' in masked
+
+
+_PIN_RELAY = (
+    "fabric_connector_get",
+    {"host": "h", "path": "protect/integration/v1/external/arm-profiles"},
+)
+
+
+@pytest.mark.parametrize("enabled", [False, True], ids=["off", "on"])
+async def test_pin_codes_relay_body_follows_opt_in(monkeypatch, _relay, enabled):
+    _relay.request = AsyncMock(
+        side_effect=lambda *a, **k: _Resp(json.loads(json.dumps([_PIN_PROFILE])))
+    )
+    monkeypatch.setattr(server, "_settings", Settings(redact_secrets=enabled))
+    result = await server.mcp.call_tool(*_PIN_RELAY)
+    body = result.structured_content["body"]
+    if enabled:
+        assert [item["code"] for item in body[0]["pin_codes"]] == [REDACTION_MASK] * 2
+        assert [item["title"] for item in body[0]["pin_codes"]] == ["Front door", "Garage"]
+        assert body[0]["error"] == {"code": "E_OK"}
+    else:
+        assert body == [_PIN_PROFILE]
+
+
+@pytest.mark.parametrize("enabled", [False, True], ids=["off", "on"])
+async def test_pin_codes_dry_run_preview_follows_opt_in(enabled, monkeypatch):
+    monkeypatch.setenv("UNIFI_WRITE_POLICY", "dry-run")
+    from unifi_fabric.client import UniFiClient, is_dry_run_preview
+
+    client = UniFiClient(Settings(api_key="sk-test", redact_secrets=enabled))
+    body = {"title": "Night", "pin_codes": [{"title": "Front door", "code": "4821"}]}
+    out = await client.post(
+        "/v1/connector/consoles/H/proxy/protect/integration/v1/external/arm-profiles", json=body
+    )
+    await client.close()
+    assert is_dry_run_preview(out)
+    preview = out["preview"]["body"]
+    if enabled:
+        assert preview["pin_codes"] == [{"title": "Front door", "code": REDACTION_MASK}]
+        assert "4821" not in json.dumps(out)
+    else:
+        assert preview == body

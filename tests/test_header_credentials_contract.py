@@ -582,7 +582,32 @@ async def test_unknown_host_lists_request_labels_never_default(
     ctx, transport = _ingress([("X-UniFi-Api-Key", _hdr({"alpha": KEY_A, "beta": KEY_B}))])
     with hc.bind_request(ctx, transport, header_mode=True), pytest.raises(ValueError) as exc:
         await registry.resolve_key_for_host("nowhere")
-    assert "synthetic-key" not in str(exc.value)
+    message = str(exc.value)
+    assert message.startswith("unknown host 'nowhere'; valid (all API keys): ")
+    # Each console is visible through exactly one request label, so listing both proves the
+    # error spans every label the request carried rather than a single (default) key.
+    assert "HQ-A (host-a1)" in message and "HQ-B (host-b1)" in message
+    assert "default" not in message.casefold()
+    assert "synthetic-key" not in message
+    await client.close()
+
+
+async def test_unknown_host_names_a_request_label_that_could_not_list_its_consoles(
+    header_mode: None, upstream: Upstream
+) -> None:
+    upstream.hosts_by_key = {KEY_A: [{"id": "host-a1", "name": "HQ-A"}]}
+    upstream.status_by_key = {KEY_B: 401}
+    client = _client()
+    registry = Registry(client, ttl_seconds=900)
+    ctx, transport = _ingress([("X-UniFi-Api-Key", _hdr({"alpha": KEY_A, "beta": KEY_B}))])
+    with hc.bind_request(ctx, transport, header_mode=True), pytest.raises(ValueError) as exc:
+        await registry.resolve_key_for_host("nowhere")
+    message = str(exc.value)
+    assert "HQ-A (host-a1)" in message
+    assert "API key 'beta' could not list its consoles" in message
+    assert "'alpha'" not in message  # alpha answered, so only the failing label is named
+    assert "default" not in message.casefold()
+    assert "synthetic-key" not in message
     await client.close()
 
 

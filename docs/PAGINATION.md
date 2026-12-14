@@ -1,6 +1,6 @@
 # Pagination and filtering
 
-How list tools page, how to ask for a single page, what a partial result looks like, and the server-side `filter` argument. Retry behaviour is in [RETRY.md](RETRY.md). The tool names below are domain tools: in the default `UNIFI_TOOL_MODE=discovery` call them through `call_read_tool` with the same arguments, or set `UNIFI_TOOL_MODE=full` to list them directly.
+How list tools page, how to ask for a single page, what a partial result looks like, and the server-side `filter` argument. Retry behaviour is in [RETRY.md](RETRY.md). The tool names below are domain tools: in the default `UNIFI_TOOL_MODE=discovery`, call read-classified tools through `call_read_tool` and write-classified paged tools (`get_sites_overview`, `query_teleport_invitations`, `export_traffic_flows`) through `call_write_tool` with the same arguments, or set `UNIFI_TOOL_MODE=full` to list them directly.
 
 # Pagination Behavior
 
@@ -52,7 +52,7 @@ continuation. Network native-position calls remain one verbatim upstream page. M
 
 Results for a requested size carry additive `_pageSize` metadata, for example:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/shared_shapes/_pagination.py@sha256:71356c581b786c28fdcc056684d1df68a3f58cfbc4f8827b607aa2a979649540 support=0.7.2 citation=file:src/unifi_fabric/shared_shapes/_pagination.py@sha256:71356c581b786c28fdcc056684d1df68a3f58cfbc4f8827b607aa2a979649540 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/shared_shapes/_pagination.py@sha256:c5258b48ddbefe4c0c1b2827c9424ca8ffc0ba1992650a9100952c6b9415da12 citation=file:src/unifi_fabric/shared_shapes/_pagination.py@sha256:c5258b48ddbefe4c0c1b2827c9424ca8ffc0ba1992650a9100952c6b9415da12 -->
 ```json
 {"_pageSize": {"requested": 275, "sent": [200, 75], "effective": 200, "returned": 275}}
 ```
@@ -139,7 +139,7 @@ Positional paging arguments choose where collection begins:
 - **Page-number lists:** `page` or `page_number` selects the starting page using
   that tool's documented numbering convention.
 - **Network v2 page-number queries** (`get_system_log`, `get_sites_overview`,
-  `query_teleport_invitations`): `page` (or `page_number`) is zero-based. With
+  `query_teleport_invitations`; `get_sites_overview` and `query_teleport_invitations` are write-classified POST tools and run via `call_write_tool` in discovery mode): `page` (or `page_number`) is zero-based. With
   `page_size`, the call returns exactly `page_size` records starting at record
   `page * page_size`, gathered across console pages whatever the console page size;
   resume with `_nextPage` and the same `page_size`. Without `page_size`, one request
@@ -165,6 +165,19 @@ first unreturned record. Pass the whole object as `body.pageNumber`; change
 previous count. The server translates that offset after observing the console
 clamp, including when the record boundary is inside a physical page.
 
+Gathered `list_clients` results preserve the first native page's metadata,
+including its count and continuation fields, beside the gathered `data`.
+The native `_nextOffset` describes that first upstream page. For a gathered
+result, use the server's `_drainNextOffset` as the `offset` of the next request.
+The server emits it only when it verifies a continuation. `_drainComplete` is
+true when the full collection has been gathered. An aborted gather reports
+`_drainComplete: false` and omits `_drainNextOffset`. An explicit offset returns
+one native page with its own pagination controls. A gather refuses native
+metadata containing either reserved server key, `_drainComplete` or
+`_drainNextOffset`, on any page it reads. A mismatched page count, missing or
+invalid native client ID, repeated ID (including case variants of a hexadecimal
+ID), or an empty page after an affirmative continuation makes a gather incomplete.
+
 ## Partial results when a page cap is set
 
 Requested record totals and default drains honour an explicitly configured
@@ -172,7 +185,7 @@ Requested record totals and default drains honour an explicitly configured
 With the setting unset there is no page cap. When its cap is reached before the
 requested count or the end, the response includes:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/client.py@sha256:2e872d718e089cb631886c2e3e24e52c7806c4fd464278ba259055c84a9ccd54 support=0.7.2 citation=file:src/unifi_fabric/client.py@sha256:2e872d718e089cb631886c2e3e24e52c7806c4fd464278ba259055c84a9ccd54 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/client.py@sha256:d1d25df7d0283e1ef5ad0cad3652caebb70496429fbd7d500de2484c7ebb84f5 citation=file:src/unifi_fabric/client.py@sha256:d1d25df7d0283e1ef5ad0cad3652caebb70496429fbd7d500de2484c7ebb84f5 -->
 ```json
 {
   "incomplete": true,
@@ -183,14 +196,15 @@ requested count or the end, the response includes:
 
 Complete results carry no `incomplete` key. A capped or stopped result also carries a
 resume marker (`_nextOffset`, `_nextPage`, `_nextCursor` or `_continuation`) when a
-position is known. Check for `"incomplete": true` in results — when present, the data covers only a
+position is known. An aborted `list_clients` gather omits its resume marker.
+Check for `"incomplete": true` in results — when present, the data covers only a
 subset of what the API holds. A console or site NAME is never resolved against a capped
 list (another object with that name may lie past the cap): it fails with `cannot resolve
 '<name>' unambiguously: the site/host list is incomplete (UNIFI_PAGINATE_MAX_PAGES=N)`;
 an exact id still resolves. Raise or remove the cap (the default is no cap) to
 retrieve the full dataset.
 
-`query_traffic_flows` and `export_traffic_flows` are exempt from the cap: they drain
+`query_traffic_flows` (read-classified) and `export_traffic_flows` (write-classified, run via `call_write_tool` in discovery mode) are exempt from the cap: they drain
 every page the console reports (`has_next` / `total_page_count`) even when
 `UNIFI_PAGINATE_MAX_PAGES` is set, so a wide time window is bounded only by loop
 detection and the console. To bound one, send `body.pageSize` (a record count) and
@@ -204,11 +218,11 @@ endless loop, never a result that claims to be complete):
   stall), or equal to any cursor already requested in this drain (a cycle such as
   A, B, A).
 - **Offset lists** (`offset`/`limit`): a non-empty page that repeats an earlier page, with
-  the same record identities (`id`, `_id`, `uuid` or `mac`) or as its prefix (the server
+  the same record identities (`id`, `_id` or `uuid`) or as its prefix (the server
   ignored `offset`), or an empty page before the reported `totalCount` is reached. A page
   that only overlaps gathered records keeps each record once.
 - **Page-number lists** (`links.next`): a non-empty page whose records carry the same identities
-  (`id`, `_id`, `uuid` or `mac`) as the previous page, even when live fields such as counters differ
+  (`id`, `_id` or `uuid`) as the previous page, even when live fields such as counters differ
   between the two answers; a page whose records have no identity must be identical to the previous one.
 
 An empty page that carries a new, never-requested cursor is followed like any other
@@ -216,28 +230,31 @@ page; only the opt-in `UNIFI_PAGINATE_MAX_PAGES` cap bounds a run of such pages.
 
 ## Server-side filtering
 
-These 27 Network tools accept an optional `filter` argument:
-`get_client_dpi_usage`, `get_controller_stats`, `get_latest_firmware_versions`, `get_site_dpi_usage`,
-`list_acl_rules`, `list_all_clients`, `list_clients`, `list_countries`,
-`list_dns_policies`, `list_dpi_applications`, `list_dpi_categories`,
-`list_firewall_policies`, `list_firewall_zones_proxy`, `list_hotspot_vouchers`,
-`list_integration_device_tags`, `list_lags`, `list_local_sites`, `list_mc_lag_domains`, `list_networks`,
-`list_pending_devices`, `list_radius_profiles`, `list_site_devices`,
-`list_site_to_site_tunnels`, `list_switch_stacks`, `list_traffic_matching_lists`,
-`list_vpn_servers` and `list_wifi_broadcasts` (`list_all_clients` sends it to every
-site's client list). The expression is forwarded **unchanged** to the upstream
+<!-- BEGIN GENERATED: filter-tools -->
+These 28 Network tools accept an optional `filter` argument:
+`get_client_dpi_usage`, `get_controller_stats`, `get_latest_firmware_versions`,
+`get_site_dpi_usage`, `list_acl_rules`, `list_all_clients`, `list_clients`, `list_countries`,
+`list_dns_policies`, `list_dpi_applications`, `list_dpi_categories`, `list_firewall_policies`,
+`list_firewall_zones_proxy`, `list_hotspot_guests`, `list_hotspot_vouchers`,
+`list_integration_device_tags`, `list_lags`, `list_local_sites`, `list_mc_lag_domains`,
+`list_networks`, `list_pending_devices`, `list_radius_profiles`, `list_site_devices`,
+`list_site_to_site_tunnels`, `list_switch_stacks`, `list_traffic_matching_lists`, `list_vpn_servers`
+and `list_wifi_broadcasts`.
+<!-- END GENERATED -->
+
+`list_all_clients` sends it to every site's client list. The expression is forwarded **unchanged** to the upstream
 UniFi `filter` query parameter — the server implements no local filter language, so the
 controller evaluates the documented grammar and returns its own error for a malformed
 expression. Filtering is applied server-side in both full-drain and single-page modes,
 so a narrowed query returns a smaller `totalCount`/result set without draining the
 unfiltered collection first. When `filter` is omitted the parameter is not sent at all.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/client.py@sha256:2e872d718e089cb631886c2e3e24e52c7806c4fd464278ba259055c84a9ccd54 support=0.7.2 citation=file:src/unifi_fabric/client.py@sha256:2e872d718e089cb631886c2e3e24e52c7806c4fd464278ba259055c84a9ccd54 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/client.py@sha256:d1d25df7d0283e1ef5ad0cad3652caebb70496429fbd7d500de2484c7ebb84f5 citation=file:src/unifi_fabric/client.py@sha256:d1d25df7d0283e1ef5ad0cad3652caebb70496429fbd7d500de2484c7ebb84f5 -->
 ```text
 list_networks(host="HQ", site="Default", filter="vlanId.eq(100)")
 list_clients(host="HQ", site="Default", filter="macAddress.eq('AA:BB:CC:DD:EE:FF')")
 list_site_devices(host="HQ", site="Default", filter="state.eq('ONLINE')")
 ```
 
-See the [Network v11.0.97 OpenAPI](https://developer.ui.com/network/v11.0.97/openapi.json)
+See the [Network v11.1.61 OpenAPI](https://developer.ui.com/network/v11.1.61/openapi.json)
 for the filterable properties and grammar for each collection resource.

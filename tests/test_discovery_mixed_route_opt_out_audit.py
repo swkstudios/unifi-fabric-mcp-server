@@ -134,12 +134,8 @@ async def test_mixed_route_that_fails_validation_writes_no_record(opted_out, pat
     ],
 )
 def test_relay_get_opt_out_env_follows_the_relay_order(monkeypatch, env, path, expected):
-    for name in (
-        "family:protect=deny",
-        "family:network=deny",
-        "family:connector=deny",
-    ):
-        monkeypatch.delenv(name, raising=False)
+    # The variable's name, not its values: an ambient opt-out must not decide the case.
+    monkeypatch.delenv("UNIFI_WRITE_EXCEPTIONS", raising=False)
     if env is not None:
         monkeypatch.setenv("UNIFI_WRITE_EXCEPTIONS", env)
     assert connector.relay_get_opt_out_env(path, None) == expected

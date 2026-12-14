@@ -1,9 +1,8 @@
 # Tool usage details
 
-The advertised instructions and each tool description stay within 2,048 characters, the Claude
-Code limit before v2.1.296 (current releases
-[cut at 4,096 characters, and at 16,384 for tools loaded through tool search](https://code.claude.com/docs/en/mcp)).
-Parameter schemas carry the request shapes. This reference preserves the detailed workflows and examples.
+Each tool description stays within 1,200 characters. Server instructions stay within 2,048
+characters. These release budgets keep the catalog compact; parameter schemas carry the
+request shapes. This reference preserves the detailed workflows and examples.
 
 ## Tool annotations
 
@@ -20,7 +19,7 @@ it reads local state.
   is annotated `readOnlyHint: false`, `destructiveHint: true` and `idempotentHint: false`.
 - `idempotentHint` is true for reads and for writes whose only upstream verb is PUT or
   DELETE; `openWorldHint` is false for local-state tools (`list_configured_api_keys`,
-  `search_tools`, `describe_tool`, `list_tool_families`) and true for tools that reach UniFi.
+  `get_event_stream_status`, `search_tools`, `describe_tool`, `list_tool_families`) and true for tools that reach UniFi.
 
 `UNIFI_WRITE_POLICY=deny` is opt-in (the default policy is `allow`). At startup it hides every tool that
 is not annotated `readOnlyHint: true` (except `fabric_connector_get`) from `tools/list`, discovery search, descriptions
@@ -29,7 +28,7 @@ read discovery meta-tools stay available; `call_write_tool` is hidden. A hidden 
 called by name is still refused and audited before any upstream call. The mixed
 `fabric_connector_get` relay (annotated as a write because it can relay a state-changing GET)
 stays listed, but a call to a known state-changing GET
-route (Protect camera `enable-control` / `disable-control`) is refused at call time.
+route (see `fabric_connector_get` for all four registered action GETs) is refused at call time.
 
 Writes are enabled by default; each area has its own write opt-out:
 
@@ -97,8 +96,8 @@ UniFi has three distinct firewall systems — use the right one for your use cas
    names case-insensitively; every tool takes the zone id, never the name.
 2. **ACL Rules** (`list_acl_rules`, `create_acl_rule`, `update_acl_rule`, ...): network-layer access control lists,
    typically used for intra-VLAN traffic filtering between networks.
-3. **Classic Firewall Rules** (`list_firewall_rules`, `get_firewall_rule`): legacy
-   iptables-style rules. Read-only in this server; prefer zone-based policies for new rules.
+3. **Classic Firewall Rules** (`list_firewall_rules`, `get_firewall_rule`, `create_firewall_rule`): legacy
+   iptables-style rules. `list_firewall_rules` and `get_firewall_rule` are read-only, while `create_firewall_rule` is a registered write tool using the Early Access route; prefer zone-based policies for new rules.
 
 When asked to "add a firewall rule", default to zone-based firewall policies unless the
 user specifically asks for ACL rules or classic rules.
@@ -196,8 +195,8 @@ The 13 families are `carrier`, `clients`, `connector`, `devices`, `firewall`, `h
   default; add `family:innerspace=deny` to `UNIFI_WRITE_EXCEPTIONS` to refuse every InnerSpace write,
   the connector relay included. Reads are unaffected.
 - **Fabric connector relay** (host-scoped, site optional): `fabric_connector_get`
-  (ordinary GET reads always available; a known state-changing GET route, the Protect
-  camera `enable-control` / `disable-control`, is a write and follows the write policy and
+  (ordinary GET reads always available; any of the four state-changing GET routes listed for
+  `fabric_connector_get` is a write and follows the write policy and
   exceptions below), `fabric_connector_post/put/patch/delete` (read and write enabled by
   default; add `family:connector=deny` to `UNIFI_WRITE_EXCEPTIONS` for a
   read-only deployment; the `confirm` argument is accepted and ignored). Relays requests to a console's
@@ -343,12 +342,14 @@ Examples by scope; the `required` list in each tool schema is authoritative.
   - Carrier `list_carrier_subscribers`: `limit` is the requested total; `cursor` takes the raw
     meta.nextCursor for one page, or `_continuation` to resume under a different `limit`.
   - Window tools (`list_recognition_groups`, `list_recognition_detections`,
-    `get_protect_case_activity`, `get_sites_overview`, `get_system_log`): Recognition's
+    `get_protect_case_activity`, `get_sites_overview`, `get_system_log`,
+    `list_network_events`, `query_teleport_invitations`): Recognition's
     `page_size` requests a total gathered across pages, and so does that of the others, counted
     from the start; `page` with `page_size` returns exactly that window of
     records with `_nextPage` to resume under the same `page_size`; `page` alone is one native
     console page verbatim. `page` is 1-based for recognition and case activity and 0-based for
-    `get_sites_overview` and `get_system_log`.
+    `get_sites_overview`, `get_system_log`, `list_network_events` and
+    `query_teleport_invitations` (`page_number`).
   With several API keys a manual page of an org-scoped or Site Manager list needs `key_label`
   (a cursor or token belongs to one key).
 - A blank string or an empty list for one of the parameters named here is not refused before
@@ -365,7 +366,7 @@ Examples by scope; the `required` list in each tool schema is authoritative.
   - ISO 8601 UTC strings (e.g. "2026-07-23T00:00:00Z"): `query_isp_metrics`
     (start_time/end_time). Passing an epoch here — as a number OR as a bare-digit string —
     is rejected; convert to an ISO 8601 string first.
-  - RFC3339 strings: `get_isp_metrics` (`begin_timestamp` / `end_timestamp`, or `duration` of
+  - RFC3339 strings: `get_isp_metrics` (begin_timestamp/end_timestamp, or `duration` of
     `24h` for 5m metrics and `7d` or `30d` for 1h metrics, which cannot be combined with the
     timestamps) and `list_devices` (`time`).
   - The seconds-based tools send a negative or millisecond-magnitude value (>= 1e11) as
@@ -431,10 +432,35 @@ Remediation in short: create the network, read the `D12_AUTO_EXCLUSION` warning 
 call `allow_network_on_port_profile` for each named profile, then verify
 guest-to-gateway reachability.
 
-The tool sections that follow are mostly write tools. They are hidden and refused when
-`UNIFI_WRITE_POLICY=deny` or the `UNIFI_WRITE_EXCEPTIONS` entry `family:network=deny` (a `deny` wins over `UNIFI_WRITE_POLICY=dry-run`).
+The tool sections that follow are mostly write tools (across Network, Protect, Mobility, Carrier and Connector). They are hidden and refused when
+`UNIFI_WRITE_POLICY=deny` or the matching `UNIFI_WRITE_EXCEPTIONS` entry (`family:network=deny`, `family:protect=deny`, `family:mobility=deny`, `family:carrier=deny` or `family:connector=deny`; a `deny` wins over `UNIFI_WRITE_POLICY=dry-run`).
 In the default discovery mode call them through `call_write_tool` with the arguments shown in
 each example; set `UNIFI_TOOL_MODE=full` for direct calls.
+
+## set_client_name
+
+`set_client_name(host, site, client, name)` renames a known client selected by its MAC or its record `_id`. A non-MAC `_id` that the site's client list does not hold is looked up once more on its own resource (`rest/user/{id}`), because the list can be partial (an unknown MAC fails directly, pointing at `create_client_reservation`, without a `rest/user/{id}` lookup). The development console (Network 11.1.47) answers an unknown id there with HTTP 200 and an empty `data` list, not with an error, so the tool reports the client as not found and sends no write. Any other error from that lookup (permission, login, server) is raised as it came, never read as "not found".
+
+## set_client_fixed_ip
+
+`set_client_fixed_ip(host, site, client, fixed_ip, network, precondition)` reserves an IPv4 address for a known Classic client. When you pass the optional `precondition` object, the server rechecks client ownership, LAN bounds, address conflicts and `network_digest` before sending the write.
+
+Compute `precondition.network_digest` from the Classic `networkconf` record as the lowercase 64-character hexadecimal SHA-256 of the UTF-8 bytes of a 5-element JSON array in this exact order — `purpose`, `ip_subnet`, `dhcpd_enabled`, `dhcpd_start`, `dhcpd_stop` (missing keys serialize as `null`) — serialized with Python's default `json.dumps(..., allow_nan=False)` formatting: default separators `separators=(", ", ": ")` (a single space after each comma and colon, **not** compact JSON) and ASCII escaping enabled (`ensure_ascii=True`).
+
+For example, for a Classic LAN with `purpose: "corporate"`, `ip_subnet: "192.168.1.1/24"`, `dhcpd_enabled: true`, `dhcpd_start: "192.168.1.6"`, `dhcpd_stop: "192.168.1.254"`, the exact UTF-8 JSON string hashed is `["corporate", "192.168.1.1/24", true, "192.168.1.6", "192.168.1.254"]`, giving `network_digest` `69cf891724cd957c30b2acf5365db86ef5f068b87ac499905d230454d9f2734a`.
+
+## System log readers
+
+`get_system_log`, `list_network_events` and `list_ips_events` read the Network system log with
+`POST /v2/api/site/{site}/system-log/{class}` and a JSON query body. The nine class routes
+(`all`, `device-alert`, `client-alert`, `admin-activity`, `update-alert`, `threat-alert`,
+`next-ai-alert`, `vpn-alert`, `critical`) are on the read-POST allowlist, so the three tools are
+reads: they stay available under `UNIFI_WRITE_POLICY=deny`, dry-run policy sends their POST, and
+discovery mode runs them through `call_read_tool`. `all` was proven live; the other eight are
+proven from Ubiquiti's own Network 11.0.99 server code (each handler carries Ubiquiti's READ
+access marker and reaches only find and count queries). Any other class (`triggers`, `count`, ...)
+is refused before a request: `get_system_log` takes the nine as its `log_class` enum, and
+`list_network_events` refuses another `view`. `list_ips_events` always reads `threat-alert`.
 
 ## update_switch_port_overrides
 
@@ -450,15 +476,22 @@ what you name and keeps the rest.
 - Fields are the controller's own `port_overrides` fields and pass through unchanged: a port
   profile is `portconf_id` (from `list_port_profiles`; checked to exist before the write),
   port monitoring (SPAN) is the controller's monitoring `op_mode` value on the analyzer port plus
-  the monitored-port key (that value followed by `_port_idx`; copy both from an
-  already-monitoring port in `get_switch_port_overrides`), aggregation is
+  the monitored-port key (that value followed by `_port_idx`; `get_switch_port_overrides`
+  returns both under `_spanMode` even when no port monitors yet), aggregation is
   `op_mode: "aggregate"` with `aggregate_num_ports` (or the member fields your controller
   reports). Member ports that keep their own override are named in `_warnings`; list them in
   remove_ports if your controller needs them cleared.
 - Refused before any request: a port named twice, a port both updated and removed, a
   `port_idx` that is not a positive integer, a null field value, or no change at all. Refused
   after the read, before any write: a port the switch does not report, a removal of a port with
-  no override, an unknown monitored-port number or `portconf_id`; each error lists the valid choices.
+  no override, an unknown monitored-port number or `portconf_id`, a port that monitors itself,
+  and an `aggregate_num_ports` that reaches past the last physical port; each error lists the
+  valid choices. `get_switch_port_overrides` marks an override whose port is not in the port
+  table with `_phantom: true` in `_ports`; remove it with remove_ports.
+- `native_networkconf_id` or `voice_networkconf_id` set to `""` clears that network on the
+  port: `""` is the controller's own "no network" value, the one a read returns, and is sent
+  as is. A non-empty value must be a network `list_networks` reports; list fields such as
+  `excluded_networkconf_ids` are cleared with `[]`.
 - dry_run true (or `UNIFI_WRITE_POLICY=dry-run`) returns the merged array as the PUT body
   preview, the per-port diff and `_plan`, with `_outcome: "preview"`; nothing is written.
 - After a write, `_outcome` is `verified` (every requested field, every removal and every
@@ -475,6 +508,25 @@ Nothing else takes that lock: the UniFi web UI or mobile app, other API clients,
 between this tool's read and its PUT. Such a change is overwritten for the ports this call sends
 and is reported as a `mismatch` on read-back when it touched a port this call kept; avoid
 editing the same switch from two places at once.
+
+### Guarding a switch-port write against newer state
+
+For a guarded name-only override or port reset, read `get_switch_port_overrides` first.
+Use its `_switchTarget` and `_device` values to fill the optional `precondition`:
+`console_id`, `site_slug`, the Classic `switch_id`, MAC as 12 lowercase hexadecimal
+digits, and `port_idx`. A reset then accepts one port with no `unit_id`. A name-only
+override also takes `before_digest`, the SHA-256 of the UTF-8 compact JSON
+`_port_overrides` array with the original key order, no spaces outside strings and no
+ASCII escaping. The port must still be down and the override array must match that read.
+Unlike `before_digest`, `set_client_fixed_ip`'s `precondition.network_digest` hashes a
+5-element JSON array with default `", "` separators and ASCII escaping; see
+[`set_client_fixed_ip`](#set_client_fixed_ip).
+
+To remove that name-only override, supply `probe_name` instead of `before_digest`.
+Removal requires the exact port and name entry. The mutation rechecks the target after
+the client admits the write and refuses a mismatch. A successful guarded reset returns
+`_resetAccepted: true`. For an upstream body other than a JSON object, the body is
+preserved under `_response`.
 
 ## create_network
 
@@ -507,7 +559,7 @@ When that happens this response carries an additive ``_warnings`` entry (code
 networkconf ``_id`` (profiles store that ``_id``, not this response's ``id``); run
 ``allow_network_on_port_profile`` on each to restore tagging (it accepts either id).
 
-Request body (Network 11.0.97, POST /v1/sites/{siteId}/networks (createNetwork); schema "Create
+Request body (Network 11.1.61, POST /v1/sites/{siteId}/networks (createNetwork); schema "Create
 or update Network") is passed in `network_config`. Required keys — enabled, management, name,
 vlanId.
 - dhcpGuarding: object (Network DHCP Guarding)
@@ -566,10 +618,15 @@ values (for example the basic data rates) are also checked locally before any re
 `broadcast`: the fields each ``type`` requires are listed per variant under "Variants by
   `type`" below (STANDARD and IOT_OPTIMIZED differ). The spec permits omitting ``network``,
   but the live controller requires an explicit network reference for an OPEN broadcast:
-  send securityConfiguration {"type": "OPEN"} together with ``network``.
-  Field names must be camelCase to match the UniFi Integration API.
+  send securityConfiguration {"type": "OPEN"} together with ``network``. For a non-default
+  network, use network: {"type": "SPECIFIC", "networkId": UUID from list_networks}.
+  Live HTTP 400 ``api.wifi-broadcast.validation.referencing-default-network-not-allowed``
+  refuses SPECIFIC with the site's default network ID. Verified live: network: {"type": "NATIVE"} for the site's default network
+  through create, update and delete, with no residue.
+  The full upstream error body is retained with this hint. Field names must be camelCase
+  to match the UniFi Integration API.
 
-Request body (Network 11.0.97, POST /v1/sites/{siteId}/wifi/broadcasts (createWifiBroadcast);
+Request body (Network 11.1.61, POST /v1/sites/{siteId}/wifi/broadcasts (createWifiBroadcast);
 schema "Wifi broadcast create or update") is passed in `broadcast`. Required keys —
 channel2gLockedTo6, clientIsolationEnabled, dtimPeriod2gLockedTo3, enabled, hideName,
 multicastToUnicastConversionEnabled, name, securityConfiguration, type, uapsdEnabled.
@@ -642,7 +699,7 @@ preview: {method, path, params (query parameters), body}} instead).
 For an OPEN broadcast retain the explicit ``network`` reference in the replacement object: the
 live controller requires it.
 
-Request body (Network 11.0.97, PUT /v1/sites/{siteId}/wifi/broadcasts/{wifiBroadcastId}
+Request body (Network 11.1.61, PUT /v1/sites/{siteId}/wifi/broadcasts/{wifiBroadcastId}
 (updateWifiBroadcast); schema "Wifi broadcast create or update") is passed in `broadcast`.
 Required keys — channel2gLockedTo6, clientIsolationEnabled, dtimPeriod2gLockedTo3, enabled,
 hideName, multicastToUnicastConversionEnabled, name, securityConfiguration, type, uapsdEnabled.
@@ -744,17 +801,18 @@ silently matches nothing. A destination-port rule MUST use destination.trafficFi
 with type PORT, never a source portFilter. (create/update_firewall_policy log a
 runtime warning when a source PORT filter is combined with an any-destination ALLOW.)
 
-Request body (Network 11.0.97, POST /v1/sites/{siteId}/firewall/policies
+Request body (Network 11.1.61, POST /v1/sites/{siteId}/firewall/policies
 (createFirewallPolicy); schema "Create or update firewall policy") is passed in `policy`.
 Required keys — action, destination, enabled, ipProtocolScope, loggingEnabled, name, source.
 - name: string (minLength 1)
 - description: string
 - enabled: boolean
 - loggingEnabled: boolean
+- reportFlowEnabled: boolean
 - action: oneOf by type: ALLOW (IntegrationFirewallPolicyActionAllowDto, requires
   allowReturnTraffic: boolean) | BLOCK | REJECT
 - source: Firewall policy source {zoneId: uuid REQUIRED, trafficFilter?: oneOf by type
-  IP_ADDRESS|MAC_ADDRESS|NETWORK|PORT|REGION|IPV6_IID|SITE_TO_SITE_VPN_TUNNEL|VPN_SERVER}
+  DOMAIN|IP_ADDRESS|MAC_ADDRESS|NETWORK|PORT|REGION|IPV6_IID|SITE_TO_SITE_VPN_TUNNEL|VPN_SERVER}
 - destination: Firewall policy destination {zoneId: uuid REQUIRED, trafficFilter?: oneOf by type
   APPLICATION|APPLICATION_CATEGORY|DOMAIN|IPV6_IID|IP_ADDRESS|NETWORK|PORT|REGION|SITE_TO_SITE_VPN_TUNNEL|VPN_SERVER}
 - ipProtocolScope: oneOf by ipVersion: IPV4 | IPV6 | IPV4_AND_IPV6 (optional protocolFilter)
@@ -770,6 +828,8 @@ Nested under source/destination trafficFilter:
     trafficMatchingListId
   - networkFilter: {networkIds: [uuid from list_networks], matchOpposite: bool}
   - macAddressFilter (source MAC_ADDRESS): {macAddresses: [string]}
+  - domainFilter (source or destination DOMAIN, required): {type: DOMAINS, domains: [string]}
+    (1-10000 unique domains, compared case-insensitively); optional portFilter as above
   - trafficMatchingListId: uuid from list_traffic_matching_lists
 
 Typical sequence (one tool call per step):
@@ -851,17 +911,18 @@ silently matches nothing. A destination-port rule MUST use destination.trafficFi
 with type PORT, never a source portFilter. (create/update_firewall_policy log a
 runtime warning when a source PORT filter is combined with an any-destination ALLOW.)
 
-Request body (Network 11.0.97, PUT /v1/sites/{siteId}/firewall/policies/{firewallPolicyId}
+Request body (Network 11.1.61, PUT /v1/sites/{siteId}/firewall/policies/{firewallPolicyId}
 (updateFirewallPolicy); schema "Create or update firewall policy") is passed in `policy`.
 Required keys — action, destination, enabled, ipProtocolScope, loggingEnabled, name, source.
 - name: string (minLength 1)
 - description: string
 - enabled: boolean
 - loggingEnabled: boolean
+- reportFlowEnabled: boolean
 - action: oneOf by type: ALLOW (IntegrationFirewallPolicyActionAllowDto, requires
   allowReturnTraffic: boolean) | BLOCK | REJECT
 - source: Firewall policy source {zoneId: uuid REQUIRED, trafficFilter?: oneOf by type
-  IP_ADDRESS|MAC_ADDRESS|NETWORK|PORT|REGION|IPV6_IID|SITE_TO_SITE_VPN_TUNNEL|VPN_SERVER}
+  DOMAIN|IP_ADDRESS|MAC_ADDRESS|NETWORK|PORT|REGION|IPV6_IID|SITE_TO_SITE_VPN_TUNNEL|VPN_SERVER}
 - destination: Firewall policy destination {zoneId: uuid REQUIRED, trafficFilter?: oneOf by type
   APPLICATION|APPLICATION_CATEGORY|DOMAIN|IPV6_IID|IP_ADDRESS|NETWORK|PORT|REGION|SITE_TO_SITE_VPN_TUNNEL|VPN_SERVER}
 - ipProtocolScope: oneOf by ipVersion: IPV4 | IPV6 | IPV4_AND_IPV6 (optional protocolFilter)
@@ -877,6 +938,8 @@ Nested under source/destination trafficFilter:
     trafficMatchingListId
   - networkFilter: {networkIds: [uuid from list_networks], matchOpposite: bool}
   - macAddressFilter (source MAC_ADDRESS): {macAddresses: [string]}
+  - domainFilter (source or destination DOMAIN, required): {type: DOMAINS, domains: [string]}
+    (1-10000 unique domains, compared case-insensitively); optional portFilter as above
   - trafficMatchingListId: uuid from list_traffic_matching_lists
 Full replace. Read-modify-write via get_firewall_policy; send every required key (the controller
 checks them; only create checks them locally). Server-managed top-level fields (id, metadata,
@@ -945,7 +1008,7 @@ Under dry-run policy nothing is sent: the result is the bare dry-run preview {st
 "dry_run", dryRun: true, sent: false, message, preview: {method, path, params (query parameters),
 body}} in place of the upstream body.
 
-Request body (Network 11.0.97, PUT /v1/sites/{siteId}/firewall/policies/ordering
+Request body (Network 11.1.61, PUT /v1/sites/{siteId}/firewall/policies/ordering
 (updateFirewallPolicyOrdering) — "Reorder User-Defined Firewall Policies"; schema
 "IntegrationFirewallPolicyOrderingDto") is passed in `ordering` (sent verbatim as the body).
 Required keys — orderedFirewallPolicyIds.
@@ -1030,7 +1093,7 @@ family:protect=deny or UNIFI_WRITE_POLICY=deny refuses the call before any reque
 Under dry-run policy nothing is sent: {status: "dry_run", before (the body read first), response
 (the preview)}; there is no read-after.
 
-Request body (Protect 7.3.74, PATCH /v1/cameras/{id}; schema "inline requestBody schema") is
+Request body (Protect 7.4.114, PATCH /v1/cameras/{id}; schema "inline requestBody schema") is
 passed in `settings`. No key is required; send only the keys to change.
 - name: string
 - osdSettings: object {isNameEnabled: boolean, isDateEnabled: boolean, isLogoEnabled:
@@ -1042,7 +1105,7 @@ passed in `settings`. No key is required; send only the keys to change.
   {type: "IMAGE", text, resetAt?}] (type required; text: string, required for
   CUSTOM_MESSAGE / IMAGE; resetAt: number or null)
 - micVolume: number (1-100)
-- videoMode: enum[default|highFps|sport|slowShutter|lprReflex|lprNoneReflex]
+- videoMode: enum[default|highFps|sport|slowShutter|lprReflex|lprNoneReflex|antiFlicker]
 - hdrType: enum[auto|on|off]
 - smartDetectSettings: object {objectTypes: array of
   enum[person|vehicle|package|licensePlate|face|animal], audioTypes: array of
@@ -1062,7 +1125,7 @@ Args:
         (MAC:numericId composite). One console serves both Network and Protect.
     camera_id: Protect camera id. Get it from list_cameras (id). Protect id (24-hex) — not a
         Network device UUID.
-    settings: Partial update (PATCH; only listed keys change); spec Protect 7.3.74 PATCH
+    settings: Partial update (PATCH; only listed keys change); spec Protect 7.4.114 PATCH
         /v1/cameras/{id} body. Keys: name, osdSettings, ledSettings, lcdMessage, micVolume
         (number 1-100), videoMode, hdrType, smartDetectSettings (nested keys above).
 
@@ -1382,6 +1445,52 @@ Args:
         reportedState.name, case-insensitive, e.g. "my-console") or the long data[].id
         (MAC:numericId composite). One console serves both Network and Protect.
 
+## Protect user and group update results
+
+For `update_protect_user` and `update_protect_user_group`, MCP result metadata
+`_meta["unifi/protectPatch"]` reports the resolved console and record in `path`.
+Its `outcome` is `sent` after a successful PATCH, `noop` when the requested values
+already match, `preview` under dry-run policy, or `refused` when a guarded call
+confirms no PATCH was sent. A sent result provides a `before` array of keys to the
+server's pre-write record in `structuredContent` when that record can be represented
+alongside the upstream fields. Use this metadata when an upstream
+field shares a name with a server field.
+
+To guard an update, pass the resolved console ID from `list_hosts` and
+`expected_settings_digest`. Compute the lowercase SHA-256 over the UTF-8 bytes
+of the current `settings` object serialized as JSON with sorted keys, compact
+separators, and non-ASCII characters escaped. The handler compares the digest
+against its own bootstrap read before sending the PATCH and echoes it in the
+receipt's `guard` field. The private Protect route exposes no conditional PATCH
+mechanism, so the comparison uses the handler's last read. Device-tag and notification
+updates use the active dry-run policy to classify a preview and preserve upstream
+responses that happen to contain preview fields.
+
+## Protect sensor tamper commands
+
+Set `require_exact_target: true` on `clear_sensor_tamper` when calling with a native
+console ID from `list_hosts` and a native sensor ID from `list_sensors`. The tool
+refuses to send the POST if either resolved ID differs, including when the
+selector matches another sensor's name. A guarded relay response includes
+`_resolvedProxyPath` with both resolved IDs. The default accepts console and
+sensor names.
+
+After a successful guarded POST, `_readAfter` comes from the same console and
+credential and must identify the same sensor. If the read cannot confirm that
+record, the result keeps the POST status and body and reports `readAfterError`.
+
+Set `require_clear_state: true` to require those exact IDs and a fresh private
+read confirming the same sensor is already clear. The endpoint offers no known
+atomic precondition, so an alert can arrive after that read and be cleared by the
+POST. Use this mode only on a sensor where clearing a newly raised alert is allowed.
+
+Use MCP result metadata `_meta["unifi/protectRead"].path` to verify which console
+served a record read. Successful calls to `get_sensor`, `get_sensor_private`,
+`get_camera`, and `get_camera_private` include the resolved proxy path. So do
+successful `fabric_connector_get` calls for individual private Protect users,
+sensors, and cameras. The metadata identifies the route independently of the
+upstream record.
+
 ## Protect MCP resources
 
 Clients that support MCP resources can browse Protect events and camera snapshots with
@@ -1451,7 +1560,7 @@ device support files, which are separate and unchanged.
 - **Opt-in live probes.** `live_probes` takes only `"hosts"` (`list_hosts`,
   `GET /v1/hosts`) and `"sites"` (`list_sites`, `GET /v1/sites`). Each runs once per
   configured API key and reports a status, a record count, a duration and a reason such
-  as `HTTP 401`. No record is copied. An unknown probe name is refused before any
+  as `HTTP 401`, `unexpected-shape`, `incomplete` or `no-api-key`. No record is copied. An unknown probe name is refused before any
   request, listing the valid names. Each probe drains the full list once per key, so
   call it when diagnosing, not on a schedule: do not poll it. There is no lock or
   cooldown; the cost is the same as one `list_hosts` plus one `list_sites` call.
@@ -1471,8 +1580,14 @@ device support files, which are separate and unchanged.
   under `neverCollected`.
 - **Sanitization.** The bundle is built from that allowlist, then the server's central
   scrubber removes any configured secret (API keys, `MCP_BEARER_TOKEN`,
-  `MCP_TLS_KEY_PASSWORD`) from the whole result and checks it again; `sanitization`
+  `MCP_TLS_KEY_PASSWORD`, `UNIFI_AUDIT_HMAC_KEY`, and keys bound to the current
+  request in header mode) from the whole result and checks it again; `sanitization`
   reports the outcome. If a secret were still found, every section would be withheld.
+- **Header mode.** With `UNIFI_KEY_MODE=header`, probes run with the key on that request
+  and `apiKeys.count` shows configured keys only, which is 0.
+- **Trace export and remote audit.** `traceExport` is `on` or `off`, and the audit section
+  has `remoteSinkConfigured` and `remotePlaintext` booleans. Never an endpoint, a header or
+  a URL.
 - **Review before sharing.** The bundle exists only in the tool response. The server
   does not save it to disk, so there is nothing to clean up, and it never sends it
   anywhere. Read it, then share it yourself.
@@ -1488,11 +1603,11 @@ the sanitized support-bundle design of
 
 ## Generic Fabric Connector Relay (guarded)
 
-Ubiquiti's official Network Cloud Connector (and the Site Manager v1.0.0 OpenAPI) document a generic method relay family — `GET | POST | PUT | PATCH | DELETE /v1/connector/consoles/{id}/*path` — that forwards a request through Fabric to a console's `/proxy/<path>` surface. The typed console tools (Network, Protect, InnerSpace) ride that connector. The Site Manager reads of hosts, sites, devices, ISP metrics and SD-WAN configs, and the Mobility and Carrier Fabric tools, call their `api.ui.com` cloud routes directly (`/v1/hosts`, `/v1/sites`, `/v1/devices`, `/v1/isp-metrics/...`, `/v1/sd-wan-configs`, `/v1/mobility/...`, `/v1/carrier/...`) without the connector. The `fabric_connector_*` family exposes the relay **directly**, as a guarded escape hatch for a controller-supported route that has no typed wrapper yet (a per-device Classic REST config route, a legacy InnerSpace save route, etc.). Verb references: [Connector PUT](https://developer.ui.com/network/v11.0.97/connectorput), [Connector PATCH](https://developer.ui.com/network/v11.0.97/connectorpatch) (documented against Network app **v11.0.97**), and the Site Manager **v1.0.0** OpenAPI.
+Ubiquiti's official Network Cloud Connector (and the Site Manager v1.0.0 OpenAPI) document a generic method relay family — `GET | POST | PUT | PATCH | DELETE /v1/connector/consoles/{id}/*path` — that forwards a request through Fabric to a console's `/proxy/<path>` surface. The typed console tools (Network, Protect, InnerSpace) ride that connector. The Site Manager reads of hosts, sites, devices, ISP metrics and SD-WAN configs, and the Mobility and Carrier Fabric tools, call their `api.ui.com` cloud routes directly (`/v1/hosts`, `/v1/sites`, `/v1/devices`, `/v1/isp-metrics/...`, `/v1/sd-wan-configs`, `/v1/mobility/...`, `/v1/carrier/...`) without the connector. The `fabric_connector_*` family exposes the relay **directly**, as a guarded escape hatch for a controller-supported route that has no typed wrapper yet (a per-device Classic REST config route, a legacy InnerSpace save route, etc.). Verb references: [Connector PUT](https://developer.ui.com/network/v11.1.61/connectorput), [Connector PATCH](https://developer.ui.com/network/v11.1.61/connectorpatch) (documented against Network app **v11.1.61**), and the Site Manager **v1.0.0** OpenAPI.
 
 | Tool | Availability |
 |------|--------------|
-| `fabric_connector_get` | Read; available by default and under every write opt-out. A known state-changing GET route (Protect camera `enable-control` / `disable-control`) is a write: it follows the same opt-outs, read-only mode and dry-run as the mutation tools (no `confirm`) |
+| `fabric_connector_get` | Read; available by default and under every write opt-out. A known state-changing GET route (see `fabric_connector_get` for all four registered action GETs) is a write: it follows the same opt-outs, read-only mode and dry-run as the mutation tools (no `confirm`) |
 | `fabric_connector_post` | Mutation — writes **enabled by default**; opt out with `UNIFI_WRITE_EXCEPTIONS=family:connector=deny`. `confirm` is accepted and ignored |
 | `fabric_connector_put` | Mutation — writes **enabled by default**; opt out with `UNIFI_WRITE_EXCEPTIONS=family:connector=deny`. `confirm` is accepted and ignored |
 | `fabric_connector_patch` | Mutation — writes **enabled by default**; opt out with `UNIFI_WRITE_EXCEPTIONS=family:connector=deny`. `confirm` is accepted and ignored |
@@ -1505,16 +1620,17 @@ Guards (all enforced, none optional):
 - **Registry-only identity** — `host` (name/id) resolves to the owning API key + host id; `{site}`/`{site_id}` are substituted from the Registry.
 - **Route classes** (a route-to-area map, not a capability cap): Network `integration/v1`, Network Classic `api/s/{site}/rest|cmd|stat` (and every other Classic route), Network `v2/api`, Protect `integration/v1` and `api`, InnerSpace `integration/v1` and `api`, Access `integration/v1` and `api` each map to a `routeClass`, so a per-area write opt-out binds the relay as it binds that area's typed tools. Any other valid path (for example `talk/...`, `connect/...`, `drive/...`) relays with `routeClass: "unclassified"`: a GET always, and a mutation unless a per-area deny entry of `UNIFI_WRITE_EXCEPTIONS` (`family:network=deny`, `family:protect=deny`, `family:mobility=deny`, `family:carrier=deny` or `family:innerspace=deny`) is set. Its area cannot be proven, so while one is set the mutation is refused, naming the active entries.
 - **Positive-charset path validation** — `..`, `%`-encoding, backslash, whitespace, control characters, `//` empty segments, and a URL scheme (`://`) are rejected before any network call.
-- **Mutation gating (read + write on by default)** — an ordinary GET read is always available. A known state-changing GET route (Protect camera `enable-control` / `disable-control`) is a write: `family:connector=deny`, `family:protect=deny` and `UNIFI_WRITE_POLICY` (`deny` or `dry-run`) apply to it as to a mutation, and it is sent once. Connector writes are **enabled by default**; a deployment opts out by setting `UNIFI_WRITE_EXCEPTIONS=family:connector=deny` (see [Enabling / disabling connector writes](CONFIGURATION.md#enabling--disabling-connector-writes)). When opted out, a mutation is refused before the console is touched. The `confirm` argument is accepted for compatibility but is ignored.
+- **Mutation gating (read + write on by default)** — an ordinary GET read is always available. A known state-changing GET route (see `fabric_connector_get` for all four registered action GETs) is a write: `family:connector=deny`, `family:protect=deny` and `UNIFI_WRITE_POLICY` (`deny` or `dry-run`) apply to it as to a mutation, and it is sent once. Connector writes are **enabled by default**; a deployment opts out by setting `UNIFI_WRITE_EXCEPTIONS=family:connector=deny` (see [Enabling / disabling connector writes](CONFIGURATION.md#enabling--disabling-connector-writes)). When opted out, a mutation is refused before the console is touched. The `confirm` argument is accepted for compatibility but is ignored.
 - **Area opt-outs apply to the relay** — a relayed mutation on a `network/` route is refused before the console is touched when `family:network=deny` opts Network out, one on a `protect/` route when `family:protect=deny` opts Protect out, and one on an `innerspace/` route when `family:innerspace=deny` opts InnerSpace out, exactly as the typed write tools of those areas are; the Mobility and Carrier Fabric opt-outs are honoured the same way for any relay route of their area (both live on Site Manager cloud routes the console relay does not reach). The refusal names the entry.
-- **No 429 auto-retry on a write** — a relayed POST/PUT/PATCH/DELETE is sent once and an HTTP 429 is raised with the upstream body (the server-wide retry rule: only a read via GET is retried; a relayed GET of a state-changing route, the Protect camera enable-control or disable-control, is sent once too), because the relay cannot tell a physical action (a siren, a relay output, a Classic `cmd`) from a settings write and a retry can repeat it. The read-before / read-after GETs keep the GET retry.
+- **No 429 auto-retry on a write** — a relayed POST/PUT/PATCH/DELETE is sent once and an HTTP 429 is raised with the upstream body (the server-wide retry rule: only a read via GET is retried; a relayed GET of any state-changing route in the `fabric_connector_get` list is sent once too), because the relay cannot tell a physical action (a siren, a relay output, a Classic `cmd`) from a settings write and a retry can repeat it. The read-before / read-after GETs keep the GET retry.
 - **Read-before / write / read-after** — for PUT/PATCH/DELETE the resource is read before and after the write (`readBefore` / `readAfter`), and the no-op verdict compares only what the write requests (`_no_op_verdict` in `src/unifi_fabric/families/connector/connector.py`). A PUT/PATCH with a JSON object body is `noOp: true` when the write and both reads answered 2xx and every leaf the body names holds the same value (type-strict) before and after; unrequested siblings never count, so an unchanged requested `enabled` beside a changed `updatedAt` is still `noOp: true`. A requested leaf that differs, appears or disappears is `noOp: false`; a requested leaf absent from both reads, or a read that is not one JSON object, is `noOp: null` with `noOpReason`. A body-less write, a non-object body, or an empty object (`{}`) falls back to comparing the two whole reads, so a change only to `updatedAt` makes an empty-object PATCH `noOp: false`. A Classic `rest/device/<_id>` write reads the site's `stat/device` list narrowed to that device and compares only the fields the body writes (`noOpBasis`). A DELETE is `noOp: false`, `changed: true` only when the read-after answers 404; one still readable afterwards is `noOp: null` ("deletion not confirmed"). `noOp` is null when it cannot be told (a rejected write, a failed or non-2xx read: `readAfterError`), and `changed` is present only beside a non-null `noOp`.
 - **Classic `meta.rc` errors** — a Classic route (`network/api/...`) reports its outcome in the body: HTTP 200 with `meta.rc` other than `"ok"` (e.g. `{"meta": {"rc": "error", "msg": "api.err.Invalid"}, "data": []}`) is a rejected request. The relay reports it the way it reports any upstream error status, without raising: `status` and `body` stay verbatim and the result gains `_classicRcError` (the reason, `meta.msg` included); the write then has no `noOp` / `changed` verdict. A `readBefore` / `readAfter` answered that way carries the same marker and never counts as a successful read.
-- **Network v2 `error` envelope** — a Network v2 route (`network/v2/api/...`) can refuse a request with HTTP 200 and a body whose only member is `error`, an object with a `code` and a `message` (e.g. `{"error": {"code": 400, "message": "api.err.InvalidPayload"}}`). That is a rejected request, not a success. Typed tools raise with the complete body verbatim and audit a write as `upstream_error_body`. The relay reports it without raising: `status` and `body` stay verbatim and the result gains `_upstreamError` (the reason); the write then has no `noOp` / `changed` verdict, and a `readBefore` / `readAfter` answered that way carries the same marker. Only that exact shape counts; a record or list that holds an `error` field is passed through unchanged. See [RETRY.md](RETRY.md).
+- **Network v2 `error` envelope** — a Network v2 reply (`network/v2/api/...`) with a 2xx status and a body whose only member is `error`, an object with a `code` and a `message` (e.g. `{"error": {"code": 400, "message": "api.err.InvalidPayload"}}`), is a rejected request, not a success. Ubiquiti's own code sends such errors with a 4xx or 5xx status, so this guards against a status-rewriting proxy. Typed tools raise with the complete body verbatim and audit a write as `upstream_error_body`. The relay reports it without raising: `status` and `body` stay verbatim and the result gains `_upstreamError` (the reason); the write then has no `noOp` / `changed` verdict, and a `readBefore` / `readAfter` answered that way carries the same marker. Only that exact shape counts; a record or list that holds an `error` field is passed through unchanged. See [RETRY.md](RETRY.md).
+- **Host discovery pacing** — `GET /v1/hosts` uses a separate process-wide Site Manager budget of 95 requests per 60 seconds; it does not consume a console's connector budget.
 - **Fabric connector limits** — the pinned Site Manager spec limits each proxied request to 25 seconds (HTTP 408), each console to 100 requests per minute (HTTP 429) and the upstream response body to 10 MB, and requires console firmware 5.0.3 or later. A connector error that matches (a 408, a 429, or a 502 that may be a response over 10 MB) keeps its status and body verbatim and gains a hint (the relay adds it as `_hint`; a raised 429 carries it after the body). A 408 or 502 on a write means the outcome is unknown: read the resource back before retrying; the write is never retried automatically. Details and the spec sections: [RETRY.md](RETRY.md#fabric-connector-limits-http-408-429-502).
-- **HTML 404 from `/v2/api/stats/*`** — the console's Network application does not serve that statistics route. The body stays verbatim and a hint follows it.
+- **HTML 404 from `/v2/api/stats/*`** — the console's Network application does not serve that statistics route. The routes are in Ubiquiti's Network 10.6.109 and 11.0.99 server packages, so the Network version alone does not explain the 404. The body stays verbatim and a hint follows it.
 - **Scope guard** — an optional `scope` (`device` / `site` / `global`) is cross-checked against the path so a site-global setting route (e.g. `global_switch.stp_version`) cannot be driven by a device-scoped request.
-- **Verbatim bodies + audit** — the relayed upstream body is returned unchanged, except that the server's own configured secrets (its API keys, `MCP_BEARER_TOKEN`, `MCP_TLS_KEY_PASSWORD`) are always replaced by `***` if the body echoes them (credential fields are masked only when the operator opts in with [`UNIFI_REDACT_SECRETS`](CONFIGURATION.md#credential-redaction), which covers this relay like every tool); every relayed body carries the upstream `contentType`. JSON is returned decoded and any other text exactly as received (decoded in its declared charset, such as latin-1), under `body`. A **binary** body (a non-text Content-Type such as `image/jpeg` or `application/octet-stream`, or bytes that do not decode in the declared charset, UTF-8 when none) is returned the way the typed binary tools return bytes: complete, with no size cap, base64-encoded under `bodyBase64` with `sizeBytes`, and `body` null. The same applies to the write responses and to `readBefore` / `readAfter`. A 3xx is never followed: its response headers (`Location` included; credentials and cookies excluded) come back under `headers`, on the write and on `readBefore` / `readAfter`. Bodies are never logged. Audit is best-effort and off by default: with [`UNIFI_AUDIT_LOG`](CONFIGURATION.md#audit-log) unset (the default) a relayed mutation writes no audit record, and with it set every relayed mutation attempt is recorded in that file (fields under that heading). Separately, each attempt emits a best-effort INFO log line, `connector-relay-audit` (host, site, method, path, confirm, outcome, status). Neither contains the API key.
+- **Verbatim bodies + audit** — the relayed upstream body is returned unchanged, except that the server's own configured secrets (its API keys, `MCP_BEARER_TOKEN`, `MCP_TLS_KEY_PASSWORD`) are always replaced by `***` if the body echoes them (credential fields are masked only when the operator opts in with [`UNIFI_REDACT_SECRETS`](CONFIGURATION.md#credential-redaction), which covers this relay like every tool); every relayed body carries the upstream `contentType`. JSON is returned decoded and any other text exactly as received (decoded in its declared charset, such as latin-1), under `body`. A **binary** body (a non-text Content-Type such as `image/jpeg` or `application/octet-stream`, or bytes that do not decode in the declared charset, UTF-8 when none) is returned the way the typed binary tools return bytes: complete, with no size cap, base64-encoded under `bodyBase64` with `sizeBytes`, and `body` null. The same applies to the write responses and to `readBefore` / `readAfter`. A 3xx is never followed: its response headers (`Location` included; credentials and cookies excluded) come back under `headers`, on the write and on `readBefore` / `readAfter`. Bodies are not logged, except the upstream error body of a failed write while the audit log is on ([`UNIFI_LOG_LEVEL`](CONFIGURATION.md#unifi-api-settings)). Audit is best-effort and off by default: with [`UNIFI_AUDIT_SINK`](CONFIGURATION.md#audit-log) and [`UNIFI_AUDIT_LOG`](CONFIGURATION.md#audit-log) both unset (effective sink `none`), a relayed mutation writes no audit record; setting `UNIFI_AUDIT_LOG` (effective sink `file`), `UNIFI_AUDIT_SINK=stderr`, or `UNIFI_AUDIT_SINK=remote` while [`UNIFI_AUDIT_LEVEL`](CONFIGURATION.md#audit-log) is enabled (`normal`, the default, or `debug`) records every relayed mutation attempt to that sink (`UNIFI_AUDIT_SINK=remote` with `UNIFI_AUDIT_LOG` set writes both), whereas `UNIFI_AUDIT_LEVEL=off` suppresses mutation records even with a sink configured. Separately, each attempt emits a best-effort INFO log line, `connector-relay-audit` (host, site, method, path, confirm, outcome, status). Neither contains the API key.
 - **Dry-run** — under `UNIFI_WRITE_POLICY=dry-run` (or a matching `dry-run` exception) a relayed mutation is not sent: the result's `status` is `"dry_run"` (never an HTTP status) and `body` is the preview, and the audit line says `outcome=dry_run` with no status.
 
 A 4xx/5xx from the relay is returned as `status` (not raised), so an invalid-ID probe surfaces its own reachability status. Undocumented legacy routes remain **experimental** until persistence and rollback are proven against a live console.
@@ -1528,9 +1644,9 @@ A 4xx/5xx from the relay is returned as `status` (not raised), so an invalid-ID 
 
 What the relay and the typed console tools do when the connector answers with a limit or a failure. Every line below is the behaviour of the server code; the connector's own published limits are not restated here.
 
-- **HTTP 429 on a read.** A read sent as `GET` is retried with exponential backoff and jitter: 5 retries, 6 attempts in all, with a base wait of 1, 2, 4, 8 and 16 seconds plus random jitter up to the same amount. After the last attempt the call fails with a rate-limit error that carries the upstream body.
-- **HTTP 429 on anything else.** A write (`POST`, `PUT`, `PATCH`, `DELETE`), a read that is sent as a `POST`, and a state-changing `GET` are sent once. The 429 is raised with its body and never retried, because it does not prove the request was not acted on. Every `fabric_connector_post`, `fabric_connector_put`, `fabric_connector_patch` and `fabric_connector_delete` call follows this rule.
-- **HTTP 502, 503 and 504 on a write.** The error carries an added hint that the outcome is unknown: the change may or may not have been applied, so read it back before retrying. The write is not retried.
+- **HTTP 429 on a read.** A read sent as `GET` through the Fabric connector waits the upstream `Retry-After` value (longer only if the trailing count still needs time to fall below 90) or one 60-second window (up to 64 seconds) when no `Retry-After` is present, within a 120-second per-call wait budget (3 sends when repeated 429s carry no `Retry-After`; see [Connector pacing](RETRY.md#connector-pacing) in `RETRY.md`). After the budget is exhausted the call fails with a rate-limit error that carries the upstream body.
+- **HTTP 429 on anything else.** A write (`POST`, `PUT`, `PATCH`, `DELETE`), a read that is sent as a `POST`, and a state-changing `GET` (see `fabric_connector_get` for all four routes) are sent once. The 429 is raised with its body and never retried, because it does not prove the request was not acted on. Every `fabric_connector_post`, `fabric_connector_put`, `fabric_connector_patch` and `fabric_connector_delete` call follows this rule.
+- **HTTP 408, 502, 503 and 504 on a write.** The error carries an added hint that the outcome is unknown: the change may or may not have been applied, so read it back before retrying. The write is not retried.
 - **Network errors.** A timeout or connection failure raises at once, without a retry.
 - **Classic `meta.rc` errors.** A Classic route that answers HTTP 200 with a `meta.rc` other than `"ok"` is a rejected request. The typed tools raise it as an error. The `fabric_connector_*` relays return `status` and `body` verbatim and add `_classicRcError`; the write then has no `noOp` or `changed` verdict.
 - **Redirects and body size.** A 3xx is never followed: its headers (`Location` included, credentials and cookies excluded) come back under `headers`. The server adds no size cap of its own to a relayed body; a binary body comes back complete under `bodyBase64`.
@@ -1558,7 +1674,7 @@ opt-in audit stream is configured (`UNIFI_AUDIT_LOG` or `UNIFI_AUDIT_SINK`), rec
 (never the API key value).
 
 Request body: free-form. Generic relay: the body is forwarded verbatim; its shape is whatever
-the target route's own spec defines (Network 11.0.97 / Protect 7.3.74 for integration routes;
+the target route's own spec defines (Network 11.1.61 / Protect 7.4.114 for integration routes;
 classic network/api and network/v2 routes have no published spec). POST has no GET twin; no
 read-before/after. Note: a PUT to an Integration ordering route needs its query params:
 pass them in params (the typed tool is set_firewall_policy_ordering).
@@ -1578,7 +1694,7 @@ upstream error: status and body stay verbatim and _classicRcError gives the reas
 is sent once: an HTTP 429 is raised with the upstream body, never auto-retried (a retry can
 repeat a physical action).
 
-Note — Typed equivalent: create_firewall_zone_proxy (Network 11.0.97 "Create or update firewall
+Note — Typed equivalent: create_firewall_zone_proxy (Network 11.1.61 "Create or update firewall
 zone").
 
 Example call (fabric_connector_post):
@@ -1596,8 +1712,9 @@ Args:
     path: Path AFTER /proxy/, e.g. 'network/integration/v1/sites/{site_id}/networks'. Mapped
         routes carry their routeClass; unmapped routes relay as routeClass "unclassified".
         An ordinary GET relays even while an area write opt-out is active. A GET of a
-        state-changing route (protect/api/cameras/{id}/enable-control or
-        protect/api/cameras/{id}/disable-control) is a write: it follows the area write
+        state-changing route (protect/api/cameras/{id}/enable-control,
+        protect/api/cameras/{id}/disable-control, protect/api/edge-recording/{id}/prepare
+        or protect/api/cases/{id}/export/prepare) is a write: it follows the area write
         opt-outs, family:connector=deny, read-only mode and dry-run, and is sent
         once. Mutations on
         unclassified routes are refused only while an area write opt-out is active, with
@@ -1607,7 +1724,7 @@ Args:
     site: Site name or UUID. Required only when path contains '{site}' (slug) or '{site_id}'
         (UUID); the server substitutes it.
     body: JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.
-        Network 11.0.97 for network/integration/v1). Use the typed tool when one exists.
+        Network 11.1.61 for network/integration/v1). Use the typed tool when one exists.
         Free-form JSON value: object, array, string, number, boolean or null. The caller-chosen
         route determines its shape.
     confirm: Ignored; accepted for backward compatibility. The call executes immediately when
@@ -1646,7 +1763,7 @@ and rollback are proven live.
 See fabric_connector_get for host/path/site/scope semantics. body: the JSON request body.
 
 Request body: free-form. Generic relay: the body is forwarded verbatim; its shape is whatever
-the target route's own spec defines (Network 11.0.97 / Protect 7.3.74 for integration routes;
+the target route's own spec defines (Network 11.1.61 / Protect 7.4.114 for integration routes;
 classic network/api and network/v2 routes have no published spec). PUT/PATCH/DELETE read the
 same path before and after (Classic rest/device/{id}: stat/device, see fabric_connector_put)
 and return readBefore/readAfter/noOp. Note: a PUT to an Integration
@@ -1701,8 +1818,9 @@ Args:
     path: Path AFTER /proxy/, e.g. 'network/integration/v1/sites/{site_id}/networks'. Mapped
         routes carry their routeClass; unmapped routes relay as routeClass "unclassified".
         An ordinary GET relays even while an area write opt-out is active. A GET of a
-        state-changing route (protect/api/cameras/{id}/enable-control or
-        protect/api/cameras/{id}/disable-control) is a write: it follows the area write
+        state-changing route (protect/api/cameras/{id}/enable-control,
+        protect/api/cameras/{id}/disable-control, protect/api/edge-recording/{id}/prepare
+        or protect/api/cases/{id}/export/prepare) is a write: it follows the area write
         opt-outs, family:connector=deny, read-only mode and dry-run, and is sent
         once. Mutations on
         unclassified routes are refused only while an area write opt-out is active, with
@@ -1712,7 +1830,7 @@ Args:
     site: Site name or UUID. Required only when path contains '{site}' (slug) or '{site_id}'
         (UUID); the server substitutes it.
     body: JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.
-        Network 11.0.97 for network/integration/v1). Use the typed tool when one exists.
+        Network 11.1.61 for network/integration/v1). Use the typed tool when one exists.
         Free-form JSON value: object, array, string, number, boolean or null. The caller-chosen
         route determines its shape.
     confirm: Ignored; accepted for backward compatibility. The call executes immediately when
@@ -1745,7 +1863,7 @@ is a stop condition, not a success. EXPERIMENTAL until persistence/rollback are 
 See fabric_connector_get for host/path/site/scope semantics. body: the JSON request body.
 
 Request body: free-form. Generic relay: the body is forwarded verbatim; its shape is whatever
-the target route's own spec defines (Network 11.0.97 / Protect 7.3.74 for integration routes;
+the target route's own spec defines (Network 11.1.61 / Protect 7.4.114 for integration routes;
 classic network/api and network/v2 routes have no published spec). PUT/PATCH/DELETE read the
 same path before and after (Classic rest/device/{id}: stat/device, see fabric_connector_put)
 and return readBefore/readAfter/noOp. Note: a PUT to an Integration
@@ -1782,7 +1900,7 @@ upstream error: status and body stay verbatim and _classicRcError gives the reas
 is sent once: an HTTP 429 is raised with the upstream body, never auto-retried (a retry can
 repeat a physical action).
 
-Note — Typed equivalent: patch_firewall_policy. Network 11.0.97 "Patch firewall policy" only
+Note — Typed equivalent: patch_firewall_policy. Network 11.1.61 "Patch firewall policy" only
 defines loggingEnabled and reportFlowEnabled.
 
 Example call (fabric_connector_patch):
@@ -1802,8 +1920,9 @@ Args:
     path: Path AFTER /proxy/, e.g. 'network/integration/v1/sites/{site_id}/networks'. Mapped
         routes carry their routeClass; unmapped routes relay as routeClass "unclassified".
         An ordinary GET relays even while an area write opt-out is active. A GET of a
-        state-changing route (protect/api/cameras/{id}/enable-control or
-        protect/api/cameras/{id}/disable-control) is a write: it follows the area write
+        state-changing route (protect/api/cameras/{id}/enable-control,
+        protect/api/cameras/{id}/disable-control, protect/api/edge-recording/{id}/prepare
+        or protect/api/cases/{id}/export/prepare) is a write: it follows the area write
         opt-outs, family:connector=deny, read-only mode and dry-run, and is sent
         once. Mutations on
         unclassified routes are refused only while an area write opt-out is active, with
@@ -1813,7 +1932,7 @@ Args:
     site: Site name or UUID. Required only when path contains '{site}' (slug) or '{site_id}'
         (UUID); the server substitutes it.
     body: JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.
-        Network 11.0.97 for network/integration/v1). Use the typed tool when one exists.
+        Network 11.1.61 for network/integration/v1). Use the typed tool when one exists.
         Free-form JSON value: object, array, string, number, boolean or null. The caller-chosen
         route determines its shape.
     confirm: Ignored; accepted for backward compatibility. The call executes immediately when
@@ -1844,7 +1963,7 @@ exact resource path before calling.
 See fabric_connector_get for host/path/site/scope semantics. body: optional JSON body.
 
 Request body: free-form. Generic relay: the body is forwarded verbatim; its shape is whatever
-the target route's own spec defines (Network 11.0.97 / Protect 7.3.74 for integration routes;
+the target route's own spec defines (Network 11.1.61 / Protect 7.4.114 for integration routes;
 classic network/api and network/v2 routes have no published spec). PUT/PATCH/DELETE read the
 same path before and after (a DELETE always reads its own path)
 and return readBefore/readAfter/noOp. Note: a PUT to an Integration
@@ -1898,8 +2017,9 @@ Args:
     path: Path AFTER /proxy/, e.g. 'network/integration/v1/sites/{site_id}/networks'. Mapped
         routes carry their routeClass; unmapped routes relay as routeClass "unclassified".
         An ordinary GET relays even while an area write opt-out is active. A GET of a
-        state-changing route (protect/api/cameras/{id}/enable-control or
-        protect/api/cameras/{id}/disable-control) is a write: it follows the area write
+        state-changing route (protect/api/cameras/{id}/enable-control,
+        protect/api/cameras/{id}/disable-control, protect/api/edge-recording/{id}/prepare
+        or protect/api/cases/{id}/export/prepare) is a write: it follows the area write
         opt-outs, family:connector=deny, read-only mode and dry-run, and is sent
         once. Mutations on
         unclassified routes are refused only while an area write opt-out is active, with
@@ -1909,7 +2029,7 @@ Args:
     site: Site name or UUID. Required only when path contains '{site}' (slug) or '{site_id}'
         (UUID); the server substitutes it.
     body: JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.
-        Network 11.0.97 for network/integration/v1). Optional for DELETE. Omit to send no body; an explicit null is sent as the JSON body null.
+        Network 11.1.61 for network/integration/v1). Optional for DELETE. Omit to send no body; an explicit null is sent as the JSON body null.
         Free-form JSON object; the caller-chosen route determines its shape.
     confirm: Ignored; accepted for backward compatibility. The call executes immediately when
         made unless the operator opted in to dry-run policy (then nothing is sent upstream and
@@ -1998,7 +2118,7 @@ variable or multi-key label. A Classic route (network/api/...) answered 2xx with
 "ok" is an upstream error: status and body stay verbatim and _classicRcError gives the reason.
 
 Ordinary GETs relay even while an area write opt-out is active. The GET of a state-changing
-route (Protect camera `enable-control` / `disable-control`) is a write: it follows
+route (see `fabric_connector_get` for all four registered action GETs) is a write: it follows
 family:connector=deny, the area opt-outs and `UNIFI_WRITE_POLICY` (`deny`, or `dry-run`: an
 action GET sends nothing and returns status "dry_run"), is sent once, and in discovery mode
 goes through `call_write_tool`.
@@ -2022,7 +2142,7 @@ the setting.
 
 The `fabric_connector_*` tools are `relay/generic` and can reach any route, including
 private APIs. `*/private` does not disable them. Use `source:relay` or `source:*/generic` to disable
-those tools explicitly; `*/read` and `relay/read` also remove `fabric_connector_get` (class `relay/generic/read`, the only GET relay), and `*/write` keeps it. A write selector (`*/write`, `protect/write`) therefore leaves the Protect camera `enable-control` and `disable-control` GET routes reachable through `fabric_connector_get`; to block them, use `UNIFI_WRITE_POLICY=deny`, `UNIFI_WRITE_EXCEPTIONS=family:connector=deny` or `source:relay`. This selector does not
+those tools explicitly; `*/read` and `relay/read` also remove `fabric_connector_get` (class `relay/generic/read`, the only GET relay), and `*/write` keeps it. A write selector (`*/write`, `protect/write`) therefore leaves all four state-changing GET routes listed for `fabric_connector_get` reachable through that tool; to block them, use `UNIFI_WRITE_POLICY=deny`, `UNIFI_WRITE_EXCEPTIONS=family:connector=deny` or `source:relay`. This selector does not
 filter the routes an enabled relay may reach. `UNIFI_WRITE_POLICY` is an independent setting.
 
 ## Discovery mode
@@ -2035,7 +2155,7 @@ In the default UNIFI_TOOL_MODE=discovery, begin with search_tools using a clear 
 
 The limit never hides that the list was cut. Beside the match list (`structuredContent.result`), every search result carries `more_available` (true when more tools matched than were returned) and `total_matched` (the full match count before the limit). When `more_available` is true, a second text block says so in words. Raise `limit`, pass `limit: null`, or narrow the query or `family`, rather than treating ten matches as the whole catalog. The first text block and `result` are the same list as in earlier releases; FastMCP clients still receive that list as `.data`. A client that unwraps `structuredContent` only when its sole key is `result` should unwrap whenever `_meta.fastmcp.wrap_result` is true.
 
-`family` narrows to one slug from `list_tool_families`, and `writes` selects mutations (true) or reads (false). `describe_tool` returns the same schema the tool has in full mode. `call_read_tool` refuses a write, including the state-changing GET relay routes, and names `call_write_tool` instead (with `UNIFI_WRITE_POLICY=deny`, it returns the read-only refusal, since `call_write_tool` is not listed); the target's own validation, the write policy and its exceptions, dry-run and audit apply to both. With `UNIFI_WRITE_POLICY=deny`, `call_write_tool` is not offered.
+`family` narrows to one slug from `list_tool_families`, and `writes` selects mutations (true) or reads (false). `describe_tool` returns the same schema the tool has in full mode. `call_read_tool` refuses a write, including the state-changing GET relay routes listed for `fabric_connector_get`, and names `call_write_tool` instead (with `UNIFI_WRITE_POLICY=deny`, it returns the read-only refusal, since `call_write_tool` is not listed); the target's own validation, the write policy and its exceptions, dry-run and audit apply to both. With `UNIFI_WRITE_POLICY=deny`, `call_write_tool` is not offered.
 
 ### Output schemas of server-assembled tools
 
@@ -2046,16 +2166,163 @@ described: `search_tools`, `describe_tool`, `list_tool_families`, `get_fleet_sum
 `get_unifi_placement_snapshot`. The results themselves are unchanged. Tools that return an
 upstream body as received still declare no fixed shape.
 
+### Calling tools in either mode from a client
+
+Call `tools/list` first and choose the path from the advertised names. In full mode, call the
+domain tools directly. In discovery mode the server advertises the five meta-tools. A gateway
+that federates this server may advertise each tool under its own prefix with hyphenated slugs,
+for example `unifi-fabric-search-tools`; the inner `name` passed in each wrapper stays the raw
+underscore name, such as `list_hosts`.
+
+For a discovery inventory, call `search_tools` with `{"query":"","limit":null}` so the complete
+catalog is returned. Describe each selected result with `describe_tool({"name":"list_hosts"})`,
+then read it with `call_read_tool({"name":"list_hosts","arguments":{}})`.
+
+The read-only helper below is an executable navigation contract for both modes
+(`tests/test_discovery_navigation_doc.py` runs this block). Its client adapter is synchronous:
+`client.list_tools()` returns the `tools/list` list of Tool schema dictionaries, and
+`client.call_tool(name, arguments)` returns the complete MCP CallToolResult dictionary (including
+`content` and `structuredContent`). The adapter must raise on an HTTP failure or a JSON-RPC
+error, including errors from `tools/list`, and must never strip tool-result error flags; the
+helper also rejects error envelopes. `prefix` is the exact prefix the gateway gives this server;
+only raw underscore names or that prefix are selected. The helper expects all five meta-tools,
+so it refuses a discovery catalog served with `UNIFI_WRITE_POLICY=deny`. Search returns a list
+of match dictionaries (FastMCP can put that list in the sole `structuredContent.result` field);
+describe returns the full Tool schema dictionary, not a `tool` wrapper. The original read
+envelope is returned intact.
+
+<!-- doc-provenance: source=file:tests/test_discovery_navigation_doc.py@sha256:3fbe37c85c1595f8cddb6e48376b63e9beafe1d51d63d51005a8644dc7809440 citation=file:tests/test_discovery_navigation_doc.py@sha256:3fbe37c85c1595f8cddb6e48376b63e9beafe1d51d63d51005a8644dc7809440 -->
+```python
+# executable dual-mode navigation
+import json
+import re
+
+GATEWAY_PREFIX = "unifi-fabric-"
+DISCOVERY_RAW = {"search_tools", "describe_tool", "call_read_tool", "call_write_tool", "list_tool_families"}
+
+def _check_errors(value):
+    if isinstance(value, dict):
+        if value.get("isError") or value.get("success") is False or value.get("error"):
+            raise RuntimeError("MCP operation failed")
+        for nested in value.values():
+            _check_errors(nested)
+    elif isinstance(value, list):
+        for nested in value:
+            _check_errors(nested)
+
+def _payload(response, required=True):
+    _check_errors(response)
+    if not isinstance(response, dict):
+        raise RuntimeError("Expected MCP result dictionary")
+    payload = response.get("structuredContent")
+    # Check JSON text even when a structured payload is also supplied.
+    for block in response.get("content", []):
+        if block.get("type") == "text":
+            try:
+                decoded = json.loads(block["text"])
+            except (ValueError, KeyError):
+                continue
+            _check_errors(decoded)
+            if payload is None:
+                payload = decoded
+    if isinstance(payload, dict) and set(payload) == {"result"}:
+        payload = payload["result"]
+    _check_errors(payload)
+    if required and payload is None:
+        raise RuntimeError("Missing discovery payload")
+    return payload
+
+def _native(name, prefix):
+    if name.startswith(prefix):
+        native = name[len(prefix):].replace("-", "_")
+        if name == prefix + native.replace("_", "-"):
+            return native
+    return name
+
+def _fabric_catalog(tools, target, prefix):
+    # A federated catalog uses the gateway's prefix for this server. Select that
+    # namespace first, before inspecting meta-tool names or catalog cardinality.
+    prefixed = [tool for tool in tools if tool["name"].startswith(prefix)]
+    if prefixed:
+        return prefixed
+    # Direct MCP names are native: only the requested operation and the five
+    # known discovery operations participate in navigation. Other providers'
+    # tools (including a native get_memory) are not this server's.
+    return [tool for tool in tools if tool["name"] in DISCOVERY_RAW | {target}]
+
+def _read_schema(schema, target):
+    if (not isinstance(schema, dict) or schema.get("name") != target
+            or not isinstance(schema.get("inputSchema"), dict)
+            or not isinstance(schema.get("annotations"), dict)):
+        raise RuntimeError("Expected exact read-only Tool schema")
+    if schema["annotations"].get("readOnlyHint") is not True:
+        raise RuntimeError(
+            f"Expected read-only Tool schema for {target}: write or unverified target; "
+            "use call_write_tool only with explicit write authorization")
+
+def navigate_read(client, target, arguments=None, prefix=GATEWAY_PREFIX):
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", target):
+        raise RuntimeError("Target must be a native underscore name")
+    if not prefix:
+        raise RuntimeError("Gateway prefix must not be empty")
+    tools = _fabric_catalog(client.list_tools(), target, prefix)
+    advertised = {tool["name"]: tool for tool in tools}
+    normalized = {_native(name, prefix) for name in advertised}
+    if normalized & DISCOVERY_RAW:
+        if normalized != DISCOVERY_RAW or len(tools) != 5 or len(advertised) != 5:
+            raise RuntimeError("Expected exactly five discovery meta-tools")
+        names = {_native(name, prefix): name for name in advertised}
+        matches = _payload(client.call_tool(names["search_tools"], {"query": "", "limit": None}))
+        if (not isinstance(matches, list) or not all(isinstance(m, dict) and
+                isinstance(m.get("name"), str) for m in matches)):
+            raise RuntimeError("Expected search match list")
+        if target not in {match["name"] for match in matches}:
+            raise RuntimeError("Target absent from discovery inventory")
+        schema = _payload(client.call_tool(names["describe_tool"], {"name": target}))
+        _read_schema(schema, target)
+        result = client.call_tool(names["call_read_tool"], {"name": target, "arguments": arguments or {}})
+    else:
+        actual = target if target in advertised else prefix + target.replace("_", "-")
+        if actual not in advertised:
+            raise RuntimeError("Target absent from advertised full catalog")
+        schema = dict(advertised[actual], name=target)
+        _read_schema(schema, target)
+        result = client.call_tool(actual, arguments or {})
+    _payload(result, required=False)
+    return result
+```
+
+Filter a federated catalog to this server's prefix before mode selection and validation;
+unrelated providers never count toward the five meta-tools. A direct connection uses native
+names for the requested operation and the known discovery meta-tools. Validate the target's
+`readOnlyHint` before either full-mode dispatch or discovery `call_read_tool`; a missing or
+false hint fails closed with write-wrapper guidance. Discovery metadata lookup may run, but a
+rejected target is never dispatched.
+
+Keep read and write wrappers separate: authorized writes use `call_write_tool` with the same
+`{name, arguments}` envelope, and the existing write authorization is unchanged. Check transport
+success, `isError` and tool-result failures rather than only HTTP 200, and preserve the returned
+`content` and `structuredContent` envelope.
+
 ## Reads that send a POST
 
 Some read tools send their query as a POST. A POST outside the read-POST allowlist (see
 [dry-run behavior](CONFIGURATION.md#dry-run-behavior)) is classed as a write, so the tool is
 described that way: `UNIFI_WRITE_POLICY=deny` hides the whole tool, and discovery mode runs it
-through `call_write_tool`, not `call_read_tool`. The tools are `export_traffic_flows`,
-`get_inactive_sim_slot`, `get_lte_subscription_status`, `get_multicast_insights`,
-`get_rolling_upgrade_plan`, `get_sites_overview`, `get_system_log`, `list_guests`,
-`list_ips_events`, `list_network_events`, `query_app_traffic_rates`, `query_port_system_logs`,
-`query_power_supervisor_logs`, `query_switch_mac_tables` and `query_teleport_invitations`.
+through `call_write_tool`, not `call_read_tool`. Those write-classified POST-read tools are
+`export_traffic_flows`, `get_inactive_sim_slot`, `get_lte_subscription_status`,
+`get_multicast_insights`, `get_rolling_upgrade_plan`, `get_sites_overview`, `list_guests`,
+`query_app_traffic_rates`, `query_port_system_logs`, `query_power_supervisor_logs`,
+`query_switch_mac_tables` and `query_teleport_invitations`. By contrast, `get_system_log` and
+`list_network_events` use the nine read-allowlisted system-log classes (`all`, `device-alert`,
+`client-alert`, `admin-activity`, `update-alert`, `threat-alert`, `next-ai-alert`, `vpn-alert`,
+`critical`) and `list_ips_events` the `threat-alert` class, so they are allowlisted reads: not hidden under
+`UNIFI_WRITE_POLICY=deny` and called through `call_read_tool`.
+
+`query_switch_mac_tables` takes `dry_run`: true returns the dry-run preview of its POST
+(method, path and body) and sends nothing, as `UNIFI_WRITE_POLICY=dry-run` does. `dry_run` is
+the tool's own argument: a `dry_run` key inside `query` or a `queries` item is refused before
+any request, because the controller would run the query anyway.
 
 ## provision_device
 
@@ -2239,6 +2506,10 @@ Example call (upgrade_device):
 
 ## forget_device
 
+When a list encounters a refusal before a later MAC is sent, the error names the MACs already
+forgotten, earlier errors, previews, the refused MAC, and MACs not attempted. A refusal on the
+first MAC retains the unsent disposition.
+
 Example call (forget_device):
     {
           "host": "my-console",
@@ -2340,3 +2611,521 @@ Before relying on the snapshot, `unifi-fabric-mcp placement-snapshot-preflight -
 checks that the four read sources answer.
 
 For official-only deployments, use `list_all_clients` and select records by `_siteId` for per-site client inventory; `list_clients` also supports a private v2 route.
+
+## diagnose_wifi
+
+`diagnose_wifi` is a read-only, composed Wi-Fi report for one Network site. It issues eleven
+GET reads one after another (Classic `stat/device` and `stat/sta`, then Wi-Fi statistics for
+the radios and the clients, Wi-Fi connectivity, neighbouring APs, WLAN settings, the
+`radio_ai` setting, the channel plan, the available channels and the spectrum scans) and
+applies the rules below. It never writes. Only `stat/device` and `stat/sta` are required: when
+another read fails, the rules that need it are listed under `skipped` and `notAssessed` with the
+reason, and a missing input never produces a finding.
+
+It returns only the fields its rules use (`summary`, `findings`, `skipped`, `notAssessed`,
+`accessPoints`, `sources`, `warnings`, `thresholds`), never an upstream body. Device key fields
+(`x_authkey`, `syslog_key`, `x_vwirekey`, `guest_token`) and WLAN passphrases are never copied
+into the result. An AP that is not connected is listed under `accessPointsNotAssessed`, not as
+checked.
+
+Every one of the 20 rules is accounted for, always: `summary.byRule` lists each rule that was
+assessed, with a count of `0` when it ran and found nothing, and `notAssessed` lists each rule
+that could not run. The two lists together name all 20 rules, each in exactly one of them, so a
+rule that is absent from both cannot happen: "assessed and clean" reads as `0` in `byRule`,
+"could not run" reads as a `notAssessed` entry with its reason under `skipped`.
+A `0` therefore always means the rule examined at least one record and found nothing: a rule with
+nothing to examine, such as every AP offline or a site with no access point, is in `notAssessed`
+with that reason, never `0`.
+Every finding has `rule`, `severity`, `subject`, `evidence` (the values it was computed from)
+and `recommendation` (advice for a person; nothing is applied). Example call:
+
+    {
+      "host": "my-console",
+      "site": "Default",
+      "thresholds": {"high_utilization_pct": 60},
+      "window_hours": 24
+    }
+
+| Rule | What it finds | Reads |
+| --- | --- | --- |
+| `ap_offline` | an AP that is not connected, with the time it went away | `stat/device` |
+| `sticky_client` | a connected client below the SSID's roaming-assistant level (per band, else -75 dBm) while another AP offers the SSID, unless its SNR is clean | `stat/sta`, WLAN settings |
+| `high_power_co_channel` | two radios of different APs at high power whose occupied spectrum (primary channel and width) overlaps | `stat/device` |
+| `non_standard_2ghz_channel` | a 2.4 GHz radio not on channel 1, 6 or 11 | `stat/device` |
+| `channel_width_policy` | 2.4 GHz not at 20 MHz, a width outside the site's Channel AI policy (wider, narrower or between its widths), a wide channel in the DFS range | `stat/device`, `radio_ai`, available channels |
+| `channel_flap` | a radio that changed channel in the window, from the stored channel plans | channel plan |
+| `high_tx_retries` | a retry rate over the per-band limit, on the window average when available | `stat/device`, Wi-Fi statistics (radios) |
+| `radio_window_health` | airtime utilization or interference over the limit across the window | Wi-Fi statistics (radios) |
+| `neighbor_co_channel` | many strong, recent, foreign networks overlapping a radio's spectrum | neighbouring APs |
+| `spectrum_scan_quality` | a spectrum scan that is old or holds values no radio can measure | spectrum scans |
+| `connection_failures` | repeated failed connects by client and stage (association, authentication, DHCP, DNS), and a low site success ratio | Wi-Fi connectivity |
+| `weak_snr_clients` | a wireless client at or under the SNR limit | `stat/sta` |
+| `band_fit` | a client held on 5 or 6 GHz at low SNR whose SSID also offers a lower band | `stat/sta`, WLAN settings |
+| `airtime_hog` | a client with a large traffic share at a low link rate | Wi-Fi statistics (clients) |
+| `roam_churn` | a client with many roams in the window | Wi-Fi statistics (clients) |
+| `client_retries` | a client with a high retry rate or retry bursts | `stat/sta` |
+| `client_experience` | a client the console itself scores low | `stat/sta` |
+| `ap_uplink_bottleneck` | an AP uplink below its port capability and below its fastest client link rate, or with errors | `stat/device`, `stat/sta` |
+| `band_load` | a large 2.4 GHz client share, or one AP carrying far more clients than another | `stat/sta` |
+| `wlan_config_audit` | SSID settings that cost performance: 802.11b, low 2.4 GHz minimum rate, 802.11v or 802.11k off, 6 GHz without WPA3 | WLAN settings |
+
+Limits come from public guidance where it exists (SNR 25 dB good and 15 dB or less poor, 20 MHz
+on 2.4 GHz, the roaming-assistant level the SSID itself sets) and are otherwise this
+project's own choice (retry rate, utilization, interference, neighbour counts). Each default is
+listed in the tool description and can be replaced through `thresholds`; a value that is not a
+number or is out of range is rejected before any request, and an unknown name is ignored and
+listed under `warnings`. Not assessed by design: a per-radio noise
+floor (the console does not return one), a client's signal at another AP, radar events and
+per-client airtime. The `satisfaction_reason` code is shown as returned because the console does
+not document it.
+
+## Network 11.1 port automations and wake_client
+
+Both need a Network application of 11.1.47 or later; an older console answers 404. The
+controller publishes no spec for them: the request shapes are the ones the 11.1.47 web
+application sends, and no field is invented by the tools.
+
+`list_port_automations`, `get_port_automation`, `create_port_automation`,
+`update_port_automation` and `delete_port_automation` manage the rules that apply a port
+profile when a device with a matching vendor id or MAC OUI is plugged into a switch port.
+A record has `name`, `enabled`, `port_profile_id`, `match` (`vendor_ids`, `mac_ouis`; at least
+one of them) and `scope` (`switch_macs`, `device_tag_ids`, optional `port_range` with
+`from_port` and `to_port`). The controller has no single-record route, so `get_port_automation`
+picks the record from the list.
+
+`wake_client` sends a Wake-on-LAN packet to a client by MAC, or by client id when the client is
+connected. `execute_client_action` still only authorizes or unauthorizes guests.
+
+With `UNIFI_REDACT_SECRETS` on, the guest field `personal_wifi_password` that 11.1.47 adds to
+hotspot guest records is masked like every other `*_password` field.
+
+## Network 11.1.47 notes
+
+- **Guest-data webhook.** `get_hotspot_guest_webhook_delivery` reads the last delivery attempt of
+  the hotspot guest-data webhook (`attemptedAtSeconds`, `delivered`, `httpStatus`, `error`). A
+  console that never attempted a delivery answers HTTP 204, which returns null. The webhook URL
+  and its enabled flag live in the hotspot settings (`get_hotspot_settings`).
+- **Threat-signature flow filter.** `query_traffic_flows` takes `threat_signature`, sent as the
+  body key `ips_signature_id` (an array), the key the 11.1.47 web app filters flows by IPS
+  signature with, next to `risk`, `action` and `direction`. The signature ids are the entries
+  of `ips_signatures` in `GET network/v2/api/site/{site}/traffic-flows/filter-data`
+  (`fabric_connector_get`); that list was empty on the development console, so a signature
+  filter could not be exercised live.
+- **STARTTLS.** The 11.1.47 web application shows one SSL/TLS switch for outbound SMTP (its help
+  text names port 465 and STARTTLS) and no separate STARTTLS field, so `send_test_email` and the
+  `super_smtp` setting take no STARTTLS option.
+- **Passthrough VLANs and VLANs per port.** A WAN is a networkconf record of purpose `wan`;
+  `update_wan_interface` sends its fields as given. On 11.1.47 the passthrough VLANs are the
+  array `tagged_networkconf_ids` of VLAN Only network `_id`s (the web app sends it only with
+  `setting_preference` `manual`, and an empty array clears them); the WAN's own VLAN is
+  `wan_vlan_enabled`, `wan_vlan` and `wan_vlan_networkconf_id`. Several WANs can share one
+  port with different VLAN IDs.
+- **New event and alarm keys.** The 11.1.47 web app handles `WAN_PUBLIC_IP_CHANGED`,
+  `CLIENT_ROAMED`, `CLIENT_ROAMED_2`, `MBB_SIM_INSERTED`, `MBB_SIM_REMOVED`,
+  `MBB_WARNING_LIMIT_EXCEEDED`, `MBB_DATA_LIMIT_REACHED`, `AP_CHANGED_CHANNELS` and
+  `AP_CHANGED_CHANNELS_RADIO_AI` (alarms and system log), and the device events
+  `client_roamed`, `radio_channel_changed` and `radio_channel_width_changed`. The system log
+  tools return them verbatim.
+- **IGMP querier addresses.** The `igmp_snooping` setting (`get_setting`, `update_setting`)
+  carries `querier_mode`, `querier_subscription_mode`, `querier_switches`, `primary_querier`,
+  `failover_querier` and `querier_addresses` (an array of `{mac, network_id, querier_address}`
+  in the web app) beside `enabled`, `network_ids`, `subscription_mode` and `switches`. Read
+  live on 11.1.47 with IGMP snooping off: `querier_mode` `OFF` and `querier_addresses` `[]`.
+- **Object-oriented network usage statistics.** The 11.1.47 web app has no usage-statistics
+  field on object-oriented network objects (none of its 1903 chunks names one), and the
+  development console has no such object, so no field is documented; the tools return
+  whatever the controller sends.
+- **Critical operations.** The only critical-upgrade guard in the 11.1.47 web app is browser
+  side: a confirm dialog, and a disabled upgrade button while the MC-LAG peer is offline. It
+  never reaches the upgrade API, so this server has no such check. Before `upgrade_device`,
+  `upgrade_all_devices` or `start_rolling_upgrade` on an MC-LAG pair, check that the peer
+  switch is online. The `upgrade`, `restart` and `set-rollupgrade` commands carry no override
+  key (`restart` sends `reboot_type` and `unit_id`), and the 592 error codes the web app knows
+  include no critical-operation code, so a console-side refusal is unconfirmed: only synthetic 409 pass-through behaviour has been tested. If the console does refuse, the upgrade and
+  restart tools return the refusal as received, once, and offer no override argument.
+
+## alarm_hub_trigger_output
+
+Request body (Protect 7.4.114, POST /v1/alarm-hubs/{id}/outputs/{outputId}/trigger; schema
+"inline requestBody schema") is built from scalar parameters. No key is required; send only the
+keys to change.
+- enable: boolean
+- delay: integer (ms)
+- duration: integer (ms; 0 = indefinite)
+
+## create_arm_profile
+
+Request body (Protect 7.4.114, POST /v1/arm-profiles; schema "inline requestBody schema") is
+passed in `name` + settings (merged; settings must NOT contain name). Required keys — name,
+automations, schedules, recordEverything, activationDelay.
+- name: string 1-255
+- automations: array of string (automation ids)
+- schedules: array of armSchedule objects {start: string (cron expression), end: string
+  (cron expression)} (both required)
+- recordEverything: boolean
+- activationDelay: one of 0|60000|300000|600000 (ms)
+
+## create_carrier_subscriber
+
+Request body (Carrier Fabric 1.0.0, POST /v1/carrier/subscribers (createSubscriber); schema
+"SubscriberCreate") is built from scalar parameters. Required keys — subscriberNumber.
+String length limits are measured in UTF-8 bytes unless noted.
+- subscriberNumber: string (1-32 characters, required, not nullable)
+- name: string or null (<= 128 UTF-8 bytes)
+- email: string(email) or null (<= 255 UTF-8 bytes)
+- notes: string or null (<= 4096 UTF-8 bytes)
+- serviceAddress: string or null (<= 1024 UTF-8 bytes)
+- planId: string(uuid) or null
+- metadata: object (serialized JSON <= 8192 UTF-8 bytes)
+
+## create_dns_policy
+
+Request body (Network 11.1.61, POST /v1/sites/{siteId}/dns/policies (createDnsPolicy); schema
+"Create or update DNS policy") is passed in `policy`. Required keys — enabled, type.
+- enabled: boolean
+- type: string
+Variants by `type` — AAAA_RECORD requires domain, enabled, ipv6Address, ttlSeconds, type;
+A_RECORD requires domain, enabled, ipv4Address, ttlSeconds, type; CNAME_RECORD requires domain,
+enabled, targetDomain, ttlSeconds, type; FORWARD_DOMAIN requires domain, enabled, ipAddress,
+type; MX_RECORD requires domain, enabled, mailServerDomain, priority, type; SRV_RECORD requires
+domain, enabled, port, priority, protocol, serverDomain, service, weight, type; TXT_RECORD
+requires domain, enabled, text, type.
+
+## create_hotspot_vouchers
+
+Request body (Network 11.1.61, POST /v1/sites/{siteId}/hotspot/vouchers (createVouchers);
+schema "Hotspot voucher creation request") is passed in `voucher_config`. Required keys — name,
+timeLimitMinutes.
+- authorizedGuestLimit: integer(int64)
+- count: integer(int32)
+- dataUsageLimitMBytes: integer(int64)
+- name: string
+- rxRateLimitKbps: integer(int64)
+- timeLimitMinutes: integer(int64)
+- txRateLimitKbps: integer(int64)
+
+## create_liveview
+
+Request body (Protect 7.4.114, POST /v1/liveviews; schema "inline requestBody schema") is passed
+in `name` + `settings` (`name` is a separate required argument merged into the body; `settings`
+must NOT contain `name`). Required keys — id, modelKey, name, isDefault, isGlobal, owner, layout, slots.
+- id: string
+- modelKey: string
+- name: string
+- isDefault: boolean
+- isGlobal: boolean
+- owner: string
+- layout: number (1-26; the number of slots)
+- slots: array of object {cameras: array of string (camera ids), cycleMode:
+  enum[motion|time], cycleInterval: number (seconds)} (every item key required)
+Spec POST /v1/liveviews body is allOf[liveview] whose required list includes server-side fields
+(id, modelKey, owner); tool merges name + settings into the body. Provide layout + slots; treat
+id/modelKey/owner requirement as spec-as-published.
+
+## create_traffic_matching_list
+
+Request body (Network 11.1.61, POST /v1/sites/{siteId}/traffic-matching-lists
+(createTrafficMatchingList); schema "Create or update traffic matching list") is passed in
+`traffic_list`. Required keys — name, type.
+- name: string
+- type: string
+Variants by `type` — IPV4_ADDRESSES requires items, name, type; IPV6_ADDRESSES requires items,
+name, type; PORTS requires items, name, type.
+
+## patch_firewall_policy
+
+Request body (Network 11.1.61, PATCH /v1/sites/{siteId}/firewall/policies/{firewallPolicyId}
+(patchFirewallPolicy); schema "Patch firewall policy") is passed in `fields`. No key is
+required; send only the keys to change.
+- loggingEnabled: boolean
+- reportFlowEnabled: boolean (report matched traffic in Insights Flows; ignored for the
+  predefined Allow Return Traffic, multicast-only and IPv6 neighbor-discovery policies)
+Only loggingEnabled and reportFlowEnabled are patchable per spec; enabled/name/action
+changes need update_firewall_policy (full PUT).
+
+## set_acl_rule_ordering
+
+Request body (Network 11.1.61, PUT /v1/sites/{siteId}/acl-rules/ordering
+(updateAclRuleOrdering) — "Reorder User-Defined ACL Rules"; schema "ACL rule ordering") is
+passed in `ordering` (sent verbatim as the body). Required keys — orderedAclRuleIds.
+- orderedAclRuleIds: array of string (uuid)
+Full replace of the site-wide user-defined ACL rule order. No zone/query params. Read with
+get_acl_rule_ordering first.
+
+## update_arm_profile
+
+Request body (Protect 7.4.114, PATCH /v1/arm-profiles/{id}; schema "inline requestBody schema")
+is passed in `settings`. No key is required; send only the keys to change.
+- name: string
+- automations: array of string
+- schedules: array of armSchedule objects {start: string (cron expression), end: string
+  (cron expression)} (both required)
+- recordEverything: boolean
+- activationDelay: one of 0|60000|300000|600000 (ms)
+
+## update_carrier_subscriber
+
+Request body (Carrier Fabric 1.0.0, PATCH /v1/carrier/subscribers/{id} (updateSubscriber);
+schema "SubscriberPatch") is built from scalar parameters. No single key is required (at
+least one field or `clear_fields` must be supplied); send only the keys to change. Pass
+explicit `null` or list a field in `clear_fields` (`name`, `email`, `notes`,
+`service_address`, `plan_id`) to clear nullable fields (`subscriber_number` cannot be cleared;
+`metadata=null` leaves metadata unchanged, pass `metadata={}` to empty it).
+- subscriberNumber: string (1-32 characters after trimming, not nullable)
+- name: string or null (<= 128 UTF-8 bytes; non-empty after trimming when non-null)
+- email: string(email) or null (<= 255 UTF-8 bytes)
+- notes: string or null (<= 4096 UTF-8 bytes)
+- serviceAddress: string or null (<= 1024 UTF-8 bytes)
+- planId: string(uuid) or null
+- metadata: object (serialized JSON <= 8192 UTF-8 bytes; pass `{}` to empty)
+
+## update_chime
+
+Request body (Protect 7.4.114, PATCH /v1/chimes/{id}; schema "inline requestBody schema") is
+passed in `settings`. No key is required; send only the keys to change.
+- name: string
+- cameraIds: array of string
+- ringSettings: array of object {cameraId: string, repeatTimes: number (1-10),
+  ringtoneId: string, volume: number (0-100)} (every item key required)
+
+## update_dns_policy
+
+Request body (Network 11.1.61, PUT /v1/sites/{siteId}/dns/policies/{dnsPolicyId}
+(updateDnsPolicy); schema "Create or update DNS policy") is passed in `policy`. Required keys —
+enabled, type.
+- enabled: boolean
+- type: string
+Variants by `type` — AAAA_RECORD requires domain, enabled, ipv6Address, ttlSeconds, type;
+A_RECORD requires domain, enabled, ipv4Address, ttlSeconds, type; CNAME_RECORD requires domain,
+enabled, targetDomain, ttlSeconds, type; FORWARD_DOMAIN requires domain, enabled, ipAddress,
+type; MX_RECORD requires domain, enabled, mailServerDomain, priority, type; SRV_RECORD requires
+domain, enabled, port, priority, protocol, serverDomain, service, weight, type; TXT_RECORD
+requires domain, enabled, text, type.
+
+## update_light
+
+Request body (Protect 7.4.114, PATCH /v1/lights/{id}; schema "inline requestBody schema") is
+passed in `settings`. No key is required; send only the keys to change.
+- name: string
+- isLightForceEnabled: boolean
+- lightModeSettings: object {mode: enum[always|motion|off], enableAt:
+  enum[fulltime|dark]}
+- lightDeviceSettings: object {isIndicatorEnabled: boolean, pirDuration: number,
+  milliseconds the light stays on after motion (>= 0, e.g. 30000), pirSensitivity:
+  number (0-100), ledLevel: number (1-6)}
+
+## update_network
+
+Request body (Network 11.1.61, PUT /v1/sites/{siteId}/networks/{networkId} (updateNetwork);
+schema "Create or update Network") is passed in `network_config` (full-replace PUT; omit no
+required field for the variant). Required keys — enabled, management, name, vlanId.
+- dhcpGuarding: object (Network DHCP Guarding)
+- enabled: boolean
+- management: string
+- name: string
+- vlanId: integer(int32)
+- ipv4Configuration, ipv6Configuration: objects; mdnsForwardingEnabled: boolean; zoneId: uuid
+- Variant fields: cellularBackupEnabled, deviceId, internetAccessEnabled, isolationEnabled
+Variants by `management` — GATEWAY requires cellularBackupEnabled, enabled,
+internetAccessEnabled, ipv4Configuration, isolationEnabled, name, vlanId, management; SWITCH
+requires cellularBackupEnabled, deviceId, enabled, ipv4Configuration, isolationEnabled, name,
+vlanId, management; UNMANAGED requires enabled, name, vlanId, management.
+
+## update_sensor
+
+Request body (Protect 7.4.114, PATCH /v1/sensors/{id}; inline schema) is `settings`.
+No required key; send only changed keys.
+- name: string
+- lightSettings: object {isEnabled: boolean, margin: number, lowThreshold: number or
+  null (1-503192), highThreshold: number or null (1-503192)}
+- humiditySettings: object {isEnabled: boolean, margin: number, lowThreshold: number or
+  null (1-99), highThreshold: number or null (1-99)}
+- temperatureSettings: object {isEnabled: boolean, margin: number, lowThreshold: number
+  or null (-39-124), highThreshold: number or null (-39-124)}
+- motionSettings: object {isEnabled: boolean, sensitivity: number (0-100),
+  sensitivityWhenArmed: number (0-100)}
+- glassBreakSettings: object {isEnabled: boolean, sensitivity: number (0-100),
+  sensitivityWhenArmed: number (0-100)}
+- scheduleMode: enum[always|when_armed]
+- armProfileIds: array|null
+- hasCustomSensitivityWhenArmed: boolean
+- alarmSettings: object {isEnabled: boolean}
+
+## update_siren
+
+Request body (Protect 7.4.114, PATCH /v1/sirens/{id}; schema "inline requestBody schema") is
+passed in `settings`. No key is required; send only the keys to change.
+- name: string
+- volume: integer (1-100)
+- ledSettings: object {isEnabled: boolean (required inside ledSettings)}
+
+## update_speaker
+
+Request body (Protect 7.4.114, PATCH /v1/speakers/{id}; schema "inline requestBody schema") is
+passed in `settings`. No key is required; send only the keys to change.
+- name: string
+- volume: integer (0-100)
+- micVolume: integer (0-100)
+- isMicEnabled: boolean
+
+## update_traffic_matching_list
+
+Request body (Network 11.1.61, PUT
+/v1/sites/{siteId}/traffic-matching-lists/{trafficMatchingListId} (updateTrafficMatchingList);
+schema "Create or update traffic matching list") is passed in `traffic_list`. Required keys —
+name, type.
+- name: string
+- type: string
+Variants by `type` — IPV4_ADDRESSES requires items, name, type; IPV6_ADDRESSES requires items,
+name, type; PORTS requires items, name, type.
+
+## authorize_guest
+
+Example call (authorize_guest):
+
+    {
+      "host": "my-console",
+      "site": "Default",
+      "client": "02:00:00:00:00:01",
+      "time_limit_minutes": 60
+    }
+
+Optional limits are sent only when given: `time_limit_minutes` (official range 1-1000000),
+`data_limit_mbytes` (1-1048576), `rx_rate_limit_kbps` and `tx_rate_limit_kbps` (2-100000). `ap_mac`
+applies to the Classic route only, used for an offline MAC. Revoke with `revoke_guest_access`.
+
+## create_hotspot_package
+
+Example call (create_hotspot_package):
+
+    {
+      "host": "my-console",
+      "site": "Default",
+      "package": {
+        "name": "Trial",
+        "amount": 0,
+        "currency": "USD",
+        "trial_duration_minutes": 30,
+        "trial_reset": 24
+      }
+    }
+
+The package is sent verbatim to the Classic route. A zero-amount trial worked on Network 11.0.81
+without payments; paid packages failed with InvalidHotspotPackageDuration. The new `_id` is
+`data[0]._id`.
+
+## get_client_observability
+
+Example call (get_client_observability):
+
+    {
+      "host": "my-console",
+      "site": "Default",
+      "client": "aa:bb:cc:dd:ee:ff",
+      "view": "timeline",
+      "start": 1760000000,
+      "end": 1760003600
+    }
+
+`start`, `end` and `timestamp` are epoch seconds; the server sends them as milliseconds. The
+`logs-all`, `timeline` and `timestamps` views need `start` and `end`. The `topology` view takes
+`timestamp` instead (pick one from the `timestamps` view and divide it by 1000), for example
+`"view": "topology", "timestamp": 1760001800`.
+
+## revoke_guest_access
+
+Example call (revoke_guest_access):
+
+    {
+      "host": "my-console",
+      "site": "Default",
+      "guest": "02:00:00:00:00:01"
+    }
+
+`target_type` is `client` (default: a MAC or connected client UUID) or `guest_session`, where
+`guest` is the session `_id` from `list_hotspot_authorizations`:
+
+    {
+      "host": "my-console",
+      "site": "Default",
+      "guest": "00000000-0000-0000-0000-000000000001",
+      "target_type": "guest_session"
+    }
+
+## set_client_fingerprint_override
+
+Example call (set_client_fingerprint_override):
+
+    {
+      "host": "my-console",
+      "site": "Default",
+      "client": "aa:bb:cc:dd:ee:ff",
+      "override": {
+        "dev_id_override": 4
+      }
+    }
+
+The request body's `mac` is always the resolved client MAC. A `mac` inside `override` is replaced,
+so the body and the route cannot name different clients. Omit `override` to restore detection.
+
+## set_client_icon
+
+Example call (set_client_icon):
+
+    {
+      "host": "my-console",
+      "site": "Default",
+      "target_id": "aa:bb:cc:dd:ee:ff"
+    }
+
+Without `icon` this restores the default icon (a DELETE). To set one, pass the icon object the
+web app builds: `icon_id`, `icon_set_id`, `request_id`, `selected_index` and `assets`
+(`[{url, width, height}]`). `target_type` is `client` (default) or `matter_node`.
+
+## update_dhcp_option
+
+Example call (update_dhcp_option):
+
+    {
+      "host": "my-console",
+      "site": "Default",
+      "option_id": "000000000000000000000107",
+      "fields": {
+        "name": "tftp-backup"
+      }
+    }
+
+Take `option_id` from `list_dhcp_options`. Only the fields to change are needed: the stored record
+is merged because the Classic PUT rejects partial objects.
+
+## update_hotspot_package
+
+Example call (update_hotspot_package):
+
+    {
+      "host": "my-console",
+      "site": "Default",
+      "package_id": "000000000000000000000107",
+      "fields": {
+        "amount": 6
+      }
+    }
+
+Take `package_id` from `list_hotspot_packages`. Only the fields to change are needed: the stored
+record is merged because the Classic PUT rejects partial objects.
+
+## update_wan_interface
+
+Example call (update_wan_interface):
+
+    {
+      "host": "my-console",
+      "site": "Default",
+      "wan_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+      "wan": {
+        "wan_load_balance_weight": 50
+      }
+    }
+
+Take `wan_id` from `list_wan_interfaces`. Send only the fields to change: the Classic PUT merges
+them into the stored record.

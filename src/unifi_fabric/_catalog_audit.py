@@ -3,8 +3,8 @@
 When this server is federated behind an MCP gateway, the gateway caches each tool's
 name under a per-gateway *slug prefix* and re-exposes it to callers. That cached
 listing — the **deployed catalog** — is what agents actually see and call. If a tool
-is registered here (`@mcp.tool()` in ``server.py``) but missing from the deployed
-catalog, it is unreachable; if the catalog carries a name that is no longer
+is registered here (``@mcp.tool()`` in a ``families/*/registrar.py`` step) but missing
+from the deployed catalog, it is unreachable; if the catalog carries a name that is no longer
 registered here, it is a stale/phantom entry. Either direction is a silent
 regression, because every static check in this repo introspects the *registered*
 set and never compares it to what the gateway is actually serving.

@@ -1,0 +1,48 @@
+{
+  "provenance": "Synthetic. Field names, filename pattern, version, format and entry count follow a list-backups answer observed on UniFi OS 6.1.36 with Network 11.1.58; every other value and the value types are assumed.",
+  "status": 200,
+  "content_type": "application/json",
+  "body": {
+    "meta": {
+      "rc": "ok"
+    },
+    "data": [
+      {
+        "controller_name": "my-console",
+        "filename": "autobackup_11.1.47_20261115_0000_1794700800000.unf",
+        "type": "primary",
+        "version": "11.1.47",
+        "time": 1794700800000,
+        "datetime": "2026-11-15T00:00:00Z",
+        "format": "postgres_v1",
+        "days": -1,
+        "keep_forever": false,
+        "size": 1048576
+      },
+      {
+        "controller_name": "my-console",
+        "filename": "autobackup_11.1.47_20261122_0000_1795305600000.unf",
+        "type": "primary",
+        "version": "11.1.47",
+        "time": 1795305600000,
+        "datetime": "2026-11-22T00:00:00Z",
+        "format": "postgres_v1",
+        "days": -1,
+        "keep_forever": false,
+        "size": 1052672
+      },
+      {
+        "controller_name": "my-console",
+        "filename": "autobackup_11.1.58_20261129_0000_1795910400000.unf",
+        "type": "primary",
+        "version": "11.1.58",
+        "time": 1795910400000,
+        "datetime": "2026-11-29T00:00:00Z",
+        "format": "postgres_v1",
+        "days": -1,
+        "keep_forever": false,
+        "size": 1056768
+      }
+    ]
+  }
+}

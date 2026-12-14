@@ -13,6 +13,6 @@
 
 ## Checklist
 
-- [ ] `ruff check src/ tests/` and `ruff format --check src/ tests/` pass.
+- [ ] `ruff check src tests scripts .github/scripts tools` and `ruff format --check src tests scripts .github/scripts tools` pass.
 - [ ] Test data is synthetic: no real MAC or IP addresses, API keys or hostnames.
 - [ ] This PR does not add filtering or redaction to tool responses (see the design invariant in `CONTRIBUTING.md`).

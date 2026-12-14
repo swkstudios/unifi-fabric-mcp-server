@@ -74,6 +74,7 @@ _OFFSET_HELPER_TOOLS = {
     "list_dpi_categories",
     "list_firewall_policies",
     "list_firewall_zones_proxy",
+    "list_hotspot_guests",
     "list_hotspot_vouchers",
     "list_integration_device_tags",
     "list_lags",
@@ -104,16 +105,20 @@ def _lz__OFFSET_PAGED():
 def _spy_offset_helper(monkeypatch) -> list[Any]:
     """Record every ``offset_list_result`` call, in every tools module that imported it."""
     calls: list[Any] = []
-    real = _pagination.offset_list_result
 
-    def spy(collected: dict[str, Any]) -> Any:
-        calls.append(collected)
-        return real(collected)
+    def capture(render):
+        def spy(collected: dict[str, Any]) -> Any:
+            calls.append(collected)
+            return render(collected)
+
+        return spy
 
     for name in tool_module_names():
         mod = importlib.import_module(name)
-        if getattr(mod, "offset_list_result", None) is real:
-            monkeypatch.setattr(mod, "offset_list_result", spy)
+        for helper in ("offset_list_result", "connected_list_result"):
+            real = getattr(_pagination, helper)
+            if getattr(mod, helper, None) is real:
+                monkeypatch.setattr(mod, helper, capture(real))
     return calls
 
 

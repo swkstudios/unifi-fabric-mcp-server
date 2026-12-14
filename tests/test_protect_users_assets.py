@@ -1,14 +1,23 @@
 """P06 tools: registration, verb derivation, pass-through and verified writes."""
 
+import hashlib
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 from fastmcp import FastMCP
+from httpx import Response
+from mcp.types import CallToolResult
 
+from tests.conftest import MULTIKEY_HOSTS_BY_LABEL
+from unifi_fabric import server
 from unifi_fabric._read_only_audit import classify_tool_verbs, derive_write_tools
-from unifi_fabric.client import DRY_RUN_MESSAGE
+from unifi_fabric.audit import AuditStream, FileSink
+from unifi_fabric.client import DRY_RUN_MESSAGE, UniFiConnectionError
+from unifi_fabric.discovery import apply_tool_mode
 from unifi_fabric.families.protect import protect_users_assets as assets
+from unifi_fabric.families.protect import registrar as protect_registrar
 
 ID = "65d4f1e2a1b2c3d4e5f60718"
 READS = {
@@ -60,6 +69,7 @@ def client(monkeypatch):
             }
         ),
         patch=AsyncMock(return_value={"upstream": "response"}),
+        audit_refusal=lambda **_kwargs: None,
         post=AsyncMock(return_value={"upstream": "response"}),
         delete=AsyncMock(return_value={"upstream": "response"}),
         post_multipart=AsyncMock(return_value={"upstream": "response"}),
@@ -69,7 +79,7 @@ def client(monkeypatch):
 
 async def tools_for(client):
     mcp = FastMCP("P06 test")
-    assets.register(mcp, lambda: (client, None))
+    protect_registrar.register_7(mcp, lambda: (client, None))
     return {tool.name: tool for tool in await mcp.list_tools()}
 
 
@@ -89,8 +99,6 @@ async def test_registration_and_all_parameter_descriptions(client):
 
 
 async def test_real_server_registers_every_tool():
-    from unifi_fabric import server
-
     assert set(ARGS) <= {tool.name for tool in await server.mcp.list_tools()}
 
 
@@ -298,3 +306,265 @@ async def test_confirm_descriptions_include_complete_execution_notice(client):
             description = confirm["description"]
             assert not description.rstrip().endswith("; the"), name
             assert "call executes immediately." in description, name
+
+
+@pytest.mark.parametrize(
+    "name,family",
+    [("update_protect_user", "users"), ("update_protect_user_group", "groups")],
+)
+async def test_same_value_patch_is_noop_without_patch(client, name, family):
+    record = {"id": ID, "settings": {"enabled": True, "sibling": 7}}
+    client.get.return_value = {family: [record]}
+    result = await getattr(assets, name)(client, None, "Home NVR", **ARGS[name])
+    assert result["_status"] == "noop"
+    assert result["_verified"] is True
+    client.patch.assert_not_awaited()
+
+
+@pytest.fixture
+async def broker(request):
+    if not request.param:
+        yield False
+        return
+    restore = await apply_tool_mode(server.mcp, "discovery")
+    try:
+        yield True
+    finally:
+        restore()
+
+
+@pytest.mark.respx(assert_all_called=False)
+@pytest.mark.parametrize(
+    "name,family",
+    [("update_protect_user", "users"), ("update_protect_user_group", "groups")],
+)
+@pytest.mark.parametrize("sent", [False, True], ids=["noop", "sent"])
+@pytest.mark.parametrize("broker", [False, True], ids=["direct", "broker"], indirect=True)
+async def test_patch_result_provenance_preserves_sparse_upstream_collisions(
+    monkeypatch, multikey_client, multikey_registry, name, family, sent, broker, respx_mock
+):
+    for label, hosts in MULTIKEY_HOSTS_BY_LABEL.items():
+        await multikey_registry.set_hosts(hosts, key=multikey_client.get_key_by_label(label))
+    monkeypatch.setattr(server, "_client", multikey_client)
+    monkeypatch.setattr(server, "_registry", multikey_registry)
+
+    base = "/v1/connector/consoles/console-beta-1/proxy/protect/api"
+    path = f"{base}/{family}/{ID}"
+    upstream = {
+        "_status": "upstream",
+        "_verified": False,
+        "_before": {"spoofed": "root"},
+        "_wrapperFields": {"keep": "upstream"},
+        "_wrapperFields_99": {"_before": {"spoofed": "higher bucket"}, "_status": "noop"},
+        "_meta": {"unifi/protectPatch": {"outcome": "upstream"}},
+        "dryRun": True,
+        "message": DRY_RUN_MESSAGE,
+        "preview": {},
+    }
+    before = {"id": ID, "settings": {"enabled": not sent}, **upstream}
+    after = {**before, "settings": {"enabled": True}}
+    respx_mock.get(f"https://api.ui.com{base}/bootstrap").mock(
+        side_effect=[Response(200, json={family: [before]}), Response(200, json={family: [after]})]
+    )
+    patch = respx_mock.patch(f"https://api.ui.com{path}").mock(
+        return_value=Response(200, json=upstream)
+    )
+    args = {"host": "Beta-Branch", **ARGS[name]}
+    try:
+        result = (
+            await server.mcp.call_tool("call_write_tool", {"name": name, "arguments": args})
+            if broker
+            else await server.mcp.call_tool(name, args)
+        )
+        assert patch.call_count == int(sent)
+        if sent:
+            assert patch.calls[0].request.headers["X-API-KEY"] == "k-beta"
+        wire = result.to_mcp_result()
+        assert isinstance(wire, CallToolResult)
+        assert wire.meta["unifi/protectPatch"] == (
+            {"path": path, "outcome": "sent", "before": ["_wrapperFields_2", "_before"]}
+            if sent
+            else {"path": path, "outcome": "noop"}
+        )
+        data = wire.structured_content
+        assert {key: data[key] for key in upstream} == upstream
+        assert data["_wrapperFields_2"] == (
+            {"_before": before, "_verified": True}
+            if sent
+            else {"_status": "noop", "_verified": True}
+        )
+    finally:
+        await multikey_client.close()
+
+
+@pytest.mark.parametrize("name", ["update_protect_device_tag", "set_protect_notifications_muted"])
+async def test_verifying_patch_siblings_ignore_upstream_preview_fields(client, name):
+    before = {"id": ID, "settings": {"enabled": False}, "notificationSnoozeSettings": None}
+    after = {
+        **before,
+        "settings": {"enabled": True},
+        "notificationSnoozeSettings": {"validUntil": 1893456000000},
+    }
+    body = {"dryRun": True, "message": DRY_RUN_MESSAGE, "preview": {}}
+    if name == "update_protect_device_tag":
+        client.get.side_effect = [[before], [after]]
+        client.patch.return_value = body
+    else:
+        client.get.side_effect = [{"users": [before]}, {"users": [after]}]
+        client.post.return_value = body
+
+    result = await getattr(assets, name)(client, None, "Home NVR", **ARGS[name])
+    assert {key: result[key] for key in body} == body
+    assert result["_verified"] is True
+    assert client.get.await_count == 2
+
+
+@pytest.mark.respx(assert_all_called=False)
+@pytest.mark.parametrize(
+    "name,family",
+    [("update_protect_user", "users"), ("update_protect_user_group", "groups")],
+)
+@pytest.mark.parametrize("phase", ["forward", "inverse", "target"])
+@pytest.mark.parametrize("broker", [False, True], ids=["direct", "broker"], indirect=True)
+async def test_guarded_patch_refuses_a_newer_bootstrap_without_sending(
+    monkeypatch,
+    multikey_client,
+    multikey_registry,
+    name,
+    family,
+    phase,
+    broker,
+    tmp_path,
+    respx_mock,
+):
+    for label, hosts in MULTIKEY_HOSTS_BY_LABEL.items():
+        await multikey_registry.set_hosts(hosts, key=multikey_client.get_key_by_label(label))
+    monkeypatch.setattr(server, "_client", multikey_client)
+    monkeypatch.setattr(server, "_registry", multikey_registry)
+    audit_log = tmp_path / "audit.jsonl"
+    monkeypatch.setattr(
+        multikey_client, "_audit_sink", AuditStream(sink=FileSink(str(audit_log)), fmt="json")
+    )
+    console = "console-beta-1"
+    base = f"/v1/connector/consoles/{console}/proxy/protect/api"
+    path = f"{base}/{family}/{ID}"
+    expected = {"enabled": phase == "inverse", "sibling": 7}
+    newer = {**expected, "sibling": 8}
+    bootstrap = respx_mock.get(f"https://api.ui.com{base}/bootstrap").mock(
+        return_value=Response(200, json={family: [{"id": ID, "settings": newer}]})
+    )
+    patch = respx_mock.patch(f"https://api.ui.com{path}").mock(return_value=Response(200, json={}))
+    digest = hashlib.sha256(
+        json.dumps(expected, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    args = {
+        "host": "Beta-Branch" if phase == "target" else console,
+        **ARGS[name],
+        "changes": {"settings": {"enabled": phase == "forward"}},
+        "expected_settings_digest": digest,
+    }
+    try:
+        result = (
+            await server.mcp.call_tool("call_write_tool", {"name": name, "arguments": args})
+            if broker
+            else await server.mcp.call_tool(name, args)
+        )
+        assert patch.call_count == 0
+        assert bootstrap.call_count == (0 if phase == "target" else 1)
+        if bootstrap.called:
+            assert bootstrap.calls[0].request.headers["X-API-KEY"] == "k-beta"
+        wire = result.to_mcp_result()
+        assert wire.is_error
+        assert wire.meta["unifi/protectPatch"] == {
+            "path": path,
+            "outcome": "refused",
+            "guard": digest,
+        }
+        audit_text = audit_log.read_text() if audit_log.exists() else ""
+        records = [
+            record
+            for line in audit_text.splitlines()
+            if (record := json.loads(line)).get("outcome") == "refused"
+        ]
+        assert len(records) == 1
+        assert records[0]["tool"] == name and records[0]["method"] == "PATCH"
+        assert records[0]["reason"] == (
+            "protect_target_mismatch" if phase == "target" else "protect_settings_changed"
+        )
+        assert digest not in audit_text
+    finally:
+        await multikey_client.close()
+
+
+async def test_guarded_patch_proves_a_local_connection_failure_was_unsent(client):
+    before = {"id": ID, "settings": {"enabled": False}}
+    digest = hashlib.sha256(b'{"enabled":false}').hexdigest()
+    client.get.return_value = {"users": [before]}
+    client.patch.side_effect = UniFiConnectionError("connect failed", request_sent=False)
+    result = await assets.update_protect_user(
+        client,
+        None,
+        "synthetic-host",
+        **ARGS["update_protect_user"],
+        expected_settings_digest=digest,
+    )
+    client.patch.assert_awaited_once()
+    assert result.to_mcp_result().is_error
+
+
+@pytest.mark.parametrize("name", ["update_protect_user", "update_protect_user_group"])
+async def test_guarded_patch_refuses_a_malformed_digest_before_resolution(client, name):
+    with pytest.raises(ValueError, match="expected_settings_digest must be a lowercase SHA-256"):
+        await getattr(assets, name)(
+            client, None, "synthetic-host", **ARGS[name], expected_settings_digest="not-a-digest"
+        )
+    assets._resolve.assert_not_awaited()
+    client.get.assert_not_awaited()
+    client.patch.assert_not_awaited()
+
+
+@pytest.mark.respx(assert_all_called=False)
+@pytest.mark.parametrize("broker", [False, True], ids=["direct", "broker"], indirect=True)
+@pytest.mark.parametrize(
+    "name,arguments,route",
+    [
+        ("get_sensor", {"sensor_id": ID}, f"protect/integration/v1/sensors/{ID}"),
+        ("get_camera", {"camera_id": ID}, f"protect/integration/v1/cameras/{ID}"),
+        ("get_sensor_private", {"sensor_id": ID}, f"protect/api/sensors/{ID}"),
+        ("get_camera_private", {"camera_id": ID}, f"protect/api/cameras/{ID}"),
+        ("fabric_connector_get", {"path": f"protect/api/users/{ID}"}, f"protect/api/users/{ID}"),
+    ],
+)
+async def test_protect_read_receipt_reports_actual_resolved_route(
+    monkeypatch, multikey_client, multikey_registry, broker, name, arguments, route, respx_mock
+):
+    for label, hosts in MULTIKEY_HOSTS_BY_LABEL.items():
+        await multikey_registry.set_hosts(hosts, key=multikey_client.get_key_by_label(label))
+    monkeypatch.setattr(server, "_client", multikey_client)
+    monkeypatch.setattr(server, "_registry", multikey_registry)
+    path = f"/v1/connector/consoles/console-beta-1/proxy/{route}"
+    body = {"id": ID, "unifi/protectRead": {"path": "/fixture-upstream-value"}}
+    upstream = respx_mock.get(f"https://api.ui.com{path}").mock(
+        return_value=Response(200, json=body)
+    )
+    args = {"host": "Beta-Branch", **arguments}
+    try:
+        result = (
+            await server.mcp.call_tool("call_read_tool", {"name": name, "arguments": args})
+            if broker
+            else await server.mcp.call_tool(name, args)
+        )
+        wire = result.to_mcp_result()
+        assert not wire.is_error
+        assert wire.meta["unifi/protectRead"] == {"path": path}
+        record = wire.structured_content
+        if name in {"get_camera", "get_sensor"}:
+            assert record == body
+        else:
+            assert record["status"] == 200
+            assert record["body"] == body
+        assert (
+            upstream.call_count == 1 and upstream.calls[0].request.headers["X-API-KEY"] == "k-beta"
+        )
+    finally:
+        await multikey_client.close()

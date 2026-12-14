@@ -13,11 +13,26 @@ from unifi_fabric.redaction import REDACTION_MASK, is_credential_field, redact_c
 from unifi_fabric.secret_scrub import log_secret_values, scrub_log_text, secret_scope
 
 ROOT = Path(__file__).parent / "fixtures"
-MATERIAL = re.compile(r"secret|password|passphrase|private[ _-]?key|psk|token|key", re.IGNORECASE)
+MATERIAL = re.compile(
+    r"secret|password|passphrase|private[ _-]?key|psk|token|key|(?<![a-z])pin(?![a-z])",
+    re.IGNORECASE,
+)
 SENTINEL = "synthetic-spec-coverage-sentinel"
 
 # Exact descriptions prevent a new credential with an existing benign name slipping through.
 ALLOWLIST = {
+    (
+        "has_pin",
+        "",
+    ): "Boolean presence flag: the profile reports whether a PIN is set, never the PIN.",
+    (
+        "pin",
+        "The alarm hub input pin channel",
+    ): "Hardware input channel number of an alarm hub event, not a credential.",
+    (
+        "pin",
+        "",
+    ): "Alarm hub input channel number in the spec-drift snapshot (descriptions stripped).",
     (
         "metadata",
         "Free-form key/value metadata. The serialized JSON object must not exceed "
@@ -90,6 +105,108 @@ ALLOWLIST = {
     ("hasKeypad", ""): "Keypad capability boolean.",
     ("inputToken", ""): "ONVIF digital input identifier/container, not an authentication token.",
     ("nextToken", ""): "Pagination cursor, not an authentication token.",
+    (
+        "personalWifiPassword",
+        "(Optional) the guest's own WiFi password, when personal WiFi passwords are on",
+    ): (
+        "Personal WiFi password object {chosenByGuest, ssid, password}; its nested password field "
+        "is masked."
+    ),
+    (
+        "email",
+        (
+            "(Optional) email address the guest entered on the Hotspot portal; for admin API keys "
+            "only, and only when\nthe site's guest data consent allows sharing it"
+        ),
+    ): (
+        "Guest contact detail, not a credential (the description names a consent gate, not a "
+        "secret)."
+    ),
+    (
+        "firstName",
+        (
+            "(Optional) first name the guest entered on the Hotspot portal; for admin API keys "
+            "only, and only when the\nsite's guest data consent allows sharing it"
+        ),
+    ): "Guest name, not a credential.",
+    (
+        "lastName",
+        (
+            "(Optional) last name the guest entered on the Hotspot portal; for admin API keys "
+            "only, and only when the\nsite's guest data consent allows sharing it"
+        ),
+    ): "Guest name, not a credential.",
+    (
+        "chosenByGuest",
+        "Whether the guest chose the password on the Hotspot portal",
+    ): "Boolean flag on the personal WiFi password object, not the password.",
+    (
+        "ssid",
+        "Name of the WiFi the password joins",
+    ): "Network name the personal WiFi password joins, not a credential.",
+    (
+        "pin_codes",
+        "Any of these PINs arms and disarms the profile. Cannot be sent with `pin_code`.",
+    ): (
+        "PIN list container; each item's code is masked (redaction.py pin_codes -> code), the "
+        "title is kept."
+    ),
+    (
+        "pin_codes",
+        (
+            "Replaces every PIN of the profile, in order. Omit to retain the existing PINs; use "
+            "null or an empty array to clear them. Cannot be sent with `pin_code`."
+        ),
+    ): (
+        "PIN list container; each item's code is masked (redaction.py pin_codes -> code), the "
+        "title is kept."
+    ),
+    (
+        "arms_without_pin",
+        "",
+    ): "Boolean: the profile arms without a PIN, never the PIN.",
+    (
+        "skips_pin_lockout",
+        "",
+    ): "Boolean: the profile skips PIN lockout, never the PIN.",
+    (
+        "armIndicatorEnabled",
+        "Whether the Arm key blinks while its arm profile is armed.",
+    ): "Keypad key-blink indicator setting (enable flag, seconds or percentage), not a credential.",
+    (
+        "armIndicatorInterval",
+        "Seconds between blinks of the Arm key, 1-60.",
+    ): "Keypad key-blink indicator setting (enable flag, seconds or percentage), not a credential.",
+    (
+        "armIndicatorBrightness",
+        "Brightness of the Arm key blink, 1-100%.",
+    ): "Keypad key-blink indicator setting (enable flag, seconds or percentage), not a credential.",
+    (
+        "nightIndicatorEnabled",
+        "Whether the Night key blinks while its arm profile is armed.",
+    ): "Keypad key-blink indicator setting (enable flag, seconds or percentage), not a credential.",
+    (
+        "nightIndicatorInterval",
+        "Seconds between blinks of the Night key, 1-60.",
+    ): "Keypad key-blink indicator setting (enable flag, seconds or percentage), not a credential.",
+    (
+        "nightIndicatorBrightness",
+        "Brightness of the Night key blink, 1-100%.",
+    ): "Keypad key-blink indicator setting (enable flag, seconds or percentage), not a credential.",
+    (
+        "personalWifiPassword",
+        "",
+    ): (
+        "Personal WiFi password object {chosenByGuest, ssid, password}; its nested password field "
+        "is masked."
+    ),
+    (
+        "pin_codes",
+        "",
+    ): (
+        "PIN list container; each item's code is masked (redaction.py pin_codes -> code), the "
+        "title is kept."
+    ),
 }
 
 

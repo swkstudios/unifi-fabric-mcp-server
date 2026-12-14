@@ -24,7 +24,7 @@ HOST = "console-relay-doc"
 BASE = "https://api.ui.com"
 PREFIX = f"/v1/connector/consoles/{HOST}/proxy/"
 SAMPLE_ID = "65d4f1e2a1b2c3d4e5f60718"
-_NAMED_ROUTE = re.compile(r"(?:[a-z][\w.-]*/)+\{id\}/[\w-]+")
+_NAMED_ROUTE = re.compile(r"(?:[a-z][\w.-]*/)+\{id\}/[\w-]+(?:/[\w-]+)*")
 
 
 def _relay_tools() -> list[str]:
@@ -48,9 +48,11 @@ def test_the_path_description_qualifies_the_get_relay_rule(name):
     assert "GET always relays" not in description, name
     assert re.search(r"\b[Oo]rdinary GET", description), name
     named = _NAMED_ROUTE.findall(description)
+    if name == "fabric_connector_get":
+        assert named, "fabric_connector_get must name its state-changing GET routes"
     for route in named:
         assert state_changing_get_route(route.replace("{id}", SAMPLE_ID)), (name, route)
-    for pattern in STATE_CHANGING_GET_ROUTES if named else ():
+    for pattern in STATE_CHANGING_GET_ROUTES if name == "fabric_connector_get" else ():
         assert any(pattern.fullmatch(r.replace("{id}", SAMPLE_ID)) for r in named), (
             name,
             pattern.pattern,

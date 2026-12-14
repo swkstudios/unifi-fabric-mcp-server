@@ -212,9 +212,12 @@ def page_stop(
                 "page cannot be reached by paging"
             )
         elif matched is not None:
+            # Name the page this one repeats (its sent pageNumber), not the page before it.
+            earlier = history.offsets[matched]
             reason = (
-                f"repeated page {position - 1}: the upstream answered the same page again; "
-                f"the controller returned the same entries again on page {position}"
+                f"repeated page {earlier if earlier is not None else position - 1}: the "
+                "upstream answered the same page again; the controller returned the same "
+                f"entries again on page {position}"
             )
         else:
             reason = (

@@ -25,6 +25,11 @@ from tests import test_cross_tool_invariants as cti
 from tests import tool_args
 from tests import upstream_harness as uh
 from tests._tool_classes import class_axis
+from unifi_fabric.shared_shapes._collection_completeness import (
+    CONNECTED_DRAIN_COMPLETE,
+    CONNECTED_DRAIN_NEXT_OFFSET,
+    is_connected_client_path,
+)
 
 SENTINEL = "upstream-sentinel"
 #: Every seeded object carries this key, naming the keys seeded into it.
@@ -59,11 +64,11 @@ def _with_keys(record: dict[str, Any], keys: set[str]) -> dict[str, Any]:
     return {**{k: _sentinel(k) for k in added}, MARKER: added, **record}
 
 
-def seed(body: Any, keys: set[str]) -> Any:
+def seed(body: Any, keys: set[str], *, envelope_exclusions: frozenset[str]) -> Any:
     """``body`` with every key present at the top level and in each object record."""
     if not isinstance(body, dict):
         return body
-    seeded = _with_keys(body, keys)
+    seeded = _with_keys(body, keys - envelope_exclusions)
     for field, value in list(seeded.items()):
         if isinstance(value, list) and value and all(isinstance(v, dict) for v in value):
             seeded[field] = [_with_keys(v, keys) for v in value]
@@ -74,6 +79,7 @@ class SeededUpstream(uh.FakeUpstream):
     """The fake upstream, serving every 2xx JSON object body seeded with ``seed_keys``."""
 
     seed_keys: frozenset[str] = frozenset()
+    tool_name = ""
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         resp = super().__call__(req)
@@ -87,9 +93,18 @@ class SeededUpstream(uh.FakeUpstream):
             return resp
         if not isinstance(body, dict):
             return resp
+        # The connected-client contract reserves two server proof keys as
+        # envelope fields. Keep testing their pass-through inside native records.
+        excluded = (
+            frozenset({CONNECTED_DRAIN_COMPLETE, CONNECTED_DRAIN_NEXT_OFFSET})
+            if self.tool_name == "list_clients" and is_connected_client_path(req.url.path)
+            else frozenset()
+        )
         return httpx.Response(
             resp.status_code,
-            content=json.dumps(seed(body, set(self.seed_keys))).encode(),
+            content=json.dumps(
+                seed(body, set(self.seed_keys), envelope_exclusions=excluded)
+            ).encode(),
             headers={"content-type": "application/json"},
         )
 
@@ -178,6 +193,7 @@ TOOL_ERROR_PAIRS = frozenset(
     # The read-before of a settings write is incomplete: the write is not sent.
     | _pairs(
         "incomplete",
+        "create_stored_backup",
         "update_global_network_config",
         "update_my_admin_profile",
         "update_ssl_inspection_settings",
@@ -211,6 +227,7 @@ async def test_upstream_additive_keys_survive_server_metadata(monkeypatch, name,
     up = _upstream(SeededUpstream, scenario)
     assert isinstance(up, SeededUpstream)
     up.seed_keys = frozenset(keys)
+    up.tool_name = name
     problems = clobbered(await _payload(monkeypatch, name, up, scenario))
     assert problems == [], f"{name} [{scenario}]: " + "; ".join(problems[:6])
 

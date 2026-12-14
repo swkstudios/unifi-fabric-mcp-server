@@ -339,7 +339,7 @@ async def test_links_drain_default_page_size():
     assert calls == [{"pageSize": 100, "page": 1}]
 
 
-def test_tool_owned_key_beats_the_envelope():
+def test_upstream_envelope_key_wins_over_tool_owned_key():
     """_pagination.py:with_envelope -- envelope/result merge precedence reversed."""
     result = _pagination.with_envelope(
         {"data": [{"id": "r"}], "_count": 1}, {"envelope": {"_count": 99, "traceId": "t"}}

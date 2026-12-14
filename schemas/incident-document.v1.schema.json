@@ -295,7 +295,7 @@
       "description": "One normalized event.",
       "properties": {
         "evidence_id": {
-          "description": "Stable id: SOURCE_ID|id|NATIVE_ID, or SOURCE_ID|sha256:DIGEST for a record without a native id; a conflicting repeat adds |v:DIGEST.",
+          "description": "Stable id: SOURCE_ID|id|NATIVE_ID, or SOURCE_ID|sha256:DIGEST for a record without a native id; a conflicting repeat of a native id adds |v:DIGEST, and the Kth (K >= 2) raw-distinct row with the same id-less id adds |n:K.",
           "title": "Evidence Id",
           "type": "string"
         },

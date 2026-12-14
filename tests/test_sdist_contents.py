@@ -29,7 +29,7 @@ def test_sdist_file_list(tmp_path, monkeypatch):
     with tarfile.open(archives[0], "r:gz") as tar:
         names = tar.getnames()
 
-    # Strip top-level directory (e.g. unifi_fabric_mcp_server-0.7.0/)
+    # Strip top-level directory (e.g. unifi_fabric_mcp_server-0.7.3/)
     rel_names = {name.split("/", 1)[1] for name in names if "/" in name}
 
     assert "pyproject.toml" in rel_names

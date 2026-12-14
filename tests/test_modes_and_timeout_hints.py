@@ -1,5 +1,6 @@
 """Startup mode discovery, synthetic write status, and actionable refusals."""
 
+import base64
 import json
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -17,14 +18,18 @@ from unifi_fabric.families.mobility import mobility
 from unifi_fabric.families.protect import protect
 
 
+@pytest.mark.parametrize("tool_mode", ["full", "discovery", "codemode"])
 @pytest.mark.parametrize(
     "read_only,dry_run", [(False, False), (True, False), (False, True), (True, True)]
 )
-async def test_initialize_instructions_report_actual_modes(monkeypatch, read_only, dry_run):
+async def test_initialize_instructions_report_actual_modes(
+    monkeypatch, tool_mode, read_only, dry_run
+):
     expected = "deny" if read_only else "dry-run" if dry_run else "allow"
     if expected != "allow":
         monkeypatch.setenv("UNIFI_WRITE_POLICY", expected)
-    settings = Settings(api_key="synthetic-unit-key")
+    audit_key = base64.urlsafe_b64encode(bytes(range(32))).rstrip(b"=").decode()
+    settings = Settings(api_key="synthetic-unit-key", tool_mode=tool_mode, audit_hmac_key=audit_key)
     monkeypatch.setattr(server, "get_settings", lambda: settings)
     monkeypatch.setattr(server.policy, "apply_exposure", AsyncMock(return_value=[]))
     async with Client(server.mcp, mode="legacy") as client:
@@ -32,6 +37,7 @@ async def test_initialize_instructions_report_actual_modes(monkeypatch, read_onl
         instructions = result.instructions
         assert f"UNIFI_WRITE_POLICY={expected}." in instructions
         assert "Current deployment:" in instructions
+        assert server.INSTRUCTIONS in instructions
         assert len(instructions) <= 2048
 
 
@@ -49,15 +55,26 @@ async def test_suppressed_write_preview_has_top_level_status(monkeypatch):
 @pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE", "GET"])
 async def test_timeout_write_hint_and_no_transport_retry(monkeypatch, method):
     client = UniFiClient(Settings(api_key="synthetic-unit-key"))
-    transport = AsyncMock()
-    transport.request.side_effect = httpx.ReadTimeout("synthetic timeout")
-    monkeypatch.setattr(client, "_get_client", AsyncMock(return_value=transport))
+    request_count = 0
+
+    def read_timeout(request):
+        nonlocal request_count
+        request_count += 1
+        raise httpx.ReadTimeout("synthetic timeout", request=request)
+
+    monkeypatch.setattr(
+        client,
+        "_new_http_client",
+        lambda key: httpx.AsyncClient(
+            base_url=client._settings.api_base_url, transport=httpx.MockTransport(read_timeout)
+        ),
+    )
     try:
         with pytest.raises(UniFiConnectionError) as caught:
             await client.request(method, "/v1/unit")
         hint = "outcome unknown: the write may have been applied; it was not retried."
         assert (hint in str(caught.value)) is (method != "GET")
-        assert transport.request.await_count == 1
+        assert request_count == 1
     finally:
         await client.close()
 

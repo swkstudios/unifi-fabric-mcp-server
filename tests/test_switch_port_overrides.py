@@ -541,3 +541,555 @@ def test_verify_allows_a_field_the_controller_adds_to_an_untouched_port():
     assert sw._verify(before, dropped, {2: {}}, [], sent) == [
         {"port_idx": 1, "problem": "unrelated override changed"}
     ]
+
+
+async def test_guarded_name_override_preview_apply_and_remove(monkeypatch):
+    from unifi_fabric.macs import normalize_mac
+    from unifi_fabric.shared_shapes._switch_port_precondition import (
+        OverridePortPrecondition,
+        ordered_digest,
+    )
+
+    up = switch_upstream()
+    c, r = install(monkeypatch, up)
+    try:
+        read = await _get_switch_port_overrides(c, r, uh.HOST, uh.SITE, uh.ARG_MAC)
+        target = {
+            **read["_switchTarget"],
+            "switch_id": read["_device"]["_id"],
+            "mac": normalize_mac(uh.ARG_MAC),
+            "port_idx": 4,
+        }
+        before = OverridePortPrecondition(
+            **target, before_digest=ordered_digest(read["_port_overrides"])
+        )
+        port = {"port_idx": 4, "name": "probe"}
+        preview = await update(c, r, ports=[port], dry_run=True, precondition=before)
+        assert preview["sent"] is False and puts(up) == []
+        assert preview["preview"]["body"] == {"port_overrides": [*OVERRIDES, port]}
+        result = await update(c, r, ports=[port], precondition=before)
+        assert result["_outcome"] == "verified"
+        restore = OverridePortPrecondition(**target, probe_name="probe")
+        result = await update(c, r, remove_ports=[4], precondition=restore)
+        assert result["_outcome"] == "verified"
+        assert [put.sent_json for put in puts(up)] == [
+            {"port_overrides": [*OVERRIDES, port]},
+            {"port_overrides": OVERRIDES},
+        ]
+    finally:
+        await c.close()
+
+
+@pytest.mark.parametrize("key", ["nextCursor", "next_cursor"])
+async def test_partial_port_override_read_after_cannot_verify(monkeypatch, key):
+    up = switch_upstream()
+    c, r = install(monkeypatch, up)
+    read_device = spo._read_device
+
+    async def read(*args):
+        response, row = await read_device(*args)
+        if puts(up):
+            response["meta"]["pagination"] = {key: "fixture-remaining-page"}
+        return response, row
+
+    monkeypatch.setattr(spo, "_read_device", read)
+    try:
+        result = await update(c, r, ports=[{"port_idx": 4, "name": "probe"}])
+        assert len(puts(up)) == 1
+        assert result["_outcome"] == "unknown"
+        assert result["_verified"] is None
+        assert "incomplete switch read" in result["readAfterError"]
+    finally:
+        await c.close()
+
+
+def test_switch_precondition_documentation_belongs_to_override():
+    from unifi_fabric.catalog import load_catalog
+
+    tools = load_catalog().by_name()
+    override = tools["update_switch_port_overrides"]
+    radio = tools["update_device_radio"]
+    assert "probe_name" in override.input_schema["properties"]["precondition"]["description"]
+    assert "precondition" not in radio.input_schema["properties"]
+    assert "precondition:" not in radio.description
+
+
+# ---------------------------------------------------- precondition mismatches and unsent outcomes
+
+
+def _precondition_target(read: dict[str, Any], port_idx: int = 4) -> dict[str, Any]:
+    from unifi_fabric.macs import normalize_mac
+
+    return {
+        **read["_switchTarget"],
+        "switch_id": read["_device"]["_id"],
+        "mac": normalize_mac(uh.ARG_MAC),
+        "port_idx": port_idx,
+    }
+
+
+def _tool_result_text(result: Any) -> str:
+    return "\n".join(getattr(block, "text", str(block)) for block in result.content)
+
+
+class _MutatingStatDeviceUpstream(uh.FakeUpstream):
+    """FakeUpstream that rewrites GET /stat/device responses via a callback."""
+
+    def __init__(self, transform: Any, **kw: Any) -> None:
+        super().__init__(replay_recordings=False, **kw)
+        self._transform = transform
+        self.overlay.update(
+            {
+                "port_table": copy.deepcopy(PORT_TABLE),
+                "port_overrides": copy.deepcopy(OVERRIDES),
+            }
+        )
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        response = super().__call__(req)
+        if req.method == "GET" and req.url.path.endswith("/stat/device"):
+            body = response.json()
+            mutated = self._transform(body)
+            return httpx.Response(response.status_code, json=mutated, request=req)
+        return response
+
+
+@pytest.mark.parametrize(
+    ("case", "expected_message"),
+    [
+        ("console_changed", "console or site changed"),
+        ("site_changed", "console or site changed"),
+        ("selector_not_mac", "device selector does not identify the admitted MAC"),
+        ("selector_wrong_mac", "device selector does not identify the admitted MAC"),
+        ("request_both_modes", "request differs from the admitted port operation"),
+        ("request_neither_mode", "request differs from the admitted port operation"),
+        ("request_wrong_port", "request differs from the admitted port operation"),
+        ("request_extra_field", "request differs from the admitted port operation"),
+        ("request_non_string_name", "request differs from the admitted port operation"),
+        ("request_remove_with_digest", "request differs from the admitted port operation"),
+        ("request_update_with_probe_name", "request differs from the admitted port operation"),
+        ("request_wrong_remove_port", "request differs from the admitted port operation"),
+        ("incomplete_lookup_read", "incomplete switch read"),
+        ("switch_missing", "switch identity is ambiguous or missing"),
+        ("switch_ambiguous", "switch identity is ambiguous or missing"),
+        ("switch_id_changed", "switch identity changed"),
+        ("switch_mac_changed", "switch identity changed"),
+        ("port_occupied", "port is missing, occupied or its state is unproven"),
+        ("port_missing_from_table", "port is missing, occupied or its state is unproven"),
+        ("port_state_unproven", "port is missing, occupied or its state is unproven"),
+        ("override_digest_changed", "port override state changed"),
+        ("override_target_already_exists", "port override state changed"),
+        ("remove_probe_missing", "port override state changed"),
+        ("remove_probe_name_changed", "port override state changed"),
+        ("remove_probe_extra_field", "port override state changed"),
+    ],
+)
+async def test_override_precondition_mismatches_refuse_before_put_with_unsent_outcome(
+    monkeypatch, case: str, expected_message: str
+):
+    from unifi_fabric.client import UNSENT_META_KEY, WriteNotSentError
+    from unifi_fabric.shared_shapes._switch_port_precondition import (
+        REFUSAL,
+        OverridePortPrecondition,
+        ordered_digest,
+    )
+
+    def build_scenario():
+        transform: Any = None
+        if case == "incomplete_lookup_read":
+
+            def transform(body: dict[str, Any]) -> dict[str, Any]:
+                return {**body, "incomplete": True}
+
+        elif case == "switch_ambiguous":
+
+            def transform(body: dict[str, Any]) -> dict[str, Any]:
+                row = copy.deepcopy(body["data"][0])
+                other = {**copy.deepcopy(row), "_id": "f" * 24, "mac": row["mac"]}
+                row["mac"] = "aa:bb:cc:dd:ee:01"
+                return {**body, "data": [row, other]}
+
+        elif case == "switch_id_changed":
+
+            def transform(body: dict[str, Any]) -> dict[str, Any]:
+                row = {**copy.deepcopy(body["data"][0]), "_id": "f" * 24}
+                return {**body, "data": [row]}
+
+        elif case == "switch_mac_changed":
+
+            def transform(body: dict[str, Any]) -> dict[str, Any]:
+                row = {**copy.deepcopy(body["data"][0]), "mac": "aa:bb:cc:dd:ee:01"}
+                return {**body, "data": [row]}
+
+        up = _MutatingStatDeviceUpstream(transform) if transform is not None else switch_upstream()
+        if case == "port_occupied":
+            for row in up.overlay["port_table"]:
+                if row["port_idx"] == 4:
+                    row["up"] = True
+        elif case == "port_missing_from_table":
+            up.overlay["port_table"] = [
+                row for row in up.overlay["port_table"] if row["port_idx"] != 4
+            ]
+        elif case == "port_state_unproven":
+            for row in up.overlay["port_table"]:
+                if row["port_idx"] == 4:
+                    row["up"] = None
+        elif case == "override_target_already_exists":
+            up.overlay["port_overrides"] = [*OVERRIDES, {"port_idx": 4, "name": "existing"}]
+        elif case == "remove_probe_name_changed":
+            up.overlay["port_overrides"] = [*OVERRIDES, {"port_idx": 4, "name": "other"}]
+        elif case == "remove_probe_extra_field":
+            up.overlay["port_overrides"] = [
+                *OVERRIDES,
+                {"port_idx": 4, "name": "probe", "poe_mode": "off"},
+            ]
+        return up
+
+    # Establish baseline target values from an unmodified switch read.
+    baseline_up = switch_upstream()
+    c_base, r_base = install(monkeypatch, baseline_up)
+    try:
+        read = await _get_switch_port_overrides(c_base, r_base, uh.HOST, uh.SITE, uh.ARG_MAC)
+    finally:
+        await c_base.close()
+
+    target = _precondition_target(read)
+    digest = ordered_digest(read["_port_overrides"])
+    device = uh.ARG_MAC
+    ports: list[dict[str, Any]] | None = [{"port_idx": 4, "name": "probe"}]
+    remove_ports: list[int] | None = None
+    precond_kwargs: dict[str, Any] = {**target, "before_digest": digest}
+
+    if case == "console_changed":
+        precond_kwargs["console_id"] = "other-console"
+    elif case == "site_changed":
+        precond_kwargs["site_slug"] = "other-site"
+    elif case == "selector_not_mac":
+        device = uh.ARG_HEX
+    elif case == "selector_wrong_mac":
+        device = "aa:bb:cc:dd:ee:ff"
+    elif case == "request_both_modes":
+        precond_kwargs["probe_name"] = "probe"
+    elif case == "request_neither_mode":
+        precond_kwargs.pop("before_digest")
+    elif case == "request_wrong_port":
+        ports = [{"port_idx": 6, "name": "probe"}]
+    elif case == "request_extra_field":
+        ports = [{"port_idx": 4, "name": "probe", "poe_mode": "off"}]
+    elif case == "request_non_string_name":
+        ports = [{"port_idx": 4, "name": 123}]
+    elif case == "request_remove_with_digest":
+        ports = None
+        remove_ports = [4]
+    elif case == "request_update_with_probe_name":
+        precond_kwargs.pop("before_digest")
+        precond_kwargs["probe_name"] = "probe"
+    elif case == "request_wrong_remove_port":
+        precond_kwargs.pop("before_digest")
+        precond_kwargs["probe_name"] = "probe"
+        ports = None
+        remove_ports = [5]
+    elif case == "switch_missing":
+        precond_kwargs["switch_id"] = "d" * 24
+        precond_kwargs["mac"] = "aabbccddeeff"
+        device = "aa:bb:cc:dd:ee:ff"
+    elif case == "override_digest_changed":
+        precond_kwargs["before_digest"] = "0" * 64
+    elif case == "override_target_already_exists":
+        precond_kwargs["before_digest"] = ordered_digest(
+            [*OVERRIDES, {"port_idx": 4, "name": "existing"}]
+        )
+    elif case in {
+        "remove_probe_missing",
+        "remove_probe_name_changed",
+        "remove_probe_extra_field",
+    }:
+        precond_kwargs.pop("before_digest")
+        precond_kwargs["probe_name"] = "probe"
+        ports = None
+        remove_ports = [4]
+
+    precondition = OverridePortPrecondition(**precond_kwargs)
+
+    # 1) Direct handler raises WriteNotSentError and sends no PUT.
+    up_direct = build_scenario()
+    c, r = install(monkeypatch, up_direct)
+    try:
+        with pytest.raises(WriteNotSentError) as caught:
+            await update(
+                c,
+                r,
+                device=device,
+                ports=ports,
+                remove_ports=remove_ports,
+                precondition=precondition,
+            )
+        assert REFUSAL in str(caught.value)
+        assert expected_message in str(caught.value)
+        assert puts(up_direct) == []
+    finally:
+        await c.close()
+
+    # 2) MCP tool call returns a typed unsent ToolResult and sends no PUT.
+    up_mcp = build_scenario()
+    uh.install(monkeypatch, up_mcp)
+    mcp_args: dict[str, Any] = {
+        "host": uh.HOST,
+        "site": uh.SITE,
+        "device": device,
+        "precondition": precondition.model_dump(exclude_none=True),
+    }
+    if ports is not None:
+        mcp_args["ports"] = ports
+    if remove_ports is not None:
+        mcp_args["remove_ports"] = remove_ports
+    result = await server.mcp.call_tool("update_switch_port_overrides", mcp_args)
+    assert result.is_error is True
+    assert result.meta == {UNSENT_META_KEY: "unsent"}
+    text = _tool_result_text(result)
+    assert REFUSAL in text
+    assert expected_message in text
+    assert puts(up_mcp) == []
+
+
+async def test_override_precondition_body_changed_during_send_validation_refuses_unsent(
+    monkeypatch,
+):
+    from unifi_fabric.client import UNSENT_META_KEY, WriteNotSentError
+    from unifi_fabric.shared_shapes._switch_port_precondition import (
+        REFUSAL,
+        OverridePortPrecondition,
+    )
+
+    def make_upstream() -> uh.FakeUpstream:
+        up = switch_upstream()
+        up.overlay["port_overrides"] = [*OVERRIDES, {"port_idx": 4, "name": "probe"}]
+        return up
+
+    up_read = make_upstream()
+    c_read, r_read = install(monkeypatch, up_read)
+    try:
+        read = await _get_switch_port_overrides(c_read, r_read, uh.HOST, uh.SITE, uh.ARG_MAC)
+    finally:
+        await c_read.close()
+    precondition = OverridePortPrecondition(**_precondition_target(read), probe_name="probe")
+
+    real_read_device = spo._read_device
+
+    def install_drift_hook() -> None:
+        calls = 0
+
+        async def drifting_read(*args: Any):
+            nonlocal calls
+            calls += 1
+            response, row = await real_read_device(*args)
+            if calls == 2:
+                # Simulate a competing writer modifying an unrelated port between the under-lock
+                # read and validate_send while leaving port 4's probe override intact.
+                row = copy.deepcopy(row)
+                for entry in row["port_overrides"]:
+                    if entry["port_idx"] == 2:
+                        entry["name"] = "changed-between-reads"
+            return response, row
+
+        monkeypatch.setattr(spo, "_read_device", drifting_read)
+
+    # 1) Direct handler raises WriteNotSentError with no PUT sent.
+    up_direct = make_upstream()
+    c, r = install(monkeypatch, up_direct)
+    install_drift_hook()
+    try:
+        with pytest.raises(WriteNotSentError) as caught:
+            await update(c, r, remove_ports=[4], precondition=precondition)
+        assert f"{REFUSAL}: switch override body changed" in str(caught.value)
+        assert puts(up_direct) == []
+    finally:
+        await c.close()
+
+    # 2) MCP tool call returns a typed unsent ToolResult with no PUT sent.
+    up_mcp = make_upstream()
+    uh.install(monkeypatch, up_mcp)
+    install_drift_hook()
+    result = await server.mcp.call_tool(
+        "update_switch_port_overrides",
+        {
+            "host": uh.HOST,
+            "site": uh.SITE,
+            "device": uh.ARG_MAC,
+            "remove_ports": [4],
+            "precondition": precondition.model_dump(exclude_none=True),
+        },
+    )
+    assert result.is_error is True
+    assert result.meta == {UNSENT_META_KEY: "unsent"}
+    assert f"{REFUSAL}: switch override body changed" in _tool_result_text(result)
+    assert puts(up_mcp) == []
+
+
+@pytest.mark.parametrize(
+    ("case", "expect_write_denied"),
+    [
+        ("read_only_policy", True),
+        ("connector_writes_denied", True),
+        ("lookup_transport_error", False),
+        ("pre_send_connection_error", False),
+    ],
+)
+async def test_override_precondition_wraps_pre_put_exceptions_as_unsent(
+    monkeypatch, case: str, expect_write_denied: bool
+):
+    from fastmcp.exceptions import ToolError
+
+    from unifi_fabric.client import UNSENT_META_KEY, UniFiConnectionError, WriteNotSentError
+    from unifi_fabric.read_only import is_write_denied
+    from unifi_fabric.shared_shapes._switch_port_precondition import (
+        OverridePortPrecondition,
+        ordered_digest,
+    )
+
+    up_read = switch_upstream()
+    c_read, r_read = install(monkeypatch, up_read)
+    try:
+        read = await _get_switch_port_overrides(c_read, r_read, uh.HOST, uh.SITE, uh.ARG_MAC)
+    finally:
+        await c_read.close()
+    precondition = OverridePortPrecondition(
+        **_precondition_target(read), before_digest=ordered_digest(read["_port_overrides"])
+    )
+    port = {"port_idx": 4, "name": "probe"}
+
+    class _FailingLookupUpstream(uh.FakeUpstream):
+        def __call__(self, req: httpx.Request) -> httpx.Response:
+            if req.method == "GET" and req.url.path.endswith("/stat/device"):
+                raise httpx.ConnectError("lookup failed before PUT", request=req)
+            return super().__call__(req)
+
+    def make_env():
+        if case == "lookup_transport_error":
+            up = _FailingLookupUpstream(replay_recordings=False)
+            up.overlay.update(
+                {
+                    "port_table": copy.deepcopy(PORT_TABLE),
+                    "port_overrides": copy.deepcopy(OVERRIDES),
+                }
+            )
+        else:
+            up = switch_upstream()
+        settings: dict[str, Any] = {}
+        if case == "read_only_policy":
+            settings["read_only"] = True
+        c, r = install(monkeypatch, up, **settings)
+        if case == "connector_writes_denied":
+            monkeypatch.setattr(spo, "connector_writes_enabled", lambda: False)
+        if case == "pre_send_connection_error":
+
+            async def fail_before_send(*args: Any, **kwargs: Any) -> Any:
+                raise UniFiConnectionError("blocked before wire", request_sent=False)
+
+            monkeypatch.setattr(c, "put", fail_before_send)
+        return up, c, r
+
+    # 1) Direct handler converts pre-PUT exceptions into WriteNotSentError.
+    up_direct, c, r = make_env()
+    try:
+        with pytest.raises(WriteNotSentError) as caught:
+            await update(c, r, ports=[port], precondition=precondition)
+        assert is_write_denied(caught.value) is expect_write_denied
+        assert puts(up_direct) == []
+    finally:
+        await c.close()
+
+    # 2) MCP tool call enforces write_denied policy or returns a typed unsent ToolResult.
+    up_mcp, c_mcp, _ = make_env()
+    mcp_args = {
+        "host": uh.HOST,
+        "site": uh.SITE,
+        "device": uh.ARG_MAC,
+        "ports": [port],
+        "precondition": precondition.model_dump(exclude_none=True),
+    }
+    try:
+        if expect_write_denied:
+            with pytest.raises(ToolError, match="write_denied"):
+                await server.mcp.call_tool("update_switch_port_overrides", mcp_args)
+        else:
+            result = await server.mcp.call_tool("update_switch_port_overrides", mcp_args)
+            assert result.is_error is True
+            assert result.meta == {UNSENT_META_KEY: "unsent"}
+        assert puts(up_mcp) == []
+    finally:
+        await c_mcp.close()
+
+
+@pytest.mark.parametrize("via_mcp", [False, True])
+@pytest.mark.parametrize("case", ["put_http_500", "put_read_timeout", "put_classic_error"])
+async def test_override_precondition_does_not_convert_post_put_failures_to_unsent(
+    monkeypatch, case: str, via_mcp: bool
+):
+    from fastmcp.exceptions import ToolError
+
+    from unifi_fabric.client import UniFiConnectionError, UniFiHTTPError, WriteNotSentError
+    from unifi_fabric.shared_shapes._switch_port_precondition import (
+        OverridePortPrecondition,
+        ordered_digest,
+    )
+
+    up_read = switch_upstream()
+    c_read, r_read = install(monkeypatch, up_read)
+    try:
+        read = await _get_switch_port_overrides(c_read, r_read, uh.HOST, uh.SITE, uh.ARG_MAC)
+    finally:
+        await c_read.close()
+    precondition = OverridePortPrecondition(
+        **_precondition_target(read), before_digest=ordered_digest(read["_port_overrides"])
+    )
+    port = {"port_idx": 4, "name": "probe"}
+
+    class _PostPutFailureUpstream(uh.FakeUpstream):
+        def __init__(self) -> None:
+            super().__init__(replay_recordings=False)
+            self.overlay.update(
+                {
+                    "port_table": copy.deepcopy(PORT_TABLE),
+                    "port_overrides": copy.deepcopy(OVERRIDES),
+                }
+            )
+            self.put_attempts = 0
+
+        def __call__(self, req: httpx.Request) -> httpx.Response:
+            if req.method == "PUT":
+                self.put_attempts += 1
+                if case == "put_http_500":
+                    return httpx.Response(500, json={"error": "upstream failure"}, request=req)
+                if case == "put_read_timeout":
+                    raise httpx.ReadTimeout("timed out after PUT sent", request=req)
+                return httpx.Response(
+                    200,
+                    json={"meta": {"rc": "error", "msg": "api.err.Invalid"}, "data": []},
+                    request=req,
+                )
+            return super().__call__(req)
+
+    expected_exc = UniFiHTTPError if case == "put_http_500" else UniFiConnectionError
+    up = _PostPutFailureUpstream()
+    c, r = install(monkeypatch, up)
+    try:
+        if via_mcp:
+            with pytest.raises(ToolError):
+                await server.mcp.call_tool(
+                    "update_switch_port_overrides",
+                    {
+                        "host": uh.HOST,
+                        "site": uh.SITE,
+                        "device": uh.ARG_MAC,
+                        "ports": [port],
+                        "precondition": precondition.model_dump(exclude_none=True),
+                    },
+                )
+        else:
+            with pytest.raises(expected_exc) as caught:
+                await update(c, r, ports=[port], precondition=precondition)
+            assert not isinstance(caught.value, WriteNotSentError)
+        assert up.put_attempts == 1
+    finally:
+        await c.close()

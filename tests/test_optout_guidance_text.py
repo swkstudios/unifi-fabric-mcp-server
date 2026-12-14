@@ -74,6 +74,27 @@ def _scanned_files() -> list[Path]:
     return files
 
 
+def _current_guidance_lines(text: str):
+    # The pinned before/after duplication report reproduces old source verbatim.
+    # Ignore only the historical v0.7.0 output section, not its current output or prose.
+    historical_report = text.startswith("# Duplication report, v0.7.0 and 0.7.3\n")
+    old_output = False
+    for line in text.splitlines():
+        if historical_report and line.startswith("## "):
+            old_output = line == "## Output on the v0.7.0 tree"
+        yield "" if old_output else line
+
+
+def test_historical_output_exclusion_leaves_current_guidance_scanned():
+    text = (
+        "# Duplication report, v0.7.0 and 0.7.3\n"
+        "set it to 0\n## Output on the v0.7.0 tree\nset it to 0\n"
+        "## Output on the 0.7.3 tree\nset it to 0\n"
+    )
+    assert sum(bool(STALE_GUIDANCE.search(line)) for line in _current_guidance_lines(text)) == 2
+    assert STALE_GUIDANCE.search(next(_current_guidance_lines("set it to 0\n")))
+
+
 def test_no_tool_description_gives_boolean_optout_guidance():
     hits = [
         f"{tool.name}: {m.group(0)!r}"
@@ -91,7 +112,7 @@ def test_no_tracked_source_or_doc_gives_boolean_optout_guidance():
         except UnicodeDecodeError:
             continue
         rel = path.relative_to(ROOT).as_posix()
-        for lineno, line in enumerate(text.splitlines(), 1):
+        for lineno, line in enumerate(_current_guidance_lines(text), 1):
             if STALE_GUIDANCE.search(line):
                 hits.append(f"{rel}:{lineno}")
     assert hits == [], "stale boolean opt-out guidance: " + ", ".join(hits)

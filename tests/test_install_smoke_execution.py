@@ -10,6 +10,8 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import install_smoke as smoke  # noqa: E402
 
+from tests.workflow_runners import runner_fallback, runner_variable
+
 
 def test_pip_executes_documented_setup_and_launcher(monkeypatch, tmp_path):
     calls = []
@@ -184,20 +186,42 @@ def test_windows_normalizes_documented_venv_paths(monkeypatch, tmp_path):
     assert command == [str(bindir / "unifi-fabric-mcp.exe")]
 
 
-def test_workflow_build_tooling_is_outside_source_inputs(tmp_path):
+def _venv_destinations(job: dict) -> list[str]:
     import re
     import shlex
 
-    workflow = (smoke.ROOT / ".github/workflows/install-smoke.yml").read_text()
-    commands = re.findall(r"^ +python -m venv (.+)$", workflow, re.MULTILINE)
-    assert len(commands) == 6
-    workspace = tmp_path / "source"
-    runner = tmp_path / "runner"
-    workspace.mkdir()
-    runner.mkdir()
-    for command in commands:
-        destination = shlex.split(command.replace("$RUNNER_TEMP", str(runner)))[0]
-        assert not (workspace / destination).resolve().is_relative_to(workspace)
+    commands = [
+        command
+        for step in job.get("steps", [])
+        for command in re.findall(r"^[ \t]*python -m venv (.+)$", step.get("run", ""), re.MULTILINE)
+    ]
+    return [shlex.split(command)[0] for command in commands]
+
+
+def test_workflow_build_tooling_is_outside_source_inputs():
+    workflow = yaml.safe_load((smoke.ROOT / ".github/workflows/install-smoke.yml").read_text())
+    jobs = workflow["jobs"]
+    for name, job in jobs.items():
+        destinations = _venv_destinations(job)
+        if name in {"linux", "linux-docker", "release-rehearsal"}:
+            assert destinations, f"{name} must isolate its build tooling"
+        assert all(dest.startswith("$RUNNER_TEMP/") for dest in destinations), name
+
+
+def test_new_install_job_can_add_an_isolated_venv(tmp_path, monkeypatch):
+    workflow = yaml.safe_load((smoke.ROOT / ".github/workflows/install-smoke.yml").read_text())
+    workflow["jobs"]["new-install"] = {
+        "steps": [{"run": 'python -m venv "$RUNNER_TEMP/new-tooling"\n'}]
+    }
+    path = tmp_path / ".github/workflows/install-smoke.yml"
+    path.parent.mkdir(parents=True)
+    path.write_text(yaml.safe_dump(workflow))
+    monkeypatch.setattr(smoke, "ROOT", tmp_path)
+    test_workflow_build_tooling_is_outside_source_inputs()
+    workflow["jobs"]["new-install"]["steps"][0]["run"] = "python -m venv .venv\n"
+    path.write_text(yaml.safe_dump(workflow))
+    with pytest.raises(AssertionError, match="new-install"):
+        test_workflow_build_tooling_is_outside_source_inputs()
 
 
 @pytest.mark.parametrize("mode", ["pip", "source"])
@@ -469,7 +493,13 @@ def test_linux_install_workflow_uses_plain_runner_and_defers_docker():
     ci = yaml.safe_load((smoke.ROOT / ".github/workflows/ci.yml").read_text())
     # The plain runner is the one the required test job uses, in either tree: the
     # exact private label is pinned in the private-only workflow-forms test.
-    assert install["jobs"]["linux"]["runs-on"] == ci["jobs"]["test"]["runs-on"]
+    # The managed caller adds a per-job reserved-runner label ahead of the same variable.
+    assert runner_variable(install["jobs"]["linux"]["runs-on"]) == runner_variable(
+        ci["jobs"]["test"]["runs-on"]
+    )
+    assert runner_fallback(install["jobs"]["linux"]["runs-on"]) == runner_fallback(
+        ci["jobs"]["test"]["runs-on"]
+    )
     workflow = (smoke.ROOT / ".github/workflows/install-smoke.yml").read_text()
     linux = workflow.split("  linux:", 1)[1].split("  linux-docker:", 1)[0]
     assert "--skip-docker" in linux
@@ -478,7 +508,7 @@ def test_linux_install_workflow_uses_plain_runner_and_defers_docker():
 def test_pull_request_docker_job_is_guarded_and_public_transform_uses_public_runner():
     workflow = yaml.safe_load((smoke.ROOT / ".github/workflows/ci.yml").read_text())
     job = workflow["jobs"]["docker-build-amd64"]
-    runner = job["runs-on"]
+    runner = runner_fallback(job["runs-on"])
     # The exact private runner label is pinned in the private-only workflow-forms test.
     if "self-hosted" in runner:
         assert runner[:3] == ["self-hosted", "Linux", "X64"] and len(runner) == 4

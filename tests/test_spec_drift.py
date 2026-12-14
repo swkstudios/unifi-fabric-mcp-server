@@ -337,14 +337,14 @@ def test_legacy_committed_baseline_without_raw_evidence_requires_review() -> Non
 
 
 def test_committed_baseline_surfaces_network_console_gap() -> None:
-    # Baseline records a SYNTHETIC console build for network (10.5.99, derived from published
-    # 10.4.57 — never the real estate build) vs published 10.4.57 — surfaced, not failing.
+    # Baseline records published Network 11.1.61 and synthetic console 11.2.99
+    # (never the real estate build); the gap is surfaced, not silently accepted.
     baseline = _load_baseline()
     report = diff_snapshot(baseline, baseline)
     assert not report.is_clean  # Legacy evidence is unavailable, independently of the gap.
     gap_names = {d.name for d in report.console_gaps}
     assert "network" in gap_names
-    assert "console runs v11.1.99" in report.summary()
+    assert "console runs v11.2.99" in report.summary()
 
 
 def test_committed_baseline_console_versions_are_synthetic_not_real() -> None:
@@ -377,8 +377,8 @@ def test_synthetic_next_week_drift_is_caught_in_every_class() -> None:
     baseline = _load_baseline()
     payload = snapshot_to_dict(baseline)
     services = payload["services"]
-    # Version bump on network (to a value distinct from BOTH the baseline 11.0.97 and the
-    # recorded console 11.1.99, so this service shows version drift AND a console gap).
+    # Version bump on network (to a value distinct from BOTH the baseline 11.1.61 and the
+    # recorded console 11.2.99, so this service shows version drift AND a console gap).
     services["network"]["version"] = "11.1.0"
     # InnerSpace grows a write route (the key case) and loses one implemented GET.
     services["innerspace"]["endpoints"]["POST /v1/project"] = "newsig"
@@ -406,15 +406,15 @@ def test_synthetic_next_week_drift_is_caught_in_every_class() -> None:
     # version drift + changed endpoint present
     network_diff = next(d for d in report.service_diffs if d.name == "network")
     assert network_diff.version_changed
-    assert network_diff.console_gap  # 11.1.0 published vs 11.1.99 console
+    assert network_diff.console_gap  # 11.1.0 published vs 11.2.99 console
     protect_diff = next(d for d in report.service_diffs if d.name == "protect")
     assert protect_diff.changed_endpoints
 
     # Render the full drift summary and assert every class surfaces in the text.
     summary = report.summary()
     assert "SPEC DRIFT" in summary
-    assert "VERSION_DRIFT 11.0.97 -> 11.1.0" in summary
-    assert "CONSOLE_GAP: published v11.1.0, console runs v11.1.99" in summary
+    assert "VERSION_DRIFT 11.1.61 -> 11.1.0" in summary
+    assert "CONSOLE_GAP: published v11.1.0, console runs v11.2.99" in summary
     assert "NEW      POST /v1/project (WRITE capability)" in summary
     assert "REMOVED  GET /v1/switches (BREAKAGE: implemented)" in summary
     assert "CHANGED" in summary
@@ -741,3 +741,86 @@ def test_legacy_raw_recovery_refuses_missing_committed_pin(monkeypatch, tmp_path
     monkeypatch.setattr(check_spec_drift, "ROOT", tmp_path)
     with pytest.raises(ValueError, match="no committed raw baseline evidence"):
         check_spec_drift.hydrate_pinned_baseline(snapshot_from_dict(payload))
+
+
+def test_archived_absence_and_reappearance_are_distinguished():
+    from dataclasses import replace
+
+    old = _spec("carrier-fabric", "1.0.0", {"GET /x": "sig"})
+    archived = replace(
+        old, archived={"since": "2026-12-03", "verdict": "R-test", "evidence": "withdrawn"}
+    )
+    baseline = SpecSnapshot(services={"carrier-fabric": archived})
+    absent = diff_snapshot(baseline, SpecSnapshot())
+    assert absent.is_clean and "ARCHIVED_SERVICE" in absent.summary()
+    returned = diff_snapshot(baseline, SpecSnapshot(services={"carrier-fabric": old}))
+    assert not returned.is_clean and "reappeared" in returned.summary()
+    assert snapshot_from_dict(snapshot_to_dict(baseline)) == baseline
+
+
+def test_archived_update_carries_verified_pin(monkeypatch, tmp_path, capsys):
+    import check_spec_drift as check
+
+    baseline = _load_baseline()
+    carrier = baseline.services["carrier-fabric"]
+    path = tmp_path / "baseline.json"
+    check.write_snapshot_file(path, SpecSnapshot(services={"carrier-fabric": carrier}))
+    current = tmp_path / "current.json"
+    check.write_snapshot_file(current, SpecSnapshot())
+    assert check.main(["--baseline", str(path), "--snapshot", str(current)]) == 0
+    assert "ARCHIVED_SERVICE" in capsys.readouterr().out
+    assert (
+        check.main(["--baseline", str(path), "--snapshot", str(current), "--update-baseline"]) == 0
+    )
+    assert check.load_snapshot_file(path).services["carrier-fabric"] == carrier
+    monkeypatch.setattr(
+        check, "archived_fixture", lambda service: (_ for _ in ()).throw(ValueError("bad hash"))
+    )
+    assert (
+        check.main(["--baseline", str(path), "--snapshot", str(current), "--update-baseline"]) == 2
+    )
+
+
+def test_archived_keyword_inventory_uses_fixture(monkeypatch):
+    import check_spec_drift as check
+    import httpx
+
+    carrier = _load_baseline().services["carrier-fabric"]
+
+    class NoNetwork:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def get(self, url):
+            raise AssertionError("archived URL was fetched")
+
+    monkeypatch.setattr(httpx, "Client", NoNetwork)
+    assert check.fetch_pinned_schema_keywords(SpecSnapshot(services={"carrier-fabric": carrier}))
+
+
+def test_archived_reappearance_refuses_baseline_update(tmp_path, capsys):
+    from dataclasses import replace
+
+    import check_spec_drift as check
+
+    carrier = _load_baseline().services["carrier-fabric"]
+    baseline = tmp_path / "baseline.json"
+    current = tmp_path / "current.json"
+    check.write_snapshot_file(baseline, SpecSnapshot(services={"carrier-fabric": carrier}))
+    check.write_snapshot_file(
+        current, SpecSnapshot(services={"carrier-fabric": replace(carrier, archived=None)})
+    )
+    original = baseline.read_bytes()
+    assert check.main(["--baseline", str(baseline), "--snapshot", str(current)]) == 1
+    assert (
+        check.main(["--baseline", str(baseline), "--snapshot", str(current), "--update-baseline"])
+        == 1
+    )
+    assert "reappeared" in capsys.readouterr().err
+    assert baseline.read_bytes() == original

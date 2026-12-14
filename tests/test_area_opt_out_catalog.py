@@ -291,7 +291,11 @@ async def test_opt_outs_compose_with_read_only_and_family_lists(
 
 @pytest.mark.parametrize("mode", ["full", "discovery"])
 async def test_switches_set_on_keep_the_default_catalog(monkeypatch, tmp_path, mode):
-    """Every opt-out explicitly on (a true spelling) lists exactly the default catalog."""
+    """A non-deny exception (``family:network=dry-run``) lists exactly the default catalog.
+
+    Only ``family:<area>=deny`` entries hide tools (``switches.family_denied``); a dry-run
+    entry in ``UNIFI_WRITE_EXCEPTIONS`` leaves every tool listed, in full and discovery mode.
+    """
     from unifi_fabric.discovery import apply_tool_mode
 
     configure(monkeypatch, tmp_path, mode)

@@ -142,7 +142,9 @@ def _example_from_description(description: str) -> str | None:
         block: list[str] = []
         for following in lines[idx + 1 :]:
             if not following.strip():
-                break
+                if block:
+                    break
+                continue
             block.append(following)
         try:
             return json.dumps(json.loads("\n".join(block)), ensure_ascii=False)

@@ -52,6 +52,7 @@ authlib = "2026-11-04T10:00:00Z"
 dnspython = "2026-11-04T01:00:00Z"
 fastmcp = "2026-11-03T03:00:00Z"
 fastmcp-slim = "2026-11-03T03:00:00Z"
+filelock = "2026-11-22T03:00:00Z"
 
 # Advisory floors: the first fixed release of a package with a published advisory, which
 # pip-audit (PyPI/OSV data) may not report yet, for example a GitHub repository advisory.
@@ -66,6 +67,10 @@ advisories = ["GHSA-f3fg-34g9-v7jx", "GHSA-gp2m-377p-m4j3", "GHSA-9qr6-8289-9j56
 [resolution.advisory_floor.dnspython]
 version = "2.9.2"
 advisories = ["GHSA-vvf4-9x63-8xvv"]
+
+[resolution.advisory_floor.filelock]
+version = "4.3.0"
+advisories = ["CVE-2026-144352"]
 
 
 [backend]
@@ -94,7 +99,7 @@ options = ["--no-strip-extras", "--no-annotate"]
 
 [[output]]
 path = "requirements-build.lock"
-purpose = "Build backend for the Docker builder stage (Dockerfile), installed --only-binary for the target platform."
+purpose = "Build backend for the Docker builder stage (Dockerfile): hatchling installed with pip --require-hashes into the builder's own Python, where pip wheel --no-build-isolation uses it to build the project wheel. Unlike requirements-runtime.lock it is not installed --only-binary or for the target platform."
 inputs = ["requirements-build.in"]
 constraints = ["requirements.lock"]
 options = ["--no-strip-extras"]

@@ -6,7 +6,7 @@
   "query": {
    "start": "1791571915000",
    "end": "1791575515000",
-   "orderDirection": "orderDirection-0001",
+   "orderDirection": "ASC",
    "offset": "0",
    "limit": "200"
   }

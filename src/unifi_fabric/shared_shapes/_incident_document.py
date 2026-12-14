@@ -279,7 +279,8 @@ class EvidenceRecord(_Closed):
 
     evidence_id: str = Field(
         description="Stable id: SOURCE_ID|id|NATIVE_ID, or SOURCE_ID|sha256:DIGEST for a "
-        "record without a native id; a conflicting repeat adds |v:DIGEST."
+        "record without a native id; a conflicting repeat of a native id adds |v:DIGEST, and "
+        "the Kth (K >= 2) raw-distinct row with the same id-less id adds |n:K."
     )
     product: Product = Field(description="The product that served the record.")
     source_id: str = Field(description="The source the record came from.")
@@ -567,8 +568,11 @@ def _original_type(value: Any) -> OriginalType:
 
 
 def _epoch_number(number: int | float) -> tuple[int, Precision] | None:
-    """Epoch milliseconds and precision for a number whose magnitude proves its unit."""
-    if not math.isfinite(number) or number < 0:
+    """Epoch milliseconds and precision for a number whose magnitude proves its unit.
+
+    An integer of any size is compared exactly: ``math.isfinite`` would convert it to a
+    float and raise ``OverflowError`` beyond float range, so only a float is checked."""
+    if (isinstance(number, float) and not math.isfinite(number)) or number < 0:
         return None
     if _MILLIS_RANGE[0] <= number < _MILLIS_RANGE[1]:
         return math.floor(number), "millisecond"
@@ -591,14 +595,20 @@ def _iso_time(text: str) -> tuple[int, Precision] | Literal["ambiguous_timezone"
             f"{year}-{month}-{day}T{hour}:{minute}:{second}"
             + ("+00:00" if zone in ("Z", "z") else zone)
         )
-    except ValueError:
+        seconds = int(moment.timestamp())
+    except (ValueError, OverflowError):
         return None
     fraction = fraction or ""
     millis = int((fraction + "000")[:3])
     precision: Precision = (
         "second" if not fraction else "millisecond" if len(fraction) <= 3 else "microsecond"
     )
-    return int(moment.timestamp()) * 1000 + millis, precision
+    epoch_ms = seconds * 1000 + millis
+    # A local time near year 1 or 9999 can leave that range once its offset is applied:
+    # no UTC time names it (format_utc would raise), so it is malformed like any other.
+    if not MIN_ISO_EPOCH_MS <= epoch_ms <= MAX_ISO_EPOCH_MS:
+        return None
+    return epoch_ms, precision
 
 
 def parse_event_time(record: Mapping[str, Any], field_name: str, window: Window) -> EventTime:
@@ -625,7 +635,11 @@ def parse_event_time(record: Mapping[str, Any], field_name: str, window: Window)
     elif isinstance(value, str):
         text = value.strip()
         if _DIGITS_RE.match(text):
-            parsed = _epoch_number(float(text) if "." in text else int(text))
+            try:
+                number = float(text) if "." in text else int(text)
+            except ValueError:  # past the interpreter's integer digit limit
+                number = None
+            parsed = _epoch_number(number) if number is not None else None
         else:
             parsed = _iso_time(text)
     if parsed == "ambiguous_timezone":
@@ -804,7 +818,12 @@ def protect_attributes(row: Mapping[str, Any]) -> ProtectAttributes:
     elif types is not None:
         wrong.append("smartDetectTypes")
     score = row.get("score")
-    if isinstance(score, int | float) and not isinstance(score, bool) and math.isfinite(score):
+    if (
+        isinstance(score, int | float)
+        and not isinstance(score, bool)
+        # An int is finite at any size (math.isfinite would raise past float range).
+        and (isinstance(score, int) or math.isfinite(score))
+    ):
         kept_score: int | float | None = score
     else:
         kept_score = None

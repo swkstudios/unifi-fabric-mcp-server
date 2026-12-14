@@ -2,7 +2,7 @@
 
 A literal count in a test goes stale whenever a lane adds or removes a tool; the
 registered catalog (the same list ``scripts/gen_tools_doc.py`` documents) is the truth.
-Call this at module import time, outside any running event loop.
+Call lazily from a fixture or test, outside any running event loop; never during collection.
 """
 
 from __future__ import annotations

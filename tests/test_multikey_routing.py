@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 
 from tests.conftest import MULTIKEY_HOSTS_BY_LABEL
@@ -33,6 +34,7 @@ from unifi_fabric.families.network.firewall_proxy import list_acl_rules
 from unifi_fabric.families.network.network import list_networks
 from unifi_fabric.families.network.network_services_proxy import list_traffic_matching_lists
 from unifi_fabric.families.protect.protect import list_cameras
+from unifi_fabric.families.protect.protect_private import clear_sensor_tamper
 from unifi_fabric.families.protect.recognition import get_recognition_group_counts
 from unifi_fabric.families.site_manager.site_manager import get_host
 from unifi_fabric.families.statistics.statistics import _get_site_statistics
@@ -119,6 +121,85 @@ async def test_list_cameras_routes_to_owning_key(multikey_client, multikey_regis
     captured = _capture_key_on_get(multikey_client)
     await list_cameras(multikey_client, multikey_registry, "Beta-Branch")
     _assert_rode(captured, "beta")
+
+
+async def test_guarded_tamper_read_and_post_use_the_same_owning_key(
+    multikey_client, multikey_registry
+):
+    await _seed_host_caches(multikey_client, multikey_registry)
+    sensor_id = "0000000000000000000000aa"
+
+    def response(method, _url, **_kwargs):
+        body = {"id": sensor_id, "isTampered": False} if method == "GET" else {"saved": True}
+        return httpx.Response(200, json=body)
+
+    multikey_client.request = AsyncMock(side_effect=response)
+    result = await clear_sensor_tamper(
+        multikey_client, multikey_registry, _BETA_HOST_ID, sensor_id, require_clear_state=True
+    )
+    sensor_url = f"/v1/connector/consoles/{_BETA_HOST_ID}/proxy/protect/api/sensors/{sensor_id}"
+    requests = multikey_client.request.await_args_list
+    assert [call.args for call in requests] == [
+        ("GET", sensor_url),
+        ("POST", sensor_url + "/clear-tamper-flag"),
+        ("GET", sensor_url),
+    ]
+    beta = multikey_client.get_key_by_label("beta")
+    assert all(call.kwargs["key"] is beta for call in requests)
+    assert result["body"] == {"saved": True}
+
+
+@pytest.mark.parametrize("guard", ["require_exact_target", "require_clear_state"])
+@pytest.mark.parametrize("readback", ["moved-resolution", "wrong-record", "http-error"])
+async def test_guarded_tamper_only_attaches_readback_from_the_post_target(
+    multikey_client, multikey_registry, guard, readback
+):
+    sensor_id = "0000000000000000000000aa"
+    sensor_url = f"/v1/connector/consoles/{_BETA_HOST_ID}/proxy/protect/api/sensors/{sensor_id}"
+    beta = multikey_client.get_key_by_label("beta")
+    alpha = multikey_client.get_key_by_label("alpha")
+    posted = False
+
+    async def resolve_console(_host, *, key):
+        return _ALPHA_HOST_ID if key is alpha else _BETA_HOST_ID
+
+    async def resolve_key(_host):
+        return alpha if posted and readback == "moved-resolution" else beta
+
+    def response(method, url, **kwargs):
+        nonlocal posted
+        if method == "POST":
+            posted = True
+            return httpx.Response(200, json={"saved": True})
+        if posted and readback == "http-error":
+            return httpx.Response(408, json={"error": "readback unavailable"})
+        ident = "0000000000000000000000bb" if posted and readback == "wrong-record" else sensor_id
+        return httpx.Response(200, json={"id": ident, "isTampered": False, "route": url})
+
+    multikey_registry.resolve_host_id = AsyncMock(side_effect=resolve_console)
+    multikey_registry.resolve_key_for_host = AsyncMock(side_effect=resolve_key)
+    multikey_client.request = AsyncMock(side_effect=response)
+
+    result = await clear_sensor_tamper(
+        multikey_client, multikey_registry, _BETA_HOST_ID, sensor_id, **{guard: True}
+    )
+
+    requests = multikey_client.request.await_args_list
+    expected = [("POST", sensor_url + "/clear-tamper-flag"), ("GET", sensor_url)]
+    if guard == "require_clear_state":
+        expected.insert(0, ("GET", sensor_url))
+    assert [call.args for call in requests] == expected
+    assert all(call.kwargs["key"] is beta for call in requests)
+    assert result["status"] == 200 and result["body"] == {"saved": True}
+    assert "_writeFailed" not in result
+    if readback == "moved-resolution":
+        assert result["_readAfter"]["body"]["route"] == sensor_url
+        assert "readAfterError" not in result
+    else:
+        assert result["_readAfter"] is None
+        assert result["_verified"] is None
+        expected_error = "bound sensor record" if readback == "wrong-record" else "HTTP 408"
+        assert expected_error in result["readAfterError"]
 
 
 async def test_alpha_owned_host_routes_to_alpha(multikey_client, multikey_registry):

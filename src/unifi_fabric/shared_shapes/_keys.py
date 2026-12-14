@@ -31,9 +31,16 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Hashable, Iterable
 from typing import Any
 
-from ..client import UniFiClient, gather_or_cancel, upstream_error_text
+from ..client import UniFiClient, UniFiConnectionError, gather_or_cancel, upstream_error_text
 from ..config import APIKeyConfig
 from ..matching import id_key
+from ._collection_completeness import (
+    CONNECTED_DRAIN_COMPLETE,
+    CONNECTED_DRAIN_NEXT_OFFSET,
+    collection_metadata,
+)
+
+_RESERVED_CONNECTED_DRAIN_KEYS = (CONNECTED_DRAIN_COMPLETE, CONNECTED_DRAIN_NEXT_OFFSET)
 
 
 def key_scopes(
@@ -77,7 +84,7 @@ async def fan_out_scopes[T](
         try:
             return await fetch(key), None
         except Exception as exc:
-            return None, f"{label}: {exc}"
+            return None, key_error(label, exc)
 
     outcomes = await gather_or_cancel(*[_one(label, key) for label, key in scopes])
     errors = [err for _value, err in outcomes if err]
@@ -114,7 +121,7 @@ async def first_success[T](
         if err is None:
             return key, value
     detail = "; ".join(
-        f"{label}: {err}" for (label, _key), (_value, err) in zip(scopes, outcomes, strict=True)
+        key_error(label, err) for (label, _key), (_value, err) in zip(scopes, outcomes, strict=True)
     )
     raise RuntimeError(f"No configured API key could serve this request ({detail})")
 
@@ -204,6 +211,14 @@ def context_value(
         if strict:
             return default
     return record.get(field, default)
+
+
+def require_unreserved_connected_drain_metadata(response: Any) -> None:
+    """Refuse native use of fields reserved for the gathered client result."""
+    for holder in collection_metadata(response):
+        for key in _RESERVED_CONNECTED_DRAIN_KEYS:
+            if key in holder:
+                raise UniFiConnectionError(f"Connected-client envelope uses the reserved {key} key")
 
 
 def with_context(record: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:

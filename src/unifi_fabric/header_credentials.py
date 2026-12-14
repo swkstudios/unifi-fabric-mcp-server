@@ -15,8 +15,9 @@ This module owns, for both modes:
 * the credential transport: key material kept by handle identity, never in the
   context, never persisted, bound to the call's secret scrubbing scope;
 * the header-mode credential cache: per-identity HTTP clients, identity = (label, full
-  SHA256 key digest), at most 256 identities, pinned while serving a call, LRU
-  eviction among unpinned identities with close-once, and refusal when all are pinned.
+  keyed per-process HMAC-SHA256 key digest), at most 256 identities, pinned while
+  serving a call, LRU eviction among unpinned identities with close-once, and refusal
+  when all are pinned.
 
 Every message names labels, never keys; logs and records carry only the 8-hex
 fingerprint.
@@ -456,7 +457,7 @@ class CredentialCacheSaturated(PreDispatchRefusal):
         )
 
 
-Identity = tuple[str, str]  # (label, full SHA256 key digest)
+Identity = tuple[str, str]  # (label, full keyed per-process HMAC-SHA256 key digest)
 ClientFactory = Callable[[APIKeyConfig], Any]
 
 
@@ -485,7 +486,8 @@ async def _close_all(clients: list[Any]) -> None:
 class CredentialCache:
     """Per-identity clients for header mode, bounded at ``maxsize`` identities.
 
-    An identity is (label, full SHA256 key digest). All the per-API-source clients of
+    An identity is (label, full keyed per-process HMAC-SHA256 key digest:
+    :func:`full_key_digest`). All the per-API-source clients of
     one identity count as one entry. :meth:`lease` pins the request's identities for
     the whole call (including cancellation) and releases them in ``finally``; LRU
     eviction picks unpinned identities only and closes each of their clients exactly

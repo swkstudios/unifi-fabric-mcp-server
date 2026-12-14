@@ -5,9 +5,15 @@ with reads, an explicitly authorized voucher create/delete acceptance check and 
 authorized, reversible camera-share round trip described below. One file per captured
 request/scenario/status, grouped by API family (`site_manager`,
 `network_integration`, `network_classic`, `network_v2`, `protect`, `innerspace`,
-`errors`). Each file holds the request (`method`, `path`, `query`, and `json` for
+`errors`, `network`, `device_commands`). Each file holds the request (`method`, `path`, `query`, and `json` for
 read-POSTs), the response `status`, `content_type`, and the `body` (or `binary_len`
-for binary assets, whose content is not stored).
+for binary assets, whose content is not stored). The files under
+`network/controller_insights/` instead hold `recorded_by_tool`, `args`, `kwargs`,
+`request` (`method`, `path`, `query`), and `status`; they omit `content_type`.
+Each stores exactly one response payload: JSON `body` (object, array, scalar, or null)
+or error `text` (a string). For example, `stats_recent_not_served.json` has status
+404 and `text`, with no `body`. JSON objects may use Classic `meta`/`data` envelopes;
+other JSON values retain their native shape.
 
 All identifiers (MACs, IP addresses, UUIDs, ObjectIds, console ids, emails, URLs) are
 replaced with stable fakes of the same format, and every free-text value is replaced

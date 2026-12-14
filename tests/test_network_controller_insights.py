@@ -1,4 +1,4 @@
-"""Network controller insights (GS3 lane N02).
+"""Network controller insights.
 
 Every tool is exercised against the real ``UniFiClient`` with only the HTTP transport
 mocked: routes, query parameters and bodies sent, verbatim pass-through, the affirmative
@@ -30,6 +30,7 @@ from unifi_fabric._read_only_audit import classify_tool_verbs
 from unifi_fabric.client import ClassicApiError, UniFiClient, UniFiConnectionError, _key_fingerprint
 from unifi_fabric.config import APIKeyConfig, Settings
 from unifi_fabric.families.network import network_controller_insights as nci
+from unifi_fabric.families.network import registrar as network_registrar
 from unifi_fabric.redaction import REDACTION_MASK
 from unifi_fabric.shared_shapes._classic_cmd import ClassicCommandError
 
@@ -76,7 +77,7 @@ READ_TOOLS = {
 DPI_TOOLS = {"get_site_dpi_usage", "get_client_dpi_usage"}
 WRITE_TOOLS = {"get_sites_overview", "set_ups_pairing"}
 #: Tools with no recorded live fixture yet (the Stage L read sweep records them).
-SIMULATED_TOOLS = DPI_TOOLS | {"get_client_wifi_experience", "suggest_service_port"}
+SIMULATED_TOOLS = DPI_TOOLS | {"get_client_wifi_experience"}
 
 
 def registry(key: APIKeyConfig | None = None) -> AsyncMock:
@@ -285,22 +286,37 @@ class LiveStatsService:
         return httpx.Response(200, json=[{"siteId": "s", "series": [{"timestamp": 1}]}])
 
 
+_NO_SCHEMA = "Validation failed for argument [0]"
+_NOT_ONE_OF = "Exactly one of period or start must be specified"
+_RECENT_SERIES_HINT = "recent_series needs schema and either period or start"
+
+
 @pytest.mark.parametrize(
-    "kwargs,missing",
+    "kwargs,reason,hinted",
     [
-        ({}, "schema"),
-        ({"schema": "clientCountBySite"}, "one of period"),
-        ({"period": "DAY"}, "schema"),
-        ({"schema": "clientCountBySite", "period": "DAY", "start": 1793188385}, "not both"),
+        ({}, _NO_SCHEMA, True),  # schema missing
+        ({"schema": "clientCountBySite"}, _NOT_ONE_OF, True),  # period and start missing
+        ({"period": "DAY"}, _NO_SCHEMA, True),  # schema missing
+        (  # period and start both given
+            {"schema": "clientCountBySite", "period": "DAY", "start": 1793188385},
+            _NOT_ONE_OF,
+            False,
+        ),
     ],
 )
-async def test_recent_series_without_schema_and_one_of_period_or_start_is_refused(kwargs, missing):
+async def test_recent_series_without_schema_and_one_of_period_or_start_is_sent_and_400_kept(
+    kwargs, reason, hinted
+):
     """E2E 0.7.0 bug 19: the default call (view recent_series, nothing else) reached the
-    statistics service and answered HTTP 400."""
+    statistics service and answered HTTP 400. The request is sent; the statistics
+    service's own reason reaches the caller, with the recent_series hint when an argument
+    is missing."""
     up = LiveStatsService()
     with pytest.raises(UniFiConnectionError) as info:
         await run(up, nci.get_controller_stats, **kwargs)
     assert info.value.status == 400
+    assert reason in str(info.value)
+    assert (_RECENT_SERIES_HINT in str(info.value)) is hinted
     assert len(up.seen) == 1
     expected = {k: str(v * 1000 if k == "start" else v) for k, v in kwargs.items()}
     assert query(up.seen[0]) == expected
@@ -896,7 +912,7 @@ async def test_multikey_data_requests_ride_the_owning_key(multikey_client, multi
 
 def _registered() -> dict[str, Any]:
     mcp = FastMCP("n02-test")
-    nci.register(mcp, lambda: (None, None))
+    network_registrar.register_12(mcp, lambda: (None, None))
     res = mcp.list_tools()
     tools = asyncio.run(res) if inspect.isawaitable(res) else res
     return {t.name: t for t in tools}
@@ -1238,7 +1254,7 @@ def test_review_ups_secret_is_registered_for_typed_and_relay_calls():
 
 
 def test_review_registration_derives_annotations():
-    source = inspect.getsource(nci.register)
+    source = inspect.getsource(network_registrar.register_12)
     assert "classify_tool_verbs" in source or "derive_write_tools" in source
     assert "annotations=READ_ONLY" not in source and "annotations=WRITE" not in source
 
@@ -1389,7 +1405,7 @@ async def test_review_tool_scope_resolution_error_respects_redaction_policy(reda
     )
     c, reg = cold_client(up, redact_secrets=redact)
     mcp = FastMCP("n02-review-tool-scope")
-    nci.register(mcp, lambda: (c, reg))
+    network_registrar.register_12(mcp, lambda: (c, reg))
     mcp.add_middleware(SecretScrubMiddleware())
 
     @mcp.tool(name="fabric_connector_post")

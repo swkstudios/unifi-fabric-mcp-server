@@ -17,16 +17,15 @@ import tomllib
 from pathlib import Path
 
 from check_doc_provenance import ROOT, public_reference_docs
+from prepare_release import published_version as effective_published_version
 
 IMAGE = re.compile(r"ghcr\.io/[\w-]+/unifi-fabric-mcp-server:([\w.+-]+)")
 
 
 def check(root: Path = ROOT) -> list[str]:
-    pin = root / "scripts" / "published-version.txt"
     version = (
-        pin.read_text().strip()
-        if pin.exists()
-        else tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]
+        effective_published_version(root)
+        or tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]
     )
     failures = []
     for path in public_reference_docs(root):

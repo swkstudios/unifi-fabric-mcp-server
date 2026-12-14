@@ -17,9 +17,11 @@ Covers three properties:
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import inspect
 import linecache
+import pathlib
 from types import FunctionType, SimpleNamespace
 
 import httpx
@@ -506,33 +508,206 @@ def test_derived_write_cache_recomputes_changed_catalog(monkeypatch):
     assert len(calls) == 3
 
 
-def test_every_derived_write_verb_classified_on_representative_path():
-    """Every derived write verb is classified as a write on a representative path."""
+async def _synthetic_post(client):
+    return await client.post("/synthetic")
+
+
+async def _synthetic_put(client):
+    return await client.put("/synthetic")
+
+
+async def _synthetic_patch(client):
+    return await client.patch("/synthetic")
+
+
+async def _synthetic_delete(client):
+    return await client.delete("/synthetic")
+
+
+async def _synthetic_post_multipart(client):
+    return await client.post_multipart("/synthetic")
+
+
+async def _synthetic_request_patch(client):
+    return await client.request("PATCH", "/synthetic")
+
+
+async def _synthetic_get(client):
+    return await client.get("/synthetic")
+
+
+@pytest.mark.parametrize(
+    ("fn", "verbs"),
+    [
+        (_synthetic_post, {"POST"}),
+        (_synthetic_put, {"PUT"}),
+        (_synthetic_patch, {"PATCH"}),
+        (_synthetic_delete, {"DELETE"}),
+        (_synthetic_post_multipart, {"POST"}),
+        (_synthetic_request_patch, {"PATCH"}),
+        (_synthetic_get, set()),
+    ],
+)
+def test_audit_classifies_each_write_call_form(fn, verbs):
+    """The source audit finds every write call form, and a read stays a read: a verb the audit
+    missed would drop its tools from the derived write set, and every check built on that set
+    (annotations, the coverage test below) would agree with the omission."""
+    assert audit.write_verbs_for(fn) == verbs
+
+
+@pytest.fixture
+def catalog_write_verbs() -> tuple[dict[str, set[str]], set[str]]:
+    """The audit's verb map of the registered catalog and the write tools derived from it."""
     tools = _registered_tools()
-    verbmap = audit.classify_tool_verbs(tools)
-    writes = {n for n, v in verbmap.items() if v}
-    non_read_path = "/v1/sites/s/networks"
-    covered = {
-        name
-        for name, verbs in verbmap.items()
-        if verbs and all(read_only.is_write_request(v, non_read_path) for v in verbs)
+    return audit.classify_tool_verbs(tools), audit.derive_write_tools(tools)
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_every_derived_write_verb_is_refused_by_the_guard(
+    client, monkeypatch, catalog_write_verbs
+):
+    """The central guard refuses every verb that any derived write tool can issue.
+
+    The verbs come from the audit's classification of the registered catalog (not a fixed
+    list); each one is sent through the real client under ``UNIFI_WRITE_POLICY=deny`` on a
+    non-read path and must be refused before any upstream call.
+    """
+    monkeypatch.setenv(read_only.ENV_VAR, "deny")
+    verbmap, writes = catalog_write_verbs
+    assert writes == {name for name, verbs in verbmap.items() if verbs}
+    assert len(writes) >= _WRITE_TOOL_FLOOR
+    issued = set().union(*(verbmap[name] for name in writes))
+    assert issued and issued <= read_only.WRITE_METHODS, sorted(issued)
+    refused: set[str] = set()
+    for verb in sorted(issued):
+        route = respx.route(method=verb).mock(return_value=Response(200, json={}))
+        with pytest.raises(ReadOnlyModeError):
+            await client.request(verb, "/v1/sites/s/networks", json={"x": 1})
+        assert not route.called, f"{verb} reached the upstream under deny"
+        refused.add(verb)
+    unguarded = {
+        name: sorted(verbmap[name] - refused) for name in writes if verbmap[name] - refused
     }
-    assert covered == writes
-    assert len(covered) == len(writes)
+    assert unguarded == {}
+
+
+# Outbound egress = building an httpx client or calling an httpx verb. References to httpx
+# *exception types* (httpx.HTTPError) or response types are not egress.
+_HTTPX_EGRESS = frozenset(
+    {"AsyncClient", "Client", "stream", "request", "get", "post", "put", "patch", "delete"}
+)
+
+# Family modules allowed to build an httpx client or call an httpx verb, with the reason.
+# None today: every family reaches the upstream through UniFiClient.
+_HTTPX_EGRESS_EXCEPTIONS: dict[str, str] = {}
+
+
+def _httpx_egress(source: str) -> list[str]:
+    """The direct httpx egress in ``source``: ``httpx.<verb or client>`` through any import
+    alias of the module, and ``from httpx import <verb or client>``."""
+    tree = ast.parse(source)
+    aliases: set[str] = set()
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            aliases.update(
+                a.asname or "httpx"
+                for a in node.names
+                if a.name == "httpx" or a.name.startswith("httpx.")
+            )
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and node.module
+            and (node.module == "httpx" or node.module.startswith("httpx."))
+        ):
+            if node.module == "httpx":
+                aliases.update(a.asname or a.name for a in node.names if a.name.startswith("_"))
+            found += [
+                f"from {node.module} import {a.name}"
+                for a in node.names
+                if a.name in _HTTPX_EGRESS or a.name == "*"
+            ]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr in _HTTPX_EGRESS:
+            root = node.value
+            while isinstance(root, ast.Attribute):
+                root = root.value
+            if isinstance(root, ast.Name) and root.id in aliases:
+                found.append(ast.unparse(node))
+    return found
+
+
+def _families_with_httpx_egress(root: pathlib.Path) -> list[str]:
+    """Every module under ``root`` (all families, subpackages included) with direct egress."""
+    return [
+        str(py.relative_to(root))
+        for py in sorted(root.rglob("*.py"))
+        if str(py.relative_to(root)) not in _HTTPX_EGRESS_EXCEPTIONS
+        and _httpx_egress(py.read_text())
+    ]
+
+
+_FAMILIES_DIR = pathlib.Path(connector.__file__).parents[1]
 
 
 def test_no_tool_issues_outbound_http_outside_client():
     """Anti-bypass: a new write must route through UniFiClient (where the guard lives).
 
     Any direct ``httpx`` egress in a tool module would sidestep the chokepoint, so a
-    write added that way would escape read-only coverage. Forbid it.
+    write added that way would escape read-only coverage. Forbid it in every family.
     """
-    import pathlib
-    import re
-
-    # Outbound egress = constructing an httpx client or calling an httpx verb.
-    # References to httpx *exception types* (httpx.HTTPError) are fine.
-    egress = re.compile(r"httpx\.(AsyncClient|Client|stream|request|get|post|put|patch|delete)\b")
-    tools_dir = pathlib.Path(connector.__file__).parent
-    offenders = [py.name for py in tools_dir.glob("*.py") if egress.search(py.read_text())]
+    scanned = {py.relative_to(_FAMILIES_DIR).parts[0] for py in _FAMILIES_DIR.rglob("*.py")}
+    families = {p.name for p in _FAMILIES_DIR.iterdir() if p.is_dir() and p.name != "__pycache__"}
+    assert families and families <= scanned, f"families not scanned: {sorted(families - scanned)}"
+    offenders = _families_with_httpx_egress(_FAMILIES_DIR)
     assert offenders == [], f"tool modules must not make outbound httpx calls directly: {offenders}"
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import httpx\nhttpx.AsyncClient(timeout=5)\n",
+        "import httpx\nasync def f():\n    return await httpx.post('https://x', json={})\n",
+        "import httpx as h\nh.Client()\n",
+        "from httpx import *\npost('https://x')\n",
+        "import httpx._client as h\nh.Client()\n",
+        "from httpx import _client as h\nh.Client()\n",
+        "from httpx._client import Client\n",
+        "import httpx._client\nhttpx._client.Client()\n",
+        "from httpx import AsyncClient\n",
+        "def f():\n    import httpx\n    return httpx.stream('GET', 'https://x')\n",
+    ],
+)
+def test_httpx_egress_scanner_flags_direct_egress(source):
+    assert _httpx_egress(source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import httpx\ntry:\n    pass\nexcept httpx.HTTPError:\n    pass\n",
+        "from httpx import HTTPError, Response\n",
+        "# httpx.AsyncClient( in a comment\nx = 'httpx.post('\n",
+        "import other\nother.get('x')\n",
+    ],
+)
+def test_httpx_egress_scanner_passes_exception_types_and_text(source):
+    assert _httpx_egress(source) == []
+
+
+def test_httpx_egress_scan_flags_a_module_in_any_family(tmp_path):
+    """Negative control for the directory scan: egress in a non-connector family is reported."""
+    for family, body in {
+        "connector": "import httpx\n",
+        "vpn": "import httpx\nhttpx.AsyncClient()\n",
+        "protect": "from httpx import AsyncClient\n",
+        "network": "import httpx\nhttpx.get('https://x')\n",
+    }.items():
+        (tmp_path / family / "sub").mkdir(parents=True)
+        (tmp_path / family / "sub" / "mod.py").write_text(body)
+    assert _families_with_httpx_egress(tmp_path) == [
+        "network/sub/mod.py",
+        "protect/sub/mod.py",
+        "vpn/sub/mod.py",
+    ]

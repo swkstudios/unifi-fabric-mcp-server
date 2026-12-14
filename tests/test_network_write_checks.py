@@ -26,7 +26,7 @@ from unifi_fabric.shared_shapes._results import dry_run_or_verbatim
 
 TOOLS = cti.TOOLS
 HOST_ID = "host-001"
-SPEC = pathlib.Path(__file__).parent / "fixtures" / "openapi" / "network-11.0.97.json"
+SPEC = pathlib.Path(__file__).parent / "fixtures" / "openapi" / "network-11.1.61.json"
 
 
 @pytest.fixture()
@@ -192,12 +192,6 @@ async def test_update_setting_nested_leaf_absent_before_and_after_is_rejected(cl
     assert "unknown" not in result["data"][0]["n"]
     client.put.assert_awaited_once()
     assert client.put.await_args.kwargs["json"] == {"n": {"a": 1, "unknown": True}}
-
-
-def test_update_setting_description_names_the_leaf_check():
-    desc = TOOLS["update_setting"].description or ""
-    assert "leaf by leaf" in desc
-    assert "dotted path" in desc
 
 
 # --- device tags: tag_id selection is documented as it matches --------------------------

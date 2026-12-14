@@ -22,6 +22,17 @@ from tests.upstream_harness import (
 )
 from unifi_fabric import server
 
+# Optional proofs bind exact state from an earlier read. They are validated by
+# the guarded lifecycle tests and are never part of the native request body.
+STATE_PROOF_ARGS = {
+    "forget_client": frozenset({"ownership"}),
+    "remove_client_fixed_ip": frozenset({"ownership"}),
+    "set_client_fixed_ip": frozenset({"precondition"}),
+    "create_client_reservation": frozenset({"expected_route"}),
+    "reset_switch_port": frozenset({"precondition"}),
+    "update_switch_port_overrides": frozenset({"precondition"}),
+}
+
 BY_NAME: dict[str, Any] = {
     "host": HOST,
     "site": SITE,
@@ -142,7 +153,7 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "create_ssl_inspection_certificate": {"mode": "generate"},
     "control_packet_capture": {"action": "start"},
     "control_ping_test": {"action": "start"},
-    # GS3 NC: topology history takes epoch-millisecond start/end; QoS batch bodies are
+    # topology history takes epoch-millisecond start/end; QoS batch bodies are
     # free-form arrays (an id array resolves each id first)
     "get_topology_snapshot": {
         "view": "timeline",
@@ -156,7 +167,7 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "get_camera_analytics": {"kind": "detections"},
     "export_edge_recording": {"action": "prepare"},
     "control_site_vpn": {"action": "enable"},
-    "get_openvpn_client_config": {"server_id": "00000000-0000-4000-9000-000000000038"},
+    "get_openvpn_client_config": {"server_id": "00000000-0000-4000-9000-000000000e38"},
     "restart_vpn_server": {"server_id": "00000000-0000-4000-9000-000000000038"},
     "list_wireguard_users": {"server_id": "00000000-0000-4000-9000-000000000038"},
     "create_wireguard_users": {
@@ -238,7 +249,7 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "update_protect_case_asset": {"note": "probe-renamed"},
     "export_protect_case": {"action": "prepare", "case_id": ARG_ID},
     "set_firewall_app_blocks": {"blocks": [{"enabled": False, "app_ids": []}]},
-    # every device type but the nvr singleton needs its device id (GS3 P01)
+    # every device type but the nvr singleton needs its device id
     "update_protect_device_settings": {"device_id": ARG_ID},
     # the shortcut to update is located by the body id (the camera's shortcuts[].id)
     "update_camera_shortcut": {"body": {"id": ARG_ID, "name": "probe-renamed"}},
@@ -564,6 +575,9 @@ def prepare_upstream(name: str, upstream: Any) -> None:
     when its arguments are generated, so a test that builds the arguments before it installs
     the harness is served the same way.
     """
+    if name == "create_stored_backup" and upstream is not None:
+        upstream.stored_backup = True
+        upstream.replay_recordings = False
     if name in SWITCH_PORT_TOOLS and upstream is not None:
         # The synthetic device record has no ports; give record 0 a switch port table and
         # the port 2 override the generated remove_ports names (in every harness mode, and
@@ -722,7 +736,7 @@ def _recorded_args(name: str, args: dict[str, Any]) -> dict[str, Any]:
         row = first_record("network_api_s_SITE_stat_sta")
         if row.get("mac"):
             out["client_id"] = row["mac"]
-    if name in {"get_device_port_state", "get_device_stp_state", "get_device_link_diagnostics"}:
+    if name in {"get_device_port_state", "get_device_stp_state"}:
         row = first_record("network_api_s_SITE_stat_device", switch=True)
         if row.get("mac"):
             out["device_id"] = row["mac"]

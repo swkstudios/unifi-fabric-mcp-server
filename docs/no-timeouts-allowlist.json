@@ -22,5 +22,13 @@
     "citation": "https://github.com/pydantic/monty/blob/1.4.0/packages/pydantic-monty/README.md#resource-limits",
     "verdict": "public-code-mode-interpreter-cpu",
     "added": "2026-11-03"
+  },
+  {
+    "path": "src/unifi_fabric/client.py",
+    "pattern": "GUARD_CAPACITY_SECONDS",
+    "class": "console-pre-handoff-capacity",
+    "citation": "docs/RETRY.md#connector-pacing",
+    "verdict": "console-mutation-pre-handoff-capacity",
+    "added": "2026-11-23"
   }
 ]

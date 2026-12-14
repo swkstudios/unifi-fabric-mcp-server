@@ -16,6 +16,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 #: Tools whose default call sends no request and whose opt-in argument sends reads: the
 #: diagnostic bundle is local by default and runs its allowlisted live probes on request.
 OPT_IN_VARIANTS: dict[str, tuple[dict[str, object], ...]] = {
+    "set_client_fingerprint_override": ({"override": None},),
     "get_server_diagnostic_bundle": ({"live_probes": ["hosts", "sites"]},),
     # The default call captures only the recorded ``source`` view; ``recent_series`` is a
     # second route with its own recording (``series`` has none, so it cannot be captured).
@@ -60,7 +61,7 @@ def generate():
         tools = {}
         for name in sorted(conformance._tools()):
             rows = set()
-            requests = conformance.capture(name)
+            requests = list(conformance.captured(name))
             # Capture each declared route selector, including alternate actions.
             # Some actions have mutually exclusive companion arguments.
             variants = {

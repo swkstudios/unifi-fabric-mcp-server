@@ -29,7 +29,12 @@ ROOT = Path(__file__).resolve().parents[1]
 )
 def test_ci_changelog_gate_accepts_fragments_and_monolith(tmp_path, changed, labels, expected):
     workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
-    step = next(s for s in workflow["jobs"]["changelog-check"]["steps"] if "run" in s)
+    # The changelog rule is a step of the fast-checks job.
+    step = next(
+        s
+        for s in workflow["jobs"]["fast-checks"]["steps"]
+        if s.get("name") == "Verify changelog entry when src/ changes"
+    )
     # Feed the real shell gate a synthetic git diff without altering a repository.
     git = tmp_path / "git"
     git.write_text('#!/bin/sh\nprintf "%s\\n" "$CHANGED_FILES"\n')
@@ -40,8 +45,9 @@ def test_ci_changelog_gate_accepts_fragments_and_monolith(tmp_path, changed, lab
         CHANGED_FILES=changed,
         BASE="base",
         HEAD="head",
-        LABELS=labels,
+        PAYLOAD_LABELS=labels,
     )
+    env.pop("GH_TOKEN", None)  # no token: the gate reads the payload labels (CI reads the API)
     result = subprocess.run(  # noqa: S603 - execute the checked-in CI gate
         ["/bin/bash", "-euo", "pipefail", "-c", step["run"]],
         env=env,

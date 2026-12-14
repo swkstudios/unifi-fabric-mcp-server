@@ -1,7 +1,10 @@
 """Per-area write opt-outs bind every write route into the area.
 
 Two layers enforce each opt-out in ``switches.AREA_WRITE_SWITCHES`` (Network, Protect,
-Mobility, Carrier Fabric; every one default on):
+Mobility, Carrier Fabric and InnerSpace; every one default on). The sixth opt-out, the
+connector relay's own ``family:connector=deny`` (``switches.CONNECTOR_WRITE_TOKEN``), is not
+a table entry and has no route of its own to guard; its tool-level refusal is covered in
+``test_area_opt_out_catalog.py``. The two layers:
 
 * the tool middleware (``read_only_tools.AreaOptOutMiddleware``) refuses an opted-out
   area's write tools before their body runs, so an MCP call makes zero requests;
@@ -95,6 +98,45 @@ async def _baseline(name: str) -> list[tuple[str, str]]:
     return _writes(up)
 
 
+def _untouched_problem(
+    env: str,
+    areas: set[str],
+    base: list[tuple[str, str]],
+    sent: list[tuple[str, str]],
+    error: BaseException | None,
+) -> str | None:
+    """The violation of "a tool writing only to other areas is untouched by ``env``", if any.
+
+    Whatever the error type: the family-level guards (carrier, mobility, matter) refuse
+    with a write-denied ValueError, not an AreaOptOutError, and a tool may also
+    just send different writes. Both must fail, so the check never keys on the error type.
+    """
+    if sent != base:
+        kind = type(error).__name__ if error is not None else "no error"
+        return (
+            f"{env} set changed the writes of a tool writing only to {sorted(areas)} "
+            f"({kind}): {base} -> {sent}: {error!s:.160}"
+        )
+    if error is not None and env in str(error):
+        return f"{env} set refused a tool writing only to {sorted(areas)}: {error!s:.160}"
+    return None
+
+
+def test_untouched_guard_flags_a_family_level_refusal_of_another_area():
+    """Negative control for the sweep's guard: it fails on the refusals the sweep must catch."""
+    base = [("POST", "/v1/carrier/subscribers/s")]
+    env = "family:network=deny"
+    # A write-denied ValueError (not an AreaOptOutError) that dropped the write.
+    assert _untouched_problem(env, {"family:carrier=deny"}, base, [], ValueError("denied"))
+    # Different writes with no error at all.
+    assert _untouched_problem(env, {"family:carrier=deny"}, base, [("POST", "/x")], None)
+    # The same writes, but a refusal naming the unrelated switch.
+    assert _untouched_problem(env, {"family:carrier=deny"}, base, base, ValueError(env))
+    # Untouched: the same writes, no error or an unrelated error.
+    assert _untouched_problem(env, {"family:carrier=deny"}, base, base, None) is None
+    assert _untouched_problem(env, {"family:carrier=deny"}, base, base, ValueError("x")) is None
+
+
 def test_every_derived_write_tool_is_advertised_as_a_write():
     assert set(_lz_DERIVED_WRITE_TOOLS()) == set(cti.WRITE_TOOLS)
     assert len(_lz_DERIVED_WRITE_TOOLS()) > 400
@@ -160,8 +202,10 @@ async def test_area_opt_out_binds_every_write_tool(name):
                     )
             finally:
                 mp.undo()
-        elif sent != base and isinstance(error, AreaOptOutError):
-            problems.append(f"{env}=0 refused a tool writing only to {sorted(areas)}: {error}")
+        else:
+            problem = _untouched_problem(env, areas, base, sent, error)
+            if problem:
+                problems.append(problem)
     assert problems == [], f"{name} (writes to {sorted(areas)}): {problems}"
 
 

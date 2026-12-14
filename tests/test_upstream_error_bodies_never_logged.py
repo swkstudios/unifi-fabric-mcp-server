@@ -45,20 +45,43 @@ class _Capture(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         self.lines.append(self.format(record))
 
+    @staticmethod
+    def _from_fastmcp(line: str) -> bool:
+        # A line is "<LEVEL> <logger name> <message>".
+        return line.split(" ", 2)[1].split(".", 1)[0] == "fastmcp"
+
+    @property
+    def fastmcp_lines(self) -> list[str]:
+        """Records of the ``fastmcp`` logger tree, which does not propagate to the root."""
+        return [line for line in self.lines if self._from_fastmcp(line)]
+
+    @property
+    def other_lines(self) -> list[str]:
+        """Every record outside the ``fastmcp`` logger tree."""
+        return [line for line in self.lines if not self._from_fastmcp(line)]
+
 
 @pytest.fixture
 def captured_logs():
-    """Every record at DEBUG, formatted; ``_quiet_logs`` of the shared module is not used."""
+    """Every record at DEBUG, formatted; ``_quiet_logs`` of the shared module is not used.
+
+    The ``fastmcp`` logger does not propagate to the root logger and sits at INFO, so a
+    handler on the root alone never sees its records (or those of ``fastmcp.*``); the
+    handler is attached there too and both loggers are restored afterwards.
+    """
     handler = _Capture()
     root = logging.getLogger()
-    previous = root.level
-    root.addHandler(handler)
-    root.setLevel(logging.DEBUG)
+    fastmcp_logger = logging.getLogger("fastmcp")
+    previous = {logger: logger.level for logger in (root, fastmcp_logger)}
+    for logger in previous:
+        logger.addHandler(handler)
+        logger.setLevel(logging.DEBUG)
     try:
         yield handler
     finally:
-        root.removeHandler(handler)
-        root.setLevel(previous)
+        for logger, level in previous.items():
+            logger.removeHandler(handler)
+            logger.setLevel(level)
 
 
 def _error_upstream(resolution: bool) -> uh.FakeUpstream:
@@ -76,13 +99,43 @@ async def _drive(monkeypatch, name: str, up: uh.FakeUpstream) -> str:
     return json.dumps(uh.result_payload(res), default=str)
 
 
+#: Optional allowlist of ``(tool, harness mode)`` pairs excluded from the batched guard
+#: when an HTTP 500 body reaches fastmcp's own "Error calling tool" traceback record on
+#: the ``fastmcp`` logger (which root-logger capture cannot see). The prior aggregate and
+#: Protect-device leaks have been resolved and their strict expected-failure pins removed,
+#: so this set is now empty and every pair is covered by the batched guard below; any pair
+#: that leaks through fastmcp raises :class:`FastmcpLoggedBody` and fails the guard.
+class FastmcpLoggedBody(AssertionError):
+    """The upstream body reached fastmcp's own log record (the only failure the pins expect)."""
+
+
+KNOWN_FASTMCP_LOGGED_BODIES: frozenset[tuple[str, str]] = frozenset()
+
+
+def _not_pinned(name: str, failing: str) -> bool:
+    return (name, failing) not in KNOWN_FASTMCP_LOGGED_BODIES
+
+
+async def _assert_body_never_logged(monkeypatch, captured_logs, name: str, failing: str) -> None:
+    captured_logs.lines.clear()  # the handler is shared by every tool of a batch
+    await _drive(monkeypatch, name, _error_upstream(failing == "every-request"))
+    leaked = [line for line in captured_logs.other_lines if BODY_SENTINEL in line]
+    assert leaked == [], f"{name} [{failing}]: upstream error body logged: {leaked[:2]}"
+    via_fastmcp = [line for line in captured_logs.fastmcp_lines if BODY_SENTINEL in line]
+    if via_fastmcp:
+        raise FastmcpLoggedBody(
+            f"{name} [{failing}]: upstream error body logged by fastmcp: {via_fastmcp[:1]}"
+        )
+
+
 @class_axis(
-    "name", lambda: sorted(cti._lz_TOOLS()), failing=lambda: ["every-request", "tool-requests"]
+    "name",
+    lambda: sorted(cti._lz_TOOLS()),
+    eligible=_not_pinned,
+    failing=lambda: ["every-request", "tool-requests"],
 )
 async def test_upstream_error_body_never_logged(monkeypatch, captured_logs, name, failing):
-    await _drive(monkeypatch, name, _error_upstream(failing == "every-request"))
-    leaked = [line for line in captured_logs.lines if BODY_SENTINEL in line]
-    assert leaked == [], f"{name} [{failing}]: upstream error body logged: {leaked[:2]}"
+    await _assert_body_never_logged(monkeypatch, captured_logs, name, failing)
 
 
 # --------------------------------------------------------------- the fan-out sites
@@ -100,7 +153,7 @@ async def test_fleet_console_names_failure_logs_no_body(monkeypatch, captured_lo
 
     monkeypatch.setattr(server._registry, "get_hosts", failing_hosts)
     await aggregation._get_all_host_site_pairs(server._registry)
-    joined = "\n".join(captured_logs.lines)
+    joined = "\n".join(captured_logs.other_lines)
     assert "Could not list hosts for console names" in joined
     assert "HTTP 500" in joined
     assert BODY_SENTINEL not in joined
@@ -120,7 +173,7 @@ async def test_fleet_site_list_failure_logs_no_body_and_reports_it(monkeypatch, 
     monkeypatch.setattr(server._registry, "get_sites", failing_sites)
     skipped: list[dict[str, str]] = []
     await aggregation._get_all_host_site_pairs(server._registry, skipped=skipped)
-    joined = "\n".join(captured_logs.lines)
+    joined = "\n".join(captured_logs.other_lines)
     assert "Failed to fetch proxy sites for host" in joined
     assert "HTTP 500" in joined
     assert BODY_SENTINEL not in joined
@@ -147,7 +200,7 @@ async def test_search_scope_failure_logs_no_body_and_reports_it(monkeypatch, cap
         mode="error", error_status=500, error_body=ERROR_BODY, error_resolution=False
     )
     seen = await _search(monkeypatch, up)
-    joined = "\n".join(captured_logs.lines)
+    joined = "\n".join(captured_logs.other_lines)
     assert "devices fetch failed" in joined
     assert "HTTP 500" in joined
     assert BODY_SENTINEL not in joined
@@ -164,7 +217,7 @@ async def test_search_site_skip_logs_no_body_and_reports_it(monkeypatch, capture
 
     monkeypatch.setattr(site_manager, "_proxy_site_for_ea", failing)
     seen = await _search(monkeypatch, uh.FakeUpstream(replay_recordings=False))
-    joined = "\n".join(captured_logs.lines)
+    joined = "\n".join(captured_logs.other_lines)
     assert "skipping site" in joined
     assert "HTTP 500" in joined
     assert BODY_SENTINEL not in joined
