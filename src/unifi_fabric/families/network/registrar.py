@@ -3,7 +3,7 @@
 The loader map (``catalog/loaders.py``) runs each ``register`` / ``register_<n>`` below at its place
 in the ``tools/list`` order, with the ``origin`` its tools are indexed under. The wrappers are the
 tools' public surface (names, annotations, docstrings, signatures), moved by
-``scripts/move_family.py``; each calls its handler through the handler's module, so a patched
+the family move; each calls its handler through the handler's module, so a patched
 handler still applies (``handlers.py`` indexes them).
 """
 
@@ -1372,6 +1372,10 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         POST /proxy/network/v2/api/site/{site}/nat with rule sent verbatim; the upstream
         body is returned verbatim. The request body is free-form: no field list is
         published, so copy the shape list_nat_rules returns. Never auto-retried.
+
+        The rule must include an integer rule_index (0 was verified). On Network 11.2.48
+        a NAT rule stored without one makes the list endpoint answer 500 until that rule
+        is deleted, which also breaks list_nat_rules, update_nat_rule and delete_nat_rule.
 
         Returns the upstream body verbatim (a JSON object or array, as sent).
         Under dry-run policy nothing is sent and the tool returns a dry-run preview: status

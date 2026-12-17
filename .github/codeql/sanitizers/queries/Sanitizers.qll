@@ -1,4 +1,7 @@
-/** Sanitizer models for the reviewed logging, storage and process-keyed MAC boundaries. */
+/**
+ * Sanitizer models for the reviewed logging, storage, process-keyed MAC and console-identity
+ * boundaries.
+ */
 private import python
 private import semmle.python.ApiGraphs
 private import semmle.python.dataflow.new.DataFlow
@@ -159,6 +162,58 @@ private predicate keyedDigest(DataFlow::Node node) {
     ["key_digest_bytes", "key_digest", "key_fingerprint"])
 }
 
+// The Stage L mutation journal files each record under SHA-256 of its console id. The id is
+// the connector route's console segment, normalized by pacing.normalize_console_id, an
+// identifier and not a credential. The key must be the same in every process, so the digest
+// stays unsalted and unkeyed. The barrier is the normalizer's result at that one hash input:
+// the callee is the unique unquote/strip/upper function in pacing.py, the call is the
+// argument of `hashlib.sha256(<result>.encode())` inside the module-level
+// `_mutation_console_identity(console)` of _stagel.py, and its argument is that parameter.
+// Any other normalizer call, hash input, function or file keeps the stock finding.
+private predicate consoleIdentity(DataFlow::Node node) {
+  exists(DataFlow::CallCfgNode normalized, DataFlow::CallCfgNode encoded,
+    DataFlow::CallCfgNode digest, Function method, Alias binding, Name pacing |
+    node = normalized and
+    method = normalized.getScope() and
+    normalized.getLocation().getFile().getRelativePath() = "src/unifi_fabric/_stagel.py" and
+    method.getName() = "_mutation_console_identity" and
+    method.getScope() instanceof Module and
+    method.getPositionalParameterCount() = 1 and
+    // `from . import pacing` is the single binding of the module alias used for the call.
+    binding.getValue().(ImportMember).getImportedModuleName() = "unifi_fabric.pacing" and
+    pacing = normalized.getFunction().asExpr().(Attribute).getObject() and
+    normalized.getFunction().asExpr().(Attribute).getName() = "normalize_console_id" and
+    pacing.getVariable() = binding.getAsname().(Name).getVariable() and
+    not exists(Assign assign | assign.getATarget().(Name).getVariable() = pacing.getVariable()) and
+    not exists(AugAssign assign | assign.getTarget().(Name).getVariable() = pacing.getVariable()) and
+    normalized.getArg(0).asExpr().(Name).getVariable() = method.getArgByName("console").getVariable() and
+    not exists(normalized.getArg(1)) and
+    // The reviewed callee only decodes, trims and upper-cases its argument.
+    exists(Function callee |
+      callee.getLocation().getFile().getRelativePath() = "src/unifi_fabric/pacing.py" and
+      callee.getName() = "normalize_console_id" and
+      callee.getScope() instanceof Module and
+      callee.getPositionalParameterCount() = 1 and
+      count(Function other |
+        other.getLocation().getFile() = callee.getLocation().getFile() and
+        other.getName() = "normalize_console_id"
+      ) = 1 and
+      forall(Call inner | inner.getScope() = callee |
+        inner.getFunc().(Name).getId() = ["unquote", "range"] or
+        inner.getFunc().(Attribute).getName() = ["strip", "upper"]
+      )
+    ) and
+    // The only consumer is `hashlib.sha256(<result>.encode())` in the same function.
+    encoded.getFunction().asExpr().(Attribute).getName() = "encode" and
+    encoded.getFunction().asExpr().(Attribute).getObject() = normalized.asExpr() and
+    not exists(encoded.getArg(0)) and
+    digest = API::moduleImport("hashlib").getMember("sha256").getACall() and
+    digest.getScope() = method and
+    digest.getArg(0) = encoded and
+    not exists(digest.getArg(1))
+  )
+}
+
 class LoggingSanitizer extends CleartextLogging::Sanitizer {
   LoggingSanitizer() { scrubbed(this) or masked(this) or keyedDigest(this) }
 }
@@ -171,6 +226,8 @@ class NormalHashSanitizer extends NormalHashFunction::Sanitizer {
   NormalHashSanitizer() { keyedMaterial(this) }
 }
 
+// SHA-256 is not a weak algorithm for the normal-hash query, so only the password-hashing
+// query reports the console identity; the barrier is placed there and nowhere else.
 class ExpensiveHashSanitizer extends ComputationallyExpensiveHashFunction::Sanitizer {
-  ExpensiveHashSanitizer() { keyedMaterial(this) }
+  ExpensiveHashSanitizer() { keyedMaterial(this) or consoleIdentity(this) }
 }

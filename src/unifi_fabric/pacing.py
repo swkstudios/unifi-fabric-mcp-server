@@ -25,8 +25,11 @@ Rules:
 * Writes are never retried here (the caller's rule, :mod:`unifi_fabric.client`); this
   module only decides *when* a send may start and how long a GET waits after a 429.
 
-Connector routes use their per-console budget. Host discovery uses a separate Site Manager
-budget, conservatively capped at the default when no upstream limit is documented.
+Three buckets (:func:`bucket_for`): connector console routes use their per-console budget
+(above); every other ``/v1/*`` route shares one process-wide budget (:data:`V1_MAX_RPM`);
+``/ea/*`` shares another (:data:`EA_MAX_RPM`). Each bucket's limits (:class:`BucketLimits`)
+scale with its cap; the connector's are the constants above, unchanged. Any other path is
+not paced.
 
 The clock and sleep are injectable (:func:`set_time_source`) so the tests drive 1000
 acquires on a fake clock. State is guarded by a thread lock, so one limiter is safe
@@ -78,6 +81,17 @@ MAX_LANE_LABELS: Final = 256
 LANE_OVERFLOW: Final = "<other>"
 
 _CONSOLE_RE = re.compile(r"^/v1/connector/consoles/([^/]+)/")
+_PROCESS_BUCKET_RE = re.compile(r"^/(v1|ea)(?:[/?#]|\Z)")
+
+#: The rate-limit buckets of :func:`bucket_for`.
+CONNECTOR: Final = "connector"
+V1: Final = "v1"
+EA: Final = "ea"
+
+# Ubiquiti 10k/min limit; capped at 9,000 for headroom
+V1_MAX_RPM: Final = 9_000
+# EA: 80/min
+EA_MAX_RPM: Final = 80
 
 Clock = Callable[[], float]
 Sleeper = Callable[[float], Awaitable[None]]
@@ -119,6 +133,29 @@ def console_id(path: object) -> str | None:
     return None
 
 
+def bucket_for(path: object) -> str | None:
+    """The rate-limit bucket of a request path: :data:`CONNECTOR`, :data:`V1`, :data:`EA`
+    or ``None`` (not paced).
+
+    A connector route is decided by :func:`console_id` itself, so an encoded connector
+    path can never land in the shared ``/v1`` bucket. Any other path is judged by its
+    prefix once fully decoded (up to 8 rounds, query stripped), so an encoded ``/v1`` or
+    ``/ea`` prefix is classified like a plain one.
+    """
+    if not isinstance(path, str):
+        return None
+    if console_id(path) is not None:
+        return CONNECTOR
+    bare = path.split("?", 1)[0]
+    for _ in range(8):
+        decoded = unquote(bare)
+        if decoded == bare:
+            break
+        bare = decoded
+    match = _PROCESS_BUCKET_RE.match(bare)
+    return match.group(1) if match else None
+
+
 def validate_max_rpm(value: object) -> int:
     """``value`` as a cap in 1-100, else ``ValueError`` naming the setting."""
     if isinstance(value, bool):
@@ -133,6 +170,59 @@ def validate_max_rpm(value: object) -> int:
             f"(the connector limit is {CONNECTOR_LIMIT_RPM} requests per minute per console)"
         )
     return number
+
+
+@dataclass(frozen=True)
+class BucketLimits:
+    """The limits one :class:`ConsoleLimiter` applies besides its cap.
+
+    ``ceiling`` is the highest cap the bucket accepts; ``write_reserve``, ``read_retry_line``,
+    ``backoff_drop``, ``backoff_floor`` and ``backoff_climb`` are the connector's rules
+    (module constants above) expressed in requests, so a bucket with another cap scales them.
+    """
+
+    name: str
+    ceiling: int
+    write_reserve: int
+    read_retry_line: int
+    backoff_drop: int
+    backoff_floor: int
+    backoff_climb: int
+
+    @classmethod
+    def scaled(cls, name: str, ceiling: int) -> BucketLimits:
+        """The connector's proportions (5 %, 90 %, 10 %, 60 %, 5 % of 100) at ``ceiling``."""
+        return cls(
+            name,
+            ceiling,
+            write_reserve=max(ceiling * WRITE_RESERVE // CONNECTOR_LIMIT_RPM, 1),
+            read_retry_line=ceiling * READ_RETRY_LINE // CONNECTOR_LIMIT_RPM,
+            backoff_drop=max(ceiling * BACKOFF_DROP // CONNECTOR_LIMIT_RPM, 1),
+            backoff_floor=ceiling * BACKOFF_FLOOR // CONNECTOR_LIMIT_RPM,
+            backoff_climb=max(ceiling * BACKOFF_CLIMB_PER_MINUTE // CONNECTOR_LIMIT_RPM, 1),
+        )
+
+    def validate(self, value: int) -> int:
+        """``value`` as a cap from 1 to ``ceiling``, else ``ValueError``."""
+        if type(value) is not int or not 1 <= value <= self.ceiling:
+            raise ValueError(
+                f"the {self.name} bucket cap must be an integer from 1 to {self.ceiling}"
+            )
+        return value
+
+
+#: The per-console connector bucket: exactly the module constants above.
+CONNECTOR_LIMITS: Final = BucketLimits(
+    CONNECTOR,
+    CONNECTOR_LIMIT_RPM,
+    write_reserve=WRITE_RESERVE,
+    read_retry_line=READ_RETRY_LINE,
+    backoff_drop=BACKOFF_DROP,
+    backoff_floor=BACKOFF_FLOOR,
+    backoff_climb=BACKOFF_CLIMB_PER_MINUTE,
+)
+V1_LIMITS: Final = BucketLimits.scaled(V1, V1_MAX_RPM)
+EA_LIMITS: Final = BucketLimits.scaled(EA, EA_MAX_RPM)
 
 
 @dataclass
@@ -235,8 +325,13 @@ class _MutationSequencer:
 class ConsoleLimiter:
     """One console's sliding-window send log, pending reservations and back-off state."""
 
-    def __init__(self, max_rpm: int = DEFAULT_MAX_RPM) -> None:
-        self.max_rpm = validate_max_rpm(max_rpm)
+    def __init__(
+        self, max_rpm: int = DEFAULT_MAX_RPM, limits: BucketLimits = CONNECTOR_LIMITS
+    ) -> None:
+        self.limits = limits
+        self.max_rpm = (
+            validate_max_rpm(max_rpm) if limits is CONNECTOR_LIMITS else limits.validate(max_rpm)
+        )
         self._sends: deque[float] = deque()
         #: Admitted sends that have not left yet (:class:`Reservation`): they hold a place
         #: in the budget and are not in ``_sends`` until they commit.
@@ -289,7 +384,7 @@ class ConsoleLimiter:
         """The send cap right now: ``max_rpm``, or the climbing back-off cap after a 429."""
         if self._backoff_cap is None:
             return self.max_rpm
-        climbed = self._backoff_cap + BACKOFF_CLIMB_PER_MINUTE * int(
+        climbed = self._backoff_cap + self.limits.backoff_climb * int(
             (now - self._backoff_start) // WINDOW_SECONDS
         )
         if climbed >= self.max_rpm:
@@ -307,7 +402,7 @@ class ConsoleLimiter:
 
     def _write_line(self, now: float) -> int:
         """A write may send while the count is below this (count <= max_rpm - 5)."""
-        return max(self._cap(now) - WRITE_RESERVE, 0) + 1
+        return max(self._cap(now) - self.limits.write_reserve, 0) + 1
 
     def count(self, now: float | None = None) -> int:
         """Sends in the trailing 60 s (sends that left; pending reservations excluded)."""
@@ -493,9 +588,11 @@ class ConsoleLimiter:
             now = _clock() if now is None else now
             self._prune(now)
             self._last_429 = now
-            if len(self._sends) < READ_RETRY_LINE:
+            if len(self._sends) < self.limits.read_retry_line:
                 self.counters.outside_sender_429 += 1
-            self._backoff_cap = max(len(self._sends) - BACKOFF_DROP, BACKOFF_FLOOR)
+            self._backoff_cap = max(
+                len(self._sends) - self.limits.backoff_drop, self.limits.backoff_floor
+            )
             self._backoff_start = now
             self.counters.throttled_429 += 1
 
@@ -513,7 +610,7 @@ class ConsoleLimiter:
           at most 64 s per wait.
         """
         now = _clock()
-        until_below = self.seconds_until_below(READ_RETRY_LINE, now)
+        until_below = self.seconds_until_below(self.limits.read_retry_line, now)
         if retry_after is not None:
             wait = max(retry_after, until_below)
         else:
@@ -534,8 +631,13 @@ def attempts_on_unannounced_429() -> int:
     return 1 + int(MAX_WAIT_TOTAL_SECONDS // NO_RETRY_AFTER_WAIT_SECONDS)
 
 
-def console_key(console: str) -> str:
-    """One key per console however its id is spelled (case, percent-encoding)."""
+def normalize_console_id(console: str) -> str:
+    """The one spelling of a console id (case, percent-encoding, surrounding space).
+
+    The limiter registry, the validating-send check and the Stage L mutation journal's
+    console identity all take this form, so a console is one console however its id was
+    written. The input is the id ``console_id`` captured from the route, never a credential.
+    """
     for _ in range(8):
         decoded = unquote(console)
         if decoded == console:
@@ -545,32 +647,37 @@ def console_key(console: str) -> str:
 
 
 _registry: dict[str, ConsoleLimiter] = {}
-_site_manager_registry: ConsoleLimiter | None = None
+_process_registry: dict[str, ConsoleLimiter] = {}
 _registry_lock = threading.Lock()
 
 
 def limiter_for(console: str, max_rpm: int = DEFAULT_MAX_RPM) -> ConsoleLimiter:
     """The process-wide limiter of ``console`` (created on first use at ``max_rpm``)."""
     with _registry_lock:
-        key = console_key(console)
+        key = normalize_console_id(console)
         existing = _registry.get(key)
         if existing is None:
             existing = _registry[key] = ConsoleLimiter(max_rpm)
         return existing
 
 
-def site_manager_limiter() -> ConsoleLimiter:
-    """Host discovery has an independent conservative Site Manager scope."""
-    global _site_manager_registry
+def process_limiter(bucket: str | None) -> ConsoleLimiter | None:
+    """The one process-wide limiter of the :data:`V1` or :data:`EA` bucket, else ``None``.
+
+    The connector bucket is per console (:func:`limiter_for`); an unpaced path has none.
+    """
+    limits = {V1: V1_LIMITS, EA: EA_LIMITS}.get(bucket or "")
+    if limits is None:
+        return None
     with _registry_lock:
-        if _site_manager_registry is None:
-            _site_manager_registry = ConsoleLimiter(DEFAULT_MAX_RPM)
-        return _site_manager_registry
+        existing = _process_registry.get(limits.name)
+        if existing is None:
+            existing = _process_registry[limits.name] = ConsoleLimiter(limits.ceiling, limits)
+        return existing
 
 
 def reset_registry() -> None:
     """Forget every limiter (tests)."""
-    global _site_manager_registry
     with _registry_lock:
         _registry.clear()
-        _site_manager_registry = None
+        _process_registry.clear()

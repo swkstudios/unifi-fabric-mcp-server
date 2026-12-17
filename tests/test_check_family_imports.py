@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import sys
 from collections import Counter
@@ -358,3 +359,13 @@ def test_a_common_shared_shapes_module_may_serve_families_but_import_none(tmp_pa
     bad = {**users, common: "from ..families.alpha import alpha\n"}
     result = cfi.evaluate(cfi.scan(_tree(tmp_path / "bad", bad)), Counter())
     assert [e.kind for e in result.violations] == ["core-to-family"]
+
+
+@pytest.mark.parametrize(
+    "module,pkg", [("unifi_fabric.families.alpha.x", False), ("unifi_fabric.families.alpha", True)]
+)
+@pytest.mark.parametrize("arg", ["__package__", "package=__package__"])
+def test_relative_package(module, pkg, arg, tmp_path):
+    v = cfi._Visitor(module, pkg, tmp_path)
+    v.visit(ast.parse(f"importlib.import_module('..beta.x', {arg})"))
+    assert any(r[3] == "unifi_fabric.families.beta.x" for r in v.refs)

@@ -1,6 +1,6 @@
 """Names the site_manager family's ``site_manager`` shares with other families.
 
-Used by innerspace, network, site_manager. Moved verbatim by ``scripts/move_family.py`` from
+Used by innerspace, network, site_manager. Moved verbatim from
 ``families/site_manager/site_manager.py``, which import them back where they use them, so their own
 code and import paths stay.
 """

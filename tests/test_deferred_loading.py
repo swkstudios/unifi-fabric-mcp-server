@@ -493,7 +493,16 @@ def _lazy_loading_release_notes() -> str:
     """
     from tests import changelog_section
 
-    _version, body = changelog_section.current_release()
+    # The newest section that carries a lazy-loading bullet: a release that ships only
+    # other changes (0.7.4) leaves the note in the section that introduced it.
+    text = changelog_section.folded_changelog()
+    body = ""
+    for name, _heading, section_body in changelog_section.sections(text):
+        if name.lower() != "unreleased" and (
+            "UNIFI_PRELOAD" in section_body or "load on first call" in section_body
+        ):
+            body = section_body
+            break
     bullets: list[list[str]] = []
     open_bullet = False
     for line in body.splitlines():
@@ -506,3 +515,74 @@ def _lazy_loading_release_notes() -> str:
             open_bullet = False  # a heading or blank line ends the bullet
     kept = ["\n".join(b) for b in bullets]
     return "\n".join(b for b in kept if "UNIFI_PRELOAD" in b or "load on first call" in b)
+
+
+# ------------------------------------------------ the provider's by-identity index (FastMCP 4.2)
+
+
+def _stub(name: str = "list_hosts") -> Any:
+    record = next(r for r in deferred.read_snapshot()["tools"] if r["name"] == name)
+    return deferred.stub_from_record(record)
+
+
+def test_store_component_keeps_the_identity_index_in_step() -> None:
+    """On a FastMCP that indexes by identity, a stored component is found by name; a second
+    store of the same key (a swap) replaces the entry in both maps."""
+    from fastmcp.server.providers.local_provider import LocalProvider
+
+    provider = LocalProvider()
+    first = _stub()
+    deferred._store_component(provider, first)  # noqa: SLF001
+    assert provider._components[first.key] is first  # noqa: SLF001
+    if hasattr(provider, "_by_identity"):
+        identity = provider._get_component_identity(first)  # noqa: SLF001
+        assert provider._by_identity[identity][first.key] is first  # noqa: SLF001
+    import asyncio
+
+    assert asyncio.run(provider._get_tool("list_hosts")) is first  # noqa: SLF001
+    second = _stub()
+    deferred._store_component(provider, second)  # noqa: SLF001
+    assert provider._components[first.key] is second  # noqa: SLF001
+    assert asyncio.run(provider._get_tool("list_hosts")) is second  # noqa: SLF001
+    if hasattr(provider, "_by_identity"):
+        assert len(provider._by_identity[identity]) == 1  # noqa: SLF001
+
+
+def test_store_component_tolerates_a_provider_without_an_identity_index() -> None:
+    """FastMCP before 4.2 has no ``_by_identity``: only ``_components`` is written."""
+
+    class Plain:
+        def __init__(self) -> None:
+            self._components: dict[str, Any] = {}
+
+    provider = Plain()
+    stub = _stub()
+    deferred._store_component(provider, stub)  # noqa: SLF001
+    assert provider._components == {stub.key: stub}  # noqa: SLF001
+    assert not hasattr(provider, "_by_identity")
+
+
+def test_store_component_writes_the_index_a_provider_has() -> None:
+    class Indexed:
+        def __init__(self) -> None:
+            self._components: dict[str, Any] = {}
+            self._by_identity: dict[Any, dict[str, Any]] = {}
+
+        @staticmethod
+        def _get_component_identity(component: Any) -> tuple[str, str]:
+            return ("tool", component.name)
+
+    provider = Indexed()
+    stub = _stub()
+    deferred._store_component(provider, stub)  # noqa: SLF001
+    assert provider._by_identity == {("tool", "list_hosts"): {stub.key: stub}}  # noqa: SLF001
+
+
+def test_lookup_by_name_survives_registration_and_swap() -> None:
+    """The live server finds a tool by name as a stub and after its step is swapped in, and
+    its identity index (when FastMCP has one) matches its components."""
+    out = probe("lookup")
+    assert out["stub_found"] == "DeferredTool"
+    assert out["swapped_found"] not in {"NotFoundError", "DeferredTool"}
+    assert out["swapped_has_fn"] is True
+    assert out["index_in_sync"] is True

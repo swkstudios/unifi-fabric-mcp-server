@@ -23,7 +23,6 @@ test can actually fail when a request rides the wrong key.
 
 from __future__ import annotations
 
-import copy
 import json
 import os
 import subprocess
@@ -53,7 +52,7 @@ pytest_plugins = [
 
 # Tests that run repository scripts which call ``ruff format`` call the tools installed
 # beside this interpreter by name. CI installs them on PATH; a venv run
-# (``.venv/bin/python -m pytest``, or scripts/prepush.sh with PREPUSH_PYTHON) does not
+# (``.venv/bin/python -m pytest``) does not
 # activate the venv, so its bin directory goes first on PATH, as activation would put it.
 _INTERPRETER_BIN = str(Path(sys.executable).parent)
 if _INTERPRETER_BIN not in os.environ.get("PATH", "").split(os.pathsep):
@@ -85,6 +84,15 @@ def _warm_tool_catalog() -> None:
     tools()
 
 
+def _clone_json(value: Any) -> Any:
+    """A private copy of a JSON-shaped body; several times cheaper than ``deepcopy``."""
+    if isinstance(value, dict):
+        return {key: _clone_json(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_clone_json(item) for item in value]
+    return value
+
+
 @pytest.fixture(scope="module")
 def large_body_cache() -> Iterator[None]:
     """Reuse the latest immutable big responses without retaining every route."""
@@ -102,14 +110,14 @@ def large_body_cache() -> Iterator[None]:
             # Keep reuse local instead of retaining all large fixture bodies.
             cached_items.clear()
             cached_items[key] = original_items(self, path, count)
-        return copy.deepcopy(cached_items[key])
+        return _clone_json(cached_items[key])
 
     def resolution(self: uh.FakeUpstream, path: str, body: Any) -> Any:
         key = (path, json.dumps(body, sort_keys=True, default=str))
         if key not in cached_resolutions:
             cached_resolutions.clear()
             cached_resolutions[key] = original_resolution(self, path, body)
-        return copy.deepcopy(cached_resolutions[key])
+        return _clone_json(cached_resolutions[key])
 
     uh.FakeUpstream._items = items
     uh.FakeUpstream._big_resolution = resolution
@@ -435,3 +443,30 @@ def pytest_generate_tests(metafunc):
             metafunc.parametrize("tool", catalog, ids=[t.name for t in catalog])
     finally:
         _tool_catalog.GENERATING = False
+
+
+def _surrogate_safe(text: str) -> str:
+    """Return ``text`` with lone surrogates written as ``\\udXXX`` escapes."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return text.encode("utf-8", "backslashreplace").decode("utf-8")
+    return text
+
+
+def _sanitize_report(report: Any) -> None:
+    report.sections = [
+        (name, _surrogate_safe(body) if isinstance(body, str) else body)
+        for name, body in report.sections
+    ]
+    if isinstance(report.longrepr, str):
+        report.longrepr = _surrogate_safe(report.longrepr)
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Keep captured output serializable: tests that exercise hostile text (lone
+    surrogates) log it, and a report holding it cannot be sent between xdist workers."""
+    outcome = yield
+    report = outcome.get_result()
+    _sanitize_report(report)

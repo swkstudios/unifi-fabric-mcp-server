@@ -121,11 +121,22 @@ class DocumentationMutations(unittest.TestCase):
 
     def test_current_changelog_install_bullets_are_unique_and_current(self):
         changelog = (SCRIPTS.parent / "CHANGELOG.md").read_text()
-        current_match = re.search(r"(?ms)^## \[(?!Unreleased)[^]]+\].*?(?=^## \[|\Z)", changelog)
+        current_match = re.search(
+            r"(?ms)^## \[[^]]+\] - \d{4}-\d{2}-\d{2}$.*?(?=^## \[|\Z)", changelog
+        )
         self.assertIsNotNone(current_match, "missing current release section")
         current = current_match.group()
-        self.assertEqual(current.count("brew install swkstudios/tap/unifi-fabric-mcp-server"), 1)
-        self.assertEqual(current.count("no setup example puts the API key on a command line"), 1)
+        # The 0.7.3 install bullets are pinned to that release's own section, so a newer
+        # dated section (0.7.4 and later) that carries neither bullet cannot unpin them.
+        release_073 = re.search(r"(?ms)^## \[0\.7\.3\] - 2026-12-14$.*?(?=^## \[|\Z)", changelog)
+        self.assertIsNotNone(release_073, "missing the 0.7.3 release section")
+        section_073 = release_073.group()
+        self.assertEqual(
+            section_073.count("brew install swkstudios/tap/unifi-fabric-mcp-server"), 1
+        )
+        self.assertEqual(
+            section_073.count("no setup example puts the API key on a command line"), 1
+        )
         self.assertNotIn("unifi-fabric-mcp-server==0.6.4", current)
 
     def test_remove_provenance_marker(self):

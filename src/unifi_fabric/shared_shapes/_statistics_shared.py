@@ -1,6 +1,6 @@
 """Names the statistics family's ``statistics`` shares with other families.
 
-Used by site_manager, statistics. Moved verbatim by ``scripts/move_family.py`` from
+Used by site_manager, statistics. Moved verbatim from
 ``families/statistics/statistics.py``, which import them back where they use them, so their own code
 and import paths stay.
 """

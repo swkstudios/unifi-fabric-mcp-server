@@ -1,6 +1,6 @@
 """Names the network family's ``network`` shares with other families.
 
-Used by clients, devices, network, site_manager. Moved verbatim by ``scripts/move_family.py`` from
+Used by clients, devices, network, site_manager. Moved verbatim from
 ``families/network/network.py``, which import them back where they use them, so their own code and
 import paths stay.
 """

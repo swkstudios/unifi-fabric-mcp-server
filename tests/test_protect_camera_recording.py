@@ -25,7 +25,7 @@ from fastmcp import FastMCP
 from pydantic import ValidationError
 
 from tests.conftest import MULTIKEY_HOSTS_BY_LABEL
-from unifi_fabric import read_only, route_secrets
+from unifi_fabric import read_only, route_secrets, server
 from unifi_fabric._read_only_audit import (
     STATE_CHANGING_GET_ATTR,
     classify_tool_verbs,
@@ -42,6 +42,7 @@ from unifi_fabric.client import (
 from unifi_fabric.config import APIKeyConfig, Settings
 from unifi_fabric.families.protect import protect_camera_recording as pcr
 from unifi_fabric.families.protect import registrar as protect_registrar
+from unifi_fabric.read_only import is_write_request
 
 HOST = "console-p03"
 BASE = f"/v1/connector/consoles/{HOST}/proxy/protect/api"
@@ -1062,3 +1063,64 @@ async def test_edge_export_prepare_console_500_explains_edge_storage():
     assert "console failed" in str(caught.value)
     assert "edge" in str(caught.value) and "SD card" in str(caught.value)
     assert caught.value.status == 500
+
+
+# ---------------------------------------------------------------------------
+# CD-L25: download remains an ordinary, verbatim GET after prepare becomes write-class.
+
+
+@pytest.mark.parametrize("policy", ["deny", "dry-run"])
+async def test_download_is_still_an_ordinary_get(monkeypatch, policy):
+    monkeypatch.setenv("UNIFI_WRITE_POLICY", policy)
+    monkeypatch.setenv("UNIFI_WRITE_EXCEPTIONS", "family:protect=deny")
+    body = {"unknownFuture": [1, None, True]}
+    up = Upstream(body)
+    result = await run(
+        up, pcr.export_edge_recording, CAMERA, "download", filename="edge-export.mp4"
+    )
+    assert result == body
+    assert len(up.seen) == 1
+    request = up.seen[0]
+    assert (request.method, request.url.path) == ("GET", f"{BASE}/edge-recording/{CAMERA}/download")
+    assert dict(request.url.params) == {"filename": "edge-export.mp4"}
+    assert not is_write_request(request.method, str(request.url))
+
+
+async def test_download_binary_fidelity_is_retained():
+    raw = bytes(range(256))
+    up = Upstream(
+        lambda request: httpx.Response(200, content=raw, headers={"content-type": "video/mp4"})
+    )
+    result = await run(
+        up, pcr.export_edge_recording, CAMERA, "download", filename="edge-export.mp4"
+    )
+    assert result == {
+        "content_base64": base64.b64encode(raw).decode(),
+        "content_type": "video/mp4",
+        "size_bytes": len(raw),
+    }
+
+
+# ---------------------------------------------------------------------------
+# CD-L25: write-capable exports describe the complete suppressed-write result.
+
+
+@pytest.mark.parametrize("name", ["export_edge_recording", "export_protect_case"])
+async def test_export_write_preview_description(name):
+    tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+    tool = tools[name]
+    assert tool.annotations.readOnlyHint is False
+    description = tool.description or ""
+    for token in (
+        "dry-run policy",
+        '"dry_run"',
+        "dryRun",
+        "sent",
+        "message",
+        "preview",
+        "method",
+        "path",
+        "params",
+        "body",
+    ):
+        assert token in description, (name, token)

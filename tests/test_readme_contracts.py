@@ -201,14 +201,6 @@ def test_renaming_a_heading_names_the_link_layer():
     assert any(heading in t.detail for t in touches.get("link-anchor", []))
 
 
-def test_prepush_runs_the_lint_before_the_jobs():
-    text = (ROOT / "scripts" / "prepush.sh").read_text(encoding="utf-8")
-    lint = text.index('"$python" scripts/readme_contracts.py')
-    jobs = text.index('"$python" scripts/ci_fast_jobs.py')
-    assert lint < jobs
-    assert '--base "$base"' in text[lint:jobs] and '--head "$head"' in text[lint:jobs]
-
-
 # --- end to end, on a copy of the tree -----------------------------------------------------------
 
 IGNORE = shutil.ignore_patterns(

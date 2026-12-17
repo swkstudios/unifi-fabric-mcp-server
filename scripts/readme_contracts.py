@@ -9,7 +9,7 @@ phrase, a public-release-transform anchor, a documentation-contract test, a link
 reads the README without being listed.
 
 The lint compares two revisions of the README and reports, per layer, which contract a changed
-line sits in. It is advice for the person pushing, wired into ``scripts/prepush.sh``; it never
+line sits in. It is advice for the person pushing, run by hand; it never
 fails a push (exit 0), because the checks it names are the gate:
 
 * ``block``: a line inside a generated region (``scripts/doc_blocks.py``). Never edit one by
@@ -288,7 +288,7 @@ def inventory_markdown() -> str:
         "Every tool and test that reads the repository README, by the layer it reads. A",
         "prose-only edit (no generated block, install example, figure, anchor, heading, link or",
         "pinned phrase) touches none of them. Before you push a README change,",
-        "`scripts/prepush.sh` runs `python3 scripts/readme_contracts.py` and names the ones your",
+        "run `python3 scripts/readme_contracts.py`; it names the ones your",
         "diff touches.",
         "",
     ]

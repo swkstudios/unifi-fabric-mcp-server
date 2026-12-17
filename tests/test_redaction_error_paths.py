@@ -896,7 +896,7 @@ def test_no_raises_repr_upstream_records():
                 path.relative_to(root).as_posix() == "client.py"
                 and expression == "oldest"
                 and source.splitlines()[node.lineno - 1].strip()
-                == "wait = oldest + _STAGEL_SEND_WINDOW - moment"
+                == "wait = oldest + _STAGEL_ADMISSION_WINDOW - moment"
             ):
                 continue
             entry = (path.relative_to(root).as_posix(), expression)

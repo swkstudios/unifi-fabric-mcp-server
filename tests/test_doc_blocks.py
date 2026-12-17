@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from scripts import prepare_release
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -183,3 +185,10 @@ def test_body_is_none_unless_the_block_appears_exactly_once() -> None:
     one = f"<!-- BEGIN GENERATED: {NAMES[0]} -->\nx\n{registry.END}\n"
     assert registry.body(one, NAMES[0]) == "x\n"
     assert registry.body(one + one, NAMES[0]) is None
+
+
+def test_all_pin_documents_have_registered_intact_regions():
+    for rel in prepare_release.pin_documents(prepare_release.ROOT):
+        text = (prepare_release.ROOT / rel).read_text()
+        assert registry.problems(rel, text) == [], rel
+        prepare_release.render_marked_doc_pins(text, "9.9.9", rel)

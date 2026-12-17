@@ -28,6 +28,7 @@ from typing import Any
 import pytest
 from griffe import Docstring, DocstringSectionKind
 
+from tests._tool_catalog import tools_by_name
 from unifi_fabric import server
 from unifi_fabric._read_only_audit import (
     classify_tool_verbs,
@@ -1037,3 +1038,30 @@ def test_shape_statement_check_reaches_nested_and_union_nodes() -> None:
         "t.nested.inner",
         "t.nested.inner/anyOf[0]",
     ]
+
+
+# ---------------------------------------------------------------------------
+# Advertised schemas preserve the established ref-free client contract.
+
+
+def _has_ref(value):
+    if isinstance(value, dict):
+        return any(k in value for k in ("$ref", "$defs", "definitions")) or any(
+            _has_ref(v) for v in value.values()
+        )
+    return isinstance(value, list) and any(_has_ref(v) for v in value)
+
+
+def test_advertised_input_schemas_are_fully_inlined():
+    for name, tool in tools_by_name().items():
+        assert not _has_ref(tool.parameters), name
+
+
+def test_large_camera_schema_matches_discovery_description():
+    from unifi_fabric import server
+    from unifi_fabric.discovery import listed_entry
+
+    tool = tools_by_name()["update_camera_private"]
+    described = asyncio.run(listed_entry(server.mcp, tool))
+    assert described["inputSchema"] == tool.parameters
+    assert not _has_ref(described["inputSchema"])

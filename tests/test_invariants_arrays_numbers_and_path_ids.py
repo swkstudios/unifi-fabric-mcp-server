@@ -943,3 +943,23 @@ def test_refused_split_target_path_is_not_mistaken_for_lookup(monkeypatch):
         _assert_refused_target_paths([split], "a/b", "demo", "id", {"type": "string"})
     lookup = SimpleNamespace(path="/v1/hosts", raw_path="/v1/hosts", method="GET", query="")
     _assert_refused_target_paths([lookup], "a/b", "demo", "id", {"type": "string"})
+
+
+# ---------------------------------------------------------------------------
+def test_refused_target_with_rewritten_id_is_checked(monkeypatch):
+    sent = SimpleNamespace(method="GET", path="/site/other", raw_path="/site/other", query="")
+    monkeypatch.setattr(sc, "route", lambda path: ("network", path))
+    monkeypatch.setattr(sc, "specs", lambda: {"network": object()})
+    monkeypatch.setattr(sc, "_match", lambda spec, path: ("/site/{id}", {"id": "other"}))
+    monkeypatch.setitem(_PATH_ID_OPERATIONS, ("tool", "id"), {("network", "GET", "/site/{id}")})
+    with pytest.raises(AssertionError, match="path value was not sent"):
+        _assert_refused_target_paths([sent], "a/b", "tool", "id", {})
+
+
+def test_refused_lookup_does_not_require_detail_request(monkeypatch):
+    sent = SimpleNamespace(method="GET", path="/site", raw_path="/site", query="")
+    monkeypatch.setattr(sc, "route", lambda path: ("network", path))
+    monkeypatch.setattr(sc, "specs", lambda: {"network": object()})
+    monkeypatch.setattr(sc, "_match", lambda spec, path: ("/site", {}))
+    monkeypatch.setitem(_PATH_ID_OPERATIONS, ("tool", "id"), {("network", "GET", "/site/{id}")})
+    _assert_refused_target_paths([sent], "a/b", "tool", "id", {})

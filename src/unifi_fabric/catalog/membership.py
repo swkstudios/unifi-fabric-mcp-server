@@ -13,8 +13,8 @@ It is authored. Adding a tool is one line in :data:`MEMBERS`: its name, its fami
 the step that registers it (``<module key>:<function>``, :func:`step_id`). The family is a
 decision, never inferred: a tool registered by a ``network`` step that serves firewall
 routes is filed under ``firewall``, and every tool whose family differs from its step's
-directory says so on its own line. ``scripts/gen_membership.py --check`` (CI and the
-fastgate) fails on a missing, duplicate or unknown entry, and the server refuses to start
+directory says so on its own line. ``scripts/gen_membership.py --check`` (CI) fails on a
+missing, duplicate or unknown entry, and the server refuses to start
 when its registration and this inventory disagree (:func:`verify`), naming the tool. After
 a family move only steps change: ``scripts/gen_membership.py --generate`` rewrites the steps
 and the order from the registration, keeps every family as written here, and refuses a

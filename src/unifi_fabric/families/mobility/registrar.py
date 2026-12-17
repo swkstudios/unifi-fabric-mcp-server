@@ -4,7 +4,7 @@ layout).
 The loader map (``catalog/loaders.py``) runs each ``register`` / ``register_<n>`` below at its place
 in the ``tools/list`` order, with the ``origin`` its tools are indexed under. The wrappers are the
 tools' public surface (names, annotations, docstrings, signatures), moved by
-``scripts/move_family.py``; each calls its handler through the handler's module, so a patched
+the family move; each calls its handler through the handler's module, so a patched
 handler still applies (``handlers.py`` indexes them).
 """
 

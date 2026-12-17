@@ -17,6 +17,7 @@ from fastmcp import FastMCP
 from tests import upstream_harness as uh
 from unifi_fabric.client import DRY_RUN_MESSAGE, UniFiConnectionError
 from unifi_fabric.families.network import network_nat_qos_traffic as nc
+from unifi_fabric.families.network import network_nat_qos_traffic as qos
 from unifi_fabric.families.network import registrar as network_registrar
 
 HOST = "console-a"
@@ -573,6 +574,17 @@ async def test_registers_typed_documented_tools_with_derived_access() -> None:
             assert "Consequence:" in description, name
 
 
+async def test_create_nat_rule_description_requires_integer_rule_index() -> None:
+    mcp = FastMCP("nat-qos-traffic")
+    network_registrar.register_3(mcp, lambda: (Client(), Registry()))
+    tools = {tool.name: tool for tool in await mcp.list_tools()}
+    description = tools["create_nat_rule"].description or ""
+    assert "integer rule_index" in description
+    assert "Network 11.2.48" in description
+    assert "list_nat_rules" in description
+    assert len(description) <= 2048
+
+
 async def test_tools_call_through_the_registered_wrappers() -> None:
     client = Client()
     mcp = FastMCP("nat-qos-traffic")
@@ -750,3 +762,34 @@ async def test_app_traffic_rate_without_body_sends_the_empty_object_the_route_re
     assert (method, path.removeprefix(V2)) == ("POST", "/app-traffic-rate")
     assert body == {}
     assert params == {"start": 1, "end": 2, "includeUnidentified": True}
+
+
+# ---------------------------------------------------------------------------
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("after", "deleted"),
+    [
+        ([{"_id": "native", "id": "alternate"}], False),
+        ([{"_id": "native"}], False),
+        ([{"id": "alternate"}], False),
+        ([], True),
+        ([{}], None),
+    ],
+)
+async def test_qos_batch_delete_alternate_id_requires_absence(monkeypatch, after, deleted):
+    async def site(*args):
+        return None, "host", "default"
+
+    class Client:
+        reads = 0
+
+        async def get(self, *args, **kwargs):
+            self.reads += 1
+            return [{"_id": "native", "id": "alternate"}] if self.reads == 1 else after
+
+        async def post(self, *args, **kwargs):
+            return {"accepted": True}
+
+    monkeypatch.setattr(qos, "_nc_site", site)
+    result = await qos.delete_qos_rule(Client(), None, "host", "default", ["alternate"])
+    assert result["deleted"] is deleted

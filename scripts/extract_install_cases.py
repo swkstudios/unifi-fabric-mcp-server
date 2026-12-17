@@ -43,11 +43,33 @@ PLATFORM_ONLY_REASON = {"docker": "Docker runs on the Linux job only"}
 DOCKER_DEFERRED_REASON = "Docker cases run only on a protected-ref manual dispatch or release path"
 
 
+def private_only_paths(root: Path) -> tuple[str, ...]:
+    """Entries of .github/private-only-paths.txt, or none where the file does not exist.
+
+    The file exists only in the source repository; the public tree ships without it.
+    """
+    manifest = root / ".github" / "private-only-paths.txt"
+    if not manifest.is_file():
+        return ()
+    lines = manifest.read_text(encoding="utf-8").splitlines()
+    return tuple(entry for line in lines if (entry := line.split("#", 1)[0].strip()))
+
+
+def is_private_only(rel: str, entries: tuple[str, ...]) -> bool:
+    """True when ``rel`` is a listed path or lies under a listed directory (``dir/``)."""
+    return any(
+        rel == entry.rstrip("/") or (entry.endswith("/") and rel.startswith(entry))
+        for entry in entries
+    )
+
+
 def public_documents(root: Path) -> list[Path]:
     """The one public documentation set every documentation gate reads.
 
-    README.md plus every Markdown file under docs/ and plugins/ (recursively).
+    README.md plus every Markdown file under docs/ and plugins/ (recursively), except the
+    private-only paths, which never ship.
     """
+    private = private_only_paths(root)
     return sorted(
         p
         for p in {
@@ -55,7 +77,7 @@ def public_documents(root: Path) -> list[Path]:
             *(root / "docs").rglob("*.md"),
             *(root / "plugins").rglob("*.md"),
         }
-        if p.is_file()
+        if p.is_file() and not is_private_only(p.relative_to(root).as_posix(), private)
     )
 
 

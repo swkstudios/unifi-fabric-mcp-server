@@ -1,14 +1,14 @@
 # UniFi Fabric MCP Server
 
-> An MCP server that exposes the UniFi Fabric APIs (Site Manager, Network, Protect, InnerSpace, Carrier Fabric, Mobility) as tools for AI assistants. Version 0.7.3. Python 3.12+. Package `unifi-fabric-mcp-server`, command `unifi-fabric-mcp`.
+> An MCP server that exposes the UniFi Fabric APIs (Site Manager, Network, Protect, InnerSpace, Carrier Fabric, Mobility) as tools for AI assistants. Version 0.7.4. Python 3.12+. Package `unifi-fabric-mcp-server`, command `unifi-fabric-mcp`.
 
 This index is for AI coding agents and assistants. It points to the files that are the source of truth; it does not copy their content. There is no `llms-full.txt`: the linked files are the full text.
 
 ## Install (exact)
 
 <!-- BEGIN GENERATED: install-pins-1 -->
-- Run from PyPI: `uvx --from unifi-fabric-mcp-server==0.7.3 unifi-fabric-mcp` with `UNIFI_API_KEY` set in the environment.
-- Docker: `docker pull ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.3`; HTTP deployment and the client entry are in [docs/DOCKER.md](docs/DOCKER.md).
+- Run from PyPI: `uvx --from unifi-fabric-mcp-server==0.7.4 unifi-fabric-mcp` with `UNIFI_API_KEY` set in the environment.
+- Docker: `docker pull ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.4`; HTTP deployment and the client entry are in [docs/DOCKER.md](docs/DOCKER.md).
 - Client setup (Claude Code, Codex, Claude Desktop, VS Code, Cursor, Antigravity, ChatGPT): [README.md](README.md#2-connect-your-assistant), and the longer [docs/CLIENT-SETUP.md](docs/CLIENT-SETUP.md).
 <!-- END GENERATED -->
 
@@ -54,7 +54,7 @@ Never edit a generated file by hand. Run the generator, then its `--check`:
 ## Verify before pushing
 
 - Without committing: each generator's `--check`, `python3 scripts/check_markdown.py`, and the targeted test file, as listed in [AGENTS.md](AGENTS.md#verify-without-committing).
-- Push gate, on the committed head: `PREPUSH_PYTHON=.venv/bin/python scripts/prepush.sh`; it prints `Pre-push: scripts/prepush.sh pass (head <sha7>)`.
+- Push gate: PR CI runs the checks on the pushed head.
 - CI: `.github/workflows/ci.yml` (jobs `lint`, `typecheck`, `docs`, `test`, `version-consistency`, `changelog-check`).
 
 ## Contributing

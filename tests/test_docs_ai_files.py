@@ -342,10 +342,6 @@ def test_agents_routes_project_checks_to_ci_runners():
     assert agents.index("## Setup") < agents.index("## What this repo is")
 
 
-def test_claude_md_keeps_agents_import():
-    assert "\n@AGENTS.md\n" in _text("CLAUDE.md")
-
-
 # --- B5: pointer files and llms.txt ----------------------------------------------------
 
 POINTERS = [".github/copilot-instructions.md", ".cursor/rules/repo.mdc"]
@@ -379,7 +375,6 @@ def test_llms_txt_is_version_aware_and_indexes_the_required_commands():
         "UNIFI_WRITE_POLICY=deny",
         "docs/AI-CHANGES.md",
         "CONTRIBUTING.md",
-        "scripts/prepush.sh",
         "--check",
         "_api_source_table.py",
         "ci.yml",

@@ -2,18 +2,28 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.util
+import inspect
 import json
 import logging
 import re
+import textwrap
 from pathlib import Path
 
 import pytest
 
 from tests._synthetic_secrets import synth
-from unifi_fabric import audit
+from unifi_fabric import audit, audit_vocabulary, write_body
 from unifi_fabric.audit import AuditSink
-from unifi_fabric.audit_vocabulary import PATH_MASK, mask_path, reason_code, route_template
+from unifi_fabric.audit_vocabulary import (
+    OTHER_REASON,
+    PATH_MASK,
+    REASON_CODES,
+    mask_path,
+    reason_code,
+    route_template,
+)
 from unifi_fabric.catalog.membership import family_index
 from unifi_fabric.client import UniFiClient
 from unifi_fabric.config import Settings
@@ -159,6 +169,144 @@ def test_unregistered_segment_masked_in_the_audit_stream(tmp_path, fmt):
     text = log.read_text()
     assert secret not in text
     assert "/rest/user/***" in text
+
+
+# ------------------------------------------------- routes built at run time
+PROTECT = f"/v1/connector/consoles/{CONSOLE}/proxy/protect/api"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        f"{PROTECT}/unfavorite-events/{OBJECT_ID}",
+        f"{PROTECT}/favorite-events/{OBJECT_ID}",
+        f"{PROTECT}/cameras/{OBJECT_ID}/resolutionScale/HD",
+        f"{PROTECT}/cameras/{OBJECT_ID}/resolutionScale/2K",
+        f"{PROTECT}/cameras/{OBJECT_ID}/resolutionScale/4K",
+        f"{PROTECT}/cameras/{OBJECT_ID}/resolutionScale/0.5",
+        f"{PROTECT}/cameras/{OBJECT_ID}/resolutionScale/1",
+    ],
+)
+def test_run_time_protect_routes_stay_unmasked(path):
+    assert mask_path(path) == path
+
+
+@pytest.mark.parametrize(
+    "path,masked",
+    [
+        # A caller-typed value after resolutionScale is not in the closed set.
+        (
+            f"{PROTECT}/cameras/{OBJECT_ID}/resolutionScale/correcthorse",
+            f"{PROTECT}/cameras/{OBJECT_ID}/resolutionScale/***",
+        ),
+        (
+            f"{PROTECT}/cameras/{OBJECT_ID}/resolutionScale/hd",
+            f"{PROTECT}/cameras/{OBJECT_ID}/resolutionScale/***",
+        ),
+        (
+            f"{PROTECT}/cameras/{OBJECT_ID}/resolutionScale/0.5.1",
+            f"{PROTECT}/cameras/{OBJECT_ID}/resolutionScale/***",
+        ),
+        (
+            f"{PROTECT}/cameras/{OBJECT_ID}/resolutionScale/123.4567",
+            f"{PROTECT}/cameras/{OBJECT_ID}/resolutionScale/***",
+        ),
+        # A scale word only counts directly after resolutionScale.
+        (f"{PROTECT}/cameras/{OBJECT_ID}/HD", f"{PROTECT}/cameras/{OBJECT_ID}/***"),
+        (f"{PROTECT}/cameras/0.5/2K", f"{PROTECT}/cameras/***/***"),
+        # A caller-typed word in place of the run-time word stays masked.
+        (f"{PROTECT}/unfavorite-eventz/{OBJECT_ID}", f"{PROTECT}/***/{OBJECT_ID}"),
+        # The event id stays only when it has an identifier shape.
+        (
+            f"{PROTECT}/unfavorite-events/Ab3xYz9Secret0TokenAb3xYz",
+            f"{PROTECT}/unfavorite-events/***",
+        ),
+    ],
+)
+def test_caller_typed_text_in_those_positions_stays_masked(path, masked):
+    assert mask_path(path) == masked
+
+
+@pytest.mark.parametrize("credential", ["Ab3xYz9Secret0TokenAb3xYz", "0.5", "HD"])
+def test_a_scrubbed_secret_after_resolution_scale_stays_masked(credential):
+    path = f"{PROTECT}/cameras/{OBJECT_ID}/resolutionScale/{credential}"
+    safe = audit._safe_path(path, (credential,))
+    assert safe == f"{PROTECT}/cameras/{OBJECT_ID}/resolutionScale/***"
+    assert not safe.endswith("/" + credential)
+
+
+# -------------------------------------------- closed-set Classic setting keys
+NETWORK_CLASSIC = f"/v1/connector/consoles/{CONSOLE}/proxy/network/api/s/default"
+
+
+def test_setting_keys_match_recorded_fixture():
+    fixture = (
+        Path(__file__).resolve().parent
+        / "fixtures/recorded/network_classic/network_api_s_SITE_rest_setting.json"
+    )
+    payload = json.loads(fixture.read_text(encoding="utf-8"))
+    recorded = frozenset(row["key"] for row in payload["body"]["data"] if "key" in row)
+    assert len(recorded) == 46
+    assert audit_vocabulary._SETTING_KEYS == recorded
+
+
+def test_every_classic_setting_key_stays_unmasked():
+    for key in sorted(audit_vocabulary._SETTING_KEYS):
+        path = f"network/api/s/default/rest/setting/{key}"
+        assert mask_path(path) == path
+        full = f"{NETWORK_CLASSIC}/rest/setting/{key}"
+        assert mask_path(full) == full
+
+
+@pytest.mark.parametrize(
+    "path,masked",
+    [
+        # Caller-typed secret in the key slot stays masked.
+        (
+            f"{NETWORK_CLASSIC}/rest/setting/Ab3xYz9Secret0TokenAb3xYz",
+            f"{NETWORK_CLASSIC}/rest/setting/***",
+        ),
+        # Wrong case stays masked.
+        (
+            f"{NETWORK_CLASSIC}/rest/setting/Guest_Access",
+            f"{NETWORK_CLASSIC}/rest/setting/***",
+        ),
+        (
+            f"{NETWORK_CLASSIC}/rest/setting/GUEST_ACCESS",
+            f"{NETWORK_CLASSIC}/rest/setting/***",
+        ),
+        # Same key under rest/networkconf stays masked.
+        (
+            f"{NETWORK_CLASSIC}/rest/networkconf/guest_access",
+            f"{NETWORK_CLASSIC}/rest/networkconf/***",
+        ),
+        # Same key under v2/api/site stays masked.
+        (
+            f"/v1/connector/consoles/{CONSOLE}/proxy/network/v2/api/site/default/rest/setting/guest_access",
+            f"/v1/connector/consoles/{CONSOLE}/proxy/network/v2/api/site/default/rest/setting/***",
+        ),
+        # Same key outside rest/setting stays masked.
+        (
+            f"{NETWORK_CLASSIC}/guest_access",
+            f"{NETWORK_CLASSIC}/***",
+        ),
+    ],
+)
+def test_classic_setting_key_rejects_wrong_value_or_position(path, masked):
+    assert mask_path(path) == masked
+
+
+@pytest.mark.parametrize("credential", ["Ab3xYz9Secret0TokenAb3xYz", "guest_access"])
+def test_a_scrubbed_secret_in_setting_key_slot_stays_masked(credential):
+    path = f"{NETWORK_CLASSIC}/rest/setting/{credential}"
+    safe = audit._safe_path(path, (credential,))
+    assert safe == f"{NETWORK_CLASSIC}/rest/setting/***"
+    assert not safe.endswith("/" + credential)
+
+
+def test_safe_path_keeps_classic_guest_access_setting_path():
+    path = f"{NETWORK_CLASSIC}/rest/setting/guest_access"
+    assert audit._safe_path(path, ()) == path
 
 
 # ------------------------------------------------------------------------ route templates
@@ -389,3 +537,88 @@ def test_a_free_text_reason_is_masked_in_the_log(tmp_path, caplog):
         sink.record(method="POST", path="/sites", outcome="refused", status=None, reason=reason)
     assert "audit reason detail" in caplog.text
     assert LOGGED_SECRET not in caplog.text
+
+
+# The audit line reset_guest_access_settings' restore actually produces: an update_setting
+# call whose arguments name the key twice, in ``setting_key`` and in the read-back
+# payload's own ``key`` field.
+@pytest.mark.parametrize(
+    "extra,kept",
+    [
+        ({}, True),
+        # The same value in a real credential field is still a bound secret.
+        ({"x_password": "guest_access"}, False),
+    ],
+)
+async def test_update_setting_audit_path_keeps_the_key_its_payload_echoes(
+    monkeypatch, tmp_path, extra, kept
+):
+    from tests import test_cross_tool_invariants as cti
+    from tests import tool_args
+    from tests import upstream_harness as uh
+
+    log = tmp_path / "audit.jsonl"
+    args = {
+        **tool_args.generated_args(cti.TOOLS["update_setting"]),
+        "setting_key": "guest_access",
+        "payload": {
+            "_id": "00aabbccddeeff0011223344",
+            "key": "guest_access",
+            "portal_enabled": True,
+            **extra,
+        },
+    }
+    env = {"UNIFI_AUDIT_LOG": str(log), "UNIFI_AUDIT_LOG_FORMAT": "json"}
+    stored = {"_id": "00aabbccddeeff0011223344", "key": "guest_access", "portal_enabled": False}
+    upstream = uh.FakeUpstream(
+        classic_rc_body={"meta": {"rc": "ok"}, "data": [stored]}, classic_rc_methods=("GET",)
+    )
+    await cti._call(monkeypatch, "update_setting", upstream, args=args, env=env)
+    paths = [
+        r["path"]
+        for r in map(json.loads, log.read_text().splitlines())
+        if r.get("event", "audit") == "audit" and r.get("method") == "PUT"
+    ]
+    assert len(paths) == 1
+    assert paths[0].endswith("/rest/setting/" + ("guest_access" if kept else PATH_MASK)), paths
+
+
+# ---------------------------------------------------------------------------
+# Every refusal the body guard audits has a code in the closed reason vocabulary.
+#
+# ``audit_vocabulary.reason_code`` maps a reason outside the closed list to ``other`` and
+# moves its text to the server log. A code the server itself passes must be in the list.
+
+
+def _audited_reasons() -> set[str]:
+    """Every literal reason ``EmptyUpdateMiddleware`` passes to its audit hook."""
+    tree = ast.parse(textwrap.dedent(inspect.getsource(write_body.EmptyUpdateMiddleware)))
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "_audit"
+            and len(node.args) == 2
+            and isinstance(node.args[1], ast.Constant)
+        ):
+            found.add(str(node.args[1].value))
+    return found
+
+
+def test_required_body_fields_is_a_closed_reason_code() -> None:
+    assert "required_body_fields" in REASON_CODES
+    assert reason_code("required_body_fields") == ("required_body_fields", None)
+
+
+def test_every_reason_the_body_guard_audits_is_a_closed_code() -> None:
+    audited = _audited_reasons()
+    assert {"empty_update", "required_body_fields"} <= audited  # the scan finds them
+    assert {reason: reason_code(reason) for reason in audited} == {
+        reason: (reason, None) for reason in audited
+    }
+
+
+def test_free_text_is_still_recorded_as_other() -> None:
+    text = "Missing required field(s) orderedAclRuleIds in a body"
+    assert reason_code(text) == (OTHER_REASON, text)

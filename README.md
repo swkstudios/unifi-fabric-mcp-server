@@ -100,13 +100,13 @@ You can also manage networks, Wi-Fi and firewall policies. See
 
 <p align="center">
 <!-- BEGIN GENERATED: install-pins-1 -->
-  <a href="https://insiders.vscode.dev/redirect/mcp/install?name=unifi-fabric&inputs=%5B%7B%22id%22%3A%22unifi_api_key%22%2C%22type%22%3A%22promptString%22%2C%22description%22%3A%22UniFi%20Fabric%20API%20key%22%2C%22password%22%3Atrue%7D%5D&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22--from%22%2C%22unifi-fabric-mcp-server%3D%3D0.7.3%22%2C%22unifi-fabric-mcp%22%5D%2C%22env%22%3A%7B%22UNIFI_API_KEY%22%3A%22%24%7Binput%3Aunifi_api_key%7D%22%7D%7D"><img src="https://img.shields.io/badge/VS_Code-Install-0098FF?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyBmaWxsPSJ3aGl0ZSIgcm9sZT0iaW1nIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI%2BPHRpdGxlPlZpc3VhbCBTdHVkaW8gQ29kZTwvdGl0bGU%2BPHBhdGggZD0iTTIzLjE1IDIuNTg3TDE4LjIxLjIxYTEuNDk0IDEuNDk0IDAgMCAwLTEuNzA1LjI5bC05LjQ2IDguNjMtNC4xMi0zLjEyOGEuOTk5Ljk5OSAwIDAgMC0xLjI3Ni4wNTdMLjMyNyA3LjI2MUExIDEgMCAwIDAgLjMyNiA4Ljc0TDMuODk5IDEyIC4zMjYgMTUuMjZhMSAxIDAgMCAwIC4wMDEgMS40NzlMMS42NSAxNy45NGEuOTk5Ljk5OSAwIDAgMCAxLjI3Ni4wNTdsNC4xMi0zLjEyOCA5LjQ2IDguNjNhMS40OTIgMS40OTIgMCAwIDAgMS43MDQuMjlsNC45NDItMi4zNzdBMS41IDEuNSAwIDAgMCAyNCAyMC4wNlYzLjkzOWExLjUgMS41IDAgMCAwLS44NS0xLjM1MnptLTUuMTQ2IDE0Ljg2MUwxMC44MjYgMTJsNy4xNzgtNS40NDh2MTAuODk2eiIvPjwvc3ZnPg%3D%3D" alt="Install in VS Code" /></a>&nbsp;
+  <a href="https://insiders.vscode.dev/redirect/mcp/install?name=unifi-fabric&inputs=%5B%7B%22id%22%3A%22unifi_api_key%22%2C%22type%22%3A%22promptString%22%2C%22description%22%3A%22UniFi%20Fabric%20API%20key%22%2C%22password%22%3Atrue%7D%5D&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22--from%22%2C%22unifi-fabric-mcp-server%3D%3D0.7.4%22%2C%22unifi-fabric-mcp%22%5D%2C%22env%22%3A%7B%22UNIFI_API_KEY%22%3A%22%24%7Binput%3Aunifi_api_key%7D%22%7D%7D"><img src="https://img.shields.io/badge/VS_Code-Install-0098FF?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyBmaWxsPSJ3aGl0ZSIgcm9sZT0iaW1nIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI%2BPHRpdGxlPlZpc3VhbCBTdHVkaW8gQ29kZTwvdGl0bGU%2BPHBhdGggZD0iTTIzLjE1IDIuNTg3TDE4LjIxLjIxYTEuNDk0IDEuNDk0IDAgMCAwLTEuNzA1LjI5bC05LjQ2IDguNjMtNC4xMi0zLjEyOGEuOTk5Ljk5OSAwIDAgMC0xLjI3Ni4wNTdMLjMyNyA3LjI2MUExIDEgMCAwIDAgLjMyNiA4Ljc0TDMuODk5IDEyIC4zMjYgMTUuMjZhMSAxIDAgMCAwIC4wMDEgMS40NzlMMS42NSAxNy45NGEuOTk5Ljk5OSAwIDAgMCAxLjI3Ni4wNTdsNC4xMi0zLjEyOCA5LjQ2IDguNjNhMS40OTIgMS40OTIgMCAwIDAgMS43MDQuMjlsNC45NDItMi4zNzdBMS41IDEuNSAwIDAgMCAyNCAyMC4wNlYzLjkzOWExLjUgMS41IDAgMCAwLS44NS0xLjM1MnptLTUuMTQ2IDE0Ljg2MUwxMC44MjYgMTJsNy4xNzgtNS40NDh2MTAuODk2eiIvPjwvc3ZnPg%3D%3D" alt="Install in VS Code" /></a>&nbsp;
 <!-- END GENERATED -->
 <!-- BEGIN GENERATED: install-pins-2 -->
-  <a href="https://cursor.com/install-mcp?name=unifi-fabric&config=eyJjb21tYW5kIjoidXZ4IC0tZnJvbSB1bmlmaS1mYWJyaWMtbWNwLXNlcnZlcj09MC43LjMgdW5pZmktZmFicmljLW1jcCIsImVudiI6eyJVTklGSV9BUElfS0VZIjoieW91ci1hcGkta2V5LWhlcmUifX0="><img src="https://img.shields.io/badge/Cursor-Install-111111?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyBmaWxsPSIjZmZmZmZmIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU%2BQ3Vyc29yPC90aXRsZT48cGF0aCBkPSJNMTEuNTAzLjEzMSAxLjg5MSA1LjY3OGEuODQuODQgMCAwIDAtLjQyLjcyNnYxMS4xODhjMCAuMy4xNjIuNTc1LjQyLjcyNGw5LjYwOSA1LjU1YTEgMSAwIDAgMCAuOTk4IDBsOS42MS01LjU1YS44NC44NCAwIDAgMCAuNDItLjcyNFY2LjQwNGEuODQuODQgMCAwIDAtLjQyLS43MjZMMTIuNDk3LjEzMWExLjAxIDEuMDEgMCAwIDAtLjk5NiAwTTIuNjU3IDYuMzM4aDE4LjU1Yy4yNjMgMCAuNDMuMjg3LjI5Ny41MTVMMTIuMjMgMjIuOTE4Yy0uMDYyLjEwNy0uMjI5LjA2NC0uMjI5LS4wNlYxMi4zMzVhLjU5LjU5IDAgMCAwLS4yOTUtLjUxbC05LjExLTUuMjU3Yy0uMTA5LS4wNjMtLjA2NC0uMjMuMDYxLS4yMyIvPjwvc3ZnPg%3D%3D" alt="Install in Cursor" /></a>&nbsp;
+  <a href="https://cursor.com/install-mcp?name=unifi-fabric&config=eyJjb21tYW5kIjoidXZ4IC0tZnJvbSB1bmlmaS1mYWJyaWMtbWNwLXNlcnZlcj09MC43LjQgdW5pZmktZmFicmljLW1jcCIsImVudiI6eyJVTklGSV9BUElfS0VZIjoieW91ci1hcGkta2V5LWhlcmUifX0="><img src="https://img.shields.io/badge/Cursor-Install-111111?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyBmaWxsPSIjZmZmZmZmIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU%2BQ3Vyc29yPC90aXRsZT48cGF0aCBkPSJNMTEuNTAzLjEzMSAxLjg5MSA1LjY3OGEuODQuODQgMCAwIDAtLjQyLjcyNnYxMS4xODhjMCAuMy4xNjIuNTc1LjQyLjcyNGw5LjYwOSA1LjU1YTEgMSAwIDAgMCAuOTk4IDBsOS42MS01LjU1YS44NC44NCAwIDAgMCAuNDItLjcyNFY2LjQwNGEuODQuODQgMCAwIDAtLjQyLS43MjZMMTIuNDk3LjEzMWExLjAxIDEuMDEgMCAwIDAtLjk5NiAwTTIuNjU3IDYuMzM4aDE4LjU1Yy4yNjMgMCAuNDMuMjg3LjI5Ny41MTVMMTIuMjMgMjIuOTE4Yy0uMDYyLjEwNy0uMjI5LjA2NC0uMjI5LS4wNlYxMi4zMzVhLjU5LjU5IDAgMCAwLS4yOTUtLjUxbC05LjExLTUuMjU3Yy0uMTA5LS4wNjMtLjA2NC0uMjMuMDYxLS4yMyIvPjwvc3ZnPg%3D%3D" alt="Install in Cursor" /></a>&nbsp;
 <!-- END GENERATED -->
 <!-- BEGIN GENERATED: install-pins-3 -->
-  <a href="https://github.com/swkstudios/unifi-fabric-mcp-server/releases/download/v0.7.3/unifi-fabric-0.7.3.mcpb"><img src="https://img.shields.io/badge/Claude_Desktop-Install-d97757?style=flat-square&logo=claude&logoColor=white" alt="Install in Claude Desktop" /></a>
+  <a href="https://github.com/swkstudios/unifi-fabric-mcp-server/releases/download/v0.7.4/unifi-fabric-0.7.4.mcpb"><img src="https://img.shields.io/badge/Claude_Desktop-Install-d97757?style=flat-square&logo=claude&logoColor=white" alt="Install in Claude Desktop" /></a>
 <!-- END GENERATED -->
 </p>
 
@@ -134,8 +134,8 @@ read. Keep any file that holds the key private.
 
 <!-- BEGIN GENERATED: install-pins-4 -->
 > [!NOTE]
-> The package commands below use the currently published 0.7.3 release. This README
-> describes 0.7.3 source.
+> The package commands below use the currently published 0.7.4 release. This README
+> describes 0.7.4 source.
 > Upgrading from an earlier release? See the [migration guides](#more-info) before changing
 > settings.
 <!-- END GENERATED -->
@@ -149,7 +149,7 @@ which fetches everything it needs — no Python setup required. Prefer pip? See 
 With Claude Code 2.1.275 or later, run:
 
 <!-- install-case: readme-install-29 mode=plugin -->
-<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:8f7cf152182e9bb02b2de257f5788e6f8e78bfc69decbbaa00f50360662cde02 case=readme-install-29 -->
+<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:d3cdd7bf7d715a6d55d3db2caca3d1b177cc3209c71cd6621ee58cee36064291 case=readme-install-29 -->
 ```text
 /plugin marketplace add swkstudios/unifi-fabric-mcp-server
 /plugin install unifi-fabric@unifi-fabric
@@ -159,12 +159,12 @@ Enter your API key when prompted. Or skip the plugin and add the server directly
 from a terminal (the first line prompts for your key):
 
 <!-- install-case: readme-install-30 mode=cli -->
-<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:8f7cf152182e9bb02b2de257f5788e6f8e78bfc69decbbaa00f50360662cde02 case=readme-install-30 -->
+<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:d3cdd7bf7d715a6d55d3db2caca3d1b177cc3209c71cd6621ee58cee36064291 case=readme-install-30 -->
 <!-- BEGIN GENERATED: install-pins-5 -->
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
 : "${UNIFI_API_KEY:?API key required}"
-claude mcp add unifi-fabric -e 'UNIFI_API_KEY=${UNIFI_API_KEY}' -- uvx --from unifi-fabric-mcp-server==0.7.3 unifi-fabric-mcp
+claude mcp add unifi-fabric -e 'UNIFI_API_KEY=${UNIFI_API_KEY}' -- uvx --from unifi-fabric-mcp-server==0.7.4 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
@@ -177,14 +177,14 @@ Open **Settings > Developer > Edit Config** and merge the following into the
 configuration:
 
 <!-- install-case: readme-install-31 mode=desktop -->
-<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:8f7cf152182e9bb02b2de257f5788e6f8e78bfc69decbbaa00f50360662cde02 case=readme-install-31 -->
+<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:d3cdd7bf7d715a6d55d3db2caca3d1b177cc3209c71cd6621ee58cee36064291 case=readme-install-31 -->
 <!-- BEGIN GENERATED: install-pins-6 -->
 ```json
 {
   "mcpServers": {
     "unifi-fabric": {
       "command": "/absolute/path/to/uvx",
-      "args": ["--from", "unifi-fabric-mcp-server==0.7.3", "unifi-fabric-mcp"],
+      "args": ["--from", "unifi-fabric-mcp-server==0.7.4", "unifi-fabric-mcp"],
       "env": { "UNIFI_API_KEY": "your-api-key-here" }
     }
   }
@@ -197,7 +197,7 @@ on Windows, and replace the key placeholder. Quit Claude Desktop completely and
 reopen it.
 
 <!-- BEGIN GENERATED: install-pins-7 -->
-Alternatively, [download the Claude Desktop extension (.mcpb)](https://github.com/swkstudios/unifi-fabric-mcp-server/releases/download/v0.7.3/unifi-fabric-0.7.3.mcpb)
+Alternatively, [download the Claude Desktop extension (.mcpb)](https://github.com/swkstudios/unifi-fabric-mcp-server/releases/download/v0.7.4/unifi-fabric-0.7.4.mcpb)
 and open it; Claude Desktop prompts for your API key during installation.
 <!-- END GENERATED -->
 
@@ -209,12 +209,12 @@ and open it; Claude Desktop prompts for your API key during installation.
 From a terminal (the first line prompts for your key, and the next saves it to a file only you can read):
 
 <!-- install-case: readme-install-32 mode=cli -->
-<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:8f7cf152182e9bb02b2de257f5788e6f8e78bfc69decbbaa00f50360662cde02 case=readme-install-32 -->
+<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:d3cdd7bf7d715a6d55d3db2caca3d1b177cc3209c71cd6621ee58cee36064291 case=readme-install-32 -->
 <!-- BEGIN GENERATED: install-pins-8 -->
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo
 (umask 077; mkdir -p "$HOME/.config/unifi-fabric"; printf '%s\n' "$UNIFI_API_KEY" > "$HOME/.config/unifi-fabric/api-key"); unset UNIFI_API_KEY
-codex mcp add unifi-fabric --env UNIFI_API_KEY_FILE="$HOME/.config/unifi-fabric/api-key" -- uvx --from unifi-fabric-mcp-server==0.7.3 unifi-fabric-mcp
+codex mcp add unifi-fabric --env UNIFI_API_KEY_FILE="$HOME/.config/unifi-fabric/api-key" -- uvx --from unifi-fabric-mcp-server==0.7.4 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
@@ -230,11 +230,11 @@ Export the key before starting `agy` — that keeps it out of config files
 (Antigravity does not expand `${VAR}` in `env` values):
 
 <!-- install-case: readme-install-33 mode=antigravity -->
-<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:8f7cf152182e9bb02b2de257f5788e6f8e78bfc69decbbaa00f50360662cde02 case=readme-install-33 -->
+<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:d3cdd7bf7d715a6d55d3db2caca3d1b177cc3209c71cd6621ee58cee36064291 case=readme-install-33 -->
 <!-- BEGIN GENERATED: install-pins-9 -->
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
-agy mcp add unifi-fabric -- uvx --from unifi-fabric-mcp-server==0.7.3 unifi-fabric-mcp
+agy mcp add unifi-fabric -- uvx --from unifi-fabric-mcp-server==0.7.4 unifi-fabric-mcp
 agy
 ```
 <!-- END GENERATED -->
@@ -243,12 +243,12 @@ When Antigravity is started from the Dock (Antigravity 2.0 and the IDE), it cann
 see exported variables. Save the key to a file only you can read and register its path:
 
 <!-- install-case: readme-install-34 mode=antigravity -->
-<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:8f7cf152182e9bb02b2de257f5788e6f8e78bfc69decbbaa00f50360662cde02 case=readme-install-34 -->
+<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:d3cdd7bf7d715a6d55d3db2caca3d1b177cc3209c71cd6621ee58cee36064291 case=readme-install-34 -->
 <!-- BEGIN GENERATED: install-pins-10 -->
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo
 (umask 077; mkdir -p "$HOME/.config/unifi-fabric"; printf '%s\n' "$UNIFI_API_KEY" > "$HOME/.config/unifi-fabric/api-key"); unset UNIFI_API_KEY
-agy mcp add --env UNIFI_API_KEY_FILE="$HOME/.config/unifi-fabric/api-key" unifi-fabric -- uvx --from unifi-fabric-mcp-server==0.7.3 unifi-fabric-mcp
+agy mcp add --env UNIFI_API_KEY_FILE="$HOME/.config/unifi-fabric/api-key" unifi-fabric -- uvx --from unifi-fabric-mcp-server==0.7.4 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
@@ -261,7 +261,7 @@ Install this repository as a Gemini CLI extension; it prompts for your API key
 (stored in the system keychain) and your write-policy choice:
 
 <!-- install-case: readme-install-35 mode=non-executable reason=client-interaction-or-deployment-step-requires-user-setup -->
-<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:8f7cf152182e9bb02b2de257f5788e6f8e78bfc69decbbaa00f50360662cde02 case=readme-install-35 -->
+<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:d3cdd7bf7d715a6d55d3db2caca3d1b177cc3209c71cd6621ee58cee36064291 case=readme-install-35 -->
 ```bash
 gemini extensions install https://github.com/swkstudios/unifi-fabric-mcp-server
 ```
@@ -275,7 +275,7 @@ Use the install button above, or add this to `.vscode/mcp.json` in your workspac
 (VS Code prompts for the key on first start):
 
 <!-- install-case: readme-install-36 mode=non-executable reason=client-interaction-or-deployment-step-requires-user-setup -->
-<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:8f7cf152182e9bb02b2de257f5788e6f8e78bfc69decbbaa00f50360662cde02 case=readme-install-36 -->
+<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:d3cdd7bf7d715a6d55d3db2caca3d1b177cc3209c71cd6621ee58cee36064291 case=readme-install-36 -->
 <!-- BEGIN GENERATED: install-pins-11 -->
 ```json
 {
@@ -285,7 +285,7 @@ Use the install button above, or add this to `.vscode/mcp.json` in your workspac
   "servers": {
     "unifi-fabric": {
       "command": "uvx",
-      "args": ["--from", "unifi-fabric-mcp-server==0.7.3", "unifi-fabric-mcp"],
+      "args": ["--from", "unifi-fabric-mcp-server==0.7.4", "unifi-fabric-mcp"],
       "env": { "UNIFI_API_KEY": "${input:unifi_api_key}" }
     }
   }
@@ -302,14 +302,14 @@ Use the install button above, or merge this into `~/.cursor/mcp.json` and replac
 the key placeholder:
 
 <!-- install-case: readme-install-37 mode=desktop -->
-<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:8f7cf152182e9bb02b2de257f5788e6f8e78bfc69decbbaa00f50360662cde02 case=readme-install-37 -->
+<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:d3cdd7bf7d715a6d55d3db2caca3d1b177cc3209c71cd6621ee58cee36064291 case=readme-install-37 -->
 <!-- BEGIN GENERATED: install-pins-12 -->
 ```json
 {
   "mcpServers": {
     "unifi-fabric": {
       "command": "uvx",
-      "args": ["--from", "unifi-fabric-mcp-server==0.7.3", "unifi-fabric-mcp"],
+      "args": ["--from", "unifi-fabric-mcp-server==0.7.4", "unifi-fabric-mcp"],
       "env": { "UNIFI_API_KEY": "your-api-key-here" }
     }
   }
@@ -346,25 +346,25 @@ your network.
 Run the server locally over stdio (Python 3.12+, or let uv fetch one):
 
 <!-- install-case: readme-install-38 mode=uvx -->
-<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:8f7cf152182e9bb02b2de257f5788e6f8e78bfc69decbbaa00f50360662cde02 case=readme-install-38 -->
+<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:d3cdd7bf7d715a6d55d3db2caca3d1b177cc3209c71cd6621ee58cee36064291 case=readme-install-38 -->
 <!-- BEGIN GENERATED: install-pins-13 -->
 ```bash
 export UNIFI_API_KEY="your-api-key-here"
-uvx --from unifi-fabric-mcp-server==0.7.3 unifi-fabric-mcp
+uvx --from unifi-fabric-mcp-server==0.7.4 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
 Or register it with the standard MCP configuration your client reads:
 
 <!-- install-case: readme-install-39 mode=desktop -->
-<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:8f7cf152182e9bb02b2de257f5788e6f8e78bfc69decbbaa00f50360662cde02 case=readme-install-39 -->
+<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:d3cdd7bf7d715a6d55d3db2caca3d1b177cc3209c71cd6621ee58cee36064291 case=readme-install-39 -->
 <!-- BEGIN GENERATED: install-pins-14 -->
 ```json
 {
   "mcpServers": {
     "unifi-fabric": {
       "command": "uvx",
-      "args": ["--from", "unifi-fabric-mcp-server==0.7.3", "unifi-fabric-mcp"],
+      "args": ["--from", "unifi-fabric-mcp-server==0.7.4", "unifi-fabric-mcp"],
       "env": { "UNIFI_API_KEY": "your-api-key-here" }
     }
   }
@@ -373,10 +373,10 @@ Or register it with the standard MCP configuration your client reads:
 <!-- END GENERATED -->
 
 <!-- BEGIN GENERATED: install-pins-15 -->
-Prefer a one-time install with `pipx install unifi-fabric-mcp-server==0.7.3`.
+Prefer a one-time install with `pipx install unifi-fabric-mcp-server==0.7.4`.
 <!-- END GENERATED -->
 <!-- BEGIN GENERATED: install-pins-16 -->
-Alternatively, install once with `uv tool install unifi-fabric-mcp-server==0.7.3`.
+Alternatively, install once with `uv tool install unifi-fabric-mcp-server==0.7.4`.
 <!-- END GENERATED -->
 Use `"command": "unifi-fabric-mcp"` with no `args`.
 
@@ -389,14 +389,14 @@ Run the server as a container that your MCP clients reach over HTTP with a beare
 token, so only clients holding the token can use your UniFi key:
 
 <!-- install-case: readme-install-40 mode=docker -->
-<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:8f7cf152182e9bb02b2de257f5788e6f8e78bfc69decbbaa00f50360662cde02 case=readme-install-40 -->
+<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:d3cdd7bf7d715a6d55d3db2caca3d1b177cc3209c71cd6621ee58cee36064291 case=readme-install-40 -->
 <!-- BEGIN GENERATED: install-pins-17 -->
 ```bash
 # Generate a random token once and keep it: the server checks it and your MCP client sends it.
 export MCP_BEARER_TOKEN="$(openssl rand -hex 32)"
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
 docker run -e UNIFI_API_KEY -e MCP_AUTH_MODE=bearer -e MCP_BEARER_TOKEN \
-  -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.3
+  -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.4
 ```
 <!-- END GENERATED -->
 
@@ -405,7 +405,7 @@ with no `=value` pass both from your shell, so neither is written into the comma
 Point your client at it with an HTTP entry (the token stays in your environment):
 
 <!-- install-case: readme-install-41 mode=non-executable reason=client-interaction-or-deployment-step-requires-user-setup -->
-<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:8f7cf152182e9bb02b2de257f5788e6f8e78bfc69decbbaa00f50360662cde02 case=readme-install-41 -->
+<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:d3cdd7bf7d715a6d55d3db2caca3d1b177cc3209c71cd6621ee58cee36064291 case=readme-install-41 -->
 ```json
 {
   "mcpServers": {
@@ -499,7 +499,7 @@ Full results, failures and untested tools are in
 | `UNIFI_WRITE_POLICY=deny` | Read-only: write tools are hidden and refused. |
 
 <!-- install-case: readme-install-42 mode=non-executable reason=client-interaction-or-deployment-step-requires-user-setup -->
-<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:8f7cf152182e9bb02b2de257f5788e6f8e78bfc69decbbaa00f50360662cde02 case=readme-install-42 -->
+<!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:d3cdd7bf7d715a6d55d3db2caca3d1b177cc3209c71cd6621ee58cee36064291 case=readme-install-42 -->
 ```bash
 # example: run read-only
 export UNIFI_WRITE_POLICY=deny

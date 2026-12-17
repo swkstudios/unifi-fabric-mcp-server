@@ -148,7 +148,10 @@ ALLOWED_ASN_RANGES = (
 
 def is_asn_key(key):
     """True for an autonomous-system-number key name in any of its spellings."""
-    return "asn" in re.sub(r"[^a-z0-9]", "", key.lower())
+    if not isinstance(key, str):
+        return False
+    low = key.lower()
+    return "asn" in re.sub(r"[^a-z0-9]", "", low) or low in {"remote_as", "local_as", "peer_as"}
 
 
 def asn_allowed(value):
@@ -915,6 +918,15 @@ OBJECT_ID_PRIVATE_DIRS = (
     "tests/conformance/",
     "scripts/private_api/",
 )
+# So are the source repository's private-only directories: the "dir/" entries of
+# .github/private-only-paths.txt, a file the public tree does not ship.
+_PRIVATE_ONLY_PATHS = REPO_ROOT / ".github" / "private-only-paths.txt"
+if _PRIVATE_ONLY_PATHS.is_file():
+    OBJECT_ID_PRIVATE_DIRS += tuple(
+        entry
+        for line in _PRIVATE_ONLY_PATHS.read_text(encoding="utf-8").splitlines()
+        if (entry := line.split("#", 1)[0].strip()).endswith("/")
+    )
 
 
 def object_id_is_synthetic(value):

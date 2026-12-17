@@ -3,7 +3,7 @@
 ## Family sizes
 
 **Catalog size.** With every family registered, full mode advertises 821 tools and its
-`tools/list` response is roughly 1485 KB of JSON; default discovery mode advertises five meta-tools. In full mode every tool carries its full description
+`tools/list` response is roughly 1486 KB of JSON; default discovery mode advertises five meta-tools. In full mode every tool carries its full description
 and parameter docs; the 42 pinned-spec request bodies add their top-level fields and a
 compact outline of the nested ones (71,833 bytes of compact JSON in all). A client that loads
 the whole catalog into a model's context pays that cost on every session. Trimming to the families you use shrinks it
@@ -11,7 +11,7 @@ proportionally. The measurements below use the UTF-8 JSON-RPC response to `tools
 
 | `UNIFI_FAMILY_ALLOW` | Tools | `tools/list` size |
 |---|---|---|
-| unset (all families) | 821 | ~1485 KB |
+| unset (all families) | 821 | ~1486 KB |
 | `network,firewall,site_manager` | 411 | ~731 KB |
 | `protect` | 234 | ~409 KB |
 | `network,firewall` | 392 | ~688 KB |
@@ -28,5 +28,5 @@ responses are loaded on demand; domain results are never truncated to meet a siz
 
 | `UNIFI_TOOL_MODE` | Advertised tools | Domain tools available | `tools/list` bytes | Size (1 KB = 1000 bytes) |
 |---|---:|---:|---:|---:|
-| `full` | 821 | 821 | 1485372 | ~1485 KB |
+| `full` | 821 | 821 | 1485622 | ~1486 KB |
 | `discovery` (default) | 5 | 821 | 6530 | ~7 KB |

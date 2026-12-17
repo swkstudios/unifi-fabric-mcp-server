@@ -143,13 +143,13 @@ DYNAMIC = {
         _expression("refusal.pattern"),
     ): "same exhaustive REFUSALS registry; both dispatch paths are exercised",
     (
-        "client.py",
+        "_stagel.py",
         "_stage_l_route_template",
         "fullmatch",
         _expression('row["path_regex"]'),
     ): "Validated Stage L policy patterns are bounded and contain no nested repeats",
     (
-        "client.py",
+        "_stagel.py",
         "match_stagel_known_upstream",
         "fullmatch",
         _expression('row["path_regex"]'),

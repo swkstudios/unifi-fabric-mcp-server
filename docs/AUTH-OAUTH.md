@@ -111,7 +111,7 @@ export MCP_OAUTH_REQUIRED_SCOPES="fabric:read"
 ```yaml
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.3
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.4
     environment:
       UNIFI_API_KEY: "your-api-key"
       FASTMCP_TRANSPORT: streamable-http
@@ -139,7 +139,7 @@ The matrix labels `oauth + https` as the recommended public posture. Add the
 ```yaml
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.3
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.4
     environment:
       UNIFI_API_KEY: "your-api-key"
       FASTMCP_TRANSPORT: streamable-http
@@ -175,7 +175,7 @@ For the highest-assurance posture, combine OAuth JWT validation with mutual TLS:
 ```yaml
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.3
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.4
     environment:
       UNIFI_API_KEY: "your-api-key"
       FASTMCP_TRANSPORT: streamable-http

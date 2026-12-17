@@ -16,10 +16,11 @@ permissions:
 
 jobs:
   lint-public-language:
-    # Every scan step below is gated on the public repository, so in this repo the job
-    # only checked out and defined patterns. Skip it at job level here (no runner
-    # allocated); the public copy runs exactly as before.
-    if: github.repository == 'swkstudios/unifi-fabric-mcp-server'
+    # The tracked-file scan runs on every pull request in both repositories; the PR text,
+    # commit and issue scans run in the public repository only.
+    if: >-
+      github.event_name != 'pull_request' || github.event.repository.private == false ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,16 +32,56 @@ jobs:
       - name: Define forbidden patterns
         id: patterns
         run: |
-          # Public-only publication checks; private terms were stripped with their list.
-          cat > /tmp/forbidden.txt <<'PATTERNS'
+          # The private lists exist only where they are tracked (the public tree has neither):
+          # read each one that is present, then always add the generic patterns below.
+          : > /tmp/names.txt
+          if [ -f .github/forbidden-names.txt ]; then
+            sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' .github/forbidden-names.txt > /tmp/names.txt
+          fi
+          : > /tmp/forbidden.txt
+          if [ -f .github/public-language-patterns.txt ]; then
+            sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' .github/public-language-patterns.txt > /tmp/forbidden.txt
+          fi
+          cat >> /tmp/forbidden.txt <<'PATTERNS'
           (^|[^a-z0-9])S[0-9]{2,}([^a-z0-9]|$)
           CLAUDE\.md
           192\.168\.[0-9]+\.[0-9]+
           10\.[0-9]+\.[0-9]+\.[0-9]+
           100\.[0-9]+\.[0-9]+\.[0-9]+
           PATTERNS
-          REGEX=$(paste -sd'|' /tmp/forbidden.txt)
+          REGEX=$(cat /tmp/names.txt /tmp/forbidden.txt | sed -e 's/^[[:space:]]*//' -e '/^$/d' | paste -sd'|')
           echo "regex=${REGEX}" >> "$GITHUB_OUTPUT"
+
+      - name: Scan tracked files
+        # Every tracked file that ships: everything but docs/internal, the paths in
+        # .github/private-only-paths.txt and ci.yml (the public tree gets its own ci.yml).
+        # The internal-name list is the file battery; the language and generic patterns
+        # also match ordinary code (common words, documentation addresses), so they check
+        # the PR, commit and issue text below. Reports file and line, never the match.
+        if: github.event_name == 'pull_request'
+        run: |
+          if [ ! -s /tmp/names.txt ]; then
+            echo "No internal-name list in this tree; nothing to scan"
+            exit 0
+          fi
+          : > /tmp/skip.txt
+          if [ -f .github/private-only-paths.txt ]; then
+            sed -e 's/[[:space:]]*#.*$//' -e 's/[[:space:]]*$//' -e '/^$/d' .github/private-only-paths.txt > /tmp/skip.txt
+          fi
+          echo .github/workflows/ci.yml >> /tmp/skip.txt
+          excludes=()
+          while IFS= read -r entry; do
+            excludes+=(":(exclude,literal)${entry%/}")
+          done < /tmp/skip.txt
+          git ls-files -z -- . "${excludes[@]}" > /tmp/scan-files
+          hits=$(xargs -0 -r grep -EnIi -f /tmp/names.txt -- < /tmp/scan-files | cut -d: -f1,2 || true)
+          if [ -n "$hits" ]; then
+            while IFS=: read -r file line; do
+              echo "::error file=${file},line=${line}::internal name in a file that ships publicly"
+            done <<< "$hits"
+            exit 1
+          fi
+          echo "Tracked files clean"
 
       - name: Scan PR title
         if: github.event_name == 'pull_request' && github.repository == 'swkstudios/unifi-fabric-mcp-server'

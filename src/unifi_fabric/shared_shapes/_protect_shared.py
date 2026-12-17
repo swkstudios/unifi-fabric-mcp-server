@@ -1,6 +1,6 @@
 """Names the protect family's ``protect`` shares with other families.
 
-Used by innerspace, protect. Moved verbatim by ``scripts/move_family.py`` from
+Used by innerspace, protect. Moved verbatim from
 ``families/protect/protect.py``, which import them back where they use them, so their own code and
 import paths stay.
 """

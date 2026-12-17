@@ -18,10 +18,12 @@ One command for editors and CI. It runs each generator in order:
 Every generated README region, and the one generator that owns it, is listed in ``BLOCKS`` in
 scripts/doc_blocks.py. Text outside those blocks is free prose that no generator rewrites.
 
-``--check`` writes nothing and runs every generator in this one interpreter. The server
-registry is imported once and the hermetic tool capture is made once, where each generator run
-as its own command imported and captured again. The first generator that fails stops the run;
-it prints what is stale (with a diff where it can) and the run exits 1 naming the fix command.
+``--check`` writes nothing. The inventory is checked first and alone. The rest run side by side
+in lanes (``LANES``; a script not named there is in the default lane), one interpreter each, so
+the generators of a lane share one registry import and the hermetic tool capture is still made
+once. A lane stops at its first failing generator, which prints what is stale (with a diff where
+it can) and the fix command; the other lanes finish, each lane's output is printed in turn, and
+the run exits 1. A lane that does not report completion, crashed or killed, fails the run.
 Running without ``--check`` regenerates everything, each generator in its own process (they
 write files the next one reads, so no in-process cache may outlive a write). A lint has no
 write mode and is skipped there.
@@ -39,7 +41,9 @@ import os
 import runpy
 import subprocess
 import sys
+import tempfile
 import time
+import tomllib
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -66,6 +70,17 @@ GENERATORS: tuple[str, ...] = (
     "scripts/gen_deferred_catalog.py",
     "scripts/gen_discovery_queries.py",
 )
+#: The checks that run beside the default lane, by lane name. Generators that share an import or
+#: the tool capture belong in one lane; anything not named runs in the default lane.
+LANES: dict[str, str] = {
+    "scripts/gen_tool_index.py": "tool-index",
+    "scripts/gen_tools_doc.py": "figures",
+    "scripts/gen_catalog_figures.py": "figures",
+    "scripts/gen_route_manifest.py": "capture",
+}
+DEFAULT_LANE = "default"
+#: Checked alone before any lane starts.
+FIRST = "scripts/gen_membership.py"
 #: The flag that makes a generator write instead of check, where it is not "no flag".
 WRITE_FLAGS: dict[str, str] = {
     "scripts/gen_tool_catalog.py": "--write",
@@ -105,6 +120,20 @@ REMEDIES: dict[str, str] = {
         "move, its --generate mode refreshes the steps only)"
     ),
 }
+
+
+#: A maintainer checkout may run more generators after the ones above. They are listed in the
+#: optional ``regen_docs_private.toml`` beside this script, which the published tree does not
+#: carry: ``generators`` (paths, in order), ``check_only`` (paths), and the ``write_flags``,
+#: ``remedies`` and ``lanes`` tables (path = text).
+EXTRA = Path(__file__).with_name("regen_docs_private.toml")
+if EXTRA.is_file():
+    _extra = tomllib.loads(EXTRA.read_text(encoding="utf-8"))
+    GENERATORS += tuple(_extra.get("generators", ()))
+    WRITE_FLAGS.update(_extra.get("write_flags", {}))
+    CHECK_ONLY |= frozenset(_extra.get("check_only", ()))
+    REMEDIES.update(_extra.get("remedies", {}))
+    LANES.update(_extra.get("lanes", {}))
 
 
 @contextlib.contextmanager
@@ -151,6 +180,68 @@ def run(script: str, *, check: bool) -> int:
     return subprocess.run(command, cwd=ROOT, check=False).returncode  # noqa: S603
 
 
+def lanes(scripts: list[str]) -> dict[str, list[str]]:
+    """``scripts`` grouped by lane, keeping their order within each."""
+    groups: dict[str, list[str]] = {}
+    for script in scripts:
+        groups.setdefault(LANES.get(script, DEFAULT_LANE), []).append(script)
+    return groups
+
+
+def _run_in_order(scripts: list[str], *, check: bool) -> bool:
+    """Run ``scripts`` one after another, stopping at the first failure; True if all passed."""
+    for script in scripts:
+        begin = time.monotonic()
+        code = run(script, check=check)
+        print(f"regen_docs: {script} {time.monotonic() - begin:.1f}s", file=sys.stderr, flush=True)
+        if code != 0:
+            then = (
+                f"failed; {REMEDIES[script]}"
+                if check and script in REMEDIES
+                else f"stale or broken generated files; fix: {FIX_COMMAND}"
+                if check
+                else "failed; fix what the messages above name, then run it again"
+            )
+            print(f"regen_docs: {script} {then}", file=sys.stderr)
+            return False
+    return True
+
+
+def _lane_done(count: int) -> str:
+    return f"regen_docs: lane complete ({count} generators)"
+
+
+def _check_in_lanes(groups: dict[str, list[str]]) -> bool:
+    """Check each lane in its own interpreter, all at once; True if every lane completed.
+
+    Output goes to a file per lane, so no lane waits on a full pipe, and is printed lane by
+    lane. A lane passes only if it exits 0 and says it ran every one of its scripts.
+    """
+    command = [sys.executable, str(ROOT / "scripts" / "regen_docs.py"), "--check", "--only"]
+    env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
+    with tempfile.TemporaryDirectory() as logs:
+        started = []
+        for name, scripts in groups.items():
+            log = Path(logs) / f"{name}.log"
+            with log.open("wb") as sink:
+                child = subprocess.Popen(  # noqa: S603 - this script, on its own list
+                    [*command, *scripts], cwd=ROOT, env=env, stdout=sink, stderr=subprocess.STDOUT
+                )
+            started.append((name, scripts, log, child))
+        passed = True
+        for name, scripts, log, child in started:
+            code = child.wait()
+            output = log.read_text(encoding="utf-8", errors="replace")
+            print(f"regen_docs: lane {name}\n{output}", end="", file=sys.stderr, flush=True)
+            if code != 0 or _lane_done(len(scripts)) not in output.splitlines():
+                print(
+                    f"regen_docs: lane {name} failed (exit {code}): {' '.join(scripts)}",
+                    file=sys.stderr,
+                )
+                passed = False
+    return passed
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -158,29 +249,33 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--check", action="store_true", help="write nothing; exit 1 if anything is stale"
     )
+    # How --check starts one of its lanes.
+    parser.add_argument("--only", nargs="+", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    started = time.monotonic()
-    ran = 0
-    for script in GENERATORS:
-        if script in CHECK_ONLY and not args.check:
-            continue
-        begin = time.monotonic()
-        code = run(script, check=args.check)
-        print(f"regen_docs: {script} {time.monotonic() - begin:.1f}s", file=sys.stderr, flush=True)
-        if code != 0:
-            then = (
-                f"failed; {REMEDIES[script]}"
-                if args.check and script in REMEDIES
-                else f"stale or broken generated files; fix: {FIX_COMMAND}"
-                if args.check
-                else "failed; fix what the messages above name, then run it again"
-            )
-            print(f"regen_docs: {script} {then}", file=sys.stderr)
+    if args.only:
+        if not args.check:
+            parser.error("--only is for --check")
+        if not _run_in_order(args.only, check=True):
             return 1
-        ran += 1
+        print(_lane_done(len(args.only)), file=sys.stderr)
+        return 0
+    started = time.monotonic()
+    scripts = [script for script in GENERATORS if args.check or script not in CHECK_ONLY]
+    if args.check:
+        first = [script for script in scripts if script == FIRST]
+        rest = [script for script in scripts if script != FIRST]
+        passed = _run_in_order(first, check=True)
+        if passed:
+            groups = lanes(rest)
+            passed = _check_in_lanes(groups) if len(groups) > 1 else _run_in_order(rest, check=True)
+    else:
+        passed = _run_in_order(scripts, check=False)
+    if not passed:
+        return 1
     done = "generated files are current" if args.check else "everything regenerated"
     print(
-        f"regen_docs: {done} ({ran} generators, {time.monotonic() - started:.1f}s)", file=sys.stderr
+        f"regen_docs: {done} ({len(scripts)} generators, {time.monotonic() - started:.1f}s)",
+        file=sys.stderr,
     )
     return 0
 

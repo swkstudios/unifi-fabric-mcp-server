@@ -21,10 +21,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_allowlist_contains_only_the_approved_entries():
     entries = json.loads((ROOT / ALLOWLIST).read_text())
     # The release approval await (a source-repository workflow) raises GitHub's 360-minute
-    # job default; its entry exists exactly while that workflow does.
+    # job default; its one entry names that workflow and is skipped where it is absent.
     conditional = {e["path"] for e in entries if e["class"] == "platform-default-raised"}
-    assert len(conditional) <= 1
-    assert all((ROOT / path).is_file() for path in conditional)
+    assert conditional <= {AWAIT_PATH}
     assert {entry["path"] for entry in entries} == {
         "Dockerfile",
         "docs/TLS.md",

@@ -96,6 +96,21 @@ PRELOAD_NONE: Final = "none"
 #: The FastMCP local-provider key of an unversioned tool.
 _KEY: Final = "tool:{name}@"
 
+
+def _store_component(provider: Any, component: Any) -> None:
+    """Put ``component`` in the provider's maps, as FastMCP's own ``_add_component`` does.
+
+    FastMCP 4.2 also indexes components by identity (``_by_identity``), and its name lookups
+    read that index, so a write to ``_components`` alone leaves the component unfindable
+    ("Unknown tool"). Older FastMCP has no index: only ``_components`` is written there.
+    """
+    provider._components[component.key] = component  # noqa: SLF001
+    by_identity = getattr(provider, "_by_identity", None)
+    if by_identity is not None:
+        identity = provider._get_component_identity(component)  # noqa: SLF001
+        by_identity.setdefault(identity, {})[component.key] = component
+
+
 #: The per-tool install passes, in the server's order (names for the test that pins it).
 PASS_ORDER: Final = (
     "install_resolution_state",
@@ -489,7 +504,8 @@ class Controller:
 
     def register_stubs(self) -> int:
         """Add one stub per snapshot tool to the live provider, in snapshot order."""
-        components = self.app._local_provider._components  # noqa: SLF001 - the catalog
+        provider = self.app._local_provider  # noqa: SLF001 - the catalog
+        components = provider._components  # noqa: SLF001
         for name in self.order:
             stub = stub_from_record(self.records[name])
             if stub.key in components:
@@ -497,7 +513,7 @@ class Controller:
             self._stubs[name] = stub
             # Direct insertion, as FastMCP's _add_component does after its checks: an
             # unversioned name that is new to the map needs neither.
-            components[stub.key] = stub
+            _store_component(provider, stub)
         return len(self._stubs)
 
     def owns(self, tool: DeferredTool) -> bool:
@@ -707,13 +723,14 @@ class Controller:
         step = self.steps[index]
         if step.state != "loaded":
             raise DeferredLoadError(step.family, step.entry.ref)
-        components = self.app._local_provider._components  # noqa: SLF001 - in-place swap
+        provider = self.app._local_provider  # noqa: SLF001 - in-place swap
+        components = provider._components  # noqa: SLF001
         swapped = 0
         for name, tool in step.staged.items():
             key = _KEY.format(name=name)
             current = components.get(key)
             if isinstance(current, DeferredTool) and current.deferred_step == index:
-                components[key] = tool
+                _store_component(provider, tool)
                 swapped += 1
         return swapped
 

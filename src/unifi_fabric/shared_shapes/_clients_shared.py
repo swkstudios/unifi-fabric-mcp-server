@@ -1,6 +1,6 @@
 """Names the clients family's ``clients`` shares with other families.
 
-Used by clients, statistics. Moved verbatim by ``scripts/move_family.py`` from
+Used by clients, statistics. Moved verbatim from
 ``families/clients/clients.py``, which import them back where they use them, so their own code and
 import paths stay.
 """

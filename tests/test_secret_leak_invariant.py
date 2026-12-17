@@ -433,50 +433,29 @@ async def test_secret_error_batch_resets_captured_records_and_server_state(
 
 
 def test_secret_error_items_partition_every_tool_mode_once():
-    """Both surfaces partition the complete tool/mode product into bounded items."""
-    code = """
-import json
-import pytest
+    """Both surfaces partition the complete tool/mode product into bounded items.
 
-class Partition:
-    def pytest_collection_finish(self, session):
-        rows = []
-        for item in session.items:
-            params = item.callspec.params
-            batch = params["name"]
-            rows.append({"nodeid": item.nodeid, "surface": item.path.name,
-                         "tools": list(batch.names), "mode": params["mode"]})
-        print("SECRET_PARTITION_JSON=" + json.dumps(rows))
+    Expands each surface's own ``lazy_parametrize`` mark, the rows collection builds its
+    items from, so no second interpreter has to collect the suite.
+    """
+    from tests import test_discovery_properties as discovery
 
-raise SystemExit(pytest.main([
-    "--collect-only", "-q", "-n", "0", "-o", "addopts=",
-    "tests/test_secret_leak_invariant.py::test_no_secret_in_any_tool_error",
-    "tests/test_discovery_properties.py::test_secret_leak_invariant__no_secret_in_any_tool_error",
-], plugins=[Partition()]))
-"""
-    collected = subprocess.run(  # noqa: S603 - fixed interpreter and local collection plugin
-        [sys.executable, "-c", code],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    reports = [
-        line.removeprefix("SECRET_PARTITION_JSON=")
-        for line in collected.stdout.splitlines()
-        if line.startswith("SECRET_PARTITION_JSON=")
-    ]
-    assert len(reports) == 1, collected.stdout + collected.stderr
-    rows = json.loads(reports[0])
-    assert all(1 <= len(row["tools"]) <= _SECRET_ERROR_BATCH for row in rows)
-    assert len({row["nodeid"] for row in rows}) == len(rows)
-    surfaces = {"test_secret_leak_invariant.py", "test_discovery_properties.py"}
-    assert {row["surface"] for row in rows} == surfaces
-    actual = [(row["surface"], row["mode"], name) for row in rows for name in row["tools"]]
-    expected = [
-        (surface, mode, name) for surface in surfaces for mode in _MODES for name in sorted(TOOLS)
-    ]
-    assert sorted(actual) == sorted(expected)
-    assert len(rows) < len(expected)
+    surfaces = {
+        "full": test_no_secret_in_any_tool_error,
+        "discovery": discovery.test_secret_leak_invariant__no_secret_in_any_tool_error,
+    }
+    expected = sorted((mode, name) for mode in _MODES for name in TOOLS)
+    for surface, test in surfaces.items():
+        (mark,) = [m for m in test.pytestmark if m.name == "lazy_parametrize"]
+        argnames, rows = mark.args
+        assert argnames == ["mode", "name"], surface
+        items = rows()
+        assert all(1 <= len(batch.names) <= _SECRET_ERROR_BATCH for _, batch in items), surface
+        ids = mark.kwargs["ids"].thunk()
+        assert len(set(ids)) == len(items), surface
+        actual = sorted((mode, name) for mode, batch in items for name in batch.names)
+        assert actual == expected, surface
+        assert len(items) < len(expected), surface
 
 
 @pytest.mark.parametrize(("name", "mode"), [("adopt_device", "http_403")])
@@ -1680,15 +1659,8 @@ def test_linear_scrubber_still_masks_the_whole_embedded_token():
     assert not contains_secret("A" * 100_000, [key])
 
 
-@pytest.mark.parametrize("length", range(1, 65))
-async def test_complete_escape_chain_matrix_all_error_sinks(
-    monkeypatch, tmp_path, secret_env, captured_logs, length
-):
-    """Every configured-secret form crosses error, body, header and log sinks.
-
-    Each configured secret is an independent batch. This retains every combination
-    while avoiding four xdist workers holding five escape-dense bodies at once.
-    """
+def _chain_echoes(secret: str, length: int) -> list[str]:
+    """Every form of ``secret`` behind every escape chain of ``length``."""
     from unifi_fabric.secret_scrub import secret_forms
 
     prefixes = (
@@ -1713,8 +1685,34 @@ async def test_complete_escape_chain_matrix_all_error_sinks(
         "&bsol;" + "u005c" * length + "n",
         "%26%23x25%3b" + "25" * length + "20",
     )
+    return [prefix + form for form in secret_forms(secret) for prefix in prefixes]
+
+
+@pytest.mark.parametrize("length", range(1, 65))
+def test_complete_escape_chain_matrix(length):
+    """The scrubber masks every configured-secret form behind every chain, at every length."""
+    for secret in CONFIGURED:
+        body = " ".join(_chain_echoes(secret, length))
+        assert not leaks(scrub(body, CONFIGURED))
+
+
+# Only the scrubber's decoding depends on the chain length: each sink hands its text to
+# the same scrubber, so the sinks are driven at the shortest and longest chains and on
+# both sides of its decoding depth (8).
+_SINK_CHAIN_LENGTHS = (1, 8, 9, 64)
+
+
+@pytest.mark.parametrize("length", _SINK_CHAIN_LENGTHS)
+async def test_escape_chain_all_error_sinks(
+    monkeypatch, tmp_path, secret_env, captured_logs, length
+):
+    """Every configured-secret form crosses error, body, header and log sinks.
+
+    Each configured secret is an independent batch. This retains every combination
+    while avoiding four xdist workers holding five escape-dense bodies at once.
+    """
     for batch, secret in enumerate(CONFIGURED):
-        echoes = [prefix + form for form in secret_forms(secret) for prefix in prefixes]
+        echoes = _chain_echoes(secret, length)
         body = " ".join(echoes)
         location = " ".join(echo for echo in echoes if echo.isascii())
         state = {"body": body, "location": location, "transport_error": False}
@@ -1748,7 +1746,6 @@ async def test_complete_escape_chain_matrix_all_error_sinks(
         )
         logging.getLogger("r17.chain").error("%s", body)
         _assert_clean("log chain matrix", "\n".join(captured_logs.lines))
-        assert not leaks(scrub(body, CONFIGURED))
         audit = tmp_path / f"chain-audit-{batch}.log"
         sink = AuditSink(path=str(audit), fmt="text", secrets=CONFIGURED)
         sink.record(method="POST", path="/synthetic", outcome="refused", status=401, reason=body)

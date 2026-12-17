@@ -11889,7 +11889,7 @@
     "openWorldHint": true,
     "api_class": "unofficial"
    },
-   "description": "Create a NAT rule (Network v2 route). Consequence: changes how the gateway\ntranslates traffic for the site.\n\nPOST /proxy/network/v2/api/site/{site}/nat with rule sent verbatim; the upstream\nbody is returned verbatim. The request body is free-form: no field list is\npublished, so copy the shape list_nat_rules returns. Never auto-retried.\n\nReturns the upstream body verbatim (a JSON object or array, as sent).\nUnder dry-run policy nothing is sent and the tool returns a dry-run preview: status\n\"dry_run\", dryRun, sent: false, message and preview (method, path, params, body).\n\nRequired arguments: host, site, rule.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "description": "Create a NAT rule (Network v2 route). Consequence: changes how the gateway\ntranslates traffic for the site.\n\nPOST /proxy/network/v2/api/site/{site}/nat with rule sent verbatim; the upstream\nbody is returned verbatim. The request body is free-form: no field list is\npublished, so copy the shape list_nat_rules returns. Never auto-retried.\n\nThe rule must include an integer rule_index (0 was verified). On Network 11.2.48\na NAT rule stored without one makes the list endpoint answer 500 until that rule\nis deleted, which also breaks list_nat_rules, update_nat_rule and delete_nat_rule.\n\nReturns the upstream body verbatim (a JSON object or array, as sent).\nUnder dry-run policy nothing is sent and the tool returns a dry-run preview: status\n\"dry_run\", dryRun, sent: false, message and preview (method, path, params, body).\n\nRequired arguments: host, site, rule.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,

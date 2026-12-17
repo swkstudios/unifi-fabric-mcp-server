@@ -119,15 +119,14 @@ def test_heavy_units_go_longest_first_with_name_tie_break():
 def test_the_committed_heavy_list_spreads_its_units_and_names_real_tests():
     weights = _sharding.heavy_weights()
     assert {
-        "tests/test_fastgate.py::test_fastgate_controls[clean-registry]",
-        "protocol-conformance",
+        "tests/test_secret_scrub_memory.py::test_one_megabyte_mixed_body_has_bounded_allocation",
         "catalog-contract",
     } <= set(weights)
     placed = part.assign(weights, weights, N)
     assert len(set(placed.values())) == N or len(weights) < N
     assert placed[max(weights, key=weights.get)] == 1  # the longest unit leads
     # The private tree names every unit. The public tree shares the heavy list but not the
-    # private-only tests the transform removes (test_fastgate.py, ...), so a unit whose test
+    # private-only tests the transform removes, so a unit whose test
     # is gone there is a stale entry, which costs balance only, never correctness.
     # joined at runtime: the public tree strips the transform, so a literal path would fail
     # the removed-file reference check there
@@ -1525,3 +1524,29 @@ def test_heavy_units_are_held_until_the_late_hook_places_them(suite, monkeypatch
     placed = {i: r["k"] for r in early for i in r["selected"]}
     assert len({placed[i] for i in held_ids if "test_alpha.py" in i}) == 1  # a group stays whole
     assert {r["full_sha256"] for r in early} == {part.ids_digest(collected(suite))}
+
+
+# ---------------------------------------------------------------------------
+# The scrub aggregate must prove passed slow cases, and diagnostics hide env digests.
+
+
+@pytest.mark.parametrize("outcome,expected", [("passed", 0), ("skipped", 1), ("xfailed", 1)])
+def test_split_floor_counts_passed(tmp_path, outcome, expected):
+    text = (ROOT / "scripts/shard_ci.sh").read_text()
+    assert "# BEGIN split passed proof" in text
+    code = text.split("# BEGIN split passed proof\n", 1)[1].split("# END split passed proof", 1)[0]
+    folder = tmp_path / "1"
+    folder.mkdir()
+    outcomes = {
+        f"tests/test_secret_scrub_child_breaks_split.py::test_case[{i}]": outcome for i in range(24)
+    }
+    (folder / "report.json").write_text(json.dumps({"outcomes": outcomes}))
+    run = subprocess.run(  # noqa: S603 - fixed repository test command
+        [sys.executable, "-c", code, str(tmp_path), "24"], capture_output=True, text=True
+    )
+    assert run.returncode == expected, run.stderr
+
+
+def test_no_env_value_digest_diagnostic():
+    text = (ROOT / "scripts/shard_ci.sh").read_text()
+    assert "digest(v)" not in text

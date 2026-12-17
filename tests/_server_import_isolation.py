@@ -109,5 +109,21 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> 
         ]
     for report in reports:
         item.ihook.pytest_runtest_logreport(report=report)
+    # The child ran this item, so the parent's runner never tore down after the one before it.
+    # Do that here, or the next item's setup finds collectors that are not in its chain.
+    teardown = pytest.CallInfo.from_call(
+        lambda: item.session._setupstate.teardown_exact(nextitem), when="teardown"
+    )
+    if teardown.excinfo is not None:
+        item.ihook.pytest_runtest_logreport(
+            report=TestReport(
+                item.nodeid,
+                item.location,
+                dict(item.keywords),
+                "failed",
+                str(teardown.excinfo.getrepr()),
+                "teardown",
+            )
+        )
     item.ihook.pytest_runtest_logfinish(nodeid=item.nodeid, location=item.location)
     return True

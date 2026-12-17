@@ -81,7 +81,7 @@ from .redaction import (
     mask_error_text,
     write_redaction_enabled,
 )
-from .refusal_audit import RefusedWriteAuditMiddleware, credential_values
+from .refusal_audit import RefusedWriteAuditMiddleware, call_credential_values
 from .registry import Registry
 from .secret_scrub import (
     configured_secrets,
@@ -767,7 +767,7 @@ class SecretScrubMiddleware(Middleware):
             if isinstance(tool, str) and isinstance(arguments, dict)
             else ()
         )
-        with secret_scope((*values, *credential_values(arguments))):
+        with secret_scope((*values, *call_credential_values(tool, arguments))):
             return await self._call_scrubbed(context, call_next)
 
     async def _call_scrubbed(

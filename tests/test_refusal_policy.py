@@ -41,6 +41,7 @@ from tests._tool_catalog import LazyCatalog, lazy_parametrize
 from tests._tool_classes import tool_batches
 from tests.spec_limits_gen import LOGICAL_PAGINATION_COUNT_ARGS, accept_value
 from unifi_fabric import refusals, server
+from unifi_fabric.families.protect import protect
 from unifi_fabric.generated_api_facts._spec_limits_table import SPEC_LIMITS
 
 PACKAGE = Path(server.__file__).resolve().parent
@@ -490,6 +491,7 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "lane.py:LaneMiddleware.on_call_tool": _LANE_HEADER,
     "lane.py:parse_lane": _LANE_HEADER,
     "pacing.py:validate_max_rpm": "start-up settings validation of UNIFI_CONNECTOR_MAX_RPM (1-100)",
+    "pacing.py:BucketLimits.validate": "construction-time check of a fixed process bucket cap (code, never user input)",
     "audit.py:_build_chain": _CHAIN_STARTUP,
     "audit_verify.py:_Parser.error": _VERIFY_CLI,
     "audit_verify.py:_anchor": _VERIFY_CLI,
@@ -821,43 +823,44 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "client.py:page_has_more": "upstream paging control of the wrong type",
     "client.py:object_records": "upstream records of the wrong shape",
     "client.py:UniFiClient.paginate": "upstream shape / paging protocol failure",
-    "client.py:_StageLSendBoundary.__init__": _STAGE_L_AUTHORITY,
-    "client.py:_StageLSendBoundary._bind": _STAGE_L_AUTHORITY,
-    "client.py:_StageLSendBoundary._reject_repeated_send": _STAGE_L_AUTHORITY,
-    "client.py:_StageLSendBoundary._response": _STAGE_L_AUTHORITY,
-    "client.py:_StageLSendBoundary.confirm_send": _STAGE_L_AUTHORITY,
-    "client.py:_StageLSendBoundary.enter": _STAGE_L_AUTHORITY,
-    "client.py:_StageLSendBoundary.record_response": _STAGE_L_AUTHORITY,
-    "client.py:_StageLJournal.apply": _STAGE_L_AUTHORITY,
-    "client.py:_StageLJournal.from_checkpoint": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_journal": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_journal_commitments": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_append_record": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_authority_records": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_durable_call": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_journal_io": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_logical_window": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_pending_response": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_pin_lock": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_record_event": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_response_fence": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_settle_response_fence": _STAGE_L_AUTHORITY,
-    "client.py:trip_stagel_event": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_atomic_write": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_file_identity": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_lock_identity": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_match_identity": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_private_file": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_remember": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_state": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_validate_progress": _STAGE_L_AUTHORITY,
-    "client.py:_stagel_write_lock": _STAGE_L_AUTHORITY,
-    "client.py:_try_stagel_send_slot": _STAGE_L_AUTHORITY,
-    "client.py:load_stagel_known_upstream_snapshot": _STAGE_L_AUTHORITY,
-    "client.py:load_stagel_known_upstream_snapshot.unique": _STAGE_L_AUTHORITY,
-    "client.py:provision_stagel_state": _STAGE_L_AUTHORITY,
-    "client.py:raise_if_stagel_stopped": _STAGE_L_AUTHORITY,
-    "client.py:read_stagel_stop": _STAGE_L_AUTHORITY,
+    "_stagel.py:_StageLSendBoundary.__init__": _STAGE_L_AUTHORITY,
+    "_stagel.py:_StageLSendBoundary._bind": _STAGE_L_AUTHORITY,
+    "_stagel.py:_StageLSendBoundary._reject_repeated_send": _STAGE_L_AUTHORITY,
+    "_stagel.py:_StageLSendBoundary._response": _STAGE_L_AUTHORITY,
+    "_stagel.py:_StageLSendBoundary.confirm_send": _STAGE_L_AUTHORITY,
+    "_stagel.py:_StageLSendBoundary.enter": _STAGE_L_AUTHORITY,
+    "_stagel.py:_StageLSendBoundary.record_response": _STAGE_L_AUTHORITY,
+    "_stagel.py:_StageLJournal.apply": _STAGE_L_AUTHORITY,
+    "_stagel.py:_StageLJournal.from_checkpoint": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_journal": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_journal_commitments": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_append_record": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_authority_records": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_durable_call": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_journal_io": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_logical_window": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_send_limit": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_pending_response": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_pin_lock": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_record_event": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_response_fence": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_settle_response_fence": _STAGE_L_AUTHORITY,
+    "_stagel.py:trip_stagel_event": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_atomic_write": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_file_identity": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_lock_identity": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_match_identity": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_private_file": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_remember": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_state": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_validate_progress": _STAGE_L_AUTHORITY,
+    "_stagel.py:_stagel_write_lock": _STAGE_L_AUTHORITY,
+    "_stagel.py:_try_stagel_send_slot": _STAGE_L_AUTHORITY,
+    "_stagel.py:load_stagel_known_upstream_snapshot": _STAGE_L_AUTHORITY,
+    "_stagel.py:load_stagel_known_upstream_snapshot.unique": _STAGE_L_AUTHORITY,
+    "_stagel.py:provision_stagel_state": _STAGE_L_AUTHORITY,
+    "_stagel.py:raise_if_stagel_stopped": _STAGE_L_AUTHORITY,
+    "_stagel.py:read_stagel_stop": _STAGE_L_AUTHORITY,
     "client.py:UniFiClient.paginate_offset": "upstream shape / paging protocol failure",
     "families/devices/_device_config.py:update_device_config": "transport failure on the guarded PUT before send",
     "client.py:UniFiClient.paginate_links": "upstream shape / paging protocol failure",
@@ -900,7 +903,7 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "client.py:UniFiClient._request.send_once.require_fresh_slot": "console admission changed before handoff",
     "client.py:UniFiClient._request.send_once": _STAGE_L_AUTHORITY,
     "client.py:UniFiClient._request.send_once.admit_shared": _STAGE_L_AUTHORITY,
-    "client.py:_require_mutation_reconciliation": (
+    "_stagel.py:_require_mutation_reconciliation": (
         "console write outcome must be reconciled before guarded handoff"
     ),
     "client.py:UniFiClient._request.check_evidence": (
@@ -999,7 +1002,8 @@ def _raise_sites() -> dict[str, list[int]]:
     out: dict[str, list[int]] = {}
     for path in sorted(PACKAGE.rglob("*.py")):
         rel = path.relative_to(PACKAGE).as_posix()
-        if rel.startswith("_") and "/" not in rel and rel != "__init__.py":
+        # _stagel.py is runtime send code split out of client.py, so it stays inventoried.
+        if rel.startswith("_") and "/" not in rel and rel not in {"__init__.py", "_stagel.py"}:
             continue  # build-time audit / generated modules (no tool call reaches them)
         if rel in {"config.py", "entrypoint.py", "placement_snapshot_cli.py"}:
             continue  # configuration parsing and the CLI: not a tool call
@@ -1356,3 +1360,44 @@ def test_legacy_reset_compatibility_calls_have_no_refusal_entry(message):
     )
     assert guarded is not None
     assert "families/network/registrar.py:register_17.reset_switch_port" in guarded.sites
+
+
+# ---------------------------------------------------------------------------
+# C2: count bounds and multipart grammar retain the correct refusal policy.
+
+
+def test_poll_upper_bound_refusal_is_registered():
+    with pytest.raises(ValueError) as caught:
+        protect._validate_collector_controls(101, 0)
+    refusal = refusals.classify(str(caught.value))
+    assert refusal is not None
+    assert refusal.id == "collector-control-bounds"
+    assert refusal.category == refusals.RULED_KEEP
+    assert "1 to 100" in refusal.citation
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "filename must be a string without CR or LF",
+        "content_type must be a MIME type without CR or LF",
+    ],
+)
+def test_ringtone_header_grammar_has_its_own_selector_entry(message):
+    refusal = refusals.classify(message)
+    assert refusal is not None
+    assert refusal.id == "protect-assets-multipart-headers"
+    assert refusal.category == refusals.SELECTOR_SYNTAX
+    assert "families/protect/protect_users_assets.py:upload_ringtone" in refusal.sites
+
+
+@pytest.mark.parametrize(
+    ("message", "category"),
+    [
+        ("filename must be a string", refusals.JSON_VALIDITY),
+        ("content_type must be a string", refusals.JSON_VALIDITY),
+        ("content_type must be a MIME type", refusals.SPEC),
+    ],
+)
+def test_ordinary_json_and_spec_errors_keep_their_categories(message, category):
+    assert refusals.classify(message).category == category

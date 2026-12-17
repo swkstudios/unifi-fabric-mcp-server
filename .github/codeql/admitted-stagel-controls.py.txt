@@ -1,0 +1,15 @@
+def p36_console_identity_lookalike(console):
+    return hashlib.sha256(pacing.normalize_console_id(console).encode()).hexdigest()[:32]  # B5
+
+
+def p36_console_identity_lookalike_caller(password):
+    return p36_console_identity_lookalike(password)
+
+
+class P36ConsoleIdentityLookalike:
+    def _mutation_console_identity(self, console):
+        return hashlib.sha256(pacing.normalize_console_id(console).encode()).hexdigest()[:32]  # B6
+
+
+def p36_console_identity_lookalike_method_caller(password):
+    return P36ConsoleIdentityLookalike()._mutation_console_identity(password)

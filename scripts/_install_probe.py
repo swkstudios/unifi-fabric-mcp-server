@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import http.server
 import json
+import subprocess
 import threading
 
 LOOPBACK = "127.0.0.1"
@@ -57,3 +58,20 @@ def start_mock(
     server = http.server.ThreadingHTTPServer((bind, 0), mock_handler(accepted_key))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, f"http://{LOOPBACK}:{server.server_address[1]}"
+
+
+def rpc(proc: subprocess.Popen, message: dict) -> dict | None:
+    """Send one JSON-RPC line to a stdio server; return the reply with a matching id, if any."""
+    if proc.stdin is None or proc.stdout is None:
+        raise RuntimeError("server pipes are not open")
+    proc.stdin.write(json.dumps(message) + "\n")
+    proc.stdin.flush()
+    if "id" not in message:
+        return None
+    while True:
+        line = proc.stdout.readline()
+        if not line:
+            raise RuntimeError("server closed stdout")
+        reply = json.loads(line)
+        if reply.get("id") == message["id"]:
+            return reply

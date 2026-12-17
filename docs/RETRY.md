@@ -18,10 +18,12 @@ retry could apply a write, an action or a physical actuation twice; no write is 
 twice. The rule is set in one place (`UniFiClient.request`); no tool raises it (the camera
 control `GET` passes `max_retries=0`, the rule's own value for it). Retry a write yourself only once you know the first one did not take effect.
 
-Host discovery requests (`GET /v1/hosts`) share a separate process-wide Site Manager
-budget of 95 requests per 60 seconds. A 429 from host discovery starts back-off on that
-shared budget and increments its `throttled_429` count. Each console uses its own
-connector budget.
+Requests are paced in three rate-limit buckets, each with its own trailing 60 second window
+(see [Connector pacing](#connector-pacing)): every console on its own connector budget, every
+other `/v1/*` route (host discovery `GET /v1/hosts` included) on one process-wide budget of 9,000
+requests per minute (the 10,000 limit with headroom), and every `/ea/*` route on one
+process-wide budget of 80 requests per minute. A 429 starts back-off on the bucket that
+received it and increments that bucket's `throttled_429` count only.
 
 ## Rate Limit Handling (HTTP 429) for a read via GET
 
@@ -75,6 +77,8 @@ HTTP 408 is not retried. A 408 (or 502) on a write is reported as **outcome unkn
 
 The server keeps one send log per console id, shared by every tool call in the process, and sends to a console only while fewer than `UNIFI_CONNECTOR_MAX_RPM` (default 95, allowed 1 to 100) requests went out in the trailing 60 seconds. An admitted request holds its place in that budget until its headers leave, and is counted from that moment, so a wait for a concurrency slot or a connection cannot push more than the cap into one window. A request cancelled or failing before it leaves gives its place back and is not counted. The budget is per process: another server process that sends to the same console has its own, and the caps of processes that run together must add up to 95 or less. There is no burst credit. A write (POST, PUT, PATCH or DELETE that is not a read-POST) starts only when the count is at most 5 below that cap (90 of 95 by default) and the console had no 429 in the last 60 seconds; while a write waits, reads stop at that line, so the write takes the next open place. At a cap of 5 or less that line is 0: reads wait until the waiting write has started. A write is still sent once, never retried. A call that needs more sends than the cap allows therefore takes longer, in steps of up to 60 seconds, instead of being answered with 429s.
 
+The same limiter serves two process-wide buckets that have no console: every other `/v1/*` route shares one at 9,000 requests per minute, and every `/ea/*` route one at 80 per minute. A path is placed by its decoded form (percent-encoding is decoded up to 8 rounds and the query is ignored), so an encoded connector route can never draw on the 9,000 bucket; any other path is not paced. In those buckets the write line, the back-off drop and floor, its climb per minute and the read-retry line scale with the cap in the connector's proportions (5 %, 10 %, 60 %, 5 %, 90 % of the cap). Under a Stage L send state (`UNIFI_STAGEL_SEND_STATE`) only console sends enter the console send window and the harness's cap proofs; a send in the other buckets does not, but a 429 or an unmatched 5xx on one still latches the stop.
+
 Guarded writes validate before registering for writer priority and taking the process-wide
 mutation sequencer for their console. All connector mutations take the same sequencer, including
 action GETs classified on the merged request URL. The sequencer is released when the origin
@@ -114,7 +118,7 @@ error text). An interrupted header write has uncertain disposition and raises an
 `unifi-fabric/request-disposition` in `meta`. Response processing proceeds outside the mutation
 lock and the pre-handoff deadline.
 
-A 429 backs the console off: the cap drops to the trailing count minus 10 (never below 60) and climbs 5 per minute back to the configured cap. A read via `GET` that gets a 429 waits the `Retry-After` value exactly (longer only if the trailing count needs more time to fall below 90), then retries. It never re-sends before that time: when the `Retry-After` is longer than what is left of the 120 seconds a call may wait, it raises `RateLimitError` at once, without sleeping, and the error shows the header. With no `Retry-After` the wait is at least one 60 second window (and at most 64 seconds), because a 429 at a low own count means another sender filled the console; it is never re-sent at once. A connector read that keeps getting 429 with no `Retry-After` therefore makes 3 sends (the first and two retries, 120 seconds of waiting) before it raises. `/v1/sites` and the other Site Manager routes are not paced; host discovery (`/v1/hosts`) has its own budget (above).
+A 429 backs the console off: the cap drops to the trailing count minus 10 (never below 60) and climbs 5 per minute back to the configured cap. A read via `GET` that gets a 429 waits the `Retry-After` value exactly (longer only if the trailing count needs more time to fall below 90), then retries. It never re-sends before that time: when the `Retry-After` is longer than what is left of the 120 seconds a call may wait, it raises `RateLimitError` at once, without sleeping, and the error shows the header. With no `Retry-After` the wait is at least one 60 second window (and at most 64 seconds), because a 429 at a low own count means another sender filled the console; it is never re-sent at once. A connector read that keeps getting 429 with no `Retry-After` therefore makes 3 sends (the first and two retries, 120 seconds of waiting) before it raises. `/v1/sites`, host discovery (`/v1/hosts`) and the other Site Manager routes draw on the 9,000 per minute `/v1` bucket, and `/ea/*` routes on the 80 per minute bucket (above); neither follows the connector's retry rule.
 
 A caller may tag a call with `X-UF-Lane: <run-id>/<unit-id>`; the upstream request log line and the write audit record then carry `lane=<run-id>/<unit-id>` so live-test accounting can count writes per lane. The tag only labels: it changes no policy, credential or write gate. A malformed or repeated header refuses the call before any upstream request.
 

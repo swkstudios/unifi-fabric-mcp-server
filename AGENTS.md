@@ -201,8 +201,8 @@ check that is not required does not disable the merge button or auto-merge: do n
 merge until every check that ran is green. Run project checks on CI runners. Optional changed-file checks are listed in
 [Changed-file checks](#priority-and-workflow-rules):
 
-- `ruff check src/ tests/ scripts/ .github/scripts/ tools/` — linting (E, F, I, W, B, S, ANN, UP rules)
-- `ruff format --check src/ tests/ scripts/ .github/scripts/ tools/` — formatting
+- `ruff check src/ tests/ scripts/ .github/scripts/ tools/ .github/codeql/` — linting (E, F, I, W, B, S, ANN, UP rules)
+- `ruff format --check src/ tests/ scripts/ .github/scripts/ tools/ .github/codeql/` — formatting
 - "No runtime response redaction" grep step (in the `lint` job) — fails if a removed
   response-filtering helper reappears in `src/`, enforcing the pass-through invariant above
 

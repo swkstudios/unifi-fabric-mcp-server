@@ -1,32 +1,22 @@
 """The family handler index names the handler a registrar wrapper calls, not a helper.
 
-``scripts/move_family.py`` indexes each tool's handler: the family function named like the
+Each family's ``handlers.HANDLERS`` indexes each tool's handler: the family function named like the
 tool, else the first family function the wrapper itself calls (not one a function it
-defines calls), else the wrapper. Every family's committed index must equal the generator's.
+defines calls), else the wrapper. Every family's committed index must equal the one
+``tests/_family_scan.handler_index`` recomputes from its registrar.
 """
 
 from __future__ import annotations
 
 import importlib
 import importlib.util
-import sys
 from pathlib import Path
 
 import pytest
 
+from tests._family_scan import handler_index
+
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def _move_family():
-    alias = "_r073_p08_move_family"
-    if alias in sys.modules:
-        return sys.modules[alias]
-    spec = importlib.util.spec_from_file_location(alias, ROOT / "scripts" / "move_family.py")
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[alias] = module  # dataclasses resolve their module through sys.modules
-    spec.loader.exec_module(module)
-    return module
 
 
 _INDEX_REGISTRAR = """from __future__ import annotations
@@ -66,9 +56,7 @@ def register(mcp: Any, deps_fn: Any) -> None:
 
 
 def test_the_handler_index_names_the_tool_handler_not_a_helper_call():
-    mf = _move_family()
-    registrar = mf.FAMILIES / "site_manager" / "registrar.py"
-    index = mf._handler_index("site_manager", None, {registrar: _INDEX_REGISTRAR})
+    index = handler_index("site_manager", _INDEX_REGISTRAR)
     assert index == {
         # The family function named like the tool, even when a validator is called first
         # and the call sits in a nested closure.
@@ -88,11 +76,9 @@ FAMILY_INDEXES = (
 
 
 @pytest.mark.parametrize("family", FAMILY_INDEXES)
-def test_every_committed_handler_index_is_what_the_generator_writes(family):
-    # Also covers a family whose full move is still refused for hand work (network), which
-    # move_family.py --check never reaches.
+def test_every_committed_handler_index_is_what_the_registrar_calls(family):
     handlers = importlib.import_module(f"unifi_fabric.families.{family}.handlers")
-    assert _move_family()._handler_index(family, None, {}) == handlers.HANDLERS
+    assert handler_index(family) == handlers.HANDLERS
 
 
 def test_the_misindexed_tools_name_their_real_handlers():
