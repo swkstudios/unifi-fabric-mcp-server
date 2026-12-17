@@ -61,6 +61,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import functools
 import hashlib
 import json
 import re
@@ -602,13 +603,19 @@ def published_version(root: Path) -> str | None:
     return max(eligible, key=parse_version)
 
 
+@functools.lru_cache
+def _pin_renderer_source(script: str) -> tuple[Path, str]:
+    """The renderer beside ``script`` and its module name, resolved once per source path:
+    the renderer is looked up for every line it renders."""
+    path = Path(script).resolve().with_name("gen_catalog_figures.py")
+    return path, "gen_catalog_figures_pins_" + hashlib.sha256(str(path).encode()).hexdigest()
+
+
 def _pin_renderer():
     """scripts/gen_catalog_figures.py, loaded by path: it owns the install-pin patterns."""
-    import hashlib
     import importlib.util
 
-    path = Path(__file__).resolve().with_name("gen_catalog_figures.py")
-    name = "gen_catalog_figures_pins_" + hashlib.sha256(str(path).encode()).hexdigest()
+    path, name = _pin_renderer_source(__file__)
     if name not in sys.modules:
         spec = importlib.util.spec_from_file_location(name, path)
         if spec is None or spec.loader is None:

@@ -2,8 +2,8 @@
 """Generate and check the explicit family loader map, ``src/unifi_fabric/catalog/loaders.py``.
 
 The loader map is the one registration path of the server (public #42): every
-registration step, in registration order, which is the ``tools/list`` order
-(``scripts/codemod_move_wrappers.py``). It is committed, never derived at runtime.
+registration step, in registration order, which is the ``tools/list`` order.
+It is committed, never derived at runtime.
 
 ``--generate --server-ref REF`` wrote it once, from the ``register`` calls of
 ``src/unifi_fabric/server.py`` at the git ref ``REF`` (each step with its ``deps_fn``

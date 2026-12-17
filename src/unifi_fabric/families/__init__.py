@@ -59,7 +59,7 @@ _REGISTER_MODULES: tuple[str, ...] = tuple(dict.fromkeys(entry.key for entry in 
 
 #: The registration functions of a register module: ``register``, plus ``register_2``,
 #: ``register_3``, ... where a module registers several runs of wrappers moved from
-#: server.py in their original order (scripts/codemod_move_wrappers.py).
+#: server.py in their original order.
 _REGISTER_FUNCTION_RE = re.compile(r"register(?:_[0-9]+)?")
 
 #: The 13 user-facing families, sorted: the only names the family variables accept.

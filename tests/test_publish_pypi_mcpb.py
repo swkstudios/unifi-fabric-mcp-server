@@ -130,6 +130,7 @@ def test_bundle_supports_macos_and_windows():
 _MCPB_LOCK_FLOORS = {
     "zod": (4, 6, 6),  # GHSA-mrhx-c7xc-m3w5
     "tmp": (0, 2, 6),  # GHSA-ph9p-34f9-6g65, GHSA-52f5-9888-hmc6
+    "node-forge": (1, 4, 4),  # CVE-2026-140099
 }
 
 
@@ -166,6 +167,7 @@ def test_mcpb_toolchain_lock_has_no_known_vulnerable_versions():
 MCPB_ALERT_FLOORS = {
     "tmp": ((0, 2, 6), "alerts 2 (low) and 3 (high)"),
     "zod": ((4, 6, 6), "alert 4 (high)"),
+    "node-forge": ((1, 4, 4), "alert 35 (low)"),
 }
 
 

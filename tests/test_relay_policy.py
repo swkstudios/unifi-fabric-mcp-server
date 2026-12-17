@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import pytest
+from fastmcp import FastMCP
+
 from unifi_fabric import relay_policy, switches
 from unifi_fabric.families.carrier import carrier_fabric
-from unifi_fabric.families.connector import connector
+from unifi_fabric.families.connector import connector, registrar
 from unifi_fabric.families.mobility import mobility
 from unifi_fabric.families.protect import protect
 
@@ -27,3 +30,30 @@ def test_area_reasons_equal_each_family_own_text():
 def test_connector_reexports_the_same_objects():
     for name in relay_policy.__all__:
         assert getattr(connector, name) is getattr(relay_policy, name), name
+
+
+# ---------------------------------------------------------------------------
+# C3: write-relay path schemas describe all registered action GET routes.
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "fabric_connector_post",
+        "fabric_connector_put",
+        "fabric_connector_patch",
+        "fabric_connector_delete",
+    ],
+)
+async def test_write_relay_path_names_all_action_get_routes(name):
+    mcp = FastMCP("relay policy review")
+    registrar.register(mcp, lambda: None)
+    tool = await mcp.get_tool(name)
+    description = tool.parameters["properties"]["path"]["description"]
+    for route in [
+        "protect/api/cameras/{id}/enable-control",
+        "protect/api/cameras/{id}/disable-control",
+        "protect/api/edge-recording/{id}/prepare",
+        "protect/api/cases/{id}/export/prepare",
+    ]:
+        assert route in description

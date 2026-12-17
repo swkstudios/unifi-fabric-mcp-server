@@ -431,13 +431,10 @@ def test_contributor_changelog_instructions_name_the_fragment_process():
         for suffix in (".added.md", ".changed.md", ".fixed.md", ".security.md"):
             assert f"`{suffix}`" in text, (path, suffix)
     contrib = " ".join(_text(ROOT / "CONTRIBUTING.md").split())
-    # The public copy has no fold script and must not name it (the name is built so the
-    # public tree carries no reference to the removed file).
+    # The page ships publicly and the fold script does not, so the page never names it (the
+    # name is built so the public tree carries no reference to the removed file).
     fold = "_".join(("regenerate", "changelog"))
-    if (ROOT / "scripts" / f"{fold}.py").exists():
-        assert f"python3 scripts/{fold}.py" in contrib
-    else:
-        assert fold not in contrib
+    assert fold not in contrib
     assert "Do not edit `CHANGELOG.md`" in contrib
 
 

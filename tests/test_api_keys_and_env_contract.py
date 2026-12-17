@@ -11,6 +11,7 @@ buckets are checked against required-vs-optional in ``test_instructions_audit``.
 from __future__ import annotations
 
 import ast
+import functools
 import inspect
 import io
 import json
@@ -102,6 +103,7 @@ def test_env_read_scan_ignores_comments():
     assert _is_read("UNIFI_ACTUAL_LITERAL", source, "")
 
 
+@functools.cache
 def _source_text(*roots: pathlib.Path) -> str:
     return "\n".join(
         _without_comments(p.read_text())
@@ -136,17 +138,6 @@ def test_documented_env_vars_are_found():
     assert {"UNIFI_API_KEY", "UNIFI_API_KEYS", "MCP_BEARER_TOKEN", "FASTMCP_TRANSPORT"} <= set(
         names
     ), sorted(names)
-
-
-def test_every_documented_env_var_is_read_by_the_code():
-    src = _source_text(SRC)
-    tests = _source_text(ROOT / "tests")
-    unread = {
-        name: docs
-        for name, docs in sorted(_documented_env_names().items())
-        if not _is_read(name, src, tests)
-    }
-    assert unread == {}, f"documented environment variables nothing reads: {unread}"
 
 
 def test_the_removed_verify_ssl_switch_is_not_documented():

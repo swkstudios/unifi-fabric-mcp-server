@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 
+from scripts import check_spec_drift as check
 from unifi_fabric._spec_drift import (
     ROOT_INDEX_URL,
     SPEC_COVERAGE,
@@ -824,3 +825,13 @@ def test_archived_reappearance_refuses_baseline_update(tmp_path, capsys):
     )
     assert "reappeared" in capsys.readouterr().err
     assert baseline.read_bytes() == original
+
+
+# ---------------------------------------------------------------------------
+# P15 regression checks.
+
+
+def test_update_requires_source(monkeypatch):
+    monkeypatch.setattr(check, "load_snapshot_file", lambda _: object())
+    monkeypatch.setattr(check, "_emit", lambda _: 0)
+    assert check.main(["--update-baseline"]) == 2

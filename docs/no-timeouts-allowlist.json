@@ -24,6 +24,14 @@
     "added": "2026-11-03"
   },
   {
+    "path": ".github/workflows/public-release-await.yml",
+    "pattern": "timeout-minutes: 1380",
+    "class": "platform-default-raised",
+    "citation": "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes",
+    "verdict": "public-approval-await",
+    "added": "2026-11-11"
+  },
+  {
     "path": "src/unifi_fabric/client.py",
     "pattern": "GUARD_CAPACITY_SECONDS",
     "class": "console-pre-handoff-capacity",

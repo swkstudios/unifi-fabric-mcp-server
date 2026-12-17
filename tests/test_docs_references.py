@@ -391,12 +391,13 @@ def test_tool_name_rule(line, flagged):
 def test_every_documented_env_var_is_read_by_the_code():
     src = _source_text(SRC)
     tests = _source_text(ROOT / "tests")
+    read = functools.cache(lambda name: _is_read(name, src, tests))  # names repeat across files
     unread = sorted(
         f"{f.relative_to(ROOT)}: {name}"
         for f in FILES
         for text in [f.read_text(encoding="utf-8")]
         for name in set(_ENV_NAME.findall(text)) - migration_table_names(f, text)
-        if not _is_read(name, src, tests)
+        if not read(name)
     )
     assert unread == [], unread
 

@@ -3429,6 +3429,10 @@ POST /proxy/network/v2/api/site/{site}/nat with rule sent verbatim; the upstream
 body is returned verbatim. The request body is free-form: no field list is
 published, so copy the shape list_nat_rules returns. Never auto-retried.
 
+The rule must include an integer rule_index (0 was verified). On Network 11.2.48
+a NAT rule stored without one makes the list endpoint answer 500 until that rule
+is deleted, which also breaks list_nat_rules, update_nat_rule and delete_nat_rule.
+
 Returns the upstream body verbatim (a JSON object or array, as sent).
 Under dry-run policy nothing is sent and the tool returns a dry-run preview: status
 "dry_run", dryRun, sent: false, message and preview (method, path, params, body).

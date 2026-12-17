@@ -191,8 +191,8 @@ test rule is in [AGENTS.md](AGENTS.md), "Mandatory local test before push"); the
 suite runs in CI. Run these from the activated virtual environment (`source .venv/bin/activate`):
 
 ```bash
-ruff check src/ tests/ scripts/ .github/scripts/ tools/
-ruff format --check src/ tests/ scripts/ .github/scripts/ tools/
+ruff check src/ tests/ scripts/ .github/scripts/ tools/ .github/codeql/
+ruff format --check src/ tests/ scripts/ .github/scripts/ tools/ .github/codeql/
 mypy src/unifi_fabric --ignore-missing-imports
 pytest tests/test_<module>.py tests/test_cross_tool_invariants.py tests/test_secret_leak_invariant.py -n 4
 ```
@@ -365,7 +365,7 @@ specification instead.
    .venv/bin/python scripts/gen_tool_input_schemas.py --write
    .venv/bin/python -m pytest tests/test_<module>.py tests/test_api_sources.py tests/test_tool_schema_contract.py -n 4 -q
    ```
-6. Commit, then run the local gate before pushing: ruff on the files you changed and the tests that cover the change, by name. `PREPUSH_PYTHON=.venv/bin/python scripts/prepush.sh` runs CI's fast jobs for the commit when you want them; the full suite runs in CI.
+6. Commit, then run the local gate before pushing: ruff on the files you changed and the tests that cover the change, by name. PR CI runs the checks (the fast jobs and the full suite).
 
 ## Code style
 

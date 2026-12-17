@@ -225,6 +225,80 @@ def test_a_check_runs_in_this_interpreter_and_leaves_no_trace(
     assert (sys.argv, os.getcwd(), sys.path) == (argv, cwd, path)
 
 
+def _laned_stubs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bodies: dict[str, str]) -> Path:
+    """Stubs under real script names, one lane per LANES entry, with a copy of the runner that
+    the lane processes start."""
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "regen_docs.py").write_text((ROOT / "scripts" / "regen_docs.py").read_text())
+    for name, body in bodies.items():
+        (tmp_path / name).write_text(body)
+    monkeypatch.setattr(regen, "ROOT", tmp_path)
+    monkeypatch.setattr(regen, "GENERATORS", tuple(bodies))
+    return scripts / "calls.jsonl"
+
+
+_LANED = (
+    "scripts/gen_membership.py",
+    "scripts/gen_tools_doc.py",
+    "scripts/gen_tool_index.py",
+    "scripts/docs_claim_ledger.py",
+    "scripts/gen_route_manifest.py",
+)
+
+
+def test_the_lanes_hold_every_generator_exactly_once() -> None:
+    assert set(regen.LANES) <= set(regen.GENERATORS)
+    assert regen.FIRST == regen.GENERATORS[0] and regen.FIRST not in regen.LANES
+    rest = list(regen.GENERATORS[1:])
+    grouped = regen.lanes(rest)
+    assert len(grouped) > 1
+    assert sorted(script for group in grouped.values() for script in group) == sorted(rest)
+
+
+def test_a_laned_check_runs_every_script_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    log = _laned_stubs(tmp_path, monkeypatch, dict.fromkeys(_LANED, STUB.format(code=0)))
+    assert regen.main(["--check"]) == 0
+    calls = _calls(log)
+    assert calls[0] == ["gen_membership.py", "--check"]
+    assert sorted(calls) == sorted([Path(name).name, "--check"] for name in _LANED)
+    assert f"({len(_LANED)} generators" in capsys.readouterr().err
+
+
+def test_a_failure_in_another_lane_fails_with_its_remedy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bodies = dict.fromkeys(_LANED, STUB.format(code=0))
+    bodies["scripts/docs_claim_ledger.py"] = STUB.format(code=1)
+    bodies["scripts/gen_tool_index.py"] = STUB.format(code=1)
+    log = _laned_stubs(tmp_path, monkeypatch, bodies)
+    assert regen.main(["--check"]) == 1
+    err = capsys.readouterr().err
+    script = "scripts/docs_claim_ledger.py"
+    assert f"regen_docs: {script} failed; {regen.REMEDIES[script]}" in err
+    assert "scripts/gen_tool_index.py stale or broken generated files; fix: " in err
+    assert "generated files are current" not in err
+    # The other lanes still ran to the end.
+    assert len(_calls(log)) == len(_LANED)
+
+
+@pytest.mark.parametrize("code", [0, 9])
+def test_a_lane_that_dies_without_a_message_fails_the_run(
+    code: int,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Even a clean exit status does not pass a lane that never finished its list."""
+    bodies = dict.fromkeys(_LANED, STUB.format(code=0))
+    bodies["scripts/gen_route_manifest.py"] = f"import os\nos._exit({code})\n"
+    _laned_stubs(tmp_path, monkeypatch, bodies)
+    assert regen.main(["--check"]) == 1
+    assert f"regen_docs: lane capture failed (exit {code})" in capsys.readouterr().err
+
+
 def test_check_fails_with_a_diff_on_a_stale_block_and_the_command_fixes_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:

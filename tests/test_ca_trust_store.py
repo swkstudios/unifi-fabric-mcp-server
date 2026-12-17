@@ -38,8 +38,8 @@ def test_bundle_with_a_compromised_root_is_reported(monkeypatch):
         checker.COMPROMISED_ROOTS, hashlib.sha256(bad).hexdigest(), "AAA Certificate Services"
     )
     text = _pem(good) + _pem(bad)
-    assert checker.trusted_compromised_roots(text) == ["AAA Certificate Services"]
-    assert checker.trusted_compromised_roots(_pem(good)) == []
+    assert checker.compromised_root_names(text) == ["AAA Certificate Services"]
+    assert checker.compromised_root_names(_pem(good)) == []
 
 
 def test_cli_exit_codes(tmp_path):

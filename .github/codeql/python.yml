@@ -4,3 +4,8 @@ name: Sanitizer-aware Python code scanning
 disable-default-queries: true
 queries:
   - uses: ./.github/codeql/sanitizers/sanitizers.qls
+# Reviewed exclusions, the only ones the CodeQL guard admits: the test tree and the install
+# smoke write synthetic keys on purpose. src/ and every other script are scanned in full.
+paths-ignore:
+  - tests/**
+  - scripts/install_smoke.py

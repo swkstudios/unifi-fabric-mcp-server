@@ -3,6 +3,13 @@ name: Install examples
 on:
   pull_request:
     branches: [main]
+  workflow_call:
+    inputs:
+      via_ci:
+        description: Set by ci.yml (default true). A direct pull_request run skips on a private repository, where ci.yml runs this workflow.
+        type: boolean
+        required: false
+        default: true
   release:
     types: [published]
   workflow_dispatch:
@@ -22,6 +29,9 @@ concurrency:
 
 jobs:
   linux:
+    if: >-
+      github.event_name != 'pull_request' || github.event.repository.private == false ||
+      (github.event.pull_request.head.repo.full_name == github.repository && inputs.via_ci)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -177,7 +187,7 @@ jobs:
           rm -rf -- "${INSTALL_DIST:?}"
 
   release-rehearsal-windows:
-    if: github.event_name == 'workflow_dispatch' && inputs.release_rehearsal
+    if: github.event_name == 'workflow_dispatch' && inputs.release_rehearsal && github.event.repository.private == false
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

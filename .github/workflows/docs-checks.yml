@@ -3,6 +3,13 @@ name: Documentation checks
 on:
   pull_request:
     branches: [main]
+  workflow_call:
+    inputs:
+      via_ci:
+        description: Set by ci.yml (default true). A direct pull_request run skips on a private repository, where ci.yml runs this workflow.
+        type: boolean
+        required: false
+        default: true
   workflow_dispatch:
   schedule:
     - cron: "41 6 * * 1"
@@ -17,7 +24,9 @@ concurrency:
 
 jobs:
   docs-checks:
-    if: ${{ github.event_name != 'schedule' }}
+    if: >-
+      github.event_name != 'schedule' && (github.event_name != 'pull_request' || github.event.repository.private == false ||
+      (github.event.pull_request.head.repo.full_name == github.repository && inputs.via_ci))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

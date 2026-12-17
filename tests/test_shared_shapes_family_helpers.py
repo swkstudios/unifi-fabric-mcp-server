@@ -1,7 +1,7 @@
 """The common helper modules the family moves create in shared_shapes (public #42 step 5).
 
 A helper two or more families use goes to a shared_shapes/_<family>_shared.py module (the
-move tool, scripts/move_family.py). Each must import on its own, define what it holds, and keep
+family moves). Each must import on its own, define what it holds, and keep
 every function it defines under its own module name, so a family module that re-exports a name
 points at the one definition.
 """

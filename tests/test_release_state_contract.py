@@ -9,6 +9,7 @@ changes nothing, bad versions are refused, and release-identity.json agrees with
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import json
 import re
@@ -55,6 +56,15 @@ _IGNORE = shutil.ignore_patterns(
     "*.webm",
     "*.webp",
 )
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _memoised_pin_render():
+    """plan() renders the same lines of the same tree copy many times over. The renderer is a
+    pure function of (text, version), so each distinct input is rendered once per module."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(pr, "render_doc_pins", functools.lru_cache(maxsize=None)(pr.render_doc_pins))
+        yield
 
 
 def test_pristine_copy_excludes_runtime_artifacts(tmp_path: Path) -> None:
@@ -246,6 +256,104 @@ def test_publication_flips_pins_and_published_version_together(tree: Path) -> No
         for tag in images.findall(line)
     }
     assert tags == {NEXT}
+
+
+def _set_changelog_dated(tree: Path, version: str, *, dated: bool) -> None:
+    path = tree / "CHANGELOG.md"
+    heading = rf"^## \[{re.escape(version)}\](?: - \d{{4}}-\d{{2}}-\d{{2}})?\s*$"
+    replacement = f"## [{version}] - 2026-12-14" if dated else f"## [{version}]"
+    text, count = re.subn(heading, replacement, path.read_text(), count=1, flags=re.M)
+    assert count == 1, f"CHANGELOG.md has no [{version}] section"
+    path.write_text(text)
+
+
+def _enter_dated_release_state(tree: Path) -> str:
+    """Put ``tree`` into the dated-release state where published == recorded == current."""
+    record = pr.current_version(tree)
+    _set_changelog_dated(tree, record, dated=True)
+    pr.apply(tree, pr.plan(tree, record, published=True))
+    return record
+
+
+def test_dated_release_state_equal_published_and_recorded_succeeds(tree: Path) -> None:
+    """On a dated release commit, published-version.txt equals pyproject version and
+    CHANGELOG.md dates that version: prepare_release accepts the equal state cleanly."""
+    record = _enter_dated_release_state(tree)
+    recorded = (tree / pr.PUBLISHED_FILE).read_text().strip()
+    published = pr.published_version(tree)
+
+    assert published == recorded == record == CURRENT
+    assert pr.parse_version(published) == pr.parse_version(record)
+    assert _published_mode_pins(tree) == {record}
+    assert pr.plan(tree, record).changes == {}
+    assert pr.plan(tree, record, published=True).changes == {}
+    assert pr.main([record, "--root", str(tree), "--check"]) == 0
+    assert pr.main([record, "--published", "--root", str(tree), "--check"]) == 0
+
+
+def test_dated_release_state_inconsistent_states_fail(tree: Path) -> None:
+    """Inconsistent dated-release states fail prepare_release checks and planning."""
+    record = _enter_dated_release_state(tree)
+    changelog_path = tree / "CHANGELOG.md"
+    published_path = tree / pr.PUBLISHED_FILE
+    manifest_path = tree / "plugins" / "claude" / ".claude-plugin" / "plugin.json"
+
+    dated_changelog = changelog_path.read_text()
+    dated_published = published_path.read_text()
+    dated_manifest = manifest_path.read_text()
+
+    # 1. Recorded == current and pins flipped, but CHANGELOG.md section is undated.
+    _set_changelog_dated(tree, record, dated=False)
+    baseline = pr.published_version(tree)
+    assert baseline is not None
+    assert pr.parse_version(baseline) < pr.parse_version(record)
+    undated_plan = pr.plan(tree, record)
+    assert undated_plan.pinned_before == baseline
+    assert undated_plan.pinned_after == baseline
+    assert undated_plan.changes
+    assert pr.main([record, "--root", str(tree), "--check"]) == 1
+    changelog_path.write_text(dated_changelog)
+
+    # 2. Dated release, but an install pin is still stale at an older version.
+    stale_manifest = dated_manifest.replace(
+        f"unifi-fabric-mcp-server=={record}",
+        "unifi-fabric-mcp-server==0.0.1",
+        1,
+    )
+    assert stale_manifest != dated_manifest
+    manifest_path.write_text(stale_manifest)
+    assert "plugins/claude/.claude-plugin/plugin.json" in pr.plan(tree, record).changes
+    assert pr.main([record, "--root", str(tree), "--check"]) == 1
+    manifest_path.write_text(dated_manifest)
+
+    # 3. Published version is ahead of pyproject version (published > record).
+    ahead_changelog = dated_changelog.replace(
+        f"## [{record}] - 2026-12-14",
+        f"## [{NEXT}] - 2026-12-15\n\n## [{record}] - 2026-12-14",
+        1,
+    )
+    assert ahead_changelog != dated_changelog
+    changelog_path.write_text(ahead_changelog)
+    published_path.write_text(f"{NEXT}\n")
+    assert pr.published_version(tree) == NEXT
+    with pytest.raises(pr.PrepareError, match="older than the published release"):
+        pr.plan(tree, record)
+    assert pr.main([record, "--root", str(tree), "--check"]) == 2
+    changelog_path.write_text(dated_changelog)
+    published_path.write_text(dated_published)
+
+    # 4. Recorded version has no dated release at or below it in CHANGELOG.md.
+    published_path.write_text("0.0.1\n")
+    with pytest.raises(pr.PrepareError, match="no dated release at or below record"):
+        pr.published_version(tree)
+    assert pr.main([record, "--root", str(tree), "--check"]) == 2
+    published_path.write_text(dated_published)
+
+    # 5. Missing CHANGELOG.md cannot establish the published baseline.
+    changelog_path.unlink()
+    with pytest.raises(pr.PrepareError, match="CHANGELOG.md is missing"):
+        pr.published_version(tree)
+    assert pr.main([record, "--root", str(tree), "--check"]) == 2
 
 
 def test_provenance_hashes_follow_the_changed_manifests(tree: Path) -> None:

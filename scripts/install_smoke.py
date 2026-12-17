@@ -75,22 +75,6 @@ def start_mock() -> tuple[http.server.ThreadingHTTPServer, str]:
 
 
 # --------------------------------------------------------------------- MCP stdio probe
-def _rpc(proc: subprocess.Popen, message: dict) -> dict | None:
-    if proc.stdin is None or proc.stdout is None:
-        raise RuntimeError("server pipes are not open")
-    proc.stdin.write(json.dumps(message) + "\n")
-    proc.stdin.flush()
-    if "id" not in message:
-        return None
-    while True:
-        line = proc.stdout.readline()
-        if not line:
-            raise RuntimeError("server closed stdout")
-        reply = json.loads(line)
-        if reply.get("id") == message["id"]:
-            return reply
-
-
 def session(
     cmd: list[str],
     env: dict[str, str],
@@ -133,16 +117,18 @@ def session(
             "capabilities": {},
             "clientInfo": {"name": "matrix", "version": "1"},
         }
-        reply = _rpc(proc, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": init})
+        reply = _install_probe.rpc(
+            proc, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": init}
+        )
         result["started"] = bool(reply and "result" in reply)
         result["version"] = (reply or {}).get("result", {}).get("serverInfo", {}).get("version")
-        _rpc(proc, {"jsonrpc": "2.0", "method": "notifications/initialized"})
+        _install_probe.rpc(proc, {"jsonrpc": "2.0", "method": "notifications/initialized"})
         names: list[str] = []
         cursor = None
         seen_cursors = set()
         for page in range(2, 50):
             params = {"cursor": cursor} if cursor else {}
-            reply = _rpc(
+            reply = _install_probe.rpc(
                 proc, {"jsonrpc": "2.0", "id": page, "method": "tools/list", "params": params}
             )
             body = (reply or {}).get("result", {})
@@ -160,7 +146,7 @@ def session(
         result["names"] = names
         result["tools"] = len(names)
         if call:
-            reply = _rpc(
+            reply = _install_probe.rpc(
                 proc,
                 {
                     "jsonrpc": "2.0",

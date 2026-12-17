@@ -107,7 +107,7 @@ from urllib.parse import quote, quote_plus, unquote
 
 from . import fingerprint as _fingerprint
 from .credential_providers import _OTLP_HEADERS, resolved_secret_values
-from .lane import current_lane
+from .lane import READ_POST_MARK, current_lane, current_read_post
 
 if TYPE_CHECKING:
     from .config import MCPTransportSettings, Settings
@@ -2508,6 +2508,9 @@ def install_log_scrubber() -> None:
                 lane = current_lane()
                 if lane is not None:
                     record.msg = f"{record.msg} lane={lane}"
+                # the request's own read verdict (path and body), last on the line.
+                if current_read_post():
+                    record.msg = f"{record.msg} {READ_POST_MARK}"
             _scrub_record(record)
             return record
 

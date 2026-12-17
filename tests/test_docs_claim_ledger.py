@@ -11,6 +11,7 @@ import sys
 import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -26,6 +27,9 @@ from unifi_fabric.families.site_manager import site_manager
 from unifi_fabric.registry import Registry
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import docs_claim_ledger as claims  # noqa: E402
+
 SCRIPT = ROOT / "scripts" / "docs_claim_ledger.py"
 MANUAL = ROOT / "scripts" / "docs_claim_ledger_manual.json"
 README = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -391,3 +395,118 @@ def test_docker_md_states_stateless_except_audit_file() -> None:
     text = (ROOT / "docs" / "DOCKER.md").read_text(encoding="utf-8")
     assert "stateless except the opt-in audit file" in text
     assert "No data loss risk" not in text
+
+
+@pytest.mark.parametrize("default", ["discovery", ""])
+@pytest.mark.parametrize("suffix", ["", " (default)"])
+def test_stale_string_default(default, suffix):
+    ledger = claims.Ledger.__new__(claims.Ledger)
+    ledger.src = SimpleNamespace(
+        fields={"UNIFI_TOOL_MODE": SimpleNamespace(default=default, annotation=str)},
+        field_source=lambda _: "config.py",
+    )
+    ledger.records, ledger.findings, ledger._ids = [], [], {}
+    ledger._config_row(
+        "CONFIGURATION.md", 1, f"| `UNIFI_TOOL_MODE` | `retired`{suffix} | Mode. |", 0
+    )
+    assert len(ledger.findings) == 1
+    assert "stale" in ledger.findings[0]["problem"]
+
+
+def test_type_column_is_not_default():
+    ledger = claims.Ledger.__new__(claims.Ledger)
+    ledger.src = SimpleNamespace(
+        fields={"UNIFI_TOOL_MODE": SimpleNamespace(default="discovery", annotation=str)},
+        field_source=lambda _: "config.py",
+    )
+    ledger.records, ledger.findings, ledger._ids = [], [], {}
+    ledger._config_row("CONFIGURATION.md", 1, "| `UNIFI_TOOL_MODE` | `string` | `discovery` |", 1)
+    assert not ledger.findings
+    assert len(ledger.records) == 1
+
+
+@pytest.mark.parametrize("header,expected", [("Default", 1), ("Required when", 0), ("File", 0)])
+def test_only_default_columns_make_default_claims(tmp_path, monkeypatch, header, expected):
+    ledger = claims.Ledger.__new__(claims.Ledger)
+    ledger.root = tmp_path
+    ledger.src = SimpleNamespace(
+        fields={"MCP_TLS_CA_CERTS": SimpleNamespace(default="", annotation=str)},
+        field_source=lambda _: "config.py",
+    )
+    ledger.records, ledger.findings, ledger._ids = [], [], {}
+    doc = tmp_path / "config.md"
+    doc.write_text(
+        f"| Variable | {header} | Purpose |\n|---|---|---|\n"
+        "| `MCP_TLS_CA_CERTS` | `mtls` | CA bundle |\n"
+    )
+    monkeypatch.setattr(claims, "_doc_files", lambda _: [doc])
+    monkeypatch.setattr(
+        ledger,
+        "_line",
+        lambda path, rel, number, text, context, column: ledger._config_row(
+            rel, number, text, column
+        ),
+    )
+    ledger.sweep()
+    assert len(ledger.findings) == expected
+
+
+@pytest.mark.parametrize("token", ['""', "''"])
+def test_quoted_empty_string_matches_empty_default(token):
+    ledger = claims.Ledger.__new__(claims.Ledger)
+    ledger.src = SimpleNamespace(
+        fields={"MCP_TLS_CA_CERTS": SimpleNamespace(default="", annotation=str)},
+        field_source=lambda _: "config.py",
+    )
+    ledger.records, ledger.findings, ledger._ids = [], [], {}
+    ledger._config_row("config.md", 1, f"| `MCP_TLS_CA_CERTS` | `{token}` | CA bundle |", 0)
+    assert not ledger.findings
+    assert len(ledger.records) == 1
+
+
+def test_future_record_does_not_verify_unpublished_install_claim(tmp_path, monkeypatch):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/TOOLS.md").write_text("# Tools\n")
+    (tmp_path / "pyproject.toml").write_text('[project]\nversion = "0.7.4"\n')
+    (tmp_path / "scripts/published-version.txt").write_text("0.7.3\n")
+    (tmp_path / "CHANGELOG.md").write_text("## [0.7.3]\n\n## [0.7.2] - 2026-10-01\n")
+    empty_model = SimpleNamespace(model_fields={})
+    config = SimpleNamespace(Settings=empty_model, MCPTransportSettings=empty_model)
+
+    async def list_tools():
+        return []
+
+    server = SimpleNamespace(mcp=SimpleNamespace(list_tools=list_tools))
+    monkeypatch.setattr(
+        claims.importlib,
+        "import_module",
+        lambda name: config if name == "unifi_fabric.config" else server,
+    )
+    monkeypatch.setattr(claims.Source, "_run", lambda self, args, key: (0, ""))
+    ledger = claims.Ledger(tmp_path)
+    readme = tmp_path / "README.md"
+    ledger._line(
+        readme,
+        "README.md",
+        1,
+        "pip install unifi-fabric-mcp-server==0.7.2",
+        "install current version",
+    )
+    ledger._line(
+        readme,
+        "README.md",
+        2,
+        "pip install unifi-fabric-mcp-server==0.7.3",
+        "install current version",
+    )
+    assert any(
+        row["kind"] == "version"
+        and row["claim"] == "0.7.2"
+        and row["source"] == "scripts/published-version.txt"
+        for row in ledger.records
+    )
+    assert any(
+        finding["kind"] == "version" and finding["claim"] == "0.7.3" for finding in ledger.findings
+    )

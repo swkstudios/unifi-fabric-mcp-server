@@ -135,10 +135,7 @@ def test_rendered_release_and_pypi_docs_have_valid_current_release_links():
         version = (ROOT / "scripts/published-version.txt").read_text().strip()
     release = changelog[version]
     assert release in texts
-    rendered = [
-        text.replace("swkstudios/unifi-fabric-mcp-server", "swkstudios/unifi-fabric-mcp-server")
-        for text in ((ROOT / "README.md").read_text(), release)
-    ]
+    rendered = [(ROOT / "README.md").read_text(), release]
     with patch.object(links, "reference_texts", return_value=rendered):
         targets = links.urls(ROOT)
     checked = [
@@ -388,3 +385,58 @@ def test_probe_accepts_307_and_still_reports_other_redirects(status, moved):
     assert result["ok"] is True and result["status"] == 200
     assert result["moved"] is moved
     assert result["destination"].endswith("/versioned")
+
+
+# ---------------------------------------------------------------------------
+# Retry-After is a peer instruction, including HTTP dates and large values.
+
+
+@pytest.mark.parametrize("header, expected", [("120", 120), ("9999", 9999), ("bad", 1), ("inf", 1)])
+def test_retry_after_is_honoured(header, expected):
+    error = HTTPError("https://example.test", 429, "throttled", {"Retry-After": header}, None)
+    with (
+        patch.object(links, "urlopen", side_effect=error),
+        patch.object(links.time, "sleep") as nap,
+    ):
+        result = links.probe("https://example.test", retries=1)
+    nap.assert_called_once_with(expected)
+    assert result["not_tested"]
+
+
+def test_http_date_retry_after():
+    error = HTTPError(
+        "https://example.test", 503, "busy", {"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"}, None
+    )
+    with (
+        patch.object(links, "urlopen", side_effect=error),
+        patch.object(links.time, "time", return_value=1445412470),
+        patch.object(links.time, "sleep") as nap,
+    ):
+        links.probe("https://example.test", retries=1)
+    nap.assert_called_once_with(10)
+
+
+def test_permanent_error_is_not_retried():
+    error = HTTPError("https://example.test", 404, "gone", {}, None)
+    with (
+        patch.object(links, "urlopen", side_effect=error) as request,
+        patch.object(links.time, "sleep") as nap,
+    ):
+        assert links.probe("https://example.test")["status"] == 404
+    assert request.call_count == 1
+    nap.assert_not_called()
+
+
+def test_future_record_does_not_select_undated_release_links(tmp_path, monkeypatch):
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/published-version.txt").write_text("0.7.3\n")
+    (tmp_path / "pyproject.toml").write_text('[project]\nversion = "0.7.4"\n')
+    (tmp_path / "CHANGELOG.md").write_text(
+        "## [0.7.3]\n[future](https://example.invalid/future)\n\n"
+        "## [0.7.2] - 2026-10-01\n"
+        "[baseline](https://example.invalid/baseline)\n"
+    )
+    readme = tmp_path / "README.md"
+    readme.write_text("# Project\n")
+    monkeypatch.setattr(links, "public_reference_docs", lambda root: [readme])
+    assert links.urls(tmp_path) == ["https://example.invalid/baseline"]

@@ -4,8 +4,10 @@ Every value here comes from a fixed list or a validated shape, so nothing a call
 or an upstream returned reaches an audit line as free text.
 
 * :func:`mask_path` masks a path segment by default. A segment stays only when it is a
-  route word from the generated route manifest, a validated identifier shape, or a site or
-  console in its own position; anything else is :data:`PATH_MASK`. Masking therefore does
+  route word from the generated route manifest, a validated identifier shape, a site or
+  console in its own position, a closed-set resolution scale directly after
+  ``resolutionScale``, or a closed-set Classic setting key directly after
+  ``api/s/<site>/rest/setting``; anything else is :data:`PATH_MASK`. Masking therefore does
   not depend on a route having been registered as carrying a credential: a credential in
   a path segment on an unknown route is masked like any other unknown value.
   ``route_secrets`` still lists the routes whose identifier-shaped segment is itself a
@@ -50,8 +52,79 @@ _NAMESPACE_WORDS = frozenset(
         # Built at run time from a boolean, so the manifest's source scan cannot see them.
         "enable-control",
         "disable-control",
+        # Built at run time: f"/{verb}-events/{event_id}" (protect_events_cases) and
+        # f"resolutionScale/{scale}" (protect_camera_recording).
+        "favorite-events",
+        "unfavorite-events",
+        "resolutionScale",
     }
 )
+
+#: The segment after ``resolutionScale``: a value the caller typed, so it stays only when it
+#: is one of the console's named scales or a short plain decimal (``0.5``); anything else,
+#: a scrubbed secret included, is masked. Whole numbers already pass as identifiers.
+_SCALE_WORD = "resolutionScale"
+_SCALE_VALUE = re.compile(r"HD|2K|4K|[0-9]{1,2}\.[0-9]{1,3}")
+
+#: Closed-set Classic site setting group keys under ``api/s/<site>/rest/setting/<key>``.
+#: The route manifest records ``{setting_key}``, so without this set the key segment is
+#: masked. Only kept directly after ``rest/setting`` under a positional ``api/s/<site>``.
+_SETTING_KEYS = frozenset(
+    {
+        "auto_speedtest",
+        "connectivity",
+        "country",
+        "dashboard",
+        "device_supervision",
+        "doh",
+        "dpi",
+        "element_adopt",
+        "ether_lighting",
+        "global_nat",
+        "global_network",
+        "global_switch",
+        "guest_access",
+        "igmp_snooping",
+        "ips",
+        "ips_suppression",
+        "ipsec",
+        "lcm",
+        "locale",
+        "magic_site_to_site_vpn",
+        "mdns",
+        "mgmt",
+        "netflow",
+        "network_optimization",
+        "ntp",
+        "openvpn",
+        "peer_to_peer",
+        "provider_capabilities",
+        "radio_ai",
+        "radius",
+        "rsyslogd",
+        "snmp",
+        "ssl_inspection",
+        "super_cloudaccess",
+        "super_fabric_system_log",
+        "super_fwupdate",
+        "super_identity",
+        "super_mail",
+        "super_mgmt",
+        "super_smtp",
+        "super_stats",
+        "teleport",
+        "traffic_flow",
+        "ugw",
+        "usg",
+        "usg_geo",
+    }
+)
+
+
+def is_setting_key(value: str) -> bool:
+    """True for a closed-set Classic site setting group key."""
+    return value in _SETTING_KEYS
+
 
 #: Identifier shapes that are not credentials besides a UUID and a MAC (checked by
 #: :func:`_is_identifier`): an ObjectId, a small integer (a port index, a slot) and an
@@ -162,6 +235,18 @@ def mask_path(path: str, *, relay: bool = False) -> str:
             or segment in _PLACEHOLDERS
             or _is_identifier(segment)
             or index in positional
+            or (
+                index > 0
+                and segments[index - 1] == _SCALE_WORD
+                and _SCALE_VALUE.fullmatch(segment) is not None
+            )
+            or (
+                index >= 5
+                and segment in _SETTING_KEYS
+                and segments[index - 2 : index] == ["rest", "setting"]
+                and (index - 3) in positional
+                and segments[index - 5 : index - 3] == ["api", "s"]
+            )
         )
         else PATH_MASK
         for index, segment in enumerate(segments)

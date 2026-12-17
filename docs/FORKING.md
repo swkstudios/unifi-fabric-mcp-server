@@ -58,4 +58,4 @@ leaves out the `connector` family.
 3. Search for leftovers of the old name: `grep -rn "unifi-fabric-mcp-server" --include="*" . | grep -v "^./.git/"`, and fix prose that still names the old package or image. The search cannot see the Cursor install badge in `README.md`: its package name sits inside a base64 `config=` payload. Decode that payload, change the name and re-encode it (step 4 re-pins the version in it but does not rename the package).
 4. Run `python3 scripts/gen_catalog_figures.py` so the generated install pins follow `pyproject.toml`, then `python3 scripts/check_server_json_version.py`.
 5. Run `python3 scripts/gen_catalog_figures.py --check`, `python3 scripts/check_markdown.py` and `pytest tests/test_docs_ai_files.py tests/test_docs_currency.py -n 4`. The identity tests fail while the matrix and its sources disagree.
-6. Run `scripts/prepush.sh` on the committed result before pushing ([AGENTS.md](../AGENTS.md#verify-without-committing)).
+6. Push the committed result: PR CI runs the checks ([AGENTS.md](../AGENTS.md#verify-without-committing)).

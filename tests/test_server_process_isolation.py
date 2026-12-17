@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -59,3 +61,32 @@ def test_child_assertion_failure_is_preserved(tmp_path):
     assert reports[0].passed and reports[2].passed
     assert reports[1].failed
     assert "original child assertion" in str(reports[1].longrepr)
+
+
+def test_isolated_item_tears_down_the_one_before_it(tmp_path):
+    """plain item, isolated item, then an item in another package: no stale setup stack."""
+    modules = {
+        "a/test_1_plain.py": "def test_plain():\n    pass\n",
+        "a/test_2_reload.py": "import importlib\nimport json\n\n\n"
+        "def test_reload():\n    importlib.reload(json)\n",
+        "b/test_3_after.py": "def test_after():\n    pass\n",
+    }
+    for name, source in modules.items():
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        (path.parent / "__init__.py").touch()
+        path.write_text(source, encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text("[tool.pytest.ini_options]\n", encoding="utf-8")
+    env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1]))
+    env.pop("PYTEST_ADDOPTS", None)
+    args = ["-n", "0", "-c", "pyproject.toml", "-p", "no:cacheprovider"]
+    result = subprocess.run(  # noqa: S603 -- this interpreter on synthetic modules
+        [sys.executable, "-m", "pytest", *args, "-p", "tests._server_import_isolation", *modules],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "3 passed" in result.stdout

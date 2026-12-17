@@ -23,6 +23,7 @@ from unifi_fabric.client import UniFiClient
 from unifi_fabric.config import Settings
 from unifi_fabric.lane import (
     LANE_HEADER,
+    READ_POST_MARK,
     InvalidLaneError,
     LaneMiddleware,
     current_lane,
@@ -182,6 +183,35 @@ async def test_the_query_string_stays_out_of_a_tagged_line(caplog):
         await _client().get(ROUTE, params={"secretish": "value"})
     (line,) = _request_lines(caplog)
     assert "secretish" not in line and line.endswith(" lane=r/u")
+
+
+CMD_BACKUP = (
+    "/v1/connector/consoles/AAAA11112222333344445555666677778888:1234567890"
+    "/proxy/network/api/s/default/cmd/backup"
+)
+
+
+@respx.mock
+async def test_the_request_line_marks_a_read_post_by_its_own_body(caplog):
+    """a Classic read command and a write share ``cmd/backup``; the request log has no
+    body, so the server marks the read from the request itself. The mark is never inherited:
+    a write sent under the same lane (as inside a read tool's call) stays unmarked."""
+    respx.post(BASE + CMD_BACKUP).mock(return_value=httpx.Response(200, json={"data": []}))
+    respx.get(BASE + ROUTE).mock(return_value=httpx.Response(200, json={}))
+    client = _client()
+    with caplog.at_level(logging.INFO, logger="httpx"), lane_scope("r/list_backups"):
+        await client.request("POST", CMD_BACKUP, json={"cmd": "list-backups"})
+        await client.request("POST", CMD_BACKUP, json={"cmd": "backup"})
+        await client.get(ROUTE)
+    read, write, get = _request_lines(caplog)
+    assert read.endswith(f" lane=r/list_backups {READ_POST_MARK}")
+    assert write.endswith(" lane=r/list_backups") and READ_POST_MARK not in write
+    assert READ_POST_MARK not in get
+    with caplog.at_level(logging.INFO, logger="httpx"):
+        caplog.clear()
+        await client.request("POST", CMD_BACKUP, json={"cmd": "list-backups"})
+    (untagged,) = _request_lines(caplog)
+    assert untagged.endswith(f'"HTTP/1.1 200 OK" {READ_POST_MARK}')
 
 
 # --- the write audit record --------------------------------------------------------------

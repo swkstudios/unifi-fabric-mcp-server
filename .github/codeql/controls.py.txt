@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import logging
+from unifi_fabric import pacing
 from unifi_fabric.secret_scrub import scrub
 
 logger = logging.getLogger(__name__)
@@ -12,3 +13,4 @@ def planted(password):
     logger.info(scrub(password))  # S3
     hashlib.sha256(password.encode()).hexdigest()  # S4
     hmac.digest(b"constant-key", password.encode(), "sha256")  # S5
+    hashlib.sha256(pacing.normalize_console_id(password).encode()).hexdigest()[:32]  # S6

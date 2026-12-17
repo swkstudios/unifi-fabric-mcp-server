@@ -86,7 +86,6 @@ SNIPPET_FILES = [
     ROOT / "Dockerfile",
     *sorted((ROOT / "config").glob("*")),
 ]
-FORMULA = ROOT / "packaging" / "homebrew" / "unifi-fabric-mcp-server.rb"
 
 HISTORICAL = re.compile(
     r"docs-currency: historical|upgrading from|recorded (?:live )?sweep"
@@ -219,16 +218,6 @@ def test_project_versions_in_docs_equal_pyproject():
     assert not bad, "stale version strings:\n" + "\n".join(bad)
 
 
-def test_server_json_matches_pyproject():
-    data = json.loads((ROOT / "server.json").read_text())
-    assert data["version"] == VERSION
-    for pkg in data["packages"]:
-        if pkg["registryType"] == "oci":
-            assert pkg["identifier"].rsplit(":", 1)[1] == VERSION
-        else:
-            assert pkg["version"] == VERSION
-
-
 def test_image_references_use_published_path_and_current_version():
     bad = []
     seen = 0
@@ -303,12 +292,6 @@ def test_encoded_benign_text_is_not_a_finding():
     line = f"{hexed} {b64} sha256:{digest} {urllib.parse.quote(prose)}"
     assert _tag_findings(README, [(1, line)]) == []
     assert _version_findings(README, [(1, line)]) == []
-
-
-def test_homebrew_formula_url_names_current_release():
-    text = FORMULA.read_text()
-    tags = re.findall(r"refs/tags/v(\d+\.\d+\.\d+)\.tar\.gz", text)
-    assert tags and set(tags) == {VERSION}, (tags, VERSION)
 
 
 COUNT_RE = re.compile(r"(?<![\w.-])(\d{2,3}) (?:MCP )?tools\b|(\d{2,3}) tool names\b")

@@ -2,6 +2,9 @@
 
 import asyncio
 import importlib.util
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import httpx
@@ -97,3 +100,33 @@ def test_invalid_host_ids_never_send_requests(host_id):
     settings = audit.Settings(api_key="test-key", api_base_url="https://example.invalid")
     with pytest.raises(ValueError):
         asyncio.run(audit.audit(host_id, settings, BASELINE))
+
+
+# ---------------------------------------------------------------------------
+# P15 regression checks.
+
+
+def test_src_grounded_before_first_package_import(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    (tmp_path / "httpx.py").write_text("")
+    (tmp_path / "fastmcp.py").write_text("class FastMCP: pass\n")
+    hook = (
+        "import sys, importlib.abc, runpy\n"
+        "class Gate(importlib.abc.MetaPathFinder):\n"
+        " def find_spec(self, fullname, path=None, target=None):\n"
+        "  if fullname.startswith('unifi_fabric'):\n"
+        f"   assert {str(root / 'src')!r} in sys.path, 'src not grounded'\n"
+        "   raise SystemExit(0)\n"
+        "sys.meta_path.insert(0,Gate())\n"
+        f"sys.path.insert(0,{str(tmp_path)!r})\n"
+        f"runpy.run_path({str(root / 'scripts/route_audit.py')!r})"
+    )
+    r = subprocess.run(  # noqa: S603 - fixed script and local inputs
+        [sys.executable, "-S", "-c", hook],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": ""},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r.returncode == 0, r.stderr

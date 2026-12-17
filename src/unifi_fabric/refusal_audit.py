@@ -106,6 +106,26 @@ def credential_values(arguments: Any) -> list[str]:
     return out
 
 
+def call_credential_values(tool: Any, arguments: Any) -> list[str]:
+    """:func:`credential_values` of one tool call's arguments.
+
+    ``update_setting`` names its closed-set setting group in ``setting_key``, and a payload
+    read back from that group echoes the name in its own ``key`` field. Both are the route's
+    last segment, not credentials: bound as call secrets they would mask that segment in the
+    write's audit path. Every other field is read as usual, one holding the same text too.
+    """
+    if tool == "update_setting" and isinstance(arguments, dict):
+        from .audit_vocabulary import is_setting_key
+
+        name = arguments.get("setting_key")
+        if isinstance(name, str) and is_setting_key(name):
+            arguments = {k: v for k, v in arguments.items() if k != "setting_key"}
+            payload = arguments.get("payload")
+            if isinstance(payload, dict) and payload.get("key") == name:
+                arguments["payload"] = {k: v for k, v in payload.items() if k != "key"}
+    return credential_values(arguments)
+
+
 def refusal_code(exc: BaseException) -> str | None:
     """The closed pre-dispatch refusal code a ``ToolError`` carries, else None."""
     try:

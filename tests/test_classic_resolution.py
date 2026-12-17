@@ -38,7 +38,7 @@ _REMOTE_USER_VPN_TOOLS = frozenset(
 
 
 def _registrar_origin(fn: Callable[..., Any]) -> str | None:
-    """The origin module stem of a family registrar wrapper (moved by scripts/move_family.py).
+    """The origin module stem of a family registrar wrapper (from its family move).
 
     The move turns a wrapper's bare handler calls (``handler(...)``, followed by name) into
     calls on its origin module (``origin.handler(...)``); followed here, they keep the

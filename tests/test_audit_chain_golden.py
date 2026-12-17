@@ -122,6 +122,8 @@ def test_settings_built_stream_without_chain_is_byte_identical_to_071(
 ):
     """The stream ``build_audit_stream`` makes from settings, with ``UNIFI_AUDIT_CHAIN``
     unset or false, writes the 0.7.1 bytes."""
+    for name in [k for k in os.environ if k.startswith("UNIFI_AUDIT_")]:
+        monkeypatch.delenv(name, raising=False)
     if chain_env is None:
         monkeypatch.delenv("UNIFI_AUDIT_CHAIN", raising=False)
     else:

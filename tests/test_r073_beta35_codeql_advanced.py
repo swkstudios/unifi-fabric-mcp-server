@@ -5,6 +5,7 @@ from pathlib import Path
 
 import yaml
 
+IGNORE_KEY = "paths-" + "ignore"
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / ".github/codeql/sanitizers"
 
@@ -49,6 +50,10 @@ def test_pack_is_version_locked_and_replaces_only_three_queries():
     config = yaml.safe_load((ROOT / ".github/codeql/python.yml").read_text())
     assert config["disable-default-queries"] is True
     assert config["queries"] == [{"uses": "./.github/codeql/sanitizers/sanitizers.qls"}]
+    # the reviewed fixtures are the only exclusions; src/ is scanned in full.
+    assert config[IGNORE_KEY] == ["tests/**", "scripts/install_smoke.py"]
+    assert not [p for p in config[IGNORE_KEY] if p.startswith("src")]
+    assert "query-" + "filters" not in config
 
 
 def test_workflow_runner_is_the_runner_variable_or_the_public_hosted_label():

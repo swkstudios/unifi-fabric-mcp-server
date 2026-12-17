@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-17
+
+Highlights: 821 tools (0 added, 0 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.4/docs/TOOLS.md).
+
+- Request pacing now covers each console and two shared Site Manager buckets.
+- NAT rule creation now explains the integer rule index Network 11.2.48 requires.
+- Audit logs keep route words and setting keys instead of masking them.
+
+### Changed
+
+#### Retries
+
+- **Retries:** requests are paced in three buckets: each console, other Site Manager routes at 9,000 per minute, and `/ea` routes at 80 per minute. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.4/docs/RETRY.md#connector-pacing)
+
+### Fixed
+
+#### Network
+
+- **Network:** `create_nat_rule` now states that a NAT rule needs an integer `rule_index` on Network 11.2.48. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.4/docs/TOOL-USAGE.md#create_nat_rule)
+
+#### Credentials and audit
+
+- **Audit:** audit records keep Protect favorite and unfavorite event route words and closed-set camera resolution scales instead of masking them. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.4/docs/CONFIGURATION.md#audit-log)
+
+- **Audit:** an `update_setting` write keeps its setting group key, such as `guest_access`, in the audited path instead of masking it. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.4/docs/CONFIGURATION.md#audit-log)
+
+- **Audit:** audit records keep closed-set UniFi Classic site setting keys under `api/s/<site>/rest/setting/<key>` instead of masking them. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.4/docs/CONFIGURATION.md#audit-log)
+
+#### Tool catalog
+
+- **Startup:** a tool family that loads on first call no longer fails with "Unknown tool" under FastMCP 4.2 and later. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.4/docs/CONFIGURATION.md#startup-loading-unifi_preload)
+
 ## [0.7.3] - 2026-12-14
 
 Highlights: 821 tools (23 added, 0 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.3/docs/TOOLS.md).

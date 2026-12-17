@@ -32,6 +32,27 @@ of `hmac.digest(_KEY, ...)` in `fingerprint.key_digest_bytes`, with a module key
 initialized by `secrets.token_bytes(32)`. Bare hashes and constant-key MACs elsewhere
 are outside the model.
 
+The Stage L console identity is the one hashing model beyond the MAC. The mutation
+journal files each record under SHA-256 of the console id, so the digest must be the same
+in every process and stays unsalted. The barrier binds only the result of
+`pacing.normalize_console_id` at the single `hashlib.sha256(<result>.encode())` input of
+`_stagel._mutation_console_identity`, whose callee is the one decode, trim and upper-case
+function of `pacing.py`. The stock query reported the `mfa_type` and `mfa_id` parameters of
+`resend_mfa_code` as password sources reaching that hash through `pacing.console_id`.
+The native proof keeps negative controls that must still report: a bare
+`hashlib.sha256` of a password, the same normalizer-and-hash expression in a free function
+and in a method of another name inside `_stagel.py`, and one outside it.
+
+## Exclusions
+
+`python.yml` excludes exactly two reviewed paths, `tests/**` and `scripts/install_smoke.py`,
+whose fixtures write synthetic keys on purpose. `src/` and every other script, including
+`scripts/check_ca_bundle.py`, are scanned in full and the public scan must report nothing:
+the dev gate runs `codeql_alert_ledger.py --gate --modeled --public-zero`, which fails any
+Python result in a file the public tree ships. The CodeQL workflow guard admits only
+that exact `python.yml` content; any other path exclusion, inline suppression or query filter
+fails CI.
+
 ## Enabling the public workflow
 
 After the workflow is reviewed and published, the repository owner selects

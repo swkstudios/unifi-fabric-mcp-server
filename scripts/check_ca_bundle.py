@@ -31,7 +31,7 @@ COMPROMISED_ROOTS = {
 _PEM = re.compile(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", re.DOTALL)
 
 
-def trusted_compromised_roots(bundle_text: str) -> list[str]:
+def compromised_root_names(bundle_text: str) -> list[str]:
     """Names of the incident roots present in a PEM bundle (empty text yields none)."""
     found = []
     for pem in _PEM.findall(bundle_text):
@@ -52,7 +52,7 @@ def main(argv: list[str]) -> int:
     if count == 0:
         print(f"CA bundle {path} holds no certificates", file=sys.stderr)
         return 2
-    found = trusted_compromised_roots(text)
+    found = compromised_root_names(text)
     if found:
         print(
             f"CA bundle {path} still trusts compromised roots: {', '.join(found)}. Move the "

@@ -3,11 +3,16 @@
 The CHANGELOG opens with ``## [Unreleased]`` (an empty placeholder between releases), so
 "the in-flight section" is the first heading that is not ``Unreleased``. Tests that
 inspect the current release take it from here instead of splitting on the first ``## [``.
+
+By default they see the section as the release will publish it: where the release tooling
+is present, every pending ``changelog.d`` fragment is folded in first, so a fragment that
+would break a release-section check after folding fails that check while it is still waiting.
 """
 
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,9 +56,47 @@ def _in_flight(text: str) -> tuple[str, str]:
     raise LookupError("CHANGELOG has no released or in-flight version section")
 
 
+@lru_cache(maxsize=1)
+def _figures():
+    from scripts import gen_catalog_figures
+
+    return gen_catalog_figures.measure(gen_catalog_figures.CATALOG.read_text())
+
+
 def folded_changelog() -> str:
-    """CHANGELOG.md as published; the public tree has no pending-fragment fold."""
-    return (ROOT / "CHANGELOG.md").read_text()
+    """CHANGELOG.md with every pending changelog.d fragment folded into the in-flight section.
+
+    The fold is the release tooling's own, including its fragment validation; with no
+    fragment pending the file is returned unchanged. A fold that would land in a released
+    (older) section is refused by the tooling itself. A tree without that tooling (the
+    published one) folds nothing and returns the file as it is.
+    """
+    text = (ROOT / "CHANGELOG.md").read_text()
+    try:
+        from scripts import regenerate_changelog
+    except ImportError:
+        return text
+
+    regenerate_changelog.validate_fragments()
+    categories = regenerate_changelog.CATEGORIES
+    if not any(regenerate_changelog.pending_fragments(key) for key in categories):
+        return text
+    # No shortcut when the package version is not the newest section: the integrator's
+    # fold then opens ``## [<version>]`` under ``[Unreleased]``, and the release checks
+    # must read that section, not silently fall back to the previous release.
+    version = regenerate_changelog.current_version()
+    # The fold refuses a dated section, and the chained redating change that folds a pending
+    # fragment lands after the tree is dated, so project the fold onto the undated heading.
+    folded = regenerate_changelog.render(undated_in_flight(text), version)
+    # Release folding is followed by catalog-figure generation. Check that projected
+    # result without modifying the committed, already-folded changelog.
+    from scripts import gen_catalog_figures
+
+    # A newly opened section has no highlights yet; preserve it for release checks.
+    body = next(body for name, _heading, body in sections(folded) if name == version)
+    if "Highlights:" not in body:
+        return folded
+    return gen_catalog_figures.render_changelog(folded, _figures())
 
 
 def section(name: str, text: str | None = None) -> str:

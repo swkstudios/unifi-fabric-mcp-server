@@ -224,3 +224,14 @@ async def test_every_tool_answering_with_the_delete_shape_is_derived(monkeypatch
     )
     if shaped:
         assert name in deletion_tools(), (name, "returns deletion_result; derivation missed it")
+
+
+# ---------------------------------------------------------------------------
+# MC-LAG deletion descriptions retain the generic shape with verified-result qualifiers.
+
+
+def test_CD_G1_20_CI_delete_shape_is_qualified_and_tristate():
+    description = " ".join(tools_by_name()["manage_mclag_group"].description.split())
+    shape = DELETION_RESULT.removeprefix("Returns ").removesuffix(".")
+    assert "On verified absence, returns " + shape in description
+    assert "deleted is true/false/null after read-back (absent/present/unverified)" in description

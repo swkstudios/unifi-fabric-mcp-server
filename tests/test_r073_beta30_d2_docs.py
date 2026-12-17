@@ -146,8 +146,8 @@ def test_dw_g3_15_write_sections_intro_names_all_covering_families() -> None:
     Connector).
     """
     text = TOOL_USAGE.read_text(encoding="utf-8")
-    idx = text.index("## set_client_name")
-    preamble = text[max(0, idx - 600) : idx]
+    start = text.index("The tool sections that follow are mostly write tools")
+    preamble = text[start : text.index("\n## ", start)]
     assert "`family:network=deny`" in preamble
     assert "or the `UNIFI_WRITE_EXCEPTIONS` entry `family:network=deny` (" not in preamble
     assert "family:protect=deny" in preamble

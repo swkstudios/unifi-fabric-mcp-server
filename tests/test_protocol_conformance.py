@@ -45,13 +45,17 @@ HOST = {
 PAYLOAD = {"data": [HOST], "httpStatusCode": 200, "traceId": "synthetic-trace", "extra": {"n": 0}}
 ROOT = Path(__file__).resolve().parents[1]
 
-# These cases start the complete catalog in child processes. Keep their server
-# lifetimes together while the rest of the suite still uses all four workers.
-pytestmark = pytest.mark.xdist_group("protocol-conformance")
+# Starting the complete catalog costs seconds, so the servers are shared where the wire
+# protocol allows it. A streamable-http server selects the protocol era per request and
+# keeps no connection state a test can leave behind, so one serves every http case of a
+# worker (``http_server``). A stdio server selects its era on the opening request of its one
+# connection, so each stdio case still gets its own process. No case depends on another:
+# the shared upstream's call log and failure switch are reset before each, and the cases
+# are not grouped onto one worker.
 
 
-@pytest.fixture
-def upstream():
+@pytest.fixture(scope="module")
+def _upstream_server():
     """A real loopback HTTP upstream verifies the synthetic key on every read."""
     calls = []
     failures = threading.Event()
@@ -90,6 +94,15 @@ def upstream():
         server.shutdown()
         server.server_close()
         thread.join()
+
+
+@pytest.fixture
+def upstream(_upstream_server):
+    """The shared upstream with an empty call log and its failure switch off."""
+    _, calls, failures = _upstream_server
+    calls.clear()
+    failures.clear()
+    return _upstream_server
 
 
 def server_env(upstream_url, transport, port=0):
@@ -247,21 +260,14 @@ main()
 """
 
 
-@pytest.fixture(params=("stdio", "streamable-http"))
-async def wire(request, upstream, tmp_path):
-    transport = request.param
-    port = 0
-    code = "from unifi_fabric.server import main; main()"
-    listener = None
-    pass_fds: tuple[int, ...] = ()
-    if transport != "stdio":
-        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        listener.bind(("127.0.0.1", 0))
-        listener.listen()
-        port = listener.getsockname()[1]
-        code = _HTTP_SERVER.format(fd=listener.fileno(), ready=_HTTP_READY)
-        pass_fds = (listener.fileno(),)
-    stderr = (tmp_path / "server.stderr").open("w+")
+def _start_http_server(upstream_url, directory):
+    """Start the http server on a socket held open here; return (process, port, stderr)."""
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    port = listener.getsockname()[1]
+    code = _HTTP_SERVER.format(fd=listener.fileno(), ready=_HTTP_READY)
+    stderr = (directory / "server.stderr").open("w+")
     try:
         process = subprocess.Popen(  # noqa: S603 - fixed interpreter and test-owned code
             [sys.executable, "-u", "-c", code],
@@ -269,37 +275,69 @@ async def wire(request, upstream, tmp_path):
             stdout=subprocess.PIPE,
             stderr=stderr,
             text=True,
-            env=server_env(upstream[0], transport, port),
-            cwd=tmp_path,
-            pass_fds=pass_fds,
+            env=server_env(upstream_url, "streamable-http", port),
+            cwd=directory,
+            pass_fds=(listener.fileno(),),
         )
     finally:
         # The child holds its own copy of the listening socket from the fork onward, so
         # the parent's copy is closed once the child exists; the port stays bound.
-        if listener is not None:
-            listener.close()
-    instance = Wire(process, f"http://127.0.0.1:{port}/mcp" if port else None)
+        listener.close()
+    # Read output until the readiness marker; end of output means the server exited
+    # before completing startup.
+    while (line := process.stdout.readline()) != "":
+        if line.strip() == _HTTP_READY:
+            return process, port, stderr
+    process.wait()
+    stderr.seek(0)
+    pytest.fail(stderr.read(2000))
+
+
+def _stop(process, *streams):
+    if process.poll() is None:
+        process.terminate()
+        process.wait()
+    for stream in (process.stdin, process.stdout, *streams):
+        if stream:
+            stream.close()
+
+
+@pytest.fixture(scope="module")
+def http_server(_upstream_server, tmp_path_factory):
+    """One streamable-http server for the module (see the note above): its port."""
+    process, port, stderr = _start_http_server(
+        _upstream_server[0], tmp_path_factory.mktemp("http-server")
+    )
     try:
-        if port:
-            # Read output until the readiness marker; end of output means the server
-            # exited before completing startup.
-            while (line := await asyncio.to_thread(process.stdout.readline)) != "":
-                if line.strip() == _HTTP_READY:
-                    break
-            else:
-                await asyncio.to_thread(process.wait)
-                stderr.seek(0)
-                pytest.fail(stderr.read(2000))
-        yield instance
+        yield port
     finally:
-        if instance.client is not None:
+        _stop(process, stderr)
+
+
+@pytest.fixture(params=("stdio", "streamable-http"))
+async def wire(request, upstream, tmp_path):
+    if request.param == "streamable-http":
+        port = request.getfixturevalue("http_server")
+        instance = Wire(None, f"http://127.0.0.1:{port}/mcp")
+        try:
+            yield instance
+        finally:
             await instance.client.aclose()
-        if process.poll() is None:
-            process.terminate()
-            await asyncio.to_thread(process.wait)
-        for stream in (process.stdin, process.stdout, stderr):
-            if stream:
-                stream.close()
+        return
+    stderr = (tmp_path / "server.stderr").open("w+")
+    process = subprocess.Popen(  # noqa: S603 - fixed interpreter and test-owned code
+        [sys.executable, "-u", "-c", "from unifi_fabric.server import main; main()"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=stderr,
+        text=True,
+        env=server_env(upstream[0], "stdio"),
+        cwd=tmp_path,
+    )
+    try:
+        yield Wire(process)
+    finally:
+        _stop(process, stderr)
 
 
 def json_content(result, version):

@@ -1,6 +1,6 @@
 """Names the network family's ``network_services_proxy`` shares with other families.
 
-Used by network, vpn. Moved verbatim by ``scripts/move_family.py`` from
+Used by network, vpn. Moved verbatim from
 ``families/network/network_services_proxy.py``, which import them back where they use them, so their
 own code and import paths stay.
 """

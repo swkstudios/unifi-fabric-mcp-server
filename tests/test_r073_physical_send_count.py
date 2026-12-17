@@ -91,7 +91,7 @@ async def test_guard_refusal_before_send_is_not_counted(monkeypatch):
     async def refuse(_path, **_kwargs):
         raise ValueError("guard refused")
 
-    monkeypatch.setattr("unifi_fabric.client.acquire_stagel_send_slot", refuse)
+    monkeypatch.setattr("unifi_fabric._stagel.acquire_stagel_send_slot", refuse)
     try:
         with policy.upstream_call_scope() as count:
             with pytest.raises(ValueError, match="guard refused"):
@@ -109,7 +109,7 @@ async def test_cancellation_before_send_is_not_counted(monkeypatch):
         raise asyncio.CancelledError
 
     monkeypatch.setenv("UNIFI_STAGEL_SEND_STATE", "fixture")
-    monkeypatch.setattr("unifi_fabric.client.acquire_stagel_send_slot", cancelled)
+    monkeypatch.setattr("unifi_fabric._stagel.acquire_stagel_send_slot", cancelled)
     try:
         with policy.upstream_call_scope() as count:
             with pytest.raises(asyncio.CancelledError):
@@ -155,7 +155,8 @@ async def test_cancellation_after_handoff_is_counted(monkeypatch):
 
 
 async def test_latched_real_stagel_guard_refuses_before_send(monkeypatch, tmp_path):
-    from unifi_fabric.client import StageLStoppedError, provision_stagel_state, trip_stagel_event
+    from unifi_fabric._stagel import provision_stagel_state, trip_stagel_event
+    from unifi_fabric.client import StageLStoppedError
 
     state = tmp_path / "authority.json"
     provision_stagel_state(state)

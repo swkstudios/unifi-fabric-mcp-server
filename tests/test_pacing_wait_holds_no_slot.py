@@ -15,6 +15,7 @@ import contextlib
 import errno
 import json
 import multiprocessing
+import os
 from contextvars import copy_context
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,8 +25,8 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
+from unifi_fabric import _stagel, pacing
 from unifi_fabric import client as sdk
-from unifi_fabric import pacing
 from unifi_fabric.client import RateLimitError, UniFiClient, UniFiConnectionError, WriteNotSentError
 from unifi_fabric.config import Settings
 from unifi_fabric.families.clients.client_records import _set_client_fixed_ip
@@ -824,17 +825,17 @@ async def test_stagel_durable_call_does_not_retry_a_cancelled_worker_result(
 
     monkeypatch.setattr(sdk.asyncio, "shield", bounded_shield)
     with pytest.raises(asyncio.CancelledError, match="fixture worker result"):
-        await sdk._stagel_durable_call(cancel_worker)
+        await _stagel._stagel_durable_call(cancel_worker)
 
 
 async def test_stagel_async_handoff_waits_between_pending_response_probes(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     state = tmp_path / "state.json"
-    sdk.provision_stagel_state(state)
+    _stagel.provision_stagel_state(state)
     boundary = sdk._StageLSendBoundary(state, "pending-response", "GET", "/fixture", reserved=True)
-    fence = sdk._stagel_response_fence(state, boundary.run_id)
-    pending_response = sdk._stagel_pending_response
+    fence = _stagel._stagel_response_fence(state, boundary.run_id)
+    pending_response = _stagel._stagel_pending_response
     yield_to_loop = asyncio.sleep
     probes = 0
     waits: list[float] = []
@@ -849,13 +850,13 @@ async def test_stagel_async_handoff_waits_between_pending_response_probes(
         assert delay > 0 and not waits
         waits.append(delay)
         await yield_to_loop(0)
-        sdk._stagel_settle_response_fence(state, fence)
+        _stagel._stagel_settle_response_fence(state, fence)
 
-    monkeypatch.setattr(sdk, "_stagel_pending_response", bounded_probe)
+    monkeypatch.setattr(_stagel, "_stagel_pending_response", bounded_probe)
     monkeypatch.setattr(sdk.asyncio, "sleep", settle_during_wait)
     try:
         await boundary.aenter()
-        assert boundary.seen_send and waits == [sdk._STAGEL_LOCK_RETRY]
+        assert boundary.seen_send and waits == [_stagel._STAGEL_LOCK_RETRY]
     finally:
         boundary.close()
 
@@ -866,7 +867,7 @@ async def test_stagel_validation_wait_releases_global_slot(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stage_wait: str
 ) -> None:
     state = tmp_path / "state.json"
-    sdk.provision_stagel_state(state)
+    _stagel.provision_stagel_state(state)
     monkeypatch.setenv("UNIFI_STAGEL_SEND_STATE", str(state))
     now = [1000.0]
     waiting = asyncio.Event()
@@ -879,14 +880,14 @@ async def test_stagel_validation_wait_releases_global_slot(
         await resume.wait()
 
     if stage_wait == "reservation":
-        acquire = sdk.acquire_stagel_send_slot
+        acquire = _stagel.acquire_stagel_send_slot
 
         async def pause_first_reservation(path: str, **kwargs: Any) -> float | None:
             if not waiting.is_set():
                 await pause()
             return await acquire(path, **kwargs)
 
-        monkeypatch.setattr(sdk, "acquire_stagel_send_slot", pause_first_reservation)
+        monkeypatch.setattr(_stagel, "acquire_stagel_send_slot", pause_first_reservation)
     else:
         enter = sdk._StageLSendBoundary.enter
         yield_to_loop = asyncio.sleep
@@ -926,7 +927,7 @@ async def test_stagel_validation_wait_releases_global_slot(
         await _settle(lambda: waiting.is_set() or guarded.done())
         assert waiting.is_set()
         assert not client._semaphore.locked() and limiter._pending == 0
-        with sdk._stagel_state(state) as authority:
+        with _stagel._stagel_state(state) as authority:
             assert authority is not None and not authority["sends"]
         unrelated = asyncio.create_task(client.get("/v1/sites"))
         await unrelated
@@ -949,12 +950,12 @@ async def test_stagel_guarded_writer_wait_leaves_the_80th_logical_place_free(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, _stagel_checkpoint_clock
 ) -> None:
     state = tmp_path / "state.json"
-    sdk.provision_stagel_state(state)
+    _stagel.provision_stagel_state(state)
     monkeypatch.setenv("UNIFI_STAGEL_SEND_STATE", str(state))
     now, _ = _stagel_checkpoint_clock
     stamp = now[0]
     for _ in range(78):
-        assert sdk._try_stagel_send_slot(state, now=stamp) == 0
+        assert _stagel._try_stagel_send_slot(state, now=stamp) == 0
 
     waiting = asyncio.Event()
     sends = []
@@ -993,13 +994,13 @@ async def test_stagel_guarded_writer_wait_leaves_the_80th_logical_place_free(
             await asyncio.gather(waiter, return_exceptions=True)
         assert not client._semaphore.locked()
         assert limiter._pending == 0 and limiter._writers_waiting == 1
-        with sdk._stagel_state(state) as authority:
+        with _stagel._stagel_state(state) as authority:
             assert authority is not None and len(authority["sends"]) == 79
-        unrelated = asyncio.create_task(client.get("/v1/sites"))
+        unrelated = asyncio.create_task(client.get(CONSOLE_B))
         await unrelated
-        with sdk._stagel_state(state) as authority:
+        with _stagel._stagel_state(state) as authority:
             assert authority is not None and len(authority["sends"]) == 80
-        assert sends == [("GET", CONSOLE_A), ("GET", "/v1/sites")]
+        assert sends == [("GET", CONSOLE_A), ("GET", CONSOLE_B)]
     finally:
         tasks = [task for task in (guarded, unrelated) if task is not None]
         for task in tasks:
@@ -1063,21 +1064,21 @@ async def test_stagel_unsettled_mutations_do_not_refuse_another_console(
 ) -> None:
     now, slept = [1000.0], []
     _fake_time(now, slept)
-    monkeypatch.setattr(
-        sdk,
-        "time",
-        SimpleNamespace(
-            monotonic=pacing.monotonic, monotonic_ns=sdk.time.monotonic_ns, time=sdk.time.time
-        ),
+    clock = SimpleNamespace(
+        monotonic=pacing.monotonic, monotonic_ns=sdk.time.monotonic_ns, time=sdk.time.time
     )
-    probe = sdk._try_stagel_send_slot
+    monkeypatch.setattr(sdk, "time", clock)
+    monkeypatch.setattr(_stagel, "time", clock)
+    probe = _stagel._try_stagel_send_slot
 
     def probe_with_clock(*args, **kwargs):
         return probe(*args, **(kwargs | {"_clock": pacing.monotonic}))
 
-    monkeypatch.setattr(sdk, "_try_stagel_send_slot", probe_with_clock)
+    monkeypatch.setattr(_stagel, "_try_stagel_send_slot", probe_with_clock)
+    # The 80 records must exist at one instant, so the burst sub-window is the whole window.
+    monkeypatch.setattr(_stagel, "_STAGEL_BURST_PARTS", 1)
     state = tmp_path / "state.json"
-    sdk.provision_stagel_state(state)
+    _stagel.provision_stagel_state(state)
     monkeypatch.setenv("UNIFI_STAGEL_SEND_STATE", str(state))
     sent = []
 
@@ -1094,17 +1095,21 @@ async def test_stagel_unsettled_mutations_do_not_refuse_another_console(
         # These serial 202 responses filled every entry in the old 80-record map.
         for _ in range(80):
             assert (await client.request("PUT", CONSOLE_A, json={})).status_code == 202
-        now[0] += 61  # Both rolling send windows have expired.
+        now[0] += 66  # Both rolling send windows have expired.
         assert (
             await client.request("PUT", CONSOLE_B, json={}, before_send=validate)
         ).status_code == 200
         assert sent == [("PUT", CONSOLE_A)] * 80 + [("GET", CONSOLE_B), ("PUT", CONSOLE_B)]
         assert slept == []
-        with sdk._stagel_state(state) as authority:
-            console_a = sdk._mutation_console_identity("AABBCCDDEEFF:1")
-            console_b = sdk._mutation_console_identity("001122334455:2")
-            assert sdk._stagel_mutation_evidence(state, authority, console_a) == (0, False, True)
-            version, pending, unreconciled = sdk._stagel_mutation_evidence(
+        with _stagel._stagel_state(state) as authority:
+            console_a = _stagel._mutation_console_identity("AABBCCDDEEFF:1")
+            console_b = _stagel._mutation_console_identity("001122334455:2")
+            assert _stagel._stagel_mutation_evidence(state, authority, console_a) == (
+                0,
+                False,
+                True,
+            )
+            version, pending, unreconciled = _stagel._stagel_mutation_evidence(
                 state, authority, console_b
             )
             assert version > 0 and not pending and not unreconciled
@@ -1116,24 +1121,22 @@ async def test_stagel_unsettled_mutations_do_not_refuse_another_console(
 def _stagel_checkpoint_clock(monkeypatch: pytest.MonkeyPatch):
     now, slept = [1000.0], []
     _fake_time(now, slept)
-    monkeypatch.setattr(
-        sdk,
-        "time",
-        SimpleNamespace(
-            monotonic=pacing.monotonic, monotonic_ns=sdk.time.monotonic_ns, time=sdk.time.time
-        ),
+    clock = SimpleNamespace(
+        monotonic=pacing.monotonic, monotonic_ns=sdk.time.monotonic_ns, time=sdk.time.time
     )
-    probe = sdk._try_stagel_send_slot
+    monkeypatch.setattr(sdk, "time", clock)
+    monkeypatch.setattr(_stagel, "time", clock)
+    probe = _stagel._try_stagel_send_slot
 
     def probe_with_clock(*args, **kwargs):
         return probe(*args, **(kwargs | {"_clock": pacing.monotonic}))
 
-    monkeypatch.setattr(sdk, "_try_stagel_send_slot", probe_with_clock)
+    monkeypatch.setattr(_stagel, "_try_stagel_send_slot", probe_with_clock)
     return now, slept
 
 
 def _encode_stagel_seed_record(record: dict[str, Any]) -> bytes:
-    encode = getattr(sdk, "_stagel_encode_record", None)
+    encode = getattr(_stagel, "_stagel_encode_record", None)
     if encode is not None:
         return encode(record)
     # R6 (4bd3fd6c) uses this same encoding inline in _stagel_append_record.
@@ -1144,7 +1147,7 @@ def _seed_stagel_settled_history(state: Path, limit: int) -> None:
     """Fill the legacy journal below limit with complete console A mutation pairs."""
     snapshot = json.loads(state.read_bytes())
     lock = Path(str(state) + ".lock")
-    console = sdk._mutation_console_identity("AABBCCDDEEFF:1")
+    console = _stagel._mutation_console_identity("AABBCCDDEEFF:1")
     size = lock.stat().st_size
     with lock.open("ab") as journal:
         while True:
@@ -1155,13 +1158,13 @@ def _seed_stagel_settled_history(state: Path, limit: int) -> None:
                 mutation = [console, identity, disposition]
                 candidate["generation"] += 1
                 generation = candidate["generation"]
-                candidate["mutation_digest"] = sdk._stagel_mutation_digest(
+                candidate["mutation_digest"] = _stagel._stagel_mutation_digest(
                     candidate.get("mutation_digest"), generation, mutation
                 )
                 pair += _encode_stagel_seed_record(
                     {
                         "generation": generation,
-                        "digest": sdk._stagel_digest(candidate),
+                        "digest": _stagel._stagel_digest(candidate),
                         "stopped": None,
                         "mutation": mutation,
                     }
@@ -1180,7 +1183,7 @@ async def test_stagel_mutation_history_does_not_exhaust_shared_authority(
 ) -> None:
     now, slept = _stagel_checkpoint_clock
     state = tmp_path / "state.json"
-    sdk.provision_stagel_state(state)
+    _stagel.provision_stagel_state(state)
     lock = state.with_suffix(".json.lock")
     journal = state.with_suffix(".json.journal")
     limit = seed_mib * 1024 * 1024
@@ -1206,23 +1209,23 @@ async def test_stagel_mutation_history_does_not_exhaust_shared_authority(
         assert await client.put(CONSOLE_B, json={}, before_send=validate) == {}
         assert sent == [("GET", CONSOLE_B), ("GET", CONSOLE_B), ("PUT", CONSOLE_B)]
         assert slept == []
-        assert lock.stat().st_size == 65 + sdk._STAGEL_JOURNAL_ANCHOR_SIZE
+        assert lock.stat().st_size == 65 + _stagel._STAGEL_JOURNAL_ANCHOR_SIZE
         assert journal.stat().st_size < 8192
     finally:
         await client.close()
 
 
 def _publish_stagel_mutations(state: Path, *events: tuple[str, str, str]) -> None:
-    with sdk._stagel_state(state) as authority:
+    with _stagel._stagel_state(state) as authority:
         assert authority is not None
         for event in events:
-            sdk._stagel_publish_event(state, authority, mutation=event)
+            _stagel._stagel_publish_event(state, authority, mutation=event)
 
 
 def _force_stagel_checkpoint(monkeypatch: pytest.MonkeyPatch, state: Path) -> Path:
     journal = Path(str(state) + ".journal")
     source = journal if journal.exists() else Path(str(state) + ".lock")
-    monkeypatch.setattr(sdk, "_STAGEL_JOURNAL_COMPACT_AT", source.stat().st_size - 1)
+    monkeypatch.setattr(_stagel, "_STAGEL_JOURNAL_COMPACT_AT", source.stat().st_size - 1)
     return journal
 
 
@@ -1235,7 +1238,7 @@ def test_stagel_checkpoint_preserves_live_state(
     monkeypatch.setattr(sdk.os, "getxattr", unsupported_xattr)
     monkeypatch.setattr(sdk.os, "setxattr", unsupported_xattr)
     state = tmp_path / "state.json"
-    sdk.provision_stagel_state(state)
+    _stagel.provision_stagel_state(state)
     a, b, c = ("a" * 32, "b" * 32, "c" * 32)
     settled, unresolved, pending_a, pending_c = (f"{n:032x}" for n in range(1, 5))
     _publish_stagel_mutations(
@@ -1250,24 +1253,26 @@ def test_stagel_checkpoint_preserves_live_state(
         (c, pending_c, "started"),
     )
     pre_stop = state.read_bytes()
-    first_stop = sdk.trip_stagel_event(state, "residue")
+    first_stop = _stagel.trip_stagel_event(state, "residue")
     boundary = sdk._StageLSendBoundary(state, "preserved-receipt")
-    settled_fence = sdk._stagel_response_fence(state, boundary.run_id)
-    sdk._stagel_settle_response_fence(state, settled_fence)
-    fence = sdk._stagel_response_fence(state, boundary.run_id, lock_identity=boundary.lock_identity)
-    assert sdk._stagel_pending_response(state, boundary.run_id)
+    settled_fence = _stagel._stagel_response_fence(state, boundary.run_id)
+    _stagel._stagel_settle_response_fence(state, settled_fence)
+    fence = _stagel._stagel_response_fence(
+        state, boundary.run_id, lock_identity=boundary.lock_identity
+    )
+    assert _stagel._stagel_pending_response(state, boundary.run_id)
     snapshot = state.read_bytes()
 
     journal = _force_stagel_checkpoint(monkeypatch, state)
-    assert sdk.read_stagel_stop(state, required=True) == first_stop
+    assert _stagel.read_stagel_stop(state, required=True) == first_stop
     assert state.read_bytes() == snapshot
-    assert sdk.trip_stagel_event(state, "cleanup-failure") == first_stop
+    assert _stagel.trip_stagel_event(state, "cleanup-failure") == first_stop
     run_id, base = journal.read_bytes().splitlines()
     checkpoint = json.loads(base)
     assert run_id.decode() == boundary.run_id
     assert checkpoint["witness"] == {
         "generation": 9,
-        "digest": sdk._stagel_digest(json.loads(snapshot)),
+        "digest": _stagel._stagel_digest(json.loads(snapshot)),
         "stopped": first_stop,
         "mutation_digest": json.loads(snapshot)["mutation_digest"],
     }
@@ -1275,22 +1280,22 @@ def test_stagel_checkpoint_preserves_live_state(
     assert checkpoint["pending"] == [[a, pending_a], [c, pending_c]]
     assert checkpoint["unresolved"] == [b]
     assert checkpoint["versions"] == {a: 2, b: 4}
-    with sdk._stagel_state(state) as authority:
-        assert sdk._stagel_mutation_evidence(state, authority, a) == (2, True, False)
-        assert sdk._stagel_mutation_evidence(state, authority, b) == (4, False, True)
-        assert sdk._stagel_mutation_evidence(state, authority, c) == (0, True, False)
-    assert sdk._stagel_pending_response(state, boundary.run_id)
-    sdk._stagel_settle_response_fence(state, fence)
-    assert not sdk._stagel_pending_response(state, boundary.run_id)
+    with _stagel._stagel_state(state) as authority:
+        assert _stagel._stagel_mutation_evidence(state, authority, a) == (2, True, False)
+        assert _stagel._stagel_mutation_evidence(state, authority, b) == (4, False, True)
+        assert _stagel._stagel_mutation_evidence(state, authority, c) == (0, True, False)
+    assert _stagel._stagel_pending_response(state, boundary.run_id)
+    _stagel._stagel_settle_response_fence(state, fence)
+    assert not _stagel._stagel_pending_response(state, boundary.run_id)
     with pytest.raises(sdk.StageLIdentityError, match="lost or already settled"):
-        sdk._stagel_settle_response_fence(state, settled_fence)
+        _stagel._stagel_settle_response_fence(state, settled_fence)
     _publish_stagel_mutations(state, (c, pending_c, "settled"))
-    with sdk._stagel_state(state) as authority:
-        assert sdk._stagel_mutation_evidence(state, authority, c) == (10, False, False)
+    with _stagel._stagel_state(state) as authority:
+        assert _stagel._stagel_mutation_evidence(state, authority, c) == (10, False, False)
 
     state.write_bytes(pre_stop)
     with pytest.raises(sdk.StageLProgressError) as rollback:
-        sdk.stagel_authority_evidence(state)
+        _stagel.stagel_authority_evidence(state)
     assert rollback.value.stop == first_stop
 
 
@@ -1298,7 +1303,7 @@ def test_stagel_checkpoint_interruption_leaves_original_journal_readable(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, _stagel_checkpoint_clock
 ) -> None:
     state = tmp_path / "state.json"
-    sdk.provision_stagel_state(state)
+    _stagel.provision_stagel_state(state)
     _seed_stagel_settled_history(state, 2048)
     generation = json.loads(state.read_bytes())["generation"]
     lock = Path(str(state) + ".lock")
@@ -1319,14 +1324,14 @@ def test_stagel_checkpoint_interruption_leaves_original_journal_readable(
     with monkeypatch.context() as patch:
         patch.setattr(sdk.os, "replace", interrupt)
         with pytest.raises(SystemExit, match="interrupted before rename"):
-            sdk.stagel_authority_evidence(state)
+            _stagel.stagel_authority_evidence(state)
     assert interrupted
     staged = lock.read_bytes()
     assert staged.startswith(old)
-    assert len(staged) == len(old) + sdk._STAGEL_JOURNAL_ANCHOR_SIZE
+    assert len(staged) == len(old) + _stagel._STAGEL_JOURNAL_ANCHOR_SIZE
     assert not journal.exists()
-    monkeypatch.setattr(sdk, "_STAGEL_JOURNAL_COMPACT_AT", len(old))
-    assert sdk.stagel_authority_evidence(state)["generation"] == generation
+    monkeypatch.setattr(_stagel, "_STAGEL_JOURNAL_COMPACT_AT", len(old))
+    assert _stagel.stagel_authority_evidence(state)["generation"] == generation
     assert not journal.exists()
     assert lock.read_bytes() == old
 
@@ -1336,22 +1341,22 @@ def test_stagel_checkpoint_missing_commitment_fails_closed(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, remove_journal: bool
 ) -> None:
     state = tmp_path / "state.json"
-    sdk.provision_stagel_state(state)
+    _stagel.provision_stagel_state(state)
     _seed_stagel_settled_history(state, 2048)
     lock = state.with_suffix(".json.lock")
     inode = lock.stat().st_ino
     journal = _force_stagel_checkpoint(monkeypatch, state)
-    evidence = sdk.stagel_authority_evidence(state)
+    evidence = _stagel.stagel_authority_evidence(state)
     commitment = state.with_suffix(".json.commit")
     assert commitment.stat().st_mode & 0o777 == 0o600
     assert lock.stat().st_ino == inode
-    assert lock.stat().st_size == 65 + sdk._STAGEL_JOURNAL_ANCHOR_SIZE
+    assert lock.stat().st_size == 65 + _stagel._STAGEL_JOURNAL_ANCHOR_SIZE
     assert commitment.read_bytes().splitlines()[0] == evidence["run_id"].encode("ascii")
     commitment.unlink()
     if remove_journal:
         journal.unlink()
     with pytest.raises(sdk.StageLProgressError, match="authority journal commitment missing"):
-        sdk.stagel_authority_evidence(state, remember=False)
+        _stagel.stagel_authority_evidence(state, remember=False)
     assert not commitment.exists()
 
 
@@ -1359,7 +1364,7 @@ def test_stagel_checkpoint_recovers_after_rename_before_final_commitment(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     state = tmp_path / "state.json"
-    sdk.provision_stagel_state(state)
+    _stagel.provision_stagel_state(state)
     _seed_stagel_settled_history(state, 2048)
     snapshot = state.read_bytes()
     generation = json.loads(snapshot)["generation"]
@@ -1380,22 +1385,22 @@ def test_stagel_checkpoint_recovers_after_rename_before_final_commitment(
     with monkeypatch.context() as patch:
         patch.setattr(sdk.os, "replace", interrupt)
         with pytest.raises(SystemExit, match="interrupted after rename"):
-            sdk.stagel_authority_evidence(state)
+            _stagel.stagel_authority_evidence(state)
 
     assert interrupted
-    assert lock.stat().st_size == lock_info.st_size + sdk._STAGEL_JOURNAL_ANCHOR_SIZE
+    assert lock.stat().st_size == lock_info.st_size + _stagel._STAGEL_JOURNAL_ANCHOR_SIZE
     assert journal.stat().st_size < lock_info.st_size
     intent = commitment.read_bytes().splitlines()
     assert len(intent) == 3
     assert intent[1] == b"legacy"
-    assert sdk.stagel_authority_evidence(state)["generation"] == generation
+    assert _stagel.stagel_authority_evidence(state)["generation"] == generation
     assert state.read_bytes() == snapshot
     assert commitment.read_bytes().splitlines() == [intent[0], intent[2]]
     assert lock.stat().st_ino == lock_info.st_ino
-    assert lock.stat().st_size == 65 + sdk._STAGEL_JOURNAL_ANCHOR_SIZE
-    console = sdk._mutation_console_identity("AABBCCDDEEFF:1")
-    with sdk._stagel_state(state) as authority:
-        assert sdk._stagel_mutation_evidence(state, authority, console) == (
+    assert lock.stat().st_size == 65 + _stagel._STAGEL_JOURNAL_ANCHOR_SIZE
+    console = _stagel._mutation_console_identity("AABBCCDDEEFF:1")
+    with _stagel._stagel_state(state) as authority:
+        assert _stagel._stagel_mutation_evidence(state, authority, console) == (
             generation,
             False,
             False,
@@ -1419,10 +1424,10 @@ def test_stagel_cold_reader_rejects_older_checkpoint_pair_with_pending_response(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     state = tmp_path / "state.json"
-    sdk.provision_stagel_state(state)
+    _stagel.provision_stagel_state(state)
     _seed_stagel_settled_history(state, 2048)
     journal = _force_stagel_checkpoint(monkeypatch, state)
-    evidence = sdk.stagel_authority_evidence(state)
+    evidence = _stagel.stagel_authority_evidence(state)
     snapshot = state.read_bytes()
     commitment = state.with_suffix(".json.commit")
     old_commitment = commitment.read_bytes()
@@ -1430,9 +1435,9 @@ def test_stagel_cold_reader_rejects_older_checkpoint_pair_with_pending_response(
     assert old_base["receipts"] == []
 
     # Grow the old tail using a settled receipt, without changing the snapshot.
-    settled = sdk._stagel_response_fence(state, evidence["run_id"])
-    sdk._stagel_settle_response_fence(state, settled)
-    assert not sdk._stagel_pending_response(state, evidence["run_id"])
+    settled = _stagel._stagel_response_fence(state, evidence["run_id"])
+    _stagel._stagel_settle_response_fence(state, settled)
+    assert not _stagel._stagel_pending_response(state, evidence["run_id"])
     archived = tmp_path / "previous.journal"
     replace = sdk.os.replace
 
@@ -1446,13 +1451,13 @@ def test_stagel_cold_reader_rejects_older_checkpoint_pair_with_pending_response(
     _force_stagel_checkpoint(monkeypatch, state)
     with monkeypatch.context() as patch:
         patch.setattr(sdk.os, "replace", preserve)
-        assert sdk.stagel_authority_evidence(state)["generation"] == evidence["generation"]
+        assert _stagel.stagel_authority_evidence(state)["generation"] == evidence["generation"]
     new_base = json.loads(journal.read_bytes().splitlines()[1])
     assert new_base["witness"] == old_base["witness"]
     assert archived.stat().st_nlink == 1
-    sdk._stagel_response_fence(state, evidence["run_id"])
+    _stagel._stagel_response_fence(state, evidence["run_id"])
     assert state.read_bytes() == snapshot
-    assert sdk._stagel_pending_response(state, evidence["run_id"])
+    assert _stagel._stagel_pending_response(state, evidence["run_id"])
 
     replace(archived, journal)
     commitment.write_bytes(old_commitment)
@@ -1475,12 +1480,12 @@ def test_stagel_guard_versions_remain_monotonic_across_checkpoints(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, _stagel_checkpoint_clock
 ) -> None:
     state = tmp_path / "state.json"
-    sdk.provision_stagel_state(state)
-    console = sdk._mutation_console_identity("001122334455:2")
+    _stagel.provision_stagel_state(state)
+    console = _stagel._mutation_console_identity("001122334455:2")
     first, second = "1" * 32, "2" * 32
     _publish_stagel_mutations(state, (console, first, "started"), (console, first, "settled"))
-    with sdk._stagel_state(state) as authority:
-        version, _, _ = sdk._stagel_mutation_evidence(state, authority, console)
+    with _stagel._stagel_state(state) as authority:
+        version, _, _ = _stagel._stagel_mutation_evidence(state, authority, console)
     assert version == 2
     journal = _force_stagel_checkpoint(monkeypatch, state)
 
@@ -1510,16 +1515,19 @@ def test_stagel_guard_versions_remain_monotonic_across_checkpoints(
         stale.enter()
     assert not stale.seen_send
     assert journal.read_bytes() != old
-    with sdk._stagel_state(state) as authority:
-        assert sdk._stagel_mutation_evidence(state, authority, console) == (4, False, False)
+    with _stagel._stagel_state(state) as authority:
+        assert _stagel._stagel_mutation_evidence(state, authority, console) == (4, False, False)
     updated = guarded("updated-version", 4)
     try:
         assert updated.enter() is None and updated.seen_send
     finally:
         updated.close()
+    info = journal.stat()
     journal.write_bytes(prior_checkpoint)
+    # A coarse filesystem clock can leave size and times unchanged; force the re-read.
+    os.utime(journal, ns=(info.st_atime_ns, info.st_mtime_ns + 1_000_000_000))
     with pytest.raises(sdk.StageLProgressError, match="history rollback"):
-        sdk.stagel_authority_evidence(state)
+        _stagel.stagel_authority_evidence(state)
 
 
 @pytest.mark.usefixtures("_allow_guarded_write")
@@ -1527,7 +1535,7 @@ async def test_stagel_earlier_validation_read_cannot_be_superseded_between_reads
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     state = tmp_path / "state.json"
-    sdk.provision_stagel_state(state)
+    _stagel.provision_stagel_state(state)
     monkeypatch.setenv("UNIFI_STAGEL_SEND_STATE", str(state))
     target = "original"
     sends = []
@@ -1568,7 +1576,7 @@ async def test_four_capacity_denials_do_not_spend_guard_validation(
 ) -> None:
     if stage_l:
         state = tmp_path / "state.json"
-        sdk.provision_stagel_state(state)
+        _stagel.provision_stagel_state(state)
         monkeypatch.setenv("UNIFI_STAGEL_SEND_STATE", str(state))
 
     now = [1000.0]
@@ -1612,10 +1620,10 @@ async def test_stagel_busy_authority_clears_at_preflight_and_handoff(
     import fcntl
 
     state = tmp_path / "state.json"
-    sdk.provision_stagel_state(state)
+    _stagel.provision_stagel_state(state)
     monkeypatch.setenv("UNIFI_STAGEL_SEND_STATE", str(state))
     lock_path = tmp_path / "state.json.lock"
-    probe = sdk._try_stagel_send_slot
+    probe = _stagel._try_stagel_send_slot
     enter = sdk._StageLSendBoundary.enter
     sends: list[str] = []
     busy_at: list[str] = []
@@ -1653,13 +1661,13 @@ async def test_stagel_busy_authority_clears_at_preflight_and_handoff(
 
     pacing.set_time_source(clock=lambda: now[0], sleep=sleep)
     client = _client(httpx.MockTransport(handler), max_concurrency=1, connector_max_rpm=1)
-    monkeypatch.setattr(sdk, "_try_stagel_send_slot", busy_preflight)
+    monkeypatch.setattr(_stagel, "_try_stagel_send_slot", busy_preflight)
     monkeypatch.setattr(sdk._StageLSendBoundary, "enter", busy_handoff)
     try:
         await client.put(CONSOLE_A, json={}, before_send=validate)
         assert busy_at == ["preflight", "handoff"] and sends == ["GET", "PUT"]
         assert now[0] >= 1060.0
-        with sdk._stagel_state(state) as authority:
+        with _stagel._stagel_state(state) as authority:
             assert authority is not None
             assert len(authority["sends"]) == len(authority["actual_sends"]) == 2
     finally:
@@ -1939,7 +1947,7 @@ async def test_native_header_construction_rejection_keeps_proven_unsent(
     limiter = pacing.limiter_for("AABBCCDDEEFF:1")
     state = tmp_path / "authority.json"
     if stage_l:
-        sdk.provision_stagel_state(state)
+        _stagel.provision_stagel_state(state)
         monkeypatch.setenv("UNIFI_STAGEL_SEND_STATE", str(state))
 
     async def validate():
@@ -1953,10 +1961,14 @@ async def test_native_header_construction_rejection_keeps_proven_unsent(
         assert rejected.value.request_sent is False
         assert seen == [b"GET"] and limiter.mutation_version == 0
         if stage_l:
-            with sdk._stagel_state(state) as authority:
+            with _stagel._stagel_state(state) as authority:
                 assert "stopped" not in authority
-                console = sdk._mutation_console_identity("AABBCCDDEEFF:1")
-                assert sdk._stagel_mutation_evidence(state, authority, console) == (0, False, False)
+                console = _stagel._mutation_console_identity("AABBCCDDEEFF:1")
+                assert _stagel._stagel_mutation_evidence(state, authority, console) == (
+                    0,
+                    False,
+                    False,
+                )
                 assert len(authority["actual_sends"]) == 1
         await client.request("PUT", CONSOLE_A, json={}, before_send=validate)
         assert seen == [b"GET", b"GET", b"PUT"]

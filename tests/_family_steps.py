@@ -1,6 +1,6 @@
 """Register a family module's tools wherever its register steps live (the loader map).
 
-A family move (``scripts/move_family.py``) takes a module's ``register`` functions into the
+A family move took a module's ``register`` functions into the
 family's ``registrar.py``; the loader map keeps each step's ``origin``, the module its tools
 are indexed under. Tests that register one module's tools themselves go through
 :func:`register_module`, so they hold before and after any move.

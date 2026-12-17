@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import httpx
 import pytest
 import respx
 from httpx import Response
 
+from unifi_fabric import refusals
 from unifi_fabric.client import (
     PaginationAbortedError,
     RateLimitError,
@@ -15,10 +18,12 @@ from unifi_fabric.client import (
     UniFiHTTPError,
     decode_body,
     error_body_text,
+    keep_stored_secrets,
     validate_host_id,
     validate_id,
 )
 from unifi_fabric.config import APIKeyConfig, Settings
+from unifi_fabric.redaction import REDACTION_MASK, mask_error_text
 
 BASE = "https://api.ui.com"
 
@@ -824,3 +829,356 @@ async def test_write_mask_interpretation_requires_explicit_redaction(method, red
             )
     finally:
         await async_client.close()
+
+
+# ---------------------------------------------------------------------------
+# Client error texts: the masked-element refusal and the 3xx redirect error.
+#
+# * The masked-element refusal names all three causes, and its mask paths name a key only
+#   when the stored record uses that key name: any other key the caller wrote, at any
+#   depth, is shown as ``<key>``.
+# * Under ``UNIFI_REDACT_SECRETS`` a credential pair in a 3xx ``Location`` is masked before
+#   the redirect error is raised, and the rest of the message stays readable.
+
+
+STORED_SECRET = "synthetic-stored-secret-0001"
+#: A secret a caller wrongly used as an object key (synthetic).
+PLANTED_KEY = "syntheti" + "c-plante" + "d-key-00" + "01"
+PLANTED_TOKEN = "synthetic-planted-token-0001"
+
+
+class _Redacting:
+    def __init__(self, redact: bool = True) -> None:
+        self._settings = Settings(api_key="k" * 24, redact_secrets=redact)
+
+
+def _refusal(body: Any, stored: Any) -> str:
+    with pytest.raises(ValueError) as caught:
+        keep_stored_secrets(_Redacting(), body, stored, body)
+    return str(caught.value)
+
+
+def _registered(text: str) -> bool:
+    return any(r.id == "masked-element-unmatched" and r.matches(text) for r in refusals.REFUSALS)
+
+
+# --- the masked-element refusal names every cause -------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        {"peers": "a string where the caller passed a list"},
+        {"peers": {"an": "object where the caller passed a list"}},
+        {"peers": 7},
+    ],
+)
+def test_the_refusal_names_a_stored_value_of_another_type(stored: Any) -> None:
+    body = {"peers": [{"name": "edited", "private_key": REDACTION_MASK}]}
+    text = _refusal(body, stored)
+    assert _registered(text), text
+    assert "none is stored there" in text
+    assert "something of another type is stored there" in text
+    assert "not identified by its id or _id" in text
+    assert "No write was sent" in text
+    assert mask_error_text(text) == text  # the error boundary leaves the sentence whole
+
+
+# --- the mask paths never echo a key the caller invented ------------------------------------
+
+
+def test_a_caller_key_the_stored_record_does_not_use_is_not_echoed() -> None:
+    stored = {"peers": [{"name": "one", "private_key": STORED_SECRET}]}
+    body = {"peers": [{"name": "edited", PLANTED_KEY: REDACTION_MASK}]}
+    text = _refusal(body, stored)
+    assert PLANTED_KEY not in text, text
+    assert text.endswith("Mask paths: peers[0].<key>"), text
+    assert STORED_SECRET not in text
+    assert mask_error_text(text) == text
+
+
+def test_a_caller_key_is_not_echoed_at_any_depth_or_position() -> None:
+    stored = {"peers": [{"name": "one", "auth": {"private_key": STORED_SECRET}}]}
+    body = {
+        "peers": [
+            {"name": "edited", "auth": {PLANTED_KEY: REDACTION_MASK}},
+            {"name": "added", PLANTED_KEY: {"private_key": [REDACTION_MASK]}},
+        ]
+    }
+    text = _refusal(body, stored)
+    assert PLANTED_KEY not in text, text
+    assert text.endswith("Mask paths: peers[0].auth.<key>, peers[1].<key>.private_key[0]"), text
+
+
+def test_a_caller_key_under_a_stored_value_of_another_type_is_not_echoed() -> None:
+    stored = {"tunnel": "a string where the caller passed an object"}
+    body = {"tunnel": {PLANTED_KEY: [REDACTION_MASK]}}
+    text = _refusal(body, stored)
+    assert PLANTED_KEY not in text, text
+    assert text.endswith("Mask paths: tunnel.<key>[0]"), text
+
+
+def test_a_top_level_caller_key_is_not_echoed() -> None:
+    body = {PLANTED_KEY: [REDACTION_MASK], "enabled": True}
+    text = _refusal(body, {"enabled": False})
+    assert PLANTED_KEY not in text, text
+    assert text.endswith("Mask paths: <key>[0]"), text
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "hunter2secret",  # reads exactly like a field name
+        "Tr0ub4dor_3",
+        "s3cr3t_t0k3n_0001",
+        "Bearer abc.def",
+        "a" * 33,
+        "pass/word",
+        "9lives",
+        "",
+    ],
+)
+def test_no_shape_of_top_level_caller_key_is_echoed(key: str) -> None:
+    # A secret used as a top-level key can look like any field name: only a key the
+    # stored record itself uses is named.
+    text = _refusal({key: [REDACTION_MASK], "enabled": True}, {"enabled": False})
+    assert text.endswith("Mask paths: <key>[0]"), text
+    if key:
+        assert key not in text, text
+    assert "A key the stored record does not use is shown as <key>." in text
+    assert mask_error_text(text) == text
+
+
+def test_a_field_the_stored_record_does_not_hold_is_shown_by_position() -> None:
+    # An absent list: its name is the caller's text, so the path gives the positions.
+    body = {"peers": [{"name": "one", "keys": [REDACTION_MASK]}, [REDACTION_MASK]]}
+    text = _refusal(body, {"enabled": False})
+    assert text.endswith("Mask paths: <key>[0].<key>[0], <key>[1][0]"), text
+    assert "peers" not in text and "keys" not in text
+
+
+def test_the_placeholder_note_appears_only_when_a_key_was_withheld() -> None:
+    stored = {"peers": [{"name": "one", "private_key": STORED_SECRET}]}
+    body = {"peers": [{"name": "edited", "private_key": REDACTION_MASK}]}
+    text = _refusal(body, stored)
+    assert text.endswith("No write was sent. Mask paths: peers[0].private_key"), text
+    assert "<key>" not in text
+
+
+def test_two_caller_keys_at_one_place_are_listed_once() -> None:
+    stored = {"peers": [{"name": "one", "private_key": STORED_SECRET}]}
+    body = {
+        "peers": [
+            {"name": "edited", PLANTED_KEY: REDACTION_MASK, PLANTED_KEY + "-b": REDACTION_MASK}
+        ]
+    }
+    text = _refusal(body, stored)
+    assert PLANTED_KEY not in text, text
+    assert text.endswith("Mask paths: peers[0].<key>"), text
+
+
+def test_key_names_the_stored_record_uses_stay_readable() -> None:
+    stored = {
+        "peers": [
+            {"name": "one", "tunnel": {"auth": {"x_private_key": STORED_SECRET}}},
+            {"name": "two", "tunnel": {"auth": {"x_private_key": STORED_SECRET}}},
+        ]
+    }
+    body = {
+        "peers": [
+            {"name": "edited", "tunnel": {"auth": {"x_private_key": REDACTION_MASK}}},
+            {"name": "added", "tunnel": {"auth": {"x_private_key": REDACTION_MASK}}},
+        ]
+    }
+    text = _refusal(body, stored)
+    assert text.endswith(
+        "Mask paths: peers[0].tunnel.auth.x_private_key, peers[1].tunnel.auth.x_private_key"
+    ), text
+
+
+def test_a_restored_field_is_still_reported_by_its_own_path() -> None:
+    # The restore itself is unchanged: a matched element keeps its stored value.
+    stored = {"peers": [{"id": "p1", "private_key": STORED_SECRET}]}
+    body = {"peers": [{"id": "p1", "private_key": REDACTION_MASK}]}
+    out = keep_stored_secrets(_Redacting(), body, stored, body)
+    assert out == {"peers": [{"id": "p1", "private_key": STORED_SECRET}]}
+
+
+# --- a credential in a 3xx Location is masked under the opt-in ------------------------------
+
+
+def _client(*, redact: bool) -> UniFiClient:
+    return UniFiClient(Settings(api_key="sk-redirect-test", redact_secrets=redact))
+
+
+@pytest.mark.parametrize("pair", ["access_token", "token", "password", "api_key"])
+@respx.mock
+async def test_a_credential_in_the_location_is_masked_under_redaction(pair: str) -> None:
+    location = f"{BASE}/login?next=/v1/hosts&{pair}={PLANTED_TOKEN}"
+    respx.get(f"{BASE}/v1/hosts").mock(
+        return_value=httpx.Response(302, headers={"Location": location})
+    )
+    with pytest.raises(UniFiConnectionError) as caught:
+        await _client(redact=True).get("/v1/hosts")
+    text = str(caught.value)
+    assert PLANTED_TOKEN not in text, text
+    assert f"HTTP 302 redirect from GET /v1/hosts to {BASE}/login?next=/v1/hosts&" in text
+    assert REDACTION_MASK in text
+    # Only the Location is masked: the reason and the remedy still reach the caller.
+    assert "redirects are not followed, so the request did not complete" in text
+    assert "Check UNIFI_API_BASE_URL" in text
+
+
+@respx.mock
+async def test_a_location_without_a_credential_is_shown_whole_under_redaction() -> None:
+    respx.get(f"{BASE}/v1/hosts").mock(
+        return_value=httpx.Response(307, headers={"Location": f"{BASE}/elsewhere?page=2"})
+    )
+    with pytest.raises(UniFiConnectionError) as caught:
+        await _client(redact=True).get("/v1/hosts")
+    assert f"to {BASE}/elsewhere?page=2: redirects are not followed" in str(caught.value)
+
+
+@respx.mock
+async def test_the_location_is_passed_through_with_redaction_off() -> None:
+    # UNIFI_REDACT_SECRETS is opt-in: off, upstream text is shown as received.
+    location = f"{BASE}/login?token={PLANTED_TOKEN}"
+    respx.get(f"{BASE}/v1/hosts").mock(
+        return_value=httpx.Response(302, headers={"Location": location})
+    )
+    with pytest.raises(UniFiConnectionError) as caught:
+        await _client(redact=False).get("/v1/hosts")
+    assert f"to {location}: redirects are not followed" in str(caught.value)
+
+
+# ---------------------------------------------------------------------------
+# A response that declares a charset which is not a character set does not crash the call.
+#
+# Python accepts ``hex``, ``base64``, ``rot13`` (and ``zlib``, ``bz2``, ``uu``, ``quopri``,
+# ``undefined``) as codec names, but they are transforms, not text encodings. An upstream
+# (or a proxy in front of it) that sends ``Content-Type: ...; charset=hex`` made every read
+# of the response text raise an ``AssertionError`` or ``TypeError`` from inside the HTTP
+# library. Such a charset is unusable: the body is read as it is for a missing charset
+# (UTF-8), and the client returns the body or raises its own error with the status.
+
+
+PATH = "/v1/hosts"
+
+#: Codec names Python knows that are not character sets.
+NOT_CHARSETS = ["hex", "base64", "rot13", "zlib", "bz2", "uu", "quopri", "undefined", "HEX"]
+
+
+def _charset_client(tmp_path: Any = None, *, redact: bool = False) -> UniFiClient:
+    extra: dict[str, Any] = {}
+    if tmp_path is not None:
+        extra = {"audit_log": str(tmp_path / "audit.log"), "audit_log_format": "text"}
+    return UniFiClient(Settings(api_key="k" * 24, redact_secrets=redact, **extra))
+
+
+def _answer(status: int, media: str, charset: str, body: bytes, **headers: str) -> httpx.Response:
+    return httpx.Response(
+        status, headers={"Content-Type": f"{media}; charset={charset}", **headers}, content=body
+    )
+
+
+@pytest.mark.parametrize("charset", NOT_CHARSETS)
+@pytest.mark.parametrize("redact", [False, True])
+@respx.mock
+async def test_a_text_body_is_returned_as_for_a_missing_charset(charset: str, redact: bool) -> None:
+    respx.get(BASE + PATH).mock(return_value=_answer(200, "text/plain", charset, b"plain words"))
+    assert await _charset_client(redact=redact).get(PATH) == "plain words"
+
+
+@pytest.mark.parametrize("charset", NOT_CHARSETS)
+@respx.mock
+async def test_a_json_body_is_still_parsed(charset: str) -> None:
+    respx.get(BASE + PATH).mock(
+        return_value=_answer(200, "application/json", charset, b'{"data": [1, 2]}')
+    )
+    assert await _charset_client().get(PATH) == {"data": [1, 2]}
+
+
+@pytest.mark.parametrize("charset", NOT_CHARSETS)
+@pytest.mark.parametrize("redact", [False, True])
+@pytest.mark.parametrize(
+    ("status", "media", "body", "expected"),
+    [
+        (400, "application/json", b'{"error": "bad filter"}', "bad filter"),
+        (404, "text/html", b"<html>not here</html>", "404"),
+        (403, "text/plain", b"forbidden for this key", "forbidden for this key"),
+    ],
+)
+@respx.mock
+async def test_an_error_status_raises_the_client_error_with_its_body(
+    charset: str, redact: bool, status: int, media: str, body: bytes, expected: str
+) -> None:
+    respx.get(BASE + PATH).mock(return_value=_answer(status, media, charset, body))
+    with pytest.raises(UniFiConnectionError) as caught:
+        await _charset_client(redact=redact).get(PATH)
+    text = str(caught.value)
+    assert str(status) in text and expected in text, text
+
+
+@pytest.mark.parametrize("charset", NOT_CHARSETS)
+@respx.mock
+async def test_a_redirect_raises_the_redirect_error(charset: str) -> None:
+    respx.get(BASE + PATH).mock(
+        return_value=_answer(302, "text/plain", charset, b"moved", Location=f"{BASE}/elsewhere")
+    )
+    with pytest.raises(UniFiConnectionError, match="HTTP 302 redirect from GET /v1/hosts"):
+        await _charset_client().get(PATH)
+
+
+@pytest.mark.parametrize("charset", NOT_CHARSETS)
+@respx.mock
+async def test_a_failed_write_is_audited_and_raises_the_client_error(
+    charset: str, tmp_path: Any
+) -> None:
+    respx.post(BASE + PATH).mock(
+        return_value=_answer(500, "application/json", charset, b'{"error": "boom"}')
+    )
+    with pytest.raises(UniFiConnectionError) as caught:
+        await _charset_client(tmp_path).post(PATH, json={"name": "x"})
+    assert "500" in str(caught.value) and "boom" in str(caught.value)
+    assert "outcome=http_500" in (tmp_path / "audit.log").read_text()
+
+
+@pytest.mark.parametrize("charset", ["hex", "base64", "rot13"])
+@respx.mock
+async def test_the_raw_response_can_be_read_as_text(charset: str) -> None:
+    # Tools that take the raw response (raise_on_error=False) read ``.text`` themselves.
+    respx.get(BASE + PATH).mock(
+        return_value=_answer(409, "application/json", charset, b'{"meta": {"rc": "error"}}')
+    )
+    response = await _charset_client().request("GET", PATH, raise_on_error=False)
+    assert response.status_code == 409
+    assert response.text == '{"meta": {"rc": "error"}}'
+    # The header is passed through as received; only the decoding ignores it.
+    assert response.headers["content-type"] == f"application/json; charset={charset}"
+
+
+@pytest.mark.parametrize("charset", ["hex", "rot13"])
+@respx.mock
+async def test_bytes_that_are_not_utf8_do_not_raise_either(charset: str) -> None:
+    respx.get(BASE + PATH).mock(
+        return_value=_answer(400, "text/plain", charset, b"bad \xff\xfe request")
+    )
+    with pytest.raises(UniFiConnectionError, match="400"):
+        await _charset_client().get(PATH)
+
+
+@pytest.mark.parametrize(
+    ("charset", "body", "expected"),
+    [
+        ("utf-8", "café".encode(), "café"),
+        ("iso-8859-1", "café".encode("latin-1"), "café"),
+        ("utf-16", "café".encode("utf-16"), "café"),
+        ("no-such-charset", "café".encode(), "café"),
+    ],
+)
+@respx.mock
+async def test_real_and_unknown_charsets_are_read_as_before(
+    charset: str, body: bytes, expected: str
+) -> None:
+    respx.get(BASE + PATH).mock(return_value=_answer(200, "text/plain", charset, body))
+    assert await _charset_client().get(PATH) == expected

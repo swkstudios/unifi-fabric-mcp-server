@@ -19,7 +19,7 @@ concurrency:
 jobs:
   rerun:
     name: rerun
-    if: ${{ (github.event.label.name == 'full-ci' || github.event.label.name == 'skip-heavy' || github.event.label.name == 'skip-changelog') }}
+    if: ${{ (github.event.repository.private == false || github.event.pull_request.head.repo.full_name == github.repository) && (github.event.label.name == 'full-ci' || github.event.label.name == 'skip-heavy' || github.event.label.name == 'skip-changelog') }}
     # The repository's Linux runner label (the LINUX_RUNNER setting), like every other Linux
     # job here; the private tree checks the label in its workflow-form tests. The job only
     # calls the Actions API; it may wait for a cancelled run to finish, and holds one runner

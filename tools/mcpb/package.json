@@ -1,1 +1,1 @@
-{"private":true,"dependencies":{"@anthropic-ai/mcpb":"2.1.2"},"overrides":{"tmp":"0.2.7","zod":"4.6.7"}}
+{"private":true,"dependencies":{"@anthropic-ai/mcpb":"2.1.2"},"overrides":{"tmp":"0.2.7","zod":"4.6.7","node-forge":"1.4.4"}}

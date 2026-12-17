@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from unifi_fabric import server
 from unifi_fabric.families.network.firewall_proxy import (
     create_acl_rule,
     create_firewall_policy,
@@ -763,3 +764,16 @@ async def test_source_domain_filter_is_forwarded_verbatim(client, registry, meth
         sent = client.put.call_args.kwargs["json"]
     assert sent == policy
     assert result == {"source": policy["source"]}
+
+
+# ---------------------------------------------------------------------------
+# Public firewall examples use an unmistakably synthetic network UUID.
+
+
+@pytest.mark.asyncio
+async def test_UV_21():
+    tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+    assert (
+        '"networkIds": ["00000000-0000-4000-8000-000000000001"]'
+        in tools["create_firewall_zone_proxy"].description
+    )

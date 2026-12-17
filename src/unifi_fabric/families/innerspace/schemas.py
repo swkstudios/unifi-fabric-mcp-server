@@ -1,6 +1,6 @@
 """The innerspace family's shapes: parameter types, routes and limits (the family-owned layout).
 
-Moved verbatim by ``scripts/move_family.py`` from the family's modules, which import them back.
+Moved verbatim from the family's modules, which import them back.
 """
 
 from __future__ import annotations

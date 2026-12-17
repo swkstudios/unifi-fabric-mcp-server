@@ -1,5 +1,5 @@
 {
-  "catalog_sha256": "01257bd99c6319d3bf3a60fa86200eea8c366efe131647b10e7ec88325497371",
+  "catalog_sha256": "5fe6a6c95c206bb93eb7de198b4d285f0bc5704f5047c91232de013e3eee09c5",
   "protocol_sha256": "0d8bad74633a691c99f4752af8e9754a9b346981827ffb941e8b333b83f08dd8",
   "catalog_names": [
     "accept_ironclad_terms",
@@ -984,18 +984,18 @@
       "stdev": 0.0
     },
     "argument_accuracy_end_to_end": {
-      "mean": 0.825,
+      "mean": 0.8278,
       "min": 0.825,
-      "max": 0.825,
-      "range": 0.0,
-      "stdev": 0.0
+      "max": 0.8333,
+      "range": 0.0083,
+      "stdev": 0.0039
     },
     "argument_accuracy_given_right_tool": {
-      "mean": 0.99,
+      "mean": 0.9933,
       "min": 0.99,
-      "max": 0.99,
-      "range": 0.0,
-      "stdev": 0.0
+      "max": 1.0,
+      "range": 0.01,
+      "stdev": 0.0047
     },
     "near_duplicate_pairs": {
       "selection": {
@@ -1006,11 +1006,11 @@
         "stdev": 0.0
       },
       "arguments": {
-        "mean": 0.8636,
-        "min": 0.8636,
+        "mean": 0.8485,
+        "min": 0.8409,
         "max": 0.8636,
-        "range": 0.0,
-        "stdev": 0.0
+        "range": 0.0227,
+        "stdev": 0.0107
       }
     },
     "hard_tasks": {
@@ -1022,11 +1022,11 @@
         "stdev": 0.0
       },
       "arguments": {
-        "mean": 0.8548,
+        "mean": 0.8602,
         "min": 0.8548,
-        "max": 0.8548,
-        "range": 0.0,
-        "stdev": 0.0
+        "max": 0.871,
+        "range": 0.0161,
+        "stdev": 0.0076
       }
     },
     "easy_tasks": {
@@ -1075,11 +1075,11 @@
         "stdev": 0.0
       },
       "unit": {
-        "mean": 0.8182,
+        "mean": 0.8485,
         "min": 0.8182,
-        "max": 0.8182,
-        "range": 0.0,
-        "stdev": 0.0
+        "max": 0.9091,
+        "range": 0.0909,
+        "stdev": 0.0429
       }
     },
     "per_run_selection": [
@@ -1089,10 +1089,12 @@
     ],
     "per_run_arguments": [
       0.825,
-      0.825,
+      0.8333,
       0.825
     ],
-    "tasks_that_flip_between_runs": [],
+    "tasks_that_flip_between_runs": [
+      "t024"
+    ],
     "tasks_wrong_in_every_run": [
       "t003",
       "t012",
@@ -1107,7 +1109,6 @@
       "t077",
       "t081",
       "t083",
-      "t086",
       "t093",
       "t094",
       "t098",
@@ -1120,72 +1121,72 @@
   },
   "full_mode": {
     "selection_accuracy": {
-      "mean": 0.9917,
-      "min": 0.9917,
+      "mean": 0.9833,
+      "min": 0.975,
       "max": 0.9917,
-      "range": 0.0,
-      "stdev": 0.0
+      "range": 0.0167,
+      "stdev": 0.0068
     },
     "argument_accuracy_end_to_end": {
-      "mean": 0.9889,
-      "min": 0.9833,
-      "max": 0.9917,
-      "range": 0.0083,
-      "stdev": 0.0039
+      "mean": 0.9667,
+      "min": 0.95,
+      "max": 0.975,
+      "range": 0.025,
+      "stdev": 0.0118
     },
     "argument_accuracy_given_right_tool": {
-      "mean": 0.9972,
-      "min": 0.9916,
-      "max": 1.0,
-      "range": 0.0084,
-      "stdev": 0.004
+      "mean": 0.983,
+      "min": 0.9744,
+      "max": 0.9915,
+      "range": 0.0172,
+      "stdev": 0.007
     },
     "near_duplicate_pairs": {
       "selection": {
-        "mean": 1.0,
-        "min": 1.0,
+        "mean": 0.9924,
+        "min": 0.9773,
         "max": 1.0,
-        "range": 0.0,
-        "stdev": 0.0
+        "range": 0.0227,
+        "stdev": 0.0107
       },
       "arguments": {
-        "mean": 1.0,
-        "min": 1.0,
+        "mean": 0.9848,
+        "min": 0.9773,
         "max": 1.0,
-        "range": 0.0,
-        "stdev": 0.0
+        "range": 0.0227,
+        "stdev": 0.0107
       }
     },
     "hard_tasks": {
       "selection": {
-        "mean": 0.9839,
-        "min": 0.9839,
-        "max": 0.9839,
-        "range": 0.0,
-        "stdev": 0.0
-      },
-      "arguments": {
         "mean": 0.9785,
         "min": 0.9677,
         "max": 0.9839,
+        "range": 0.0161,
+        "stdev": 0.0076
+      },
+      "arguments": {
+        "mean": 0.9462,
+        "min": 0.9355,
+        "max": 0.9516,
         "range": 0.0161,
         "stdev": 0.0076
       }
     },
     "easy_tasks": {
       "selection": {
-        "mean": 1.0,
-        "min": 1.0,
+        "mean": 0.9885,
+        "min": 0.9655,
         "max": 1.0,
-        "range": 0.0,
-        "stdev": 0.0
+        "range": 0.0345,
+        "stdev": 0.0163
       },
       "arguments": {
-        "mean": 1.0,
-        "min": 1.0,
+        "mean": 0.9885,
+        "min": 0.9655,
         "max": 1.0,
-        "range": 0.0,
-        "stdev": 0.0
+        "range": 0.0345,
+        "stdev": 0.0163
       }
     },
     "by_hard_category": {
@@ -1197,11 +1198,11 @@
         "stdev": 0.0
       },
       "enum_words": {
-        "mean": 1.0,
-        "min": 1.0,
+        "mean": 0.9762,
+        "min": 0.9286,
         "max": 1.0,
-        "range": 0.0,
-        "stdev": 0.0
+        "range": 0.0714,
+        "stdev": 0.0337
       },
       "implied": {
         "mean": 0.8889,
@@ -1218,40 +1219,46 @@
         "stdev": 0.0
       },
       "unit": {
-        "mean": 0.9697,
-        "min": 0.9091,
-        "max": 1.0,
-        "range": 0.0909,
-        "stdev": 0.0429
+        "mean": 0.8182,
+        "min": 0.7273,
+        "max": 0.9091,
+        "range": 0.1818,
+        "stdev": 0.0742
       }
     },
     "per_run_selection": [
       0.9917,
-      0.9917,
-      0.9917
+      0.975,
+      0.9833
     ],
     "per_run_arguments": [
-      0.9917,
-      0.9833,
-      0.9917
+      0.975,
+      0.95,
+      0.975
     ],
     "tasks_that_flip_between_runs": [
-      "t086"
+      "t024",
+      "t030",
+      "t076",
+      "t079",
+      "t082",
+      "t085",
+      "t114"
     ],
     "tasks_wrong_in_every_run": [
       "t098"
     ],
-    "calls_without_an_answer": 0
+    "calls_without_an_answer": 1
   },
   "tokens": {
-    "total": 2735212,
-    "search_mode": 1090513,
-    "full_mode": 1644699,
+    "total": 2726486,
+    "search_mode": 1087226,
+    "full_mode": 1639260,
     "budget": 3000000
   },
-  "measured_on": "ef27d96a73cefe3781c3d54600f1d5635462ccc8",
+  "measured_on": "56b2c2a7b5b4faec35da7303312c4d41d5585805",
   "source_dirty": false,
-  "measured_at": "2026-12-13T20:11:07.890025+00:00",
+  "measured_at": "2026-12-17T06:28:44.323545+00:00",
   "measurement_scope": "Search-mode and full-mode 120-task three-repeat refresh on the measured head; the degraded control (sensitivity_degraded_descriptions) is a historical P19 measurement on a different protocol and catalog, not remeasured.",
   "historical_search_and_control_catalog_sha256": "19ff8a11f2ff1309ccb621991fe0212d81c6f3d79e86627fed45bdb88f04f77b",
   "historical_degraded_protocol_sha256": "a0de4573bec3e702f0ad3b54df7dc0cb44266029c5922ab7a3b5360fd39a879b",
@@ -1566,5 +1573,5 @@
       "calls_without_an_answer": 0
     }
   },
-  "report_generated_at": "2026-12-13T20:11:07.890025+00:00"
+  "report_generated_at": "2026-12-17T06:28:44.323545+00:00"
 }

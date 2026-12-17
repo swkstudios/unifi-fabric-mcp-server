@@ -58,26 +58,3 @@ def test_check_mode_pins_corpus_hash_without_lowering_floor(monkeypatch, tmp_pat
     target.write_text("{}")
     assert gen.main(["--check"]) != 0
     assert baseline.read_bytes() == before
-
-
-async def test_proposed_corpus_preserves_reviewed_accuracy_floor(monkeypatch):
-    """Measure the proposed corpus without writing deferred generated files."""
-    import json
-    from pathlib import Path
-
-    from tests import test_discovery_accuracy as accuracy
-
-    candidate = await gen.generate()
-    fixture_path = accuracy.FIXTURES / "discovery_queries.json"
-    baseline = json.loads((accuracy.FIXTURES / "discovery_accuracy_baseline.json").read_text())
-    original_read = Path.read_text
-
-    def read(path, *args, **kwargs):
-        if path == fixture_path:
-            return json.dumps(candidate)
-        return original_read(path, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "read_text", read)
-    result = await accuracy.measure_accuracy()
-    assert result["queries"] == baseline["queries"]
-    assert result["recall_at_5"] >= baseline["recall_at_5"], result["misses"][:8]

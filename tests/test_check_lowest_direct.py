@@ -84,3 +84,20 @@ def test_install_smoke_runs_the_check_against_the_built_wheel():
     built = names.index("Build local artifacts and install only smoke tooling")
     mine = next(i for i, s in enumerate(steps) if "check_lowest_direct.py" in s.get("run", ""))
     assert built < mine
+
+
+def test_bindir_after_creation(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(cld, "wheel_requirements", lambda _: ["demo>=1"])
+
+    def run(argv):
+        calls.append(argv)
+        if argv[1] == "venv":
+            (Path(argv[-1]) / "Scripts").mkdir(parents=True)
+        return 0
+
+    monkeypatch.setattr(cld, "run", run)
+    assert cld.main(["--wheel", str(tmp_path / "x.whl")]) == 0
+    assert Path(calls[-1][0]).parent.name == "Scripts"
+    assert Path(calls[-1][0]).name == "unifi-fabric-mcp.exe"
+    assert Path(calls[1][4]).name == "python.exe"

@@ -177,6 +177,12 @@ CHAIN_EVENTS = (CHAIN_START_EVENT, SEAL_EVENT)
 #: The two policy records the audit stream carries byte-identical (shapes: policy.py).
 POLICY_EVENTS = ("policy.startup", "policy.refusal")
 EVENTS = (*EVENT_FIELDS, *POLICY_EVENTS)
+#: The event of a write-attempt record: the only event write accounting counts.
+WRITE_AUDIT_EVENTS = frozenset({"audit"})
+#: Events that never carry a request: the stream, policy and chain metadata, the recovery
+#: marker, and the discovery-mode ``family.load`` record (``catalog.deferred.LOAD_EVENT``)
+#: the server writes to the same stream.
+NON_WRITE_AUDIT_EVENTS = frozenset(EVENTS) - WRITE_AUDIT_EVENTS | {"family.load"}
 
 _AUDIT_VIA: ContextVar[str | None] = ContextVar("audit_via", default=None)
 _AUDIT_TOOL: ContextVar[str | None] = ContextVar("audit_tool", default=None)

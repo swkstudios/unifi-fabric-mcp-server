@@ -507,6 +507,35 @@ async def cancelwaiter() -> dict[str, Any]:
     }
 
 
+async def lookup() -> dict[str, Any]:
+    """The by-name lookup finds a tool while it is a stub and again after its step is
+    swapped: FastMCP 4.2 reads a per-identity index that both writes must keep current."""
+    from unifi_fabric import server
+
+    ctrl = controller()
+    name = "list_hosts"
+    provider = server.mcp._local_provider  # noqa: SLF001
+    out: dict[str, Any] = {}
+    try:
+        stub = await provider._get_tool(name)  # noqa: SLF001
+        out["stub_found"] = type(stub).__name__
+    except BaseException as exc:  # noqa: BLE001 - the outcome is the result
+        out["stub_found"] = type(exc).__name__
+    await ctrl.resolve(name)
+    try:
+        real = await provider._get_tool(name)  # noqa: SLF001
+        out["swapped_found"] = type(real).__name__
+        out["swapped_has_fn"] = getattr(real, "fn", None) is not None
+    except BaseException as exc:  # noqa: BLE001
+        out["swapped_found"] = type(exc).__name__
+    by_identity = getattr(provider, "_by_identity", None)
+    out["index_in_sync"] = by_identity is None or all(
+        by_identity.get(provider._get_component_identity(c), {}).get(c.key) is c  # noqa: SLF001
+        for c in provider._components.values()  # noqa: SLF001
+    )
+    return out
+
+
 async def syncloop() -> dict[str, Any]:
     """Design review C1: an async first load owns a step, and before it is built a
     synchronous load of the same step runs on the event-loop thread (an adapter or a
@@ -535,6 +564,7 @@ async def syncloop() -> dict[str, Any]:
 
 
 SCENARIOS = {
+    "lookup": lookup,
     "cancelwaiter": cancelwaiter,
     "syncloop": syncloop,
     "parity": parity,

@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from scripts import gen_tools_doc as gen
+from scripts import gen_tools_doc as generator
 from tests.runtime_catalog import runtime_tool_count
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -155,3 +156,31 @@ def test_connector_scope_lists_exactly_the_typed_writes_the_switch_hides(monkeyp
     narrowed = families.connector_write_tools() - {hidden[0]}
     monkeypatch.setattr(families, "connector_write_tools", lambda: narrowed)
     assert _scope_tools(gen.render_markdown(tools)) == hidden[1:]
+
+
+# ---------------------------------------------------------------------------
+# C4c: generator-authored scope prose points to the complete action-GET registry.
+
+
+def test_generated_connector_scope_points_to_all_action_gets(monkeypatch):
+    monkeypatch.setattr(generator, "_family_index", lambda: {})
+    monkeypatch.setattr(
+        generator, "_connector_typed_writes", lambda tools, families: ["sample_typed_write"]
+    )
+    before = generator.DOCS_PATH.read_bytes()
+    rendered = generator.render_markdown([])
+    scope = next(line for line in rendered.splitlines() if line.startswith("**Scope.**"))
+    assert "see `fabric_connector_get` for all four registered action GETs" in scope
+    assert "Protect camera `enable-control` / `disable-control`" not in scope
+    assert generator.DOCS_PATH.read_bytes() == before
+
+
+# ---------------------------------------------------------------------------
+# Read-access prose must preserve the generic relay caveat.
+
+
+def test_read_access_prose_excludes_mixed_relay(monkeypatch):
+    monkeypatch.setattr(gen, "_family_index", lambda: {})
+    text = "\n".join(gen._access_index_section([]))
+    assert "state-changing GET routes" in text
+    assert "readOnlyHint" in text

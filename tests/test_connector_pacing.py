@@ -416,31 +416,30 @@ async def test_a_second_client_in_the_process_shares_the_console_log(fake):
 
 
 @respx.mock
-async def test_host_discovery_has_a_separate_budget(fake):
+async def test_host_discovery_draws_on_the_v1_bucket_not_a_console(fake):
     route = respx.get(BASE + "/v1/hosts").mock(return_value=httpx.Response(200, json={"data": []}))
-    stamps = []
-    route.side_effect = lambda request: (stamps.append(fake.now), httpx.Response(200, json={}))[1]
     respx.get(BASE + _route()).mock(return_value=httpx.Response(200, json={}))
     client = _client()
     console = pacing.limiter_for(CONSOLE)
+    v1 = pacing.process_limiter(pacing.V1)
     started = fake.now
     for _ in range(96):
         await client.get("/v1/hosts")
-    assert _max_in_window(sorted(stamps)) <= 95
-    assert fake.now - started >= 60
-    assert pacing.site_manager_limiter().counters.sends == 96
+    # 96 is over the connector's 95 but far under the v1 bucket's 9,000: no wait.
+    assert route.call_count == v1.counters.sends == 96
+    assert fake.now == started
     assert console.count() == console.counters.sends == 0
     await client.get(_route())
     assert console.counters.sends == 1
-    assert pacing.site_manager_limiter().counters.sends == 96
+    assert v1.counters.sends == 96
     await client.close()
 
 
 @respx.mock
-async def test_host_discovery_429_backs_off_the_site_manager_budget(fake):
+async def test_host_discovery_429_backs_off_the_v1_bucket(fake):
     route = respx.get(BASE + "/v1/hosts").mock(return_value=_body(429))
     client = _client()
-    limiter = pacing.site_manager_limiter()
+    limiter = pacing.process_limiter(pacing.V1)
     console = pacing.limiter_for(CONSOLE)
     try:
         with pytest.raises(RateLimitError):

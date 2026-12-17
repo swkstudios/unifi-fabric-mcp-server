@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -12,6 +13,7 @@ import respx
 
 from unifi_fabric.client import UniFiClient, UniFiConnectionError
 from unifi_fabric.config import Settings
+from unifi_fabric.families.site_manager import aggregation
 from unifi_fabric.families.site_manager.site_manager import (
     _resolve_ea_host_site,
     compare_site_performance,
@@ -29,7 +31,7 @@ from unifi_fabric.families.site_manager.site_manager import (
     query_isp_metrics,
     search_across_sites,
 )
-from unifi_fabric.registry import Registry
+from unifi_fabric.registry import FetchedRecords, Registry
 
 
 def _paged(responses):
@@ -1558,3 +1560,66 @@ class TestProxySiteMappingNeverGuesses:
         assert "has no internalReference" in msg
         assert f"Console sites: HQ (id={_UUID_SITE}, internalReference=None)" in msg
         client.get.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# list_all_clients' incompleteReason renders upstream host and site names through the
+# redaction helper (upstream_error_value), so UNIFI_REDACT_SECRETS masks a credential pair an
+# upstream name carries; with redaction off the names stay verbatim.
+
+
+HOST_ID = "0000000000000000000000000000000000000000000000000000000000AA0001:0000000001"
+SITE_ID = "00000000-0000-4000-8000-0000000000a1"
+SECRET = "synthetic-hunter2"
+HOST_NAME = f"edge password={SECRET}"
+SITE_NAME = f"branch token={SECRET}"
+
+
+class _CappedRegistry:
+    def __init__(self, client: UniFiClient) -> None:
+        self._client = client
+
+    async def get_ea_sites(self, *, key: Any = None) -> list[dict[str, Any]]:
+        return [{"hostId": HOST_ID, "siteId": "site-a"}]
+
+    async def get_hosts(self, *, key: Any = None) -> list[dict[str, Any]]:
+        return [{"id": HOST_ID, "reportedState": {"hostname": HOST_NAME}}]
+
+    async def get_sites(self, host_id: str, *, key: Any = None) -> FetchedRecords:
+        assert host_id == HOST_ID
+        return FetchedRecords([{"id": SITE_ID, "name": SITE_NAME}], "page cap reached")
+
+
+@pytest.fixture
+def capped_clients(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def collect_offset(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        return {
+            "items": [],
+            "incomplete": True,
+            "incompleteReason": "page cap reached",
+            "envelope": {},
+        }
+
+    monkeypatch.setattr(aggregation, "collect_offset", collect_offset)
+
+
+@pytest.mark.usefixtures("capped_clients")
+async def test_incomplete_reason_masks_upstream_names_under_redaction() -> None:
+    client = UniFiClient(Settings(api_key="k" * 24, redact_secrets=True))
+    result = await aggregation._list_all_clients_fleet(client, _CappedRegistry(client))
+    reason = result["incompleteReason"]
+    assert result["incomplete"] is True
+    # Both interpolation sites: the console's capped site list and the site's capped drain.
+    assert "site list: page cap reached" in reason
+    assert reason.count("page cap reached") == 2
+    assert SECRET not in reason, reason
+    assert HOST_ID in reason
+
+
+@pytest.mark.usefixtures("capped_clients")
+async def test_incomplete_reason_keeps_upstream_names_without_redaction() -> None:
+    client = UniFiClient(Settings(api_key="k" * 24, redact_secrets=False))
+    result = await aggregation._list_all_clients_fleet(client, _CappedRegistry(client))
+    reason = result["incompleteReason"]
+    assert f"{HOST_ID} ({HOST_NAME}) site list: page cap reached" in reason
+    assert f"{HOST_ID}/{SITE_NAME}: page cap reached" in reason

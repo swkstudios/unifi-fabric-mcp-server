@@ -35,6 +35,16 @@ LANE_PATTERN: Final = re.compile(
 
 _LANE: contextvars.ContextVar[str | None] = contextvars.ContextVar("uf_lane", default=None)
 
+#: Appended to the upstream request log line of a POST the server's own classifier
+#: (``read_only.is_write_request``, path AND body) judged a read: a listed read-POST route
+#: or a Classic read command (``{"cmd": "list-backups"}`` on ``cmd/backup``). The request log has
+#: no body, so this is what tells such a read from a write on the same route. It is
+#: set per request from the request itself, never inherited from the calling tool or lane,
+#: so a mutating POST sent inside a read tool's call is never marked.
+READ_POST_MARK: Final = "read=post"
+
+_READ_POST: contextvars.ContextVar[bool] = contextvars.ContextVar("uf_read_post", default=False)
+
 HeaderSource = Callable[[str], "list[str] | None"]
 
 
@@ -60,6 +70,21 @@ def parse_lane(values: list[str] | None) -> str | None:
 def current_lane() -> str | None:
     """The lane tag of the call running now, else ``None``."""
     return _LANE.get()
+
+
+def current_read_post() -> bool:
+    """True while the upstream request being sent is a POST the classifier judged a read."""
+    return _READ_POST.get()
+
+
+@contextmanager
+def read_post_scope(read: bool) -> Iterator[None]:
+    """Send one upstream request with its read-POST verdict (``READ_POST_MARK``)."""
+    token = _READ_POST.set(read)
+    try:
+        yield
+    finally:
+        _READ_POST.reset(token)
 
 
 @contextmanager

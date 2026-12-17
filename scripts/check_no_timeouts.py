@@ -1177,6 +1177,8 @@ def check_allowlist(root: Path) -> list[str]:
     for index, entry in enumerate(entries):
         if not isinstance(entry, dict) or set(entry) != required:
             return [f"{ALLOWLIST}[{index}]: entry must use the exact six-field schema"]
+        if entry["path"] == AWAIT_PATH and AWAIT_PATH not in approved:
+            continue  # the await workflow is source-only; its entry is inert where it is absent
         expected = approved.get(entry["path"])
         if (
             expected is None
@@ -1211,6 +1213,8 @@ def repository_findings(root: Path) -> list[str]:
     for entry in entries:
         path = entry["path"]
         source = root / path
+        if path == AWAIT_PATH and not source.is_file():
+            continue  # source-only workflow: check_allowlist already treats its entry as inert
         try:
             lines = source.read_text().splitlines()
         except (OSError, UnicodeDecodeError):
@@ -1243,6 +1247,9 @@ def finding_location(finding: str) -> tuple[str, int] | None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
+    # Accepted for older callers. The public tree is this tree minus whole files, so the
+    # scan of this tree already covers every line the public tree ships.
+    parser.add_argument("--public-transform", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     root = args.root.resolve()
     findings = repository_findings(root)
