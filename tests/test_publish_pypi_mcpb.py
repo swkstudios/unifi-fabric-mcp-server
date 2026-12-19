@@ -10,7 +10,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-import yaml
+from tests.workflow_yaml import load_workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "publish-pypi.yml"
@@ -18,7 +18,7 @@ PUBLIC_REPO = "swkstudios/unifi-fabric-mcp-server"
 
 
 def _jobs() -> dict[str, Any]:
-    return yaml.safe_load(WORKFLOW.read_text())["jobs"]
+    return load_workflow("publish-pypi.yml")["jobs"]
 
 
 def _step(job: str, needle: str) -> dict[str, Any]:

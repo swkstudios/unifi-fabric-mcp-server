@@ -7,7 +7,9 @@ addresses, zero ids); no controller is contacted.
 from __future__ import annotations
 
 import asyncio
+import base64
 import copy
+import gzip
 from typing import Any
 
 import httpx
@@ -35,6 +37,7 @@ READS = {
     "get_ips_signature_status",
     "get_system_log_settings",
     "get_packet_capture_status",
+    "download_packet_capture",
     "get_ping_test_results",
     "get_unified_ip_thread_topology",
 }
@@ -151,7 +154,7 @@ class Client:
 def test_every_tool_is_registered_with_derived_annotations() -> None:
     tools = {t.name: t for t in asyncio.run(server.mcp.list_tools())}
     assert READS | WRITES <= set(tools)
-    assert len(READS | WRITES) == 23
+    assert len(READS | WRITES) == 24
     for name in READS:
         assert tools[name].annotations.read_only_hint is True, name
     for name in WRITES:
@@ -382,6 +385,21 @@ async def test_reads_return_upstream_bodies_verbatim() -> None:
             lambda c, r: nsd.get_packet_capture_status(c, r, HOST, SITE, ".."),
             "capture_id",
         ),
+        (lambda c, r: nsd.download_packet_capture(c, r, HOST, SITE, ".."), "capture_id"),
+        (lambda c, r: nsd.download_packet_capture(c, r, HOST, SITE, ""), "capture_id"),
+        (
+            lambda c, r: nsd.download_packet_capture(c, r, HOST, SITE, " aa:bb:cc:dd:ee:ff"),
+            "capture_id",
+        ),
+        (
+            lambda c, r: nsd.get_packet_capture_status(c, r, HOST, SITE, "aa:bb:cc:dd:ee:ff "),
+            "capture_id",
+        ),
+        (
+            lambda c, r: nsd.control_packet_capture(c, r, HOST, SITE, "stop", " aa:bb:cc:dd:ee:ff"),
+            "capture_id",
+        ),
+        (lambda c, r: nsd.download_packet_capture(c, r, " ", SITE, "x"), "host"),
         (
             lambda c, r: nsd.control_ping_test(c, r, HOST, SITE, "go", "t1"),
             "action must be one of",
@@ -693,6 +711,78 @@ async def test_multikey_routes_beta_owned_host_on_beta_key(
     nonresolution = [s for s in up.served if not s.resolution]
     assert len(nonresolution) == 5
     assert all(s.api_key == "k-beta" for s in nonresolution)
+    await multikey_client.close()
+
+
+GATEWAY_MAC = "02:00:5e:00:53:01"
+
+
+def _download_client(monkeypatch, multikey_client, status: int, **response: Any):
+    """A beta-owned console whose pcap-get answers ``status`` / ``response``."""
+    up = uh.FakeUpstream(hosts_by_key={"k-alpha": [], "k-beta": [copy.deepcopy(uh.HOST_RECORD)]})
+    seen: list[tuple[str, bytes, str]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if "/pcap-get/" in request.url.path:
+            seen.append((request.method, request.url.raw_path, request.headers["X-API-KEY"]))
+            return httpx.Response(status, **response)
+        return up(request)
+
+    async def http_session(key):
+        if key.label not in multikey_client._clients:
+            multikey_client._clients[key.label] = httpx.AsyncClient(
+                base_url=multikey_client._settings.api_base_url,
+                headers={"X-API-KEY": key.key},
+                transport=httpx.MockTransport(answer),
+            )
+        return multikey_client._clients[key.label]
+
+    monkeypatch.setattr(multikey_client, "_get_client", http_session)
+    return seen
+
+
+@pytest.mark.parametrize(
+    "content,content_type",
+    [
+        (b"\xd4\xc3\xb2\xa1\x00\xff\x80", "application/vnd.tcpdump.pcap"),
+        (gzip.compress(b"\xd4\xc3\xb2\xa1 synthetic", mtime=0), "application/json"),
+    ],
+)
+async def test_download_packet_capture_keeps_the_exact_bytes(
+    monkeypatch, multikey_client, multikey_registry, content, content_type
+) -> None:
+    seen = _download_client(
+        monkeypatch,
+        multikey_client,
+        200,
+        content=content,
+        headers={"content-type": content_type},
+    )
+    result = await nsd.download_packet_capture(
+        multikey_client, multikey_registry, uh.HOST, uh.SITE, GATEWAY_MAC
+    )
+    assert result == {
+        "contentType": content_type,
+        "sizeBytes": len(content),
+        "bodyBase64": base64.b64encode(content).decode(),
+    }
+    ((method, path, key),) = seen
+    assert (method, key) == ("GET", "k-beta")
+    assert path.endswith(b"/v2/api/site/default/pcap-get/02%3A00%3A5e%3A00%3A53%3A01")
+    await multikey_client.close()
+
+
+@pytest.mark.parametrize("error", ["api.err.NoPcapFileExist", "api.err.UnknownDevice"])
+async def test_download_packet_capture_surfaces_the_upstream_error_body(
+    monkeypatch, multikey_client, multikey_registry, error
+) -> None:
+    body = {"code": error, "details": {"mac": GATEWAY_MAC}}
+    _download_client(monkeypatch, multikey_client, 400, json=body)
+    with pytest.raises(Exception) as caught:
+        await nsd.download_packet_capture(
+            multikey_client, multikey_registry, uh.HOST, uh.SITE, GATEWAY_MAC
+        )
+    assert error in str(caught.value) and GATEWAY_MAC in str(caught.value)
     await multikey_client.close()
 
 

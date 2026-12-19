@@ -419,6 +419,7 @@ _TARGET_REFUSAL = re.compile(
     r"Traffic rule|Dynamic DNS config|Scheduled task|Site-to-site VPN tunnel|User|"
     r"WLAN configuration) '[^']+' not found(?:\b|;)|"
     r"Unknown client '[^']+'; valid choices:|"
+    r"Unknown camera zone [^;]+; valid choices:|"
     r"network '[^']+' is neither a networkconf _id nor a network id on this site;|"
     r"No device matching '[^']+' in /stat/device"
     r")"

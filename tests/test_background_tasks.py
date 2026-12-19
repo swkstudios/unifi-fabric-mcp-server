@@ -246,7 +246,9 @@ async def _sync_answers(srv: Any, monkeypatch: pytest.MonkeyPatch) -> dict[str, 
         async with _client(srv) as client:
             for caps in LEGACY_CLIENTS.values():
                 init, call = await _legacy_call(client, caps, name, args)
-                assert "extensions" not in json.dumps(init["result"]["capabilities"])
+                if TASKS not in srv.mcp._extensions:
+                    assert TASKS not in json.dumps(init["result"]["capabilities"])
+                assert "tasks" not in init["result"]["capabilities"]
                 answers.append(call.content)
             resp = await _modern(
                 client, "tools/call", {"name": name, "arguments": args}, tasks=False, name=name

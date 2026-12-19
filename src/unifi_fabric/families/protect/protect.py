@@ -782,7 +782,7 @@ async def update_camera(
     /,
     **fields: Any,
 ) -> dict[str, Any]:
-    """Update settings for a Protect camera (name, recording mode, etc.)."""
+    """Update settings for a Protect camera (name, recording mode, etc.). A legacy smoke_cmonx value in smartDetectSettings.audioTypes gets HTTP 400 from PATCH /v1/cameras/{id}; send alrmSmoke and alrmCmonx instead."""
     return await _update_item_verified(
         client, registry, host, "cameras", camera_id, "camera_id", fields
     )
@@ -1661,7 +1661,7 @@ def _updated(
     response: Any,
     error: str | None,
     *,
-    spec: str = "protect-7.4.114.json",
+    spec: str = "protect-7.4.119.json",
     schema: str = "",
 ) -> dict[str, Any]:
     """The result of an applied verified update (:func:`requested_leaves_verdict`).
@@ -1715,7 +1715,7 @@ async def _update_item_verified(
     if isinstance(upstream_id, str) and same_id(item_id, upstream_id):
         item_path = _proxy(host_id, f"/{family}/{path_segment(upstream_id, id_name)}")
     if short_circuit_no_op(
-        client, requested_leaves_match(fields, before, spec="protect-7.4.114.json")
+        client, requested_leaves_match(fields, before, spec="protect-7.4.119.json")
     ):
         return {
             "status": "noop",
@@ -1905,7 +1905,7 @@ async def update_arm_profile(
         arm_profile_id_seg = path_segment(upstream_id, "arm_profile_id")
         fields = with_upstream_id(fields, "id", upstream_id)
         if short_circuit_no_op(
-            client, requested_leaves_match(fields, before, spec="protect-7.4.114.json")
+            client, requested_leaves_match(fields, before, spec="protect-7.4.119.json")
         ):
             return {
                 "status": "noop",
@@ -2195,7 +2195,7 @@ async def create_external_arm_profile(
 
 #: The pinned read schema of an external arm profile: a null clear of a delay or the
 #: schedule reads back omitted (``OMITTED_NULL_FIELDS``), never as JSON null.
-_EXTERNAL_ARM_PROFILE_SPEC = "protect-7.4.114.json"
+_EXTERNAL_ARM_PROFILE_SPEC = "protect-7.4.119.json"
 _EXTERNAL_ARM_PROFILE_SCHEMA = "externalArmProfile"
 
 
@@ -2262,7 +2262,7 @@ async def update_external_arm_profile(
     an empty settings fails before any request. Under dry-run policy nothing is sent: {status: "dry_run", before, response (the
     preview: method, path, params, body)}.
 
-    Request body (Protect 7.4.114, schema "externalArmProfilePatch") is passed in `settings`;
+    Request body (Protect 7.4.119, schema "externalArmProfilePatch") is passed in `settings`;
     omitted keys stay unchanged.
     - title: string, minLength 1 (cannot be cleared)
     - activation_delay: integer 0-3600 (seconds), or null to clear it
@@ -2292,7 +2292,7 @@ async def update_external_arm_profile(
             reportedState.name, case-insensitive, e.g. "my-console") or the long data[].id
             (MAC:numericId composite). One console serves both Network and Protect.
         arm_profile_id: External arm profile id from list_external_arm_profiles (id).
-        settings: Partial update (PATCH; only listed keys change); spec Protect 7.4.114 PATCH
+        settings: Partial update (PATCH; only listed keys change); spec Protect 7.4.119 PATCH
             /v1/external/arm-profiles/{id} body. Keys: title, activation_delay,
             deactivation_delay, schedule, alarm_ids, pin_codes, pin_code.
     """

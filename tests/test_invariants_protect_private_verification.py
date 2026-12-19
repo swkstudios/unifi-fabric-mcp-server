@@ -54,6 +54,7 @@ def test_private_verifying_catalog_has_all_existing_updates():
         "update_nvr",
         "update_sensor_private",
         "clear_sensor_tamper",
+        "rename_camera_detection_zone",
         "unadopt_protect_device",
     } <= set(_lz_VERIFYING_TOOLS())
 

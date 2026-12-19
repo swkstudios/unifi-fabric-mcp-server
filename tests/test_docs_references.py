@@ -25,6 +25,7 @@ import functools
 import os
 import re
 import subprocess
+import sys
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -35,6 +36,11 @@ from tests.retired_names import migration_table_names
 from tests.test_api_keys_and_env_contract import _ENV_NAME, SRC, _is_read, _source_text
 from tests.test_docs_currency import HISTORICAL, IMAGE_RE, PACKAGE, PUBLISHED_VERSION, VERSION
 from unifi_fabric.redaction import CREDENTIAL_FIELDS
+
+# check_markdown imports its sibling markdown_blocks by bare name, so scripts/ must be on
+# sys.path before it loads: this file is collected standalone, with no other test first.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from scripts import check_markdown  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 _PRIVATE = ("tests/", "src/", "schemas/")
@@ -96,7 +102,18 @@ def git_listed(root: Path, *pathspecs: str, untracked: bool = False) -> list[str
         ).stdout
     except (OSError, subprocess.CalledProcessError):
         return None
-    return sorted(name for name in out.split("\0") if name)
+    names = {name for name in out.split("\0") if name}
+    if (root / "scripts" / "generated_manifest.py").is_file():
+        import scripts.generated_manifest as generated_manifest
+
+        for pattern in generated_manifest.standalone_outputs(root):
+            for candidate in root.glob(pattern):
+                if not candidate.is_file():
+                    continue
+                rel = candidate.relative_to(root).as_posix()
+                if not pathspecs or any(fnmatchcase(rel, spec) for spec in pathspecs):
+                    names.add(rel)
+    return sorted(names)
 
 
 def walked(root: Path, *pathspecs: str) -> list[str]:
@@ -429,3 +446,30 @@ def test_image_tag_rule():
     assert stale_image_tags(f"docker pull {old}\n") == [f"1: {old}"]
     assert stale_image_tags(f"docker pull ghcr.io/swkstudios/{PACKAGE}:{VERSION}\n") == []
     assert stale_image_tags(f"upgrading from {old}\n") == []
+
+
+LINK = re.compile(r"\]\(([^)#\s]+)#([^)\s]+)\)")
+
+
+def test_every_anchor_link_in_llms_txt_names_an_existing_heading() -> None:
+    text = (ROOT / "llms.txt").read_text(encoding="utf-8")
+    links = LINK.findall(text)
+    assert links, "llms.txt names no anchors any more"
+    for target, anchor in links:
+        found = check_markdown.anchors((ROOT / target).read_text(encoding="utf-8"))
+        assert anchor in found, f"llms.txt links {target}#{anchor}, which is not a heading"
+
+
+def test_no_tracked_file_is_also_ignored() -> None:
+    if not (ROOT / ".git").exists():
+        pytest.skip("not a git checkout (sdist)")
+    result = subprocess.run(
+        ["git", "ls-files", "-i", "-c", "--exclude-standard"],  # noqa: S607
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        pytest.skip("git is not usable here")
+    assert result.stdout.split() == [], "tracked files that .gitignore also matches"

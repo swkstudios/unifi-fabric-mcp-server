@@ -57,8 +57,10 @@ def _describe_sites(sites: list[dict[str, Any]], client: UniFiClient | None = No
 def _select_site(
     sites: list[dict[str, Any]], wanted: str, arg: str, client: UniFiClient | None = None
 ) -> dict[str, Any]:
-    """The site whose _id, name (slug) or desc (display name) is ``wanted``."""
+    """The site whose _id, name (slug), pre-Network 11 legacy_id or desc (display name) is
+    ``wanted``."""
     by_id = [s for s in sites if same_id(wanted, s.get("_id")) or s.get("name") == wanted]
+    by_id = by_id or [s for s in sites if same_id(wanted, s.get("legacy_id"))]
     matches = by_id or name_matches(sites, wanted, lambda s: s.get("desc"))
     if len({id(s) for s in matches}) > 1:
         raise ValueError(

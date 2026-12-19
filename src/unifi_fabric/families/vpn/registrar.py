@@ -476,6 +476,43 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
     def deps() -> tuple[UniFiClient, Registry]:
         return cast(tuple[UniFiClient, Registry], deps_fn())
 
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_teleport_settings(host: str, site: str) -> Any:
+        """Read a site's Teleport VPN setting. Classic GET network/api/s/{site}/rest/setting/teleport.
+
+        Returns the upstream body verbatim: {meta: {rc}, data: [the setting record]}. The record
+        holds _id, key, site_id and enabled; subnet_cidr may be absent.
+
+        Args:
+            host: Console name or id from list_hosts, e.g. "my-console".
+            site: Network site name or UUID from list_local_sites, e.g. "Default".
+        """
+        client, registry = deps()
+        return await network_vpn_dns.get_teleport_settings(client, registry, host, site)
+
+    @mcp.tool(annotations=WRITE)
+    async def update_teleport_settings(
+        host: str,
+        site: str,
+        enabled: bool | None = None,
+        subnet_cidr: str | None = None,
+    ) -> Any:
+        """Turn Teleport VPN on or off, or set its subnet. Disabling it disconnects Teleport users. Read the setting, PUT only the given fields to Classic rest/setting/teleport, then read back. If the values already match, nothing is written and the read body is returned with _note. Returns the PUT body verbatim plus _verified and _readAfter; _verified is false when the controller dropped a field, and null with _readAfterError when the read-back failed. The subnet_cidr field name is not confirmed against a controller, so check _verified.
+
+        Under dry-run policy nothing is sent; returns {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params, body}}.
+
+        Args:
+            host: Console name or id from list_hosts, e.g. "my-console".
+            site: Network site name or UUID from list_local_sites, e.g. "Default".
+            enabled: true turns Teleport on, false off; omit to leave it unchanged.
+            subnet_cidr: IPv4 CIDR for Teleport clients, e.g. "192.168.2.0/24"; omit to leave
+                it unchanged.
+        """
+        client, registry = deps()
+        return await network_vpn_dns.update_teleport_settings(
+            client, registry, host, site, enabled=enabled, subnet_cidr=subnet_cidr
+        )
+
     @mcp.tool(name="get_ipsec_settings", annotations=READ_ONLY)
     async def _get_ipsec_settings(host: str, site: str) -> Any:
         """Get the site's IPsec settings (v2 settings/ipsec).

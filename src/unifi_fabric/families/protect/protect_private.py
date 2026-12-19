@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import copy
 import re
-from typing import Any
+from typing import Any, get_args
+
+from pydantic import TypeAdapter
 
 from ... import switches
 from ...client import (
@@ -44,6 +46,7 @@ from .schemas import (
     GLOBAL_ALARM_MANAGER_ROUTES,
     GLOBAL_ALARM_MANAGER_UNSUPPORTED,
     INTEGRATION_ARM_PROFILE_TOOLS,
+    CameraZoneType,
 )
 from .schemas import (  # the family's shapes (family-owned layout)
     AudioSettings as AudioSettings,
@@ -341,16 +344,25 @@ def _requested_match(requested: Any, actual: Any) -> bool:
 
 
 async def _update(
-    client: UniFiClient, registry: Registry, host: str, path: str, settings: dict[str, Any]
+    client: UniFiClient,
+    registry: Registry,
+    host: str,
+    path: str,
+    settings: dict[str, Any],
+    *,
+    current: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    before = await connector.connector_get(client, registry, host, path)
-    if before.get("status") != 200:
-        return {**before, "_writeNotSent": True, "_verified": False, "_noOp": None}
-    current = before.get("body")
-    if not isinstance(current, dict):
-        raise UniFiConnectionError(
-            f"Read-before GET {path} needs an object, received {describe_shape(current)}"
-        )
+    """Read-merge-PATCH; a caller that already validated GET path passes its body as current."""
+    if current is None:
+        before = await connector.connector_get(client, registry, host, path)
+        if before.get("status") != 200:
+            return {**before, "_writeNotSent": True, "_verified": False, "_noOp": None}
+        body_before = before.get("body")
+        if not isinstance(body_before, dict):
+            raise UniFiConnectionError(
+                f"Read-before GET {path} needs an object, received {describe_shape(body_before)}"
+            )
+        current = body_before
     # Send only the requested top-level fields, with nested siblings preserved.
     body = {k: _merge(current.get(k), v) for k, v in settings.items()}
     result = await connector.connector_write(client, registry, host, "PATCH", path, body=body)
@@ -441,6 +453,82 @@ async def update_camera_private(
     body = _settings_body(settings, "camera settings")
     path = await _device_path(client, registry, host, "cameras", camera_id)
     return await _update(client, registry, host, path, body)
+
+
+_ZONE_TYPE: TypeAdapter[str] = TypeAdapter(CameraZoneType)
+
+
+async def list_camera_detection_zones(
+    client: UniFiClient, registry: Registry, host: str, camera_id: str
+) -> dict[str, Any]:
+    """The zone and line arrays the camera reports, entries verbatim.
+
+    A failed GET returns the relay result unchanged, never empty arrays.
+    """
+    path = await _device_path(client, registry, host, "cameras", camera_id)
+    result = await connector.connector_get(client, registry, host, path)
+    if result.get("status") != 200:
+        return result
+    camera = result.get("body")
+    if not isinstance(camera, dict):
+        raise UniFiConnectionError(f"GET {path} needs an object, received {describe_shape(camera)}")
+    zones = {kind: camera[kind] for kind in get_args(CameraZoneType) if kind in camera}
+    if not zones:
+        raise UniFiConnectionError(
+            f"GET {path} needs a zone or line array, received {describe_shape(camera)}"
+        )
+    return zones
+
+
+def _match_zone(zones: list[Any], zone: int | str) -> int:
+    """The index of the one entry ``zone`` names: by id first, then by name."""
+    entries = [(i, v) for i, v in enumerate(zones) if isinstance(v, dict)]
+    matches: list[int] = []
+    if not isinstance(zone, bool):
+        matches = [
+            i for i, v in entries if type(v.get("id")) in (int, str) and str(v["id"]) == str(zone)
+        ]
+    if not matches and isinstance(zone, str):
+        matches = [i for i, v in entries if v.get("name") == zone]
+    if len(matches) != 1:
+        choices = "; ".join(
+            f"{upstream_error_value(v.get('name'))!r} ({upstream_error_value(v.get('id'))})"
+            for _, v in entries
+        )
+        raise ValueError(
+            f"{'Ambiguous' if matches else 'Unknown'} camera zone {zone!r}; "
+            f"valid choices: {choices}"
+        )
+    return matches[0]
+
+
+async def rename_camera_detection_zone(
+    client: UniFiClient,
+    registry: Registry,
+    host: str,
+    camera_id: str,
+    zone_type: str,
+    zone: int | str,
+    new_name: str,
+) -> dict[str, Any]:
+    """Rename one zone or line by replacing its whole array, only that ``name`` changed."""
+    _guard("PATCH")
+    zone_type = _ZONE_TYPE.validate_python(zone_type)
+    if not new_name.strip():
+        raise ValueError("new_name must not be blank")
+    path = await _device_path(client, registry, host, "cameras", camera_id)
+    read = await connector.connector_get(client, registry, host, path)
+    if read.get("status") != 200:
+        return {**read, "_writeNotSent": True, "_verified": False, "_noOp": None}
+    camera = read.get("body")
+    if not isinstance(camera, dict) or not isinstance(camera.get(zone_type), list):
+        raise UniFiConnectionError(
+            f"GET {path} needs an object with a {zone_type} array, received "
+            f"{describe_shape(camera)}"
+        )
+    zones = copy.deepcopy(camera[zone_type])
+    zones[_match_zone(zones, zone)]["name"] = new_name
+    return await _update(client, registry, host, path, {zone_type: zones}, current=camera)
 
 
 async def update_nvr(
@@ -664,12 +752,14 @@ async def clear_sensor_tamper(
 
 # Stable aliases prevent nested registration wrappers from calling themselves.
 _get_camera_private = get_camera_private
+_list_camera_detection_zones = list_camera_detection_zones
 _list_ptz_presets = list_ptz_presets
 _list_ptz_patrols = list_ptz_patrols
 _get_sensor_private = get_sensor_private
 _get_nvr_private = get_nvr_private
 _get_protect_alarm_manager_mode = get_protect_alarm_manager_mode
 _update_camera_private = update_camera_private
+_rename_camera_detection_zone = rename_camera_detection_zone
 _update_nvr = update_nvr
 _update_sensor_private = update_sensor_private
 _export_camera_video = export_camera_video

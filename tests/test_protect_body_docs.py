@@ -2,8 +2,8 @@
 
 Every Protect tool whose description carries a "Request body (Protect <version>, METHOD
 path; ...)" block lists the body keys as ``- key: <type ...>``. Each block is checked
-against the spec of the version it names: 7.4.114 labels are checked against the pinned Protect
-spec (``fixtures/openapi/protect-7.4.114.json``); 7.3.74 is an earlier spec pinned
+against the spec of the version it names: 7.4.119 labels are checked against the pinned Protect
+spec (``fixtures/openapi/protect-7.4.119.json``); 7.3.74 is an earlier spec pinned
 before 7.4.96 (``fixtures/openapi_archive/protect-7.3.74.json``, archived when 7.4.96 was
 pinned, sha256
 e58f4bcc969e49ce4efe5d8db47ea6c55f6938979818ef92dc77e091a3fc1d3c as its manifest recorded).
@@ -31,9 +31,9 @@ from tests._tool_catalog import lazy_parametrize
 from unifi_fabric import server
 
 _FIXTURES = Path(__file__).parent / "fixtures"
-_PROTECT_SPEC = json.loads((_FIXTURES / "openapi" / "protect-7.4.114.json").read_text())
+_PROTECT_SPEC = json.loads((_FIXTURES / "openapi" / "protect-7.4.119.json").read_text())
 SPECS: dict[str, Any] = {
-    "7.4.114": _PROTECT_SPEC,
+    "7.4.119": _PROTECT_SPEC,
     "7.3.74": json.loads((_FIXTURES / "openapi_archive" / "protect-7.3.74.json").read_text()),
 }
 SPEC = _PROTECT_SPEC

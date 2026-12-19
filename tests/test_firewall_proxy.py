@@ -228,6 +228,17 @@ class TestCreateFirewallPolicy:
         )
         assert result["name"] == "Block Guest"
 
+    async def test_tailscale_source_filter_sent_unchanged(self, client, registry):
+        # Network 11.2 early access: TAILSCALE source filter, VPN zone only; no local check.
+        payload = dict(self._VALID)
+        payload["source"] = {
+            "zoneId": "vpn-zone",
+            "trafficFilter": {"type": "TAILSCALE", "portFilter": {"type": "PORTS"}},
+        }
+        client.post.return_value = {"id": "pol-3"}
+        await create_firewall_policy(client, registry, "h", "s", payload)
+        assert client.post.call_args.kwargs["json"] == payload
+
     async def test_missing_required_field_rejected(self, client, registry):
         payload = {k: v for k, v in self._VALID.items() if k != "source"}
         with pytest.raises(ValueError) as exc:

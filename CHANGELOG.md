@@ -7,6 +7,144 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-18
+
+Highlights: 838 tools (17 added, 0 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOLS.md).
+
+### Added
+
+#### Network
+
+- **Network:** `network` family tools `list_remote_user_vpn_sessions`, `download_packet_capture` and `get_traffic_flow` read VPN sessions, capture files and flow detail. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#packet-captures-vpn-sessions-and-traffic-flows)
+
+- **Network:** `network` family tools `list_ips_suppressions`, `create_ips_suppression` and `delete_ips_suppression` list, add and remove IPS signature suppressions. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#ips-signature-suppressions)
+
+- **Network:** the `clients` family adds a client AP lock, `set_client_fixed_ap`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#client-ap-lock-device-ip-outdoor-mode-and-teleport-settings)
+
+- **Network:** the `devices` family adds `update_device_ip_settings` and `set_ap_outdoor_mode`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#client-ap-lock-device-ip-outdoor-mode-and-teleport-settings)
+
+- **VPN:** the `vpn` family adds `get_teleport_settings` and `update_teleport_settings`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#client-ap-lock-device-ip-outdoor-mode-and-teleport-settings)
+
+- **Network:** `update_device_radio` also accepts antenna gain and antenna selection. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#client-ap-lock-device-ip-outdoor-mode-and-teleport-settings)
+
+#### Protect
+
+- **Protect:** new `protect` family tools `list_protect_ai_policies`, `update_protect_ai_policy` and `list_ai_ports`; policy updates accept free-form settings. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#protect-ai-policies-and-camera-zones)
+
+- **Protect:** camera zone and line listing, returning the arrays each camera reports, and renaming with `list_camera_detection_zones` and `rename_camera_detection_zone`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#protect-ai-policies-and-camera-zones)
+
+#### Site Manager
+
+- **Site Manager:** in the `site_manager` family, `get_api_key_access` shows what each configured API key is and which surfaces it can reach. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#get_api_key_access)
+
+### Changed
+
+#### Tool catalog
+
+- **Dependencies:** FastMCP 4.2.10 (from 4.1.4; 4.1.6 since 0.7.1) keeps comparing `enum` and `const` values by JSON equality. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/CONFIGURATION.md#startup-loading-unifi_preload)
+
+- **Tool documentation:** The `get_traffic_flow` docstring example now uses a synthetic ID; no behavior change. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#packet-captures-vpn-sessions-and-traffic-flows)
+
+#### Packaging and build
+
+- **Packaging and build:** Generated catalogs, adapters, API fact tables, and baselines are built from source via `scripts/generated_manifest.py` rather than committed to the repository.
+
+#### Maintainers
+
+- **Maintainers:** `gen_deferred_catalog.py --generate` now records the locked Python and dependency versions, and the lane gate accepts a fragment that names a `families/<family>/` path.
+
+#### Network
+
+- **Network:** firewall-policy and Wi-Fi broadcast create and update tools (`create_firewall_policy`, `create_wifi_broadcast`) now cover Network 11.2 Tailscale source filters and 6 GHz basic data rates. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#create_firewall_policy)
+
+- **Network:** in the `network` family, Network 11 moved mDNS network selection from `update_setting` to `update_global_network_config`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOLS.md#update_setting)
+
+- **Network:** `create_ips_suppression` and `delete_ips_suppression` accept `direction` only as `both`, `src` or `dest`; other values are rejected. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#ips-signature-suppressions)
+
+#### Protect
+
+- **Protect:** `protect` family tools now cite the Protect 7.4.119 API reference, unchanged from 7.4.114, so behaviour is the same. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/COVERAGE.md#release-dispositions)
+
+- **Protect:** `protect` family dry-run previews of `rename_camera_detection_zone` and `update_protect_ai_policy` now name the preview body in their descriptions. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#protect-ai-policies-and-camera-zones)
+
+- **Protect:** in the `protect` family, `update_camera` rejects a legacy audio-detection type that a camera can report. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOLS.md#update_camera)
+
+#### Site Manager
+
+- **Specs:** the Site Manager 1.0.0 contract was republished at the same version and is re-pinned; `GET /v1/whoami` is new and is served by `get_api_key_access`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/COVERAGE.md#site-manager-get-v1whoami)
+
+#### Devices
+
+- **Devices:** in the `devices` family, `update_switch_port_overrides` ignores `tagged_networkconf_ids`; restrict tagged VLANs with `excluded_networkconf_ids`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOLS.md#update_switch_port_overrides)
+
+#### Statistics
+
+- **Statistics:** in the `statistics` family, `get_historical_stats` points Network 11 dashboard history to `get_site_dashboard` and `get_controller_stats`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOLS.md#get_historical_stats)
+
+#### Fabric connector
+
+- **Transport:** native required mTLS now accepts proxy Host headers like bearer and OAuth; unauthenticated sidecar setups list their proxy in `MCP_ALLOWED_HOSTS`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/AUTH-TLS.md#host-and-origin-validation)
+
+### Removed
+
+### Fixed
+
+#### Credentials and audit
+
+- **Audit:** discovery-mode calls to `update_setting` and `get_setting` keep the setting key visible in audit records instead of masking it. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/CONFIGURATION.md#audit-log)
+
+#### Fabric connector
+
+- **Client:** gzip text and JSON responses sent without `Content-Encoding` are now decompressed, up to 32 MiB. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#undeclared-gzip-responses)
+
+#### Devices
+
+- **Devices:** applying a different switch port profile no longer resends old custom settings or reports a false mismatch. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#update_switch_port_overrides)
+
+- **Devices:** in the `devices` family, switch port overrides accept a network saved before Network 11 by its earlier id. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#pre-network-11-ids)
+
+#### Site Manager
+
+- **Site Manager:** in the `site_manager` family, `get_api_key_access` with several API keys now also returns the merged `data` list alongside `byKey`, matching the single-key result. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#get_api_key_access)
+
+#### Network
+
+- **Network:** in the `network` family, `create_ips_suppression` and `delete_ips_suppression` refuse a `src` or `dest` direction without `ip_or_cidr` instead of targeting the global suppression. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#ips-signature-suppressions)
+
+- **Network:** in the `network` family, `create_ips_suppression` and `delete_ips_suppression` on a site with IPS disabled now explain in the verification note that IPS is off. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#ips-signature-suppressions)
+
+- **Network:** in the `network` family, `list_ips_suppressions` now reports a non-object upstream response as an unexpected-shape error instead of wrapping it under `response`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#ips-signature-suppressions)
+
+- **Network:** in the `network` family, network and site ids saved before Network 11 are found again instead of being reported missing. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#pre-network-11-ids)
+
+- **VPN:** in the `vpn` family, a write that names a network by its pre-Network 11 id is sent with the current id. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#pre-network-11-ids)
+
+- **Network:** `download_packet_capture` bytes are masked whole under `UNIFI_REDACT_SECRETS=1` and returned byte-exact otherwise; a binary non-JSON 2xx is never decoded or classified as an upstream error.
+
+- **Network:** in the `network` family, IPS suppression create and delete no longer quote an unparseable `ip_or_cidr` in errors. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#ips-signature-suppressions)
+
+- **Network:** in the `network` family, packet capture `capture_id` rejects surrounding whitespace before sending requests. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#packet-captures-vpn-sessions-and-traffic-flows)
+
+#### Clients
+
+- **Clients:** in the `clients` family, `set_client_fixed_ip` and `create_client_reservation` accept a network saved before Network 11 by its earlier id. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#pre-network-11-ids)
+
+#### VPN
+
+- **VPN:** in the `vpn` family, `update_teleport_settings` refuses under `UNIFI_WRITE_POLICY=deny` before any upstream read, and scrubs the API key from upstream errors. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#client-ap-lock-device-ip-outdoor-mode-and-teleport-settings)
+
+#### Protect
+
+- **Protect:** In the `protect` family, `rename_camera_detection_zone` now reads the camera once before the write instead of twice, and still verifies the result with a read-back.
+
+- **Protect:** in the `protect` family, `rename_camera_detection_zone` passes only the validated camera body into its private update helper. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOL-USAGE.md#protect-ai-policies-and-camera-zones)
+
+#### HTTP transport
+
+- **HTTP:** authenticated servers bound to loopback accept proxy `Host` values again instead of answering HTTP 421. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/AUTH-TLS.md#host-and-origin-validation)
+
+### Security
+
 ## [0.7.4] - 2026-12-17
 
 Highlights: 821 tools (0 added, 0 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.4/docs/TOOLS.md).

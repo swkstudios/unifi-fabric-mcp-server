@@ -67,6 +67,7 @@ separate concern. Do not conflate committed-fixture hygiene with runtime respons
    python3.12 -m venv .venv
    .venv/bin/python -m pip install --require-hashes -r requirements.lock
    .venv/bin/python -m pip install --no-deps -e .
+   .venv/bin/python scripts/regen_docs.py --build
    ```
 
    These are the same hash-locked commands CI and [AGENTS.md](AGENTS.md#setup) use.
@@ -167,7 +168,7 @@ until it ships) is the in-flight version section. When preparing the release, th
 maintainers append each fragment's bullets to its
 category (`### Added`, `### Changed`, `### Removed`, `### Fixed`, `### Security`) in that section and
 deletes the fragment. When the release ships, the maintainers date that version heading,
-and every released section stays verbatim.
+and once that date is on `main` (shipped) the section stays verbatim.
 
 ### Issue references
 
@@ -302,10 +303,9 @@ the three invariants and the table of every generator are in
 `gen_catalog_figures.py` refreshes the catalog sizes and tool counts in the README and in
 the docs listed in its header. It also targets the first numbered section of
 `CHANGELOG.md` while that section is undated. Never commit a change to a released section:
-a section whose heading carries a date has shipped, and its figures stay verbatim. The
-generator leaves a dated first section untouched and the changelog fold refuses to add
-fragments to one, so a run on a released tree leaves `CHANGELOG.md` unchanged and needs no
-restore step.
+a section has shipped once its dated heading is on `main`. The generator leaves a dated first
+section's figures verbatim. The changelog fold adds late fragments to a section that is dated
+but not yet shipped, keeping its date, and refuses a shipped one.
 Never edit a generated figure by hand. The `docs`
 CI job runs each generator with `--check` and fails if any is out of sync with the runtime.
 

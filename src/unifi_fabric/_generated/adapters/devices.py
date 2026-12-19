@@ -47,8 +47,10 @@ __all__ = [
     "provision_device",
     "restart_device",
     "run_speedtest",
+    "set_ap_outdoor_mode",
     "start_rolling_upgrade",
     "unadopt_device",
+    "update_device_ip_settings",
     "update_device_radio",
     "update_device_tag",
     "update_scheduled_task",
@@ -346,6 +348,15 @@ async def run_speedtest(
     return await registered_wrapper("run_speedtest")(**validated_arguments)
 
 
+async def set_ap_outdoor_mode(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``set_ap_outdoor_mode``."""
+    return await registered_wrapper("set_ap_outdoor_mode")(**validated_arguments)
+
+
 async def start_rolling_upgrade(
     request_context: RequestContext,
     validated_arguments: Mapping[str, Any],
@@ -362,6 +373,15 @@ async def unadopt_device(
 ) -> Any:
     """Adapter of ``unadopt_device``."""
     return await registered_wrapper("unadopt_device")(**validated_arguments)
+
+
+async def update_device_ip_settings(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``update_device_ip_settings``."""
+    return await registered_wrapper("update_device_ip_settings")(**validated_arguments)
 
 
 async def update_device_radio(

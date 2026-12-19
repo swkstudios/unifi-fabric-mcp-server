@@ -1,5 +1,5 @@
 {
-  "catalog_sha256": "5fe6a6c95c206bb93eb7de198b4d285f0bc5704f5047c91232de013e3eee09c5",
+  "catalog_sha256": "495c6aa6c61af6ff92acf73257886687d50b4652e8a7bd742268e75c1d0daf1d",
   "protocol_sha256": "0d8bad74633a691c99f4752af8e9754a9b346981827ffb941e8b333b83f08dd8",
   "catalog_names": [
     "accept_ironclad_terms",
@@ -82,6 +82,7 @@
     "create_hotspot_vouchers",
     "create_innerspace_plan",
     "create_innerspace_support_dump",
+    "create_ips_suppression",
     "create_liveview",
     "create_nat_rule",
     "create_network",
@@ -148,6 +149,7 @@
     "delete_hotspot_package",
     "delete_hotspot_voucher",
     "delete_innerspace_plan",
+    "delete_ips_suppression",
     "delete_liveview",
     "delete_nat_rule",
     "delete_network",
@@ -201,6 +203,7 @@
     "disarm_external_arm_profile",
     "disconnect_cloud_archive_provider",
     "disconnect_remote_vpn_user",
+    "download_packet_capture",
     "enable_arm",
     "enable_camera_share_link",
     "end_hotspot_guest_access",
@@ -234,6 +237,7 @@
     "get_acl_rule_ordering",
     "get_alarm_hub",
     "get_ap_group",
+    "get_api_key_access",
     "get_arm_profile",
     "get_bgp_status",
     "get_bridge",
@@ -391,8 +395,10 @@
     "get_system_info",
     "get_system_log",
     "get_system_log_settings",
+    "get_teleport_settings",
     "get_thumbnail",
     "get_topology_snapshot",
+    "get_traffic_flow",
     "get_traffic_matching_list",
     "get_traffic_route",
     "get_traffic_stats",
@@ -431,6 +437,7 @@
     "list_acl_rules",
     "list_active_clients",
     "list_active_clients_stats",
+    "list_ai_ports",
     "list_alarm_hubs",
     "list_all_clients",
     "list_all_devices",
@@ -440,6 +447,7 @@
     "list_available_wifi_channels",
     "list_backups",
     "list_bridges",
+    "list_camera_detection_zones",
     "list_cameras",
     "list_carrier_service_plans",
     "list_carrier_subscribers",
@@ -494,6 +502,7 @@
     "list_integration_device_tags",
     "list_ips_categories",
     "list_ips_events",
+    "list_ips_suppressions",
     "list_known_clients",
     "list_lags",
     "list_lights",
@@ -519,6 +528,7 @@
     "list_port_forwards",
     "list_port_profiles",
     "list_power_supervisors",
+    "list_protect_ai_policies",
     "list_protect_automations",
     "list_protect_backups",
     "list_protect_case_assets",
@@ -535,6 +545,7 @@
     "list_recognition_detections",
     "list_recognition_groups",
     "list_relays",
+    "list_remote_user_vpn_sessions",
     "list_rogue_aps",
     "list_routing_entries",
     "list_scheduled_tasks",
@@ -627,6 +638,7 @@
     "remove_matter_node",
     "remove_protect_case_asset",
     "remove_teleport_client",
+    "rename_camera_detection_zone",
     "rename_matter_node",
     "rename_site",
     "reorder_innerspace_plans",
@@ -660,11 +672,13 @@
     "send_test_email",
     "set_acl_rule_ordering",
     "set_ai_port_pairing",
+    "set_ap_outdoor_mode",
     "set_camera_control_enabled",
     "set_camera_door_lock",
     "set_camera_resolution_scale",
     "set_camera_video_codec",
     "set_client_fingerprint_override",
+    "set_client_fixed_ap",
     "set_client_fixed_ip",
     "set_client_icon",
     "set_client_name",
@@ -729,6 +743,7 @@
     "update_chime",
     "update_content_filter",
     "update_device_battery_settings",
+    "update_device_ip_settings",
     "update_device_radio",
     "update_device_tag",
     "update_dhcp_option",
@@ -772,6 +787,7 @@
     "update_power_supervisor_link",
     "update_predefined_firewall_policy",
     "update_proav_group",
+    "update_protect_ai_policy",
     "update_protect_automation",
     "update_protect_case",
     "update_protect_case_asset",
@@ -801,6 +817,7 @@
     "update_switch_port_overrides",
     "update_switch_stack",
     "update_system_log_settings",
+    "update_teleport_settings",
     "update_traffic_matching_list",
     "update_traffic_route",
     "update_user",
@@ -829,35 +846,35 @@
   "tasks": 120,
   "hard_tasks": 62,
   "tasks_sha256": "2478907676e4e93ce6f9f1b833418d70f3ea826aee7972960c1c3cdc193b3225",
-  "catalog_tools": 821,
+  "catalog_tools": 838,
   "selection": {
     "overall": {
       "tasks": 120,
-      "top1": 53,
-      "top5": 100,
-      "top1_rate": 0.4417,
-      "top5_rate": 0.8333
+      "top1": 54,
+      "top5": 99,
+      "top1_rate": 0.45,
+      "top5_rate": 0.825
     },
     "near_duplicate_pairs": {
       "tasks": 44,
       "top1": 22,
-      "top5": 38,
+      "top5": 37,
       "top1_rate": 0.5,
-      "top5_rate": 0.8636
+      "top5_rate": 0.8409
     },
     "other_tasks": {
       "tasks": 76,
-      "top1": 31,
+      "top1": 32,
       "top5": 62,
-      "top1_rate": 0.4079,
+      "top1_rate": 0.4211,
       "top5_rate": 0.8158
     },
     "hard_tasks": {
       "tasks": 62,
-      "top1": 33,
-      "top5": 54,
-      "top1_rate": 0.5323,
-      "top5_rate": 0.871
+      "top1": 34,
+      "top5": 53,
+      "top1_rate": 0.5484,
+      "top5_rate": 0.8548
     },
     "by_family": {
       "carrier": {
@@ -926,9 +943,9 @@
       "protect": {
         "tasks": 33,
         "top1": 9,
-        "top5": 25,
+        "top5": 24,
         "top1_rate": 0.2727,
-        "top5_rate": 0.7576
+        "top5_rate": 0.7273
       },
       "site_manager": {
         "tasks": 3,
@@ -939,9 +956,9 @@
       },
       "statistics": {
         "tasks": 3,
-        "top1": 2,
+        "top1": 3,
         "top5": 3,
-        "top1_rate": 0.6667,
+        "top1_rate": 1.0,
         "top5_rate": 1.0
       },
       "vpn": {
@@ -955,6 +972,7 @@
     "top5_misses": [
       "t003",
       "t012",
+      "t021",
       "t025",
       "t031",
       "t032",
@@ -977,54 +995,54 @@
   },
   "search_mode": {
     "selection_accuracy": {
-      "mean": 0.8333,
-      "min": 0.8333,
-      "max": 0.8333,
+      "mean": 0.825,
+      "min": 0.825,
+      "max": 0.825,
       "range": 0.0,
       "stdev": 0.0
     },
     "argument_accuracy_end_to_end": {
-      "mean": 0.8278,
-      "min": 0.825,
-      "max": 0.8333,
+      "mean": 0.8056,
+      "min": 0.8,
+      "max": 0.8083,
       "range": 0.0083,
       "stdev": 0.0039
     },
     "argument_accuracy_given_right_tool": {
-      "mean": 0.9933,
-      "min": 0.99,
-      "max": 1.0,
-      "range": 0.01,
-      "stdev": 0.0047
+      "mean": 0.9764,
+      "min": 0.9697,
+      "max": 0.9798,
+      "range": 0.0101,
+      "stdev": 0.0048
     },
     "near_duplicate_pairs": {
       "selection": {
-        "mean": 0.8636,
-        "min": 0.8636,
-        "max": 0.8636,
+        "mean": 0.8409,
+        "min": 0.8409,
+        "max": 0.8409,
         "range": 0.0,
         "stdev": 0.0
       },
       "arguments": {
-        "mean": 0.8485,
-        "min": 0.8409,
-        "max": 0.8636,
+        "mean": 0.8258,
+        "min": 0.8182,
+        "max": 0.8409,
         "range": 0.0227,
         "stdev": 0.0107
       }
     },
     "hard_tasks": {
       "selection": {
-        "mean": 0.871,
-        "min": 0.871,
-        "max": 0.871,
+        "mean": 0.8548,
+        "min": 0.8548,
+        "max": 0.8548,
         "range": 0.0,
         "stdev": 0.0
       },
       "arguments": {
-        "mean": 0.8602,
-        "min": 0.8548,
-        "max": 0.871,
+        "mean": 0.8172,
+        "min": 0.8065,
+        "max": 0.8226,
         "range": 0.0161,
         "stdev": 0.0076
       }
@@ -1047,18 +1065,18 @@
     },
     "by_hard_category": {
       "body_shape": {
-        "mean": 0.9412,
-        "min": 0.9412,
-        "max": 0.9412,
+        "mean": 0.8824,
+        "min": 0.8824,
+        "max": 0.8824,
         "range": 0.0,
         "stdev": 0.0
       },
       "enum_words": {
-        "mean": 0.9286,
-        "min": 0.9286,
+        "mean": 0.9048,
+        "min": 0.8571,
         "max": 0.9286,
-        "range": 0.0,
-        "stdev": 0.0
+        "range": 0.0714,
+        "stdev": 0.0337
       },
       "implied": {
         "mean": 0.7778,
@@ -1075,29 +1093,32 @@
         "stdev": 0.0
       },
       "unit": {
-        "mean": 0.8485,
-        "min": 0.8182,
-        "max": 0.9091,
-        "range": 0.0909,
-        "stdev": 0.0429
+        "mean": 0.7273,
+        "min": 0.6364,
+        "max": 0.8182,
+        "range": 0.1818,
+        "stdev": 0.0742
       }
     },
     "per_run_selection": [
-      0.8333,
-      0.8333,
-      0.8333
-    ],
-    "per_run_arguments": [
       0.825,
-      0.8333,
+      0.825,
       0.825
     ],
+    "per_run_arguments": [
+      0.8083,
+      0.8083,
+      0.8
+    ],
     "tasks_that_flip_between_runs": [
-      "t024"
+      "t024",
+      "t085",
+      "t113"
     ],
     "tasks_wrong_in_every_run": [
       "t003",
       "t012",
+      "t021",
       "t025",
       "t031",
       "t032",
@@ -1109,6 +1130,7 @@
       "t077",
       "t081",
       "t083",
+      "t086",
       "t093",
       "t094",
       "t098",
@@ -1117,7 +1139,7 @@
       "t107",
       "t112"
     ],
-    "calls_without_an_answer": 0
+    "calls_without_an_answer": 1
   },
   "full_mode": {
     "selection_accuracy": {
@@ -1128,18 +1150,18 @@
       "stdev": 0.0068
     },
     "argument_accuracy_end_to_end": {
-      "mean": 0.9667,
+      "mean": 0.9639,
       "min": 0.95,
       "max": 0.975,
       "range": 0.025,
-      "stdev": 0.0118
+      "stdev": 0.0104
     },
     "argument_accuracy_given_right_tool": {
-      "mean": 0.983,
+      "mean": 0.9802,
       "min": 0.9744,
       "max": 0.9915,
       "range": 0.0172,
-      "stdev": 0.007
+      "stdev": 0.008
     },
     "near_duplicate_pairs": {
       "selection": {
@@ -1150,7 +1172,7 @@
         "stdev": 0.0107
       },
       "arguments": {
-        "mean": 0.9848,
+        "mean": 0.9924,
         "min": 0.9773,
         "max": 1.0,
         "range": 0.0227,
@@ -1159,34 +1181,34 @@
     },
     "hard_tasks": {
       "selection": {
-        "mean": 0.9785,
-        "min": 0.9677,
+        "mean": 0.9839,
+        "min": 0.9839,
         "max": 0.9839,
-        "range": 0.0161,
-        "stdev": 0.0076
+        "range": 0.0,
+        "stdev": 0.0
       },
       "arguments": {
         "mean": 0.9462,
         "min": 0.9355,
-        "max": 0.9516,
-        "range": 0.0161,
-        "stdev": 0.0076
+        "max": 0.9677,
+        "range": 0.0323,
+        "stdev": 0.0152
       }
     },
     "easy_tasks": {
       "selection": {
-        "mean": 0.9885,
+        "mean": 0.9828,
         "min": 0.9655,
         "max": 1.0,
         "range": 0.0345,
-        "stdev": 0.0163
+        "stdev": 0.0141
       },
       "arguments": {
-        "mean": 0.9885,
+        "mean": 0.9828,
         "min": 0.9655,
         "max": 1.0,
         "range": 0.0345,
-        "stdev": 0.0163
+        "stdev": 0.0141
       }
     },
     "by_hard_category": {
@@ -1227,38 +1249,37 @@
       }
     },
     "per_run_selection": [
-      0.9917,
       0.975,
-      0.9833
+      0.9833,
+      0.9917
     ],
     "per_run_arguments": [
-      0.975,
       0.95,
-      0.975
+      0.975,
+      0.9667
     ],
     "tasks_that_flip_between_runs": [
-      "t024",
-      "t030",
+      "t025",
+      "t051",
       "t076",
       "t079",
       "t082",
-      "t085",
-      "t114"
+      "t085"
     ],
     "tasks_wrong_in_every_run": [
       "t098"
     ],
-    "calls_without_an_answer": 1
+    "calls_without_an_answer": 0
   },
   "tokens": {
-    "total": 2726486,
-    "search_mode": 1087226,
-    "full_mode": 1639260,
+    "total": 2756285,
+    "search_mode": 1088558,
+    "full_mode": 1667727,
     "budget": 3000000
   },
-  "measured_on": "56b2c2a7b5b4faec35da7303312c4d41d5585805",
-  "source_dirty": false,
-  "measured_at": "2026-12-17T06:28:44.323545+00:00",
+  "measured_on": "8fdbaabc30f40660de1c048647af5ec13223747e",
+  "source_dirty": true,
+  "measured_at": "2026-12-18T20:57:32.892179+00:00",
   "measurement_scope": "Search-mode and full-mode 120-task three-repeat refresh on the measured head; the degraded control (sensitivity_degraded_descriptions) is a historical P19 measurement on a different protocol and catalog, not remeasured.",
   "historical_search_and_control_catalog_sha256": "19ff8a11f2ff1309ccb621991fe0212d81c6f3d79e86627fed45bdb88f04f77b",
   "historical_degraded_protocol_sha256": "a0de4573bec3e702f0ad3b54df7dc0cb44266029c5922ab7a3b5360fd39a879b",
@@ -1573,5 +1594,5 @@
       "calls_without_an_answer": 0
     }
   },
-  "report_generated_at": "2026-12-17T06:28:44.323545+00:00"
+  "report_generated_at": "2026-12-18T20:57:32.892179+00:00"
 }

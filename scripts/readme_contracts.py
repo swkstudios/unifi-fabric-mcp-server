@@ -229,7 +229,7 @@ INVENTORY: tuple[Contract, ...] = (
         "doc-contract-test",
         "Registry listing",
         "the mcp-name line the registry reads",
-        "tests/test_review_registry_release_note.py",
+        "tests/test_pypi_readme.py",
     ),
     # --- links, headings, packaging ---------------------------------------------------------
     _c(

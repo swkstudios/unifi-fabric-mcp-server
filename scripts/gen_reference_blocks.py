@@ -70,6 +70,7 @@ from unifi_fabric import audit, audit_remote, code_mode, config, discovery, fami
 from unifi_fabric.config import Settings
 
 ROOT = Path(__file__).resolve().parents[1]
+GENERATED_OUTPUTS: tuple[str, ...] = ()
 README = ROOT / "README.md"
 AGENTS = ROOT / "AGENTS.md"
 LLMS = ROOT / "llms.txt"

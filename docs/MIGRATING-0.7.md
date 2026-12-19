@@ -176,7 +176,7 @@ restored exactly only with read-only mode off.
   compact TypeScript-like outline in the field description, for example
   `{zoneId:string(uuid),trafficFilter?:...}`. Local aliases such as `T1` refer to
   definitions in the outline's trailing `where T1=...` clause. Unknown fields remain allowed;
-  no new validation constraints are added. The other 190 object parameters are
+  no new validation constraints are added. The other 191 object parameters are
   explicitly described as free-form. The shapes are 71,833 bytes of compact JSON, and a
   size-budget test (`tests/test_catalog_size_budget.py`) holds the catalog to an average
   of 2,400 bytes per tool, any one tool's input schema to 10,000 bytes, the shapes to an
@@ -1067,8 +1067,8 @@ changes.
 
 ### change-073
 
-- Tool annotations: the 352 read-only tools advertise `readOnlyHint: true` and
-  `destructiveHint: false`; the 469 write tools advertise `readOnlyHint: false` and
+- Tool annotations: the 361 read-only tools advertise `readOnlyHint: true` and
+  `destructiveHint: false`; the 477 write tools advertise `readOnlyHint: false` and
   `destructiveHint: true`. These figures describe the current catalog. 0.6.2 sent none, so clients showed every tool as a
   destructive write. At 0.7.0, fifteen tools with read-style names were annotated as writes
   because their upstream route was a POST not yet proven read-only; three (`get_system_log`,

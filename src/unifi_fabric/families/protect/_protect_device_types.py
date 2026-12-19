@@ -29,7 +29,8 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
 
-from ...client import path_segment, validate_host_id
+from ...client import path_segment, upstream_error_value, validate_host_id
+from ...matching import same_id
 
 
 class ProtectDeviceType(StrEnum):
@@ -237,4 +238,21 @@ def protect_private_path(
     validate_host_id(host_id, "host_id")
     return PROTECT_PRIVATE_PREFIX.format(host_id=host_id) + device_path(
         device_type, device_id, action
+    )
+
+
+def require_listed_policy(records: list[Any], policy_id: str) -> dict[str, Any]:
+    """The AI policy ``policy_id`` names in the upstream list, or a refusal listing them.
+
+    The id format is not established, so a string id matches as :func:`same_id` does and a
+    number matches its decimal spelling; nothing else is coerced.
+    """
+    listed = [record for record in records if isinstance(record, dict)]
+    for record in listed:
+        native = record.get("id")
+        if same_id(policy_id, native) or (type(native) is int and str(native) == policy_id):
+            return record
+    choices = "; ".join(str(upstream_error_value(record.get("id"))) for record in listed)
+    raise ValueError(
+        f"Unknown Protect AI policy {upstream_error_value(policy_id)!r}; valid choices: {choices}"
     )

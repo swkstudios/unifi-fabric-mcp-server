@@ -261,6 +261,15 @@ async def test_catalog_upstream_redaction_is_opt_in(monkeypatch, name, enabled):
     assert any(OWN_KEY in repr(s.body) for s in upstream.served), name
     bound = _route_values(upstream.served) if enabled else frozenset()
     for served in upstream.served:
+        if (
+            enabled
+            and isinstance(served.body, bytes)
+            and route_secrets.masks_whole_body(served.method, served.path)
+        ):
+            # A binary download on a route whose whole body is the credential (pcap-get):
+            # the opt-in mask replaces the file.
+            served.body = REDACTION_MASK.encode()
+            continue
         served.body = _expected(
             served.body, enabled, route=_route_fields(served.method, served.path), bound=bound
         )

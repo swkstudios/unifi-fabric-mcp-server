@@ -442,6 +442,25 @@ async def _payloads(monkeypatch, name: str) -> list[Any]:
             assert result["status"] == "noop"
             assert requests and all(call.method == "GET" for call in requests)
             out.append(result)
+    if name == "update_protect_ai_policy":
+        args = cti.tool_args.generated_args(tools_by_name()[name])
+        policy_id = args["policy_id"]
+        args["settings"] = {"name": "same"}
+
+        class MatchingPolicy(uh.FakeUpstream):
+            def __call__(self, request: httpx.Request) -> httpx.Response:
+                requests.append(request)
+                if request.method == "GET" and request.url.path.endswith("/ai-policies"):
+                    return httpx.Response(200, json=[{"id": policy_id, "name": "same"}])
+                return super().__call__(request)
+
+        policy_upstream = MatchingPolicy(replay_recordings=False)
+        requests = []
+        with monkeypatch.context() as mp:
+            result = uh.result_payload(await cti._call(mp, name, policy_upstream, args))
+            assert result["status"] == "noop"
+            assert requests and all(call.method == "GET" for call in requests)
+            out.append(result)
     if name == "set_protect_event_favorite":
 
         class EventReadback(uh.FakeUpstream):

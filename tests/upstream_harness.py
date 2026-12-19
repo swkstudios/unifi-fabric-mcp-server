@@ -167,6 +167,8 @@ _ID_SEG = re.compile(
 
 def is_detail(path: str) -> bool:
     last = path.rstrip("/").rsplit("/", 1)[-1]
+    if path.endswith("/rest/setting/ips"):
+        return True  # a Classic setting group answers one singleton record, never a list
     # ``status``: Site Manager GET /v1/sd-wan-configs/{id}/status answers one object
     # ({"data": {...}}, Site Manager 1.0.0 spec example), not a list.
     return bool(_ID_SEG.match(last)) or last in {
@@ -177,11 +179,18 @@ def is_detail(path: str) -> bool:
         "references",
         "settings",
         "ipsec",  # v2 settings/ipsec answers the site's one IPsec settings object
+        "teleport",  # Classic rest/setting/teleport answers the site's one setting record
         "nvrs",
         "nvr",
         "rtsps-stream",
         ARG_NAME,
     }
+
+
+def is_classic_setting(path: str) -> bool:
+    """A Classic REST setting group (``/rest/setting/<key>``) answers one singleton setting
+    object whose ``key`` names the group, in every paging mode."""
+    return re.search(r"/rest/setting/[^/]+\Z", path) is not None
 
 
 def _innerspace_key(path: str) -> str:
@@ -516,6 +525,10 @@ class FakeUpstream:
         rec = make_record(n, tag)
         if self.stored_backup and tag.endswith("/rest/setting/super_mgmt"):
             rec["autobackup_max_files"] = 1000000
+        if tag.endswith("/rest/setting/ips"):
+            # The IPS setting group names itself (the suppression tools read it by key).
+            rec["key"] = "ips"
+            rec["suppression"] = {"alerts": [{"gid": 1, "id": 1, "type": "all"}], "whitelist": []}
         if "/rest/portconf" in tag:
             # Port profiles reference networks by networkconf id (as a real controller's
             # do), so a read resolves them under the additive ``_resolved_networks`` key.
@@ -543,6 +556,8 @@ class FakeUpstream:
             rec["vpn_type"] = "openvpn-server"
         elif n > 4 and tag.endswith("/rest/networkconf"):
             rec["purpose"] = "vpn-client"
+        if tag.endswith("/rest/setting/teleport"):
+            rec["key"], rec["enabled"] = "teleport", False
         if n == 0 and tag.endswith(
             ("/v2/api/site/default/acl-rules", "/v2/api/site/default/firewall/zone")
         ):
@@ -791,6 +806,7 @@ class FakeUpstream:
         params = dict(parse_qsl(req.url.query.decode()))
         detail = (
             is_detail(path)
+            or is_classic_setting(path)
             or path.endswith("/export/prepare")
             or (req.method != "GET" and not ("/stat/" in path or path.endswith("/query")))
         )
@@ -802,6 +818,8 @@ class FakeUpstream:
             n = 1
         if detail:
             rec = self._rec(0, path if req.method == "GET" else f"{req.method} {path}")
+            if is_classic_setting(path):
+                rec["key"] = path.rsplit("/", 1)[-1]
             if self.mode == "big":
                 rec["blob"] = "x" * (1024 * 1024 + 7)
             if fam == "classic":
@@ -1300,6 +1318,8 @@ class FakeUpstream:
             or path.endswith(("/snapshot", "/thumbnail", "/video/export"))
             or (req.method == "GET" and path.endswith("/image"))
             or ("/thumbnails/" in path)
+            # a gateway packet capture file (Network pcap-get) is binary
+            or (req.method == "GET" and "/pcap-get/" in path)
             or (req.method == "GET" and path.endswith("/recognition/vehicle/groups/template"))
             or (req.method == "GET" and "/protect/api/files/" in path)
         ):
@@ -1383,6 +1403,9 @@ class FakeUpstream:
             sent = self.served[-1].sent_json
             if isinstance(sent, dict):
                 self.overlay.update({k: v for k, v in sent.items() if not isinstance(v, dict)})
+                if "/rest/device/" in path and isinstance(sent.get("config_network"), dict):
+                    # The one nested object a device write replaces whole; read-after shows it.
+                    self.overlay["config_network"] = sent["config_network"]
             elif (
                 req.method == "PATCH"
                 and re.fullmatch(r".*/proxy/protect/api/cameras/[^/]+/shortcuts", path)

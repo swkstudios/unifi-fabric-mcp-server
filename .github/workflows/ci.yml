@@ -152,23 +152,8 @@ jobs:
         uses: ./.github/actions/setup-dev
         with:
           python-version: ${{ steps.py.outputs.python-version }}
-      # Every generated doc region (BLOCKS in scripts/doc_blocks.py), figure and baseline, and
-      # the two documentation lints, in one interpreter: the server registry is imported and the
-      # hermetic tool capture made once, not once per check. The list is GENERATORS in
-      # scripts/regen_docs.py; tests/test_generator_checks_wired.py insists every script with a
-      # --check mode is in it, has a step here, or is exempt. The pytest tests that notice a
-      # stale copy run only in the full suite, so this step catches it before the push.
-      - name: Generated files match the runtime and code
-        run: '"$DEV_VENV/bin/python" scripts/regen_docs.py --check'
-      - name: Docs impact map (advisory)
-        if: github.event_name == 'pull_request'
-        run: |
-          {
-            echo '### Docs impact map (advisory)'
-            echo '```text'
-            "$DEV_VENV/bin/python" scripts/docs_impact.py --base "origin/${GITHUB_BASE_REF}" --head HEAD || echo 'docs impact map unavailable'
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+      # The caches are seeded right after the environment is built, before any check: a red
+      # check on a default-branch push must not leave the shared venv cold.
       - name: Save shared dev environment (default branch only)
         if: ${{ !inputs.sq_candidate && github.ref_name == github.event.repository.default_branch && github.event_name == 'push' && steps.dev.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -181,51 +166,40 @@ jobs:
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-py${{ steps.py.outputs.python-version }}-${{ hashFiles('requirements.lock') }}
-
-  docs-lint:
-    permissions: {"contents": "read"}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: .python-version
+      # Every generated doc region (BLOCKS in scripts/doc_blocks.py), figure and baseline, and
+      # the two documentation lints, in one interpreter: the server registry is imported and the
+      # hermetic tool capture made once, not once per check. The list is GENERATORS in
+      # scripts/regen_docs.py; tests/test_generator_checks_wired.py insists every script with a
+      # --check mode is in it, has a step here, or is exempt. The pytest tests that notice a
+      # stale copy run only in the full suite, so this step catches it before the push.
+      - name: Generated files match the runtime and code
+        run: '"$DEV_VENV/bin/python" scripts/regen_docs.py --check'
+      # Folded from the former docs-lint and docs-catalog jobs: one runner and one dev
+      # environment instead of three. Each step runs even after an earlier red one, so a round
+      # shows every failure; the job is red if any is.
       # Both lints use only the standard library and read tracked files (git ls-files).
       - name: No cross-family or core-to-family import
+        if: ${{ !cancelled() && steps.dev.outcome == 'success' }}
         run: python3 scripts/check_family_imports.py
       # Rendered-Markdown lint (offline): table column counts / unescaped pipes and
       # relative links + #anchors across every tracked Markdown file.
       - name: Rendered Markdown tables and links
+        if: ${{ !cancelled() && steps.dev.outcome == 'success' }}
         run: python3 scripts/check_markdown.py
-
-  docs-catalog:
-    permissions: {"contents": "read"}
-    name: docs-catalog
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        id: py
-        with:
-          python-version-file: .python-version
-      - name: Restore pip archives
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/pip
-          key: pip-${{ runner.os }}-py${{ steps.py.outputs.python-version }}-${{ hashFiles('requirements.lock') }}
-      - name: Set up the shared dev environment
-        id: dev
-        uses: ./.github/actions/setup-dev
-        with:
-          python-version: ${{ steps.py.outputs.python-version }}
-      - name: README catalog sizes (full and discovery modes)
-        run: '"$DEV_VENV/bin/python" -m pytest tests/test_readme_catalog_size.py -q -n 2 --max-worker-restart=0'
-      - name: Discovery selection accuracy (Recall@5 baseline)
-        run: '"$DEV_VENV/bin/python" -m pytest tests/test_discovery_accuracy.py -q -n 2 --max-worker-restart=0'
+      # README catalog sizes (full and discovery modes) and the discovery Recall@5 baseline,
+      # in one pytest session: the two files share the workers and the catalog import of each.
+      - name: README catalog sizes and discovery selection accuracy
+        if: ${{ !cancelled() && steps.dev.outcome == 'success' }}
+        run: '"$DEV_VENV/bin/python" -m pytest tests/test_readme_catalog_size.py tests/test_discovery_accuracy.py -q -n 2 --max-worker-restart=0'
+      - name: Docs impact map (advisory)
+        if: github.event_name == 'pull_request'
+        run: |
+          {
+            echo '### Docs impact map (advisory)'
+            echo '```text'
+            "$DEV_VENV/bin/python" scripts/docs_impact.py --base "origin/${GITHUB_BASE_REF}" --head HEAD || echo 'docs impact map unavailable'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   docs-contract:
     permissions: {"contents": "read"}

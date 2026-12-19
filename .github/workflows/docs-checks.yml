@@ -10,6 +10,11 @@ on:
         type: boolean
         required: false
         default: true
+      generated_artifact:
+        description: The generated-files artifact of the calling run. Empty builds the files here.
+        type: string
+        required: false
+        default: ""
   workflow_dispatch:
   schedule:
     - cron: "41 6 * * 1"
@@ -21,6 +26,9 @@ permissions:
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', 'docs-checks', github.event.pull_request.number) || format('{0}-{1}-{2}-{3}', 'docs-checks', github.event_name, github.sha, github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DEV_VENV: /home/runner/.cache/uf-dev-venv
 
 jobs:
   docs-checks:
@@ -34,8 +42,23 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: py
         with:
           python-version-file: .python-version
+      - name: Set up the shared dev environment
+        id: dev
+        uses: ./.github/actions/setup-dev
+        with:
+          python-version: ${{ steps.py.outputs.python-version }}
+      - name: Restore the calling run's generated files
+        if: inputs.generated_artifact != ''
+        uses: ./.github/actions/generated-files
+        with:
+          mode: restore
+          artifact: ${{ inputs.generated_artifact }}
+      - name: Build generated artifacts
+        if: inputs.generated_artifact == ''
+        run: '"$DEV_VENV/bin/python" scripts/regen_docs.py --build'
       - name: Provenance and image-tag currency
         run: |
           python scripts/check_doc_provenance.py

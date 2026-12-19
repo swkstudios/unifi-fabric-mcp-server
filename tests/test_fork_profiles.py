@@ -80,7 +80,7 @@ async def test_a_module_exclusion_removes_exactly_that_module() -> None:
     modules = module_index()
     expected = [m.name for m in MEMBERS if modules.get(m.name) != "network_vpn_dns"]
     assert listed == expected
-    assert len(MEMBERS) - len(listed) == 24
+    assert len(MEMBERS) - len(listed) == 26
 
 
 def test_an_unknown_module_fails_startup_without_echoing_it() -> None:

@@ -126,6 +126,39 @@ def test_authenticated_host_policy_keeps_explicit_strict_mode(auth_mode):
     ] == ["proxy.example.test"]
 
 
+@pytest.mark.parametrize(
+    ("tls_mode", "cert_reqs", "auth_mode", "expected"),
+    [
+        ("mtls", "required", "none", ["*"]),
+        ("mtls", None, "none", ["*"]),
+        ("mtls", "optional", "none", None),
+        ("https", "required", "none", None),
+        ("none", None, "none", None),
+    ],
+)
+def test_native_mtls_host_policy(tls_mode, cert_reqs, auth_mode, expected):
+    from unifi_fabric.config import MCPTransportSettings
+    from unifi_fabric.transport_security import http_app_options
+
+    settings = MCPTransportSettings.model_construct(
+        auth_mode=auth_mode, tls_mode=tls_mode, tls_cert_reqs=cert_reqs
+    )
+    assert http_app_options(settings, {})["allowed_hosts"] == expected
+
+
+def test_native_required_mtls_keeps_strict_mode_and_explicit_hosts():
+    from unifi_fabric.config import MCPTransportSettings
+    from unifi_fabric.transport_security import http_app_options
+
+    settings = MCPTransportSettings.model_construct(
+        auth_mode="none", tls_mode="mtls", tls_cert_reqs="required"
+    )
+    assert http_app_options(settings, {"host_origin_protection": True})["allowed_hosts"] is None
+    assert http_app_options(settings, {"allowed_hosts": ["proxy.example.test"]})[
+        "allowed_hosts"
+    ] == ["proxy.example.test"]
+
+
 @pytest.mark.parametrize("auth_mode", ["bearer", "oauth"])
 def test_upstream_host_settings_remain_effective(monkeypatch, auth_mode):
     import fastmcp
@@ -142,3 +175,86 @@ def test_upstream_host_settings_remain_effective(monkeypatch, auth_mode):
     options = http_app_options(settings, {})
     assert options["host_origin_protection"] is True
     assert options["allowed_hosts"] is None
+
+
+@pytest.mark.parametrize("stateless", [True, False])
+@pytest.mark.parametrize(
+    ("case", "refused"),
+    [
+        ("bearer", False),
+        ("oauth", False),
+        ("required-mtls", False),
+        ("none", True),
+        ("explicit-hosts", True),
+        ("upstream-explicit-hosts", True),
+        ("strict", True),
+    ],
+)
+async def test_run_http_async_host_policy_on_loopback_bind(monkeypatch, case, refused, stateless):
+    """``run_http_async`` resolves the bind host into an allowlist before ``http_app``."""
+    import fastmcp
+
+    from unifi_fabric import server
+    from unifi_fabric.config import MCPTransportSettings
+
+    _server_app(monkeypatch, auth_mode="none")
+    fields: dict = {"auth_mode": "bearer"}
+    if case == "oauth":
+        fields = {"auth_mode": "oauth"}
+    elif case == "required-mtls":
+        fields = {"auth_mode": "none", "tls_mode": "mtls", "tls_cert_reqs": "required"}
+    elif case == "none":
+        fields = {"auth_mode": "none"}
+    elif case == "explicit-hosts":
+        fields["allowed_hosts"] = ["listed.example.test"]
+    # Only the Host policy is under test: the settings skip startup validation (OAuth and
+    # mTLS need live material), and the listener stays plain HTTP without an auth provider.
+    monkeypatch.setattr(server, "_mcp_transport", MCPTransportSettings.model_construct(**fields))
+    monkeypatch.setattr(server, "build_uvicorn_config", lambda _settings: {})
+    monkeypatch.setattr(
+        fastmcp.settings,
+        "http_allowed_hosts",
+        ["listed.example.test"] if case == "upstream-explicit-hosts" else None,
+    )
+    monkeypatch.setattr(
+        fastmcp.settings, "http_host_origin_protection", True if case == "strict" else "auto"
+    )
+
+    started: list[uvicorn.Server] = []
+    serve = uvicorn.Server.serve
+
+    async def recording_serve(self, sockets=None):
+        started.append(self)
+        await serve(self, sockets=sockets)
+
+    monkeypatch.setattr(uvicorn.Server, "serve", recording_serve)
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen()
+        port = sock.getsockname()[1]
+        serving = asyncio.create_task(
+            server.mcp.run_http_async(
+                show_banner=False,
+                host="127.0.0.1",
+                port=port,
+                stateless_http=stateless,
+                sockets=[sock],
+            )
+        )
+        try:
+            while not (started and started[0].started):
+                if serving.done():
+                    await serving
+                    pytest.fail("HTTP server exited before startup")
+                await asyncio.sleep(0)
+            async with httpx.AsyncClient(
+                base_url=f"http://127.0.0.1:{port}",
+                trust_env=False,
+                headers={"Host": _PROXY_HOST},
+            ) as client:
+                response = await post_initialize(client)
+                assert response.status_code == (421 if refused else 200), response.text
+        finally:
+            if started:
+                started[0].should_exit = True
+            await serving

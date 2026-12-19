@@ -258,7 +258,7 @@ def test_quick_start_is_three_steps_and_names_the_key_step():
 
 def test_pypi_badge_is_in_the_badge_row():
     """E-26: the PyPI badge (live once the package is published)."""
-    # The icon hero (a 7-line <picture>) sits above the title, so the badge row starts lower.
+    # The banner hero (one <img> in a 3-line <p>) sits above the title, so the badge row is lower.
     head = "\n".join(_readme_lines()[:25])
     assert (
         '<a href="https://pypi.org/project/unifi-fabric-mcp-server/">'
@@ -755,3 +755,11 @@ def test_troubleshooting_names_the_errors_users_see():
     from unifi_fabric import read_only
 
     assert "refused: the server is in read-only mode" in read_only.read_only_message("PUT")
+
+
+def test_spec_manifest_pins_match_last_audited():
+    manifest = json.loads((ROOT / "tests/fixtures/openapi/manifest.json").read_text())
+    rows = (ROOT / "LAST_AUDITED.md").read_text().splitlines()
+    for key, surface in (("network", "| Network Integration API |"), ("protect", "| Protect |")):
+        row = next(line for line in rows if line.startswith(surface))
+        assert f"| {manifest[key]['version']} |" in row, key

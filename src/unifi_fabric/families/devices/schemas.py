@@ -5,6 +5,7 @@ Moved verbatim from the family's modules, which import them back.
 
 from __future__ import annotations
 
+from ipaddress import IPv4Address
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
@@ -82,11 +83,67 @@ class RadioChanges(BaseModel):
         default=None, description="Minimum RSSI threshold in dBm, e.g. -78."
     )
 
+    antenna_gain: StrictInt | SkipJsonSchema[None] = Field(
+        default=None, description="Antenna gain in dBi as stored in radio_table, e.g. 4."
+    )
+    antenna_id: StrictInt | SkipJsonSchema[None] = Field(
+        default=None,
+        description="Antenna selection as stored in radio_table (see antenna_table), e.g. 4.",
+    )
+
     @model_validator(mode="after")
     def _no_null_fields(self) -> RadioChanges:
         for field in self.model_fields_set:
             if getattr(self, field) is None:
                 raise ValueError(f"{field} must have a value; omit it to leave it unchanged")
+        return self
+
+
+class DeviceNetworkConfig(BaseModel):
+    """Requested device management IP settings; merged into the stored config_network."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
+
+    type: Literal["dhcp", "static"] = Field(description='Addressing mode, "dhcp" or "static".')
+    ip: str | SkipJsonSchema[None] = Field(
+        default=None, description="Static IPv4 address; required with static, e.g. 192.0.2.10."
+    )
+    netmask: str | SkipJsonSchema[None] = Field(
+        default=None, description="IPv4 subnet mask; required with static, e.g. 255.255.255.0."
+    )
+    gateway: str | SkipJsonSchema[None] = Field(
+        default=None, description="IPv4 default gateway; required with static, e.g. 192.0.2.1."
+    )
+    dns1: str | SkipJsonSchema[None] = Field(
+        default=None, description='Primary DNS IPv4 address, or "" for none, e.g. 192.0.2.53.'
+    )
+    dns2: str | SkipJsonSchema[None] = Field(
+        default=None, description='Secondary DNS IPv4 address, or "" for none, e.g. 192.0.2.54.'
+    )
+    dnssuffix: str | SkipJsonSchema[None] = Field(
+        default=None, description='DNS search suffix, e.g. "example.com".'
+    )
+    bonding_enabled: StrictBool | SkipJsonSchema[None] = Field(
+        default=None, description="Enable link aggregation on the management uplink."
+    )
+
+    @model_validator(mode="after")
+    def _addresses(self) -> DeviceNetworkConfig:
+        for field in self.model_fields_set:
+            if getattr(self, field) is None:
+                raise ValueError(f"{field} must have a value; omit it to leave it unchanged")
+        for field in ("ip", "netmask", "gateway", "dns1", "dns2"):
+            value = getattr(self, field)
+            if value is None or (value == "" and field.startswith("dns")):
+                continue
+            try:
+                IPv4Address(value)
+            except ValueError:
+                raise ValueError(f"{field} must be an IPv4 address") from None
+        if self.type == "static":
+            missing = [f for f in ("ip", "netmask", "gateway") if getattr(self, f) is None]
+            if missing:
+                raise ValueError(f"type static also needs: {', '.join(missing)}")
         return self
 
 
@@ -98,7 +155,11 @@ _SPAN_PORT_FIELD = _SPAN_MODE + "_port_idx"
 
 
 class PortOverrideChange(BaseModel):
-    """One port's requested override fields; any native port_overrides field is accepted."""
+    """One port's requested override fields; any native port_overrides field is accepted.
+
+    The controller ignores tagged_networkconf_ids on port_overrides; restrict tagged VLANs with
+    excluded_networkconf_ids and tagged_vlan_mgmt "custom" instead.
+    """
 
     model_config = ConfigDict(extra="allow", strict=True, hide_input_in_errors=True)
 

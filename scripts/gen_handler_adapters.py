@@ -19,7 +19,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+GENERATED_OUTPUTS: tuple[str, ...] = ("src/unifi_fabric/_generated/adapters/*.py",)
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
+from generated_manifest import ensure_bootstrap_stubs  # noqa: E402
+
+ensure_bootstrap_stubs(ROOT)
 
 ADAPTER_DIR = ROOT / "src" / "unifi_fabric" / "_generated" / "adapters"
 

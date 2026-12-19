@@ -101,7 +101,7 @@ OMITTED_NULL_FIELDS: dict[tuple[str, str], frozenset[tuple[str, ...]]] = {
         {("serviceAddress",), ("suspendReason",)}
     ),
     ("mobility-1.0.0.json", "DeviceClient"): frozenset({("wifi_experience",)}),
-    ("protect-7.4.114.json", "externalArmProfile"): frozenset(
+    ("protect-7.4.119.json", "externalArmProfile"): frozenset(
         {("activation_delay",), ("deactivation_delay",), ("schedule",)}
     ),
 }

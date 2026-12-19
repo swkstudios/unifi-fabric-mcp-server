@@ -44,7 +44,18 @@ RUN case "$TARGETARCH" in \
 # virtualenv.
 COPY pyproject.toml README.md ./
 COPY src/ ./src/
-RUN pip wheel --no-cache-dir --no-deps --no-build-isolation --wheel-dir /wheels . \
+RUN for f in \
+      src/unifi_fabric/_generated/catalog.json \
+      src/unifi_fabric/_generated/tool_index.py \
+      src/unifi_fabric/_generated/adapters/__init__.py \
+      src/unifi_fabric/catalog/deferred.json \
+      src/unifi_fabric/generated_api_facts/_api_source_table.py \
+      src/unifi_fabric/generated_api_facts/_spec_limits_table.py \
+      src/unifi_fabric/generated_api_facts/_tool_shapes_table.py \
+      src/unifi_fabric/generated_api_facts/route_manifest.json; do \
+      test -f "$f" || { echo "missing generated runtime artifact: $f (run python3 scripts/regen_docs.py --build --runtime-only first)" >&2; exit 1; }; \
+    done \
+    && pip wheel --no-cache-dir --no-deps --no-build-isolation --wheel-dir /wheels . \
     && pip --python /venv/bin/python install --no-cache-dir --no-deps /wheels/*.whl
 
 # Runtime filesystem: the target base without pip, setuptools or wheel; tini from the

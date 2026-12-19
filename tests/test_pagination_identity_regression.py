@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from unifi_fabric._paging_identity import PageHistory, page_stop
+from unifi_fabric._paging_identity import PageHistory, page_stop, record_identity
 from unifi_fabric.client import PaginationAbortedError, UniFiClient
 from unifi_fabric.config import Settings
 from unifi_fabric.shared_shapes._pagination import collect_batch, collect_offset
@@ -431,3 +431,10 @@ def test_page_stop_names_the_matched_page_from_a_nonzero_start() -> None:
     assert stop is not None and stop.reason is not None
     assert stop.reason.startswith("repeated page 5: ")
     assert "again on page 7" in stop.reason
+
+
+def test_record_identity_reads_id_fields_and_ignores_mac() -> None:
+    assert record_identity({"mac": "aa:bb:cc:dd:ee:ff"}) is None
+    assert record_identity({"id": "1"}) == ("id", "1")
+    assert record_identity({"_id": "2"}) == ("_id", "2")
+    assert record_identity({"uuid": "3"}) == ("uuid", "3")

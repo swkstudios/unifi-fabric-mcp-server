@@ -1,21 +1,39 @@
 """Descriptions stay aligned with returned identifiers and conditional results."""
 
+from __future__ import annotations
+
 import asyncio
+import copy
+import json
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from tests import _tool_catalog
 from tests import test_invariants_carrier_devices_and_relay_writes as relay_tests
-from tests._tool_catalog import is_read, tools_by_name
-from unifi_fabric import server
+from tests import test_network_switching_power as sp
+from tests import test_network_vpn_dns as nv
+from tests import test_protect_automation_backup as pab
+from tests import test_protect_recognition_search as prs
+from tests._tool_catalog import is_read, lazy_parametrize, tools_by_name
+from tests._tool_catalog import tools as tools_epre_net1
+from tests.test_spec_conformance import usage_section
+from unifi_fabric import server, switches
+from unifi_fabric.catalog_descriptions import DELETION_RESULT
 from unifi_fabric.client import UniFiConnectionError
 from unifi_fabric.families.carrier import carrier_fabric
 from unifi_fabric.families.connector import connector
 from unifi_fabric.families.innerspace import innerspace_internal
+from unifi_fabric.families.network import network_clients_guests as ncg
+from unifi_fabric.families.network import network_switching_power as power
+from unifi_fabric.families.protect import protect_automation_backup as automations
+from unifi_fabric.families.protect import protect_recognition_search as recognition
 from unifi_fabric.families.statistics.schemas import EVIDENCE_READ_CLASSES
 from unifi_fabric.families.statistics.system_log import require_read_class
+from unifi_fabric.families.vpn import network_vpn_dns as vd
 
 
 @pytest.mark.parametrize(
@@ -184,3 +202,297 @@ def test_dw_g6_13_shared_drives_description() -> None:
     tool = tools_by_name()["import_unifi_video_cameras"]
     assert description in tool.description
     assert is_read(tool)
+
+
+# ---- Folded from tests/test_r073_epre_net1.py: e-pre slice e-net1 findings 1, 3 and 4:
+#   description and usage-reference accuracy.
+ROOT = Path(__file__).resolve().parents[1]
+#: The network tools whose v0.7.2 "Example call" blocks left their descriptions in 0.7.3.
+EXAMPLE_TOOLS = (
+    "update_wan_interface",
+    "authorize_guest",
+    "revoke_guest_access",
+    "get_client_observability",
+    "set_client_icon",
+    "set_client_fingerprint_override",
+    "update_dhcp_option",
+    "create_hotspot_package",
+    "update_hotspot_package",
+)
+
+
+def _flat_epre_net1(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _required_line(description: str) -> list[str] | None:
+    match = re.search(r"Required arguments: ([^.(;]*)", description)
+    if match is None:
+        return None
+    text = match.group(1).replace(" and either ", ", ")
+    return [part.strip() for part in text.split(",") if part.strip()]
+
+
+# Finding 1 -------------------------------------------------------------------------------
+
+
+def test_delete_qos_rule_lists_body_as_required():
+    tool = tools_by_name()["delete_qos_rule"]
+    assert tool.parameters["required"] == ["host", "site", "body"]
+    assert _required_line(tool.description) == ["host", "site", "body"]
+
+
+def test_delete_qos_rule_states_one_consistent_deleted_contract():
+    description = _flat_epre_net1(tools_by_name()["delete_qos_rule"].description)
+    # The shared sentence is embedded once, not appended after a contradicting one.
+    assert description.count(DELETION_RESULT) == 1
+    assert "read-back sets deleted true" not in description
+    assert "deleted false if a rule is still listed" in description
+    assert "null if the read-back failed" in description
+
+
+@lazy_parametrize("name", lambda: sorted(tools_by_name()))
+def test_every_required_argument_is_in_the_required_arguments_line(name):
+    """Class check: the published "Required arguments:" line names every required argument."""
+    tool = tools_by_name()[name]
+    listed = _required_line(_flat_epre_net1(tool.description))
+    if listed is None:
+        return
+    missing = [arg for arg in tool.parameters.get("required", []) if arg not in listed]
+    assert not missing, (name, listed, missing)
+
+
+# Finding 3 -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", EXAMPLE_TOOLS)
+def test_tool_whose_example_left_the_description_links_a_usage_section(name):
+    tool = tools_by_name()[name]
+    assert f"docs/TOOL-USAGE.md#{name}" in tool.description
+    section = usage_section(name)
+    assert f"Example call ({name}):" in section, f"no TOOL-USAGE.md example for {name}"
+    text = section.split(f"Example call ({name}):", 1)[1].lstrip()
+    arguments = json.JSONDecoder().raw_decode(text)[0]
+    properties = tool.parameters["properties"]
+    assert set(arguments) <= set(properties), (name, set(arguments) - set(properties))
+    assert set(tool.parameters.get("required", [])) <= set(arguments), name
+
+
+def test_every_usage_link_in_a_description_resolves_to_a_section():
+    missing = []
+    for tool in tools_epre_net1():
+        for anchor in re.findall(r"docs/TOOL-USAGE\.md#([A-Za-z0-9_-]+)", tool.description or ""):
+            if f"\n## {anchor}\n" not in (ROOT / "docs/TOOL-USAGE.md").read_text():
+                missing.append((tool.name, anchor))
+    assert not missing
+
+
+# Finding 4 -------------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_fingerprint_override_replaces_a_caller_supplied_mac(monkeypatch):
+    async def site(*_args):
+        return "key", "host", "default"
+
+    async def resolved_mac(*_args):
+        return "aa:bb:cc:dd:ee:01"
+
+    class Client:
+        body = None
+
+        async def put(self, path, key=None, json=None):
+            self.body = json
+            return {"ok": True}
+
+    monkeypatch.setattr(ncg, "resolve_site_slug", site)
+    monkeypatch.setattr(ncg, "_write_client_mac_for", resolved_mac)
+    client = Client()
+    await ncg.set_client_fingerprint_override(
+        client,
+        None,
+        "host",
+        "default",
+        "aa:bb:cc:dd:ee:01",
+        {"dev_id_override": 4, "mac": "aa:bb:cc:dd:ee:02"},
+    )
+    assert client.body == {"dev_id_override": 4, "mac": "aa:bb:cc:dd:ee:01"}
+
+
+def test_the_mac_replacement_is_announced_in_the_release_notes():
+    notes = (ROOT / "CHANGELOG.md").read_text() + "".join(
+        path.read_text() for path in (ROOT / "changelog.d").glob("*.md")
+    )
+    announced = [
+        line
+        for line in notes.splitlines()
+        if "set_client_fingerprint_override" in line and "mac" in line
+    ]
+    assert announced, "no release-note entry for the fingerprint override MAC replacement"
+
+
+@pytest.mark.parametrize("name", EXAMPLE_TOOLS)
+def test_usage_example_is_an_indented_code_block(name: str) -> None:
+    section = usage_section(name)
+    assert re.search(rf"Example call \({name}\):\n\n    \{{", section)
+
+
+def test_fingerprint_routes_capture_set_and_restore() -> None:
+    manifest_path = ROOT / "src/unifi_fabric/generated_api_facts/route_manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    routes = manifest["tools"]["set_client_fingerprint_override"]
+    assert {route["method"] for route in routes} >= {"PUT", "DELETE"}
+
+
+# ---- Folded from tests/test_r073_epre_vpnfw.py: v0.7.3 e-pre review (vpn/firewall/connector
+#   slice): read-after wording and relay denies.
+#
+# A read-back that runs after a write was sent must never say "No write was sent.": an
+# agent reading that would retry a write that already happened, or report it as never
+# applied. The connector relay's write descriptions must name every per-area deny the
+# relay enforces, not only connector and protect.
+SENT = "The write was sent; read-back could not find the record."
+NOT_SENT = "No write was sent."
+
+
+def _assert_sent_wording(result: dict[str, Any]) -> None:
+    error = result["_readAfterError"]
+    assert SENT in error
+    assert NOT_SENT not in error
+    assert result["_verified"] is None
+
+
+# --------------------------------------------------------------------------- vpn family
+
+
+class _VpnEmptiedAfterWrite(nv.Client):
+    """A console whose list reads answer an empty list once a write was sent."""
+
+    async def get(self, path: str, *, key: None, params: Any = None) -> Any:
+        body = await super().get(path, key=key, params=params)
+        wrote = any(method != "GET" for method, *_ in self.calls)
+        if wrote and path.endswith(("/static-dns", "/users")):
+            return []
+        return body
+
+
+async def test_wireguard_update_read_back_missing_user_says_the_write_was_sent() -> None:
+    client = _VpnEmptiedAfterWrite()
+    result = await vd.update_wireguard_users(
+        client, nv.Registry(), nv.HOST, nv.SITE, nv.SERVER, [{"_id": nv.USER, "name": "a2"}]
+    )
+    assert [m for m, *_ in client.calls if m != "GET"] == ["PUT"]
+    _assert_sent_wording(result)
+
+
+async def test_wireguard_unknown_user_before_the_write_still_says_no_write() -> None:
+    client = nv.Client()
+    with pytest.raises(ValueError, match=NOT_SENT):
+        await vd.update_wireguard_users(
+            client, nv.Registry(), nv.HOST, nv.SITE, nv.SERVER, [{"_id": nv.OTHER, "name": "x"}]
+        )
+    assert [m for m, *_ in client.calls if m != "GET"] == []
+
+
+async def test_static_dns_update_read_back_missing_record_says_the_write_was_sent() -> None:
+    client = _VpnEmptiedAfterWrite()
+    result = await vd.update_static_dns_record(
+        client, nv.Registry(), nv.HOST, nv.SITE, nv.RECORD, {"value": "192.0.2.11"}
+    )
+    assert [m for m, *_ in client.calls if m != "GET"] == ["PUT"]
+    _assert_sent_wording(result)
+
+
+async def test_static_dns_unknown_record_before_the_write_still_says_no_write() -> None:
+    client = nv.Client()
+    with pytest.raises(ValueError, match=NOT_SENT):
+        await vd.update_static_dns_record(
+            client, nv.Registry(), nv.HOST, nv.SITE, nv.OTHER, {"value": "192.0.2.11"}
+        )
+    assert [m for m, *_ in client.calls if m != "GET"] == []
+
+
+# --------------------------------------------------------------------------- siblings
+
+
+class _PowerEmptiedAfterWrite(sp.Client):
+    """A console whose list reads answer an empty list once the PUT was sent."""
+
+    async def get(self, path: str, *, key: None, params: Any = None) -> Any:
+        body = await super().get(path, key=key, params=params)
+        return [] if any(call[0] == "PUT" for call in self.calls) else body
+
+
+async def test_switching_power_update_read_back_missing_says_the_write_was_sent() -> None:
+    client = _PowerEmptiedAfterWrite()
+    result = await power.update_power_supervisor(
+        client, sp.Registry(), sp.HOST, sp.SITE, sp.IDENTIFIER, {"name": "x"}
+    )
+    assert [call[0] for call in client.calls] == ["GET", "PUT", "GET"]
+    _assert_sent_wording(result)
+
+
+async def test_switching_power_unknown_id_before_the_write_still_says_no_write() -> None:
+    client = sp.Client()
+    with pytest.raises(ValueError, match=NOT_SENT):
+        await power.update_power_supervisor(
+            client, sp.Registry(), sp.HOST, sp.SITE, sp.OTHER, {"name": "x"}
+        )
+    assert [call[0] for call in client.calls] == ["GET"]
+
+
+async def test_protect_automation_update_read_back_missing_says_the_write_was_sent() -> None:
+    client = pab.client_for({"ok": True})
+    client.get.side_effect = [copy.deepcopy(pab.fixture("automations.json")), []]
+    result = await automations._update_protect_automation(
+        client, pab.Registry(), "console", pab.AUTOMATION_ID, {"enabled": False}
+    )
+    client.patch.assert_awaited_once()
+    _assert_sent_wording(result)
+
+
+async def test_protect_automation_unknown_before_the_write_still_says_no_write() -> None:
+    client = pab.client_for({"ok": True})
+    with pytest.raises(ValueError, match=NOT_SENT):
+        await automations._update_protect_automation(
+            client, pab.Registry(), "console", "unknown-id", {"enabled": False}
+        )
+    client.patch.assert_not_awaited()
+
+
+async def test_recognition_group_update_read_back_missing_says_the_write_was_sent() -> None:
+    client = prs.client_for({"id": prs.GROUP_ID})
+    client.recognition_pages.side_effect = [prs.fixture("groups.json"), []]
+    result = await recognition._update_recognition_group(
+        client, prs.Registry(), "console", "face", prs.GROUP_ID, {"name": "renamed"}
+    )
+    client.patch.assert_awaited_once()
+    _assert_sent_wording(result)
+
+
+async def test_recognition_group_unknown_before_the_write_still_says_no_write() -> None:
+    client = prs.client_for({"id": prs.GROUP_ID})
+    with pytest.raises(ValueError, match=NOT_SENT):
+        await recognition._update_recognition_group(
+            client, prs.Registry(), "console", "face", "face_404", {"name": "renamed"}
+        )
+    client.patch.assert_not_awaited()
+
+
+# --------------------------------------------------------------------------- connector
+
+RELAY_WRITES = [
+    "fabric_connector_post",
+    "fabric_connector_put",
+    "fabric_connector_patch",
+    "fabric_connector_delete",
+]
+
+
+@pytest.mark.parametrize("name", RELAY_WRITES)
+def test_relay_write_descriptions_name_every_area_deny(name: str) -> None:
+    description = _tool_catalog.tools_by_name()[name].description
+    areas = "/".join(switch.family for switch in switches.AREA_WRITE_SWITCHES)
+    assert areas == "network/protect/mobility/carrier/innerspace"
+    assert f"family:{areas}=deny" in description
+    assert "family:connector=deny" in description

@@ -12,7 +12,13 @@ import pytest
 from tests import tool_args
 from tests import upstream_harness as uh
 from unifi_fabric import server
-from unifi_fabric.families.devices.device_radios import _get_device_radios, _update_device_radio
+from unifi_fabric.families.devices.device_radios import (
+    _get_device_radios,
+    _set_ap_outdoor_mode,
+    _update_device_ip_settings,
+    _update_device_radio,
+)
+from unifi_fabric.read_only import ReadOnlyModeError
 
 
 @pytest.fixture
@@ -662,3 +668,97 @@ async def test_classic_success_accepts_body_without_meta():
     )
     assert result["_verified"] is True
     read_after.assert_awaited_once()
+
+
+STATIC = {"type": "static", "ip": "192.0.2.10", "netmask": "255.255.255.0", "gateway": "192.0.2.1"}
+STORED = {"type": "dhcp", "bonding_enabled": False, "dns1": "192.0.2.53"}
+
+
+def config_upstream():
+    up = uh.FakeUpstream(replay_recordings=False)
+    up.overlay.update(config_network=copy.deepcopy(STORED), outdoor_mode_override="off")
+    return up
+
+
+async def test_antenna_fields_merge_into_full_table(monkeypatch, radio_upstream):
+    c, r = install(monkeypatch, radio_upstream)
+    changes = {"na": {"antenna_gain": 6, "antenna_id": 4}}
+    await _update_device_radio(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, changes)
+    expected = [dict(row, **changes.get(row["radio"], {})) for row in table()]
+    assert radio_upstream.writes()[0].sent_json == {"radio_table": expected}
+    await c.close()
+
+
+async def test_ip_settings_keep_sibling_keys(monkeypatch):
+    up = config_upstream()
+    c, r = install(monkeypatch, up)
+    out = await _update_device_ip_settings(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, STATIC)
+    [write] = up.writes()
+    assert write.path.endswith("/rest/device/" + uh.ARG_HEX)
+    assert write.sent_json == {"config_network": {**STORED, **STATIC}}
+    assert out["readBefore"] == STORED
+    assert out["_verified"] is True
+    await c.close()
+
+
+async def test_outdoor_mode_sends_one_field(monkeypatch):
+    up = config_upstream()
+    c, r = install(monkeypatch, up)
+    out = await _set_ap_outdoor_mode(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, "on")
+    assert [w.sent_json for w in up.writes()] == [{"outdoor_mode_override": "on"}]
+    assert out["changed"] == {"outdoor_mode_override": {"before": "off", "after": "on"}}
+    await c.close()
+
+
+@pytest.mark.parametrize("global_dry", [False, True])
+async def test_device_config_writers_dry_run_send_nothing(monkeypatch, global_dry):
+    up = config_upstream()
+    c, r = install(monkeypatch, up, dry_run=global_dry)
+    ip = await _update_device_ip_settings(
+        c, r, uh.HOST, uh.SITE, uh.ARG_MAC, STATIC, dry_run=not global_dry
+    )
+    mode = await _set_ap_outdoor_mode(
+        c, r, uh.HOST, uh.SITE, uh.ARG_MAC, "on", dry_run=not global_dry
+    )
+    assert ip["preview"]["body"] == {"config_network": {**STORED, **STATIC}}
+    assert mode["preview"]["body"] == {"outdoor_mode_override": "on"}
+    assert not up.writes()
+    await c.close()
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {},
+        {"type": "bridge"},
+        {"type": "static", "ip": "192.0.2.10"},
+        {**STATIC, "ip": "192.0.2.300"},
+        {**STATIC, "gateway": ""},
+        {"type": "dhcp", "dns1": None},
+        {"type": "dhcp", "unknown": 1},
+    ],
+)
+async def test_invalid_ip_settings_send_no_request(monkeypatch, config):
+    up = config_upstream()
+    c, r = install(monkeypatch, up)
+    with pytest.raises(ValueError):
+        await _update_device_ip_settings(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, config)
+    assert not up.served
+    await c.close()
+
+
+@pytest.mark.parametrize(
+    "env", [("UNIFI_WRITE_POLICY", "deny"), ("UNIFI_WRITE_EXCEPTIONS", "family:connector=deny")]
+)
+async def test_device_config_writers_honour_deny(monkeypatch, env):
+    monkeypatch.setenv(*env)
+    up = config_upstream()
+    c, r = install(monkeypatch, up)
+    # The global policy raises ReadOnlyModeError, the connector exception PermissionError.
+    refused = ReadOnlyModeError if env[0] == "UNIFI_WRITE_POLICY" else PermissionError
+    with pytest.raises(refused):
+        await _update_device_ip_settings(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, STATIC)
+    with pytest.raises(refused):
+        await _set_ap_outdoor_mode(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, "on")
+    assert not up.served
+    await c.close()

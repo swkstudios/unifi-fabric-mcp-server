@@ -23,11 +23,6 @@ version = "0.7.1"
 reason = "the alert ledger recorded for 0.7.1"
 
 [[excuse]]
-path = "scripts/lane_gate.py"
-version = "0.7.1"
-reason = "records what the 0.7.1 release hit"
-
-[[excuse]]
 path = "src/unifi_fabric/policy.py"
 version = "0.7.1"
 reason = "the settings renamed in 0.7.1 and the migration guide at that release tag"

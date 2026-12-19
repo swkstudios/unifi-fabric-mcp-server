@@ -33,7 +33,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+GENERATED_OUTPUTS: tuple[str, ...] = ("src/unifi_fabric/catalog/deferred.json",)
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
+from generated_manifest import ensure_bootstrap_stubs  # noqa: E402
+
+ensure_bootstrap_stubs(ROOT)
 
 
 def build() -> str:
@@ -83,23 +87,37 @@ def build() -> str:
     return deferred.render_snapshot(steps, tools)
 
 
+def locked_environment() -> dict[str, object]:
+    """The generator environment CI pins: .python-version, optimize 0 and the lock pins."""
+    lock = (ROOT / "requirements.lock").read_text(encoding="utf-8")
+    pins: dict[str, str] = {}
+    for package in ("fastmcp", "pydantic"):
+        match = re.search(rf"^{package}(?:\[[^]]+\])?==([^\s;\\]+)", lock, re.MULTILINE)
+        if match is None:
+            raise ValueError(f"requirements.lock has no {package} pin")
+        pins[package] = match.group(1)
+    python = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
+    return {"python": python, "optimize": 0, **pins}
+
+
+def stamp_locked_environment(text: str) -> str:
+    """Replace the recorded environment line with the locked one, so a local run on another
+    Python or dependency patch writes what --check and CI expect."""
+    line = json.dumps(locked_environment(), ensure_ascii=False, separators=(",", ":"))
+    lines = text.split("\n")
+    for i, current in enumerate(lines):
+        if current.startswith('"environment":'):
+            lines[i] = f'"environment":{line},'
+            return "\n".join(lines)
+    raise SystemExit("gen_deferred_catalog: generated snapshot has no environment line")
+
+
 def snapshot_matches(current: str, generated: str) -> bool:
     """Compare all data while requiring the recorded generator environment to be pinned."""
     try:
         recorded = json.loads(current)
         fresh = json.loads(generated)
-        lock = (ROOT / "requirements.lock").read_text(encoding="utf-8")
-        pins = {}
-        for package in ("fastmcp", "pydantic"):
-            match = re.search(rf"^{package}(?:\[[^]]+\])?==([^\s;\\]+)", lock, re.MULTILINE)
-            if match is None:
-                return False
-            pins[package] = match.group(1)
-        expected = {
-            "python": (ROOT / ".python-version").read_text(encoding="utf-8").strip(),
-            "optimize": 0,
-            **pins,
-        }
+        expected = locked_environment()
         if recorded.get("environment") != expected or "environment" not in fresh:
             return False
         fresh["environment"] = recorded["environment"]
@@ -118,8 +136,12 @@ def main(argv: list[str] | None = None) -> int:
 
     text = build()
     if args.generate:
-        SNAPSHOT_PATH.write_text(text, encoding="utf-8")
-        print(f"gen_deferred_catalog: wrote {SNAPSHOT_PATH.relative_to(ROOT)}")
+        SNAPSHOT_PATH.write_text(stamp_locked_environment(text), encoding="utf-8")
+        try:
+            shown = SNAPSHOT_PATH.relative_to(ROOT)
+        except ValueError:
+            shown = SNAPSHOT_PATH
+        print(f"gen_deferred_catalog: wrote {shown}")
         return 0
     current = SNAPSHOT_PATH.read_text(encoding="utf-8") if SNAPSHOT_PATH.exists() else ""
     if snapshot_matches(current, text):

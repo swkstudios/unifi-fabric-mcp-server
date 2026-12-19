@@ -531,6 +531,52 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         return await client_records._put_user(client_, registry, host, site, client, {"note": note})
 
     @mcp.tool(annotations=WRITE)
+    async def set_client_fixed_ap(
+        host: str,
+        site: str,
+        client: str,
+        enabled: bool,
+        ap_mac: str | None = None,
+    ) -> Any:
+        """Lock a known client to one access point, or release that lock. A locked client cannot roam: it loses Wi-Fi while out of that AP's range or while the AP is down.
+
+        The client's known-client record (list_users) is resolved by MAC or _id first; a MAC
+        with no record fails pointing at create_client_reservation and nothing is sent. Then
+        Classic REST PUT network/api/s/{site}/rest/user/{_id} with
+        {"fixed_ap_enabled": true, "fixed_ap_mac": MAC}, or {"fixed_ap_enabled": false}
+        (the stored fixed_ap_mac is not cleared by this request).
+
+        Returns the upstream Classic body verbatim: {meta: {rc}, data: [the updated record]}
+        (under dry-run policy, the dry-run preview {status: "dry_run", dryRun: true, sent: false,
+        message, preview: {method, path, params (query parameters), body}} instead).
+
+        Example call (set_client_fixed_ap):
+            {
+              "host": "my-console",
+              "site": "Default",
+              "client": "aa:bb:cc:dd:ee:ff",
+              "enabled": true,
+              "ap_mac": "02:00:5e:00:00:a1"
+            }
+
+        Args:
+            host: Console name or id: the short name from list_hosts (data[].reportedState.hostname
+                or reportedState.name, case-insensitive, e.g. "my-console") or the long data[].id
+                (MAC:numericId composite). One console serves both Network and Protect.
+            site: Network site name or UUID; resolved server-side. Get it from list_local_sites
+                (name or id). Names like "Default" work.
+            client: The client's MAC (any separator style) or its known-client record _id from
+                list_users (_id), e.g. "aa:bb:cc:dd:ee:ff". Not the list_clients UUID.
+            enabled: true locks the client to ap_mac; false releases the lock.
+            ap_mac: The access point's MAC (any separator style), e.g. "02:00:5e:00:00:a1".
+                Required when enabled is true; omit it when enabled is false.
+        """
+        client_, registry = deps_fn()
+        return await client_records._set_client_fixed_ap(
+            client_, registry, host, site, client, enabled, ap_mac
+        )
+
+    @mcp.tool(annotations=WRITE)
     async def set_client_fixed_ip(
         host: str,
         site: str,

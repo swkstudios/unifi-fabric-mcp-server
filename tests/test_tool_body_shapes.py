@@ -73,9 +73,9 @@ def test_the_generator_reads_handlers_without_the_test_conftest() -> None:
 
 def test_every_spec_backed_body_has_generated_properties() -> None:
     table, inventory = gen.derive()
-    # derive() shapes 42 spec-backed bodies from 241 registered object parameters.
+    # derive() shapes 42 spec-backed bodies from 243 registered object parameters.
     assert len(table) == 42
-    assert len(inventory) == 241
+    assert len(inventory) == 243
     tools = sc._tools()
     for name, args in table.items():
         for arg, shape in args.items():
@@ -86,7 +86,7 @@ def test_every_spec_backed_body_has_generated_properties() -> None:
 
 def test_free_form_params_are_explicit_and_remain_unshaped() -> None:
     _, inventory = gen.derive()
-    assert len(inventory) == 241  # see test_every_spec_backed_body_has_generated_properties
+    assert len(inventory) == 243  # see test_every_spec_backed_body_has_generated_properties
     assert any(source["classification"] == "free-form" for source in inventory.values())
     # Typed selectors coexist with retained native bodies in the merged caller contract.
     for key in (
@@ -278,6 +278,9 @@ def test_original_body_validation_contract_is_preserved_for_whole_catalog() -> N
         "diagnose_wifi.thresholds",
         "create_port_automation.automation",
         "update_port_automation.automation",
+        # Tools that postdate the oracle: one typed required body and one free-form one.
+        "update_device_ip_settings.config_network",
+        "update_protect_ai_policy.settings",
     }
     # Scope the immutable oracle to all body/object parameters, including free-form
     # ones. Unrelated scalar parameters may evolve deliberately in other changes.
@@ -292,6 +295,15 @@ def test_original_body_validation_contract_is_preserved_for_whole_catalog() -> N
             assert inventory[key]["classification"] == "free-form"
             assert arg in tools[name].parameters["required"]
             assert _strip_descriptions(current) == {"type": "object", "additionalProperties": True}
+            continue
+        if key == "update_device_ip_settings.config_network":
+            assert inventory[key]["classification"] == "handler-typed", key
+            assert arg in tools[name].parameters["required"]
+            assert object_branch(current)["additionalProperties"] is False
+            validator = jsonschema.Draft202012Validator(current)
+            assert validator.is_valid({"type": "dhcp"})
+            assert not validator.is_valid(None)
+            assert not validator.is_valid({"type": "dhcp", "future": True})
             continue
         if key in guarded_objects:
             assert inventory[key]["classification"] == "handler-typed", key
@@ -462,7 +474,18 @@ def test_recorded_radio_shape_has_provenance_and_preserves_typed_contract() -> N
     assert (
         source["fields"]
         == sorted(RadioChanges.model_fields)
-        == sorted(["channel", "ht", "tx_power_mode", "tx_power", "min_rssi_enabled", "min_rssi"])
+        == sorted(
+            [
+                "antenna_gain",
+                "antenna_id",
+                "channel",
+                "ht",
+                "tx_power_mode",
+                "tx_power",
+                "min_rssi_enabled",
+                "min_rssi",
+            ]
+        )
     )
     assert all(set(source["fields"]) <= set(row) for row in rows)
     assert "update_device_radio" not in table

@@ -26,6 +26,7 @@ __all__ = [
     "list_guests",
     "reconnect_client",
     "remove_client_fixed_ip",
+    "set_client_fixed_ap",
     "set_client_fixed_ip",
     "set_client_name",
     "set_client_note",
@@ -131,6 +132,15 @@ async def remove_client_fixed_ip(
 ) -> Any:
     """Adapter of ``remove_client_fixed_ip``."""
     return await registered_wrapper("remove_client_fixed_ip")(**validated_arguments)
+
+
+async def set_client_fixed_ap(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``set_client_fixed_ap``."""
+    return await registered_wrapper("set_client_fixed_ap")(**validated_arguments)
 
 
 async def set_client_fixed_ip(

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "unifi-fabric-mcp-server"
-version = "0.7.4"
+version = "0.7.5"
 description = "MCP server for UniFi Fabric: Network, Protect, Site Manager, InnerSpace, Carrier Fabric, Mobility."
 readme = "README.md"
 license = {text = "MIT"}
@@ -81,6 +81,18 @@ Repository = "https://github.com/swkstudios/unifi-fabric-mcp-server"
 Issues = "https://github.com/swkstudios/unifi-fabric-mcp-server/issues"
 Changelog = "https://github.com/swkstudios/unifi-fabric-mcp-server/blob/main/CHANGELOG.md"
 
+[tool.hatch.build]
+artifacts = [
+    "src/unifi_fabric/_generated/catalog.json",
+    "src/unifi_fabric/_generated/tool_index.py",
+    "src/unifi_fabric/_generated/adapters/*.py",
+    "src/unifi_fabric/catalog/deferred.json",
+    "src/unifi_fabric/generated_api_facts/_api_source_table.py",
+    "src/unifi_fabric/generated_api_facts/_spec_limits_table.py",
+    "src/unifi_fabric/generated_api_facts/_tool_shapes_table.py",
+    "src/unifi_fabric/generated_api_facts/route_manifest.json",
+]
+
 [tool.hatch.build.targets.sdist]
 only-include = ["src/unifi_fabric", "LICENSE", "README.md", "pyproject.toml"]
 
@@ -90,6 +102,13 @@ packages = ["src/unifi_fabric"]
 [tool.ruff]
 target-version = "py312"
 line-length = 100
+extend-exclude = [
+    "src/unifi_fabric/_generated/tool_index.py",
+    "src/unifi_fabric/_generated/adapters/*.py",
+    "src/unifi_fabric/generated_api_facts/_api_source_table.py",
+    "src/unifi_fabric/generated_api_facts/_spec_limits_table.py",
+    "src/unifi_fabric/generated_api_facts/_tool_shapes_table.py",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "B", "S", "ANN", "UP"]
@@ -103,6 +122,9 @@ ignore = [
     # kwargs and for coroutine wrappers that must accept arbitrary return types.
     "ANN401",
 ]
+
+[tool.ruff.lint.isort]
+known-first-party = ["unifi_fabric"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/unifi_fabric/families/**/*.py" = ["E501"]  # wrappers moved from server.py keep their docstrings; moves lengthen paths

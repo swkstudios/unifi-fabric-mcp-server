@@ -1,0 +1,75 @@
+name: Build or restore the generated files
+description: >-
+  mode build runs scripts/regen_docs.py --build once and uploads the files with their sha256
+  list. mode restore downloads that artifact into another job of the same run, and fails when
+  it is missing, was built from another source tree or differs from its list: it never builds.
+  Run actions/checkout and .github/actions/setup-dev first.
+inputs:
+  mode:
+    description: build or restore.
+    required: true
+  artifact:
+    description: The artifact name. Required to restore; a build defaults to one name per run and attempt.
+    required: false
+    default: ""
+  python:
+    description: The interpreter that builds (default $DEV_VENV/bin/python).
+    required: false
+    default: ""
+outputs:
+  artifact:
+    description: The artifact name, for the jobs that restore it.
+    value: ${{ steps.request.outputs.artifact }}
+runs:
+  using: composite
+  steps:
+    - name: Check the request
+      id: request
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        ARTIFACT: ${{ inputs.artifact }}
+        INTERPRETER: ${{ inputs.python }}
+      run: |
+        set -euo pipefail
+        case "$MODE" in
+          build) ARTIFACT="${ARTIFACT:-generated-files-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}}" ;;
+          restore)
+            if [ -z "$ARTIFACT" ]; then
+              echo "::error::no generated-files artifact to restore: the generate job gave no name"
+              exit 1
+            fi
+            ;;
+          *) echo "::error::mode must be build or restore"; exit 1 ;;
+        esac
+        {
+          echo "artifact=${ARTIFACT}"
+          echo "python=${INTERPRETER:-${DEV_VENV:?DEV_VENV must name the shared venv path}/bin/python}"
+        } >> "$GITHUB_OUTPUT"
+    - name: Build and pack
+      if: inputs.mode == 'build'
+      shell: bash
+      env:
+        INTERPRETER: ${{ steps.request.outputs.python }}
+      run: |
+        set -euo pipefail
+        "$INTERPRETER" scripts/regen_docs.py --build
+        "$INTERPRETER" scripts/generated_files.py pack --out "$RUNNER_TEMP/generated-files"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: inputs.mode == 'build'
+      with:
+        name: ${{ steps.request.outputs.artifact }}
+        path: ${{ runner.temp }}/generated-files/
+        if-no-files-found: error
+        retention-days: 3
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: inputs.mode == 'restore'
+      with:
+        name: ${{ steps.request.outputs.artifact }}
+        path: ${{ runner.temp }}/generated-files
+    - name: Restore and verify
+      if: inputs.mode == 'restore'
+      shell: bash
+      env:
+        INTERPRETER: ${{ steps.request.outputs.python }}
+      run: '"$INTERPRETER" scripts/generated_files.py restore --from "$RUNNER_TEMP/generated-files"'

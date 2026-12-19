@@ -14,6 +14,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import gen_workflow_headers as gen  # noqa: E402
 
+from tests.workflow_yaml import load_workflow  # noqa: E402
+
 WORKFLOWS = ROOT / ".github" / "workflows"
 #: The block every pull-request workflow carried before it had a single source.
 LEGACY_BLOCK = (
@@ -182,7 +184,7 @@ def test_config_rejects_duplicates_unknown_keys_and_multiline_values(tmp_path, t
 
 
 def test_ci_lint_job_runs_the_drift_check():
-    workflow = yaml.safe_load((WORKFLOWS / "ci.yml").read_text())
+    workflow = load_workflow("ci.yml")
     runs = [step.get("run", "") for step in workflow["jobs"]["lint"]["steps"]]
     assert "python scripts/gen_workflow_headers.py --check" in runs
 

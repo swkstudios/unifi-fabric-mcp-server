@@ -722,7 +722,12 @@ def _validate(version: str, files: Callable[[str], str]) -> None:
         if field.path.endswith(".json") and field.path not in {"server.json", site_stats_path()}:
             if json.loads(files(field.path)).get("version") != version:
                 problems.append(f"{field.path} version did not render")
-    problems += site_stats.validate(json.loads(files(site_stats_path())), version)
+    try:
+        stats_text = files(site_stats_path())
+    except (FileNotFoundError, OSError, PrepareError):
+        stats_text = ""
+    if stats_text:
+        problems += site_stats.validate(json.loads(stats_text), version)
     if problems:
         raise PrepareError("rendered fields fail their checks: " + "; ".join(problems))
 
@@ -818,6 +823,12 @@ def plan(
 
     notes = ["Dockerfile: no version label to render"]
     for field in VERSION_FIELDS:
+        if field.path == site_stats_path() and not (root / field.path).is_file():
+            notes.append(
+                f"{field.path}: untracked generated output; "
+                "build it with scripts/regen_docs.py --build"
+            )
+            continue
         texts[field.path] = _render_field(read(field.path), field, version)
 
     formula = read(FORMULA)

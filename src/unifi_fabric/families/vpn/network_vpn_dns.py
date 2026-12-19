@@ -37,6 +37,7 @@ from logs and the audit log.
 from __future__ import annotations
 
 import base64
+from ipaddress import IPv4Network
 from typing import Any, cast
 
 from ...argument_values import require_finite
@@ -53,10 +54,13 @@ from ...client import (
     validate_id,
 )
 from ...config import APIKeyConfig
+from ...read_only import ReadOnlyModeError, guard_action
 from ...registry import Registry
 from ...selector_args import check_selector
 from ...shared_shapes._classic_cmd import classic_command_for_site
 from ...shared_shapes._classic_objects import (
+    checked_classic_response,
+    classic_rest,
     listed_record_id,
     resolve_networkconf_record,
     v2_site,
@@ -68,11 +72,13 @@ from ...shared_shapes._payload import upstream_hint
 from ...shared_shapes._results import (
     deletion_readback_ids,
     deletion_result,
+    leaf_equal,
     requested_leaves_verdict,
     safe_read_after,
+    short_circuit_no_op,
     with_read_after_error,
 )
-from ...write_body import require_unmasked_fields
+from ...write_body import require_unmasked_fields, require_update_fields
 from ._v2_records import merge_leaves as _merge
 from ._v2_records import site_slug as _site
 from ._v2_records import update_leaves as _update_body
@@ -427,6 +433,88 @@ async def delete_wireguard_users(
 
 
 # --------------------------------------------------------------------------- Teleport
+
+_TELEPORT_SETTING = "/setting/teleport"
+
+
+def _setting_record(
+    response: Any,
+    path: str,
+    *,
+    client: UniFiClient | None = None,
+    key: APIKeyConfig | None = None,
+) -> dict[str, Any]:
+    """The one record of a Classic ``rest/setting/{key}`` envelope."""
+    checked_classic_response(response, path, client=client, key=key)
+    data = response.get("data") if isinstance(response, dict) else None
+    if (
+        not isinstance(data, list)
+        or len(data) != 1
+        or not isinstance(data[0], dict)
+        or data[0].get("key") != "teleport"
+    ):
+        raise UniFiConnectionError(
+            f"Unexpected response shape from GET {path}: expected one setting record in "
+            f"'data', got {describe_shape(response)}"
+        )
+    return data[0]
+
+
+async def get_teleport_settings(
+    client: UniFiClient, registry: Registry, host: str, site: str
+) -> Any:
+    """GET Classic ``rest/setting/teleport``, verbatim."""
+    key, host_id, slug = await _site(registry, host, site)
+    return await client.get(classic_rest(host_id, slug, _TELEPORT_SETTING), key=key)
+
+
+async def update_teleport_settings(
+    client: UniFiClient,
+    registry: Registry,
+    host: str,
+    site: str,
+    enabled: bool | None = None,
+    subnet_cidr: str | None = None,
+) -> Any:
+    """Read, PUT only the requested Teleport fields, then verify them on a new read."""
+    try:
+        guard_action("PUT")
+    except ReadOnlyModeError:
+        client.audit_refusal(tool="update_teleport_settings", reason="UNIFI_WRITE_POLICY")
+        raise
+    requested: dict[str, Any] = {}
+    if enabled is not None:
+        requested["enabled"] = enabled
+    if subnet_cidr is not None:
+        _, slash, prefix = subnet_cidr.partition("/")
+        try:
+            if not slash or not prefix.isdecimal():
+                raise ValueError
+            IPv4Network(subnet_cidr, strict=False)
+        except ValueError:
+            raise ValueError(
+                f"subnet_cidr must be an IPv4 CIDR such as 192.168.2.0/24 (got {subnet_cidr!r})"
+            ) from None
+        requested["subnet_cidr"] = subnet_cidr
+    changes = require_update_fields(requested, "update_teleport_settings")
+    key, host_id, slug = await _site(registry, host, site)
+    path = classic_rest(host_id, slug, _TELEPORT_SETTING)
+
+    async def read() -> dict[str, Any]:
+        return _setting_record(await client.get(path, key=key), path, client=client, key=key)
+
+    current = await client.get(path, key=key)
+    stored = _setting_record(current, path, client=client, key=key)
+    applied = all(k in stored and leaf_equal(stored[k], v) for k, v in changes.items())
+    if short_circuit_no_op(client, applied):
+        return with_context(current, {"_note": "no change needed"})
+    response = await client.put(path, key=key, json=changes)
+    if is_dry_run_preview(response):
+        return response
+    checked_classic_response(response, path, client=client, key=key)
+    after, error = await safe_read_after(read)
+    verified, error = requested_leaves_verdict(changes, after, error)
+    return _with_verdict(response, after, verified, error)
 
 
 async def create_teleport_invitation(

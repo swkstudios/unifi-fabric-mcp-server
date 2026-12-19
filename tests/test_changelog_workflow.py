@@ -7,7 +7,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
+
+from tests.workflow_yaml import load_workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
     ],
 )
 def test_ci_changelog_gate_accepts_fragments_and_monolith(tmp_path, changed, labels, expected):
-    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    workflow = load_workflow("ci.yml")
     # The changelog rule is a step of the fast-checks job.
     step = next(
         s

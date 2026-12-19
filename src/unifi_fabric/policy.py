@@ -666,6 +666,16 @@ def is_exposed(policy: EffectivePolicy, tool: ToolFacts) -> bool:
     )
 
 
+def allows_source_read(policy: EffectivePolicy, pair: str) -> bool:
+    """True when ``policy`` lets an exposed tool make an extra read from ``pair`` (app/source).
+
+    For reads outside a tool's classified sources, which :func:`is_exposed` cannot see.
+    """
+    if UNOFFICIAL in policy.exclusions and api_sources.is_private(pair.split("/", 1)[1]):
+        return False
+    return not api_sources.is_disabled((pair,), api_sources.READ, _selectors(policy))
+
+
 def exposed_names(policy: EffectivePolicy, catalog: Catalog) -> frozenset[str]:
     """Every public name exposed under ``policy`` (meta tools included)."""
     return frozenset(name for name, facts in catalog.tools.items() if is_exposed(policy, facts))

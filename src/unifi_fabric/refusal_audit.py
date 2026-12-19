@@ -106,15 +106,40 @@ def credential_values(arguments: Any) -> list[str]:
     return out
 
 
+_DISPATCH_TOOLS = frozenset({"call_read_tool", "call_write_tool"})
+_SETTING_TOOLS = frozenset({"update_setting", "get_setting"})
+
+
+def unwrap_dispatch(tool: Any, arguments: Any) -> tuple[str, dict[str, Any]] | None:
+    """The inner ``(name, arguments)`` of a discovery ``call_read_tool`` / ``call_write_tool``.
+
+    None for any other tool, or when the wrapper is malformed (``name`` not a string,
+    ``arguments`` not a dict): the caller then reads the outer call as it stands.
+    """
+    if tool in _DISPATCH_TOOLS and isinstance(arguments, dict):
+        name = arguments.get("name")
+        inner = arguments.get("arguments")
+        if isinstance(name, str) and isinstance(inner, dict):
+            return name, inner
+    return None
+
+
 def call_credential_values(tool: Any, arguments: Any) -> list[str]:
     """:func:`credential_values` of one tool call's arguments.
 
-    ``update_setting`` names its closed-set setting group in ``setting_key``, and a payload
-    read back from that group echoes the name in its own ``key`` field. Both are the route's
-    last segment, not credentials: bound as call secrets they would mask that segment in the
-    write's audit path. Every other field is read as usual, one holding the same text too.
+    ``update_setting`` and ``get_setting`` name their closed-set setting group in
+    ``setting_key``, and a payload read back from that group echoes the name in its own
+    ``key`` field. Both are the route's last segment, not credentials: bound as call
+    secrets they would mask that segment in the write's audit path. Every other field is
+    read as usual, one holding the same text too. A discovery ``call_read_tool`` /
+    ``call_write_tool`` is read through to the tool it names; the rest of the outer call
+    is still walked.
     """
-    if tool == "update_setting" and isinstance(arguments, dict):
+    inner = unwrap_dispatch(tool, arguments)
+    if inner is not None:
+        outer = {k: v for k, v in arguments.items() if k != "arguments"}
+        return [*credential_values(outer), *call_credential_values(*inner)]
+    if tool in _SETTING_TOOLS and isinstance(arguments, dict):
         from .audit_vocabulary import is_setting_key
 
         name = arguments.get("setting_key")

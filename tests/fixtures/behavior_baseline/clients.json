@@ -770,6 +770,64 @@
    }
   },
   {
+   "name": "set_client_fixed_ap",
+   "description": "Lock a known client to one access point, or release that lock. A locked client cannot roam: it loses Wi-Fi while out of that AP's range or while the AP is down.\n\nThe client's known-client record (list_users) is resolved by MAC or _id first; a MAC\nwith no record fails pointing at create_client_reservation and nothing is sent. Then\nClassic REST PUT network/api/s/{site}/rest/user/{_id} with\n{\"fixed_ap_enabled\": true, \"fixed_ap_mac\": MAC}, or {\"fixed_ap_enabled\": false}\n(the stored fixed_ap_mac is not cleared by this request).\n\nReturns the upstream Classic body verbatim: {meta: {rc}, data: [the updated record]}\n(under dry-run policy, the dry-run preview {status: \"dry_run\", dryRun: true, sent: false,\nmessage, preview: {method, path, params (query parameters), body}} instead).\n\nExample call (set_client_fixed_ap):\n    {\n      \"host\": \"my-console\",\n      \"site\": \"Default\",\n      \"client\": \"aa:bb:cc:dd:ee:ff\",\n      \"enabled\": true,\n      \"ap_mac\": \"02:00:5e:00:00:a1\"\n    }\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect."
+     },
+     "site": {
+      "type": "string",
+      "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work."
+     },
+     "client": {
+      "type": "string",
+      "description": "The client's MAC (any separator style) or its known-client record _id from\nlist_users (_id), e.g. \"aa:bb:cc:dd:ee:ff\". Not the list_clients UUID."
+     },
+     "enabled": {
+      "type": "boolean",
+      "description": "true locks the client to ap_mac; false releases the lock."
+     },
+     "ap_mac": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The access point's MAC (any separator style), e.g. \"02:00:5e:00:00:a1\".\nRequired when enabled is true; omit it when enabled is false."
+     }
+    },
+    "required": [
+     "host",
+     "site",
+     "client",
+     "enabled"
+    ]
+   },
+   "outputSchema": null,
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true
+   },
+   "title": "Set Client Fixed AP",
+   "_meta": {
+    "unifi/apiSource": "network/private.classic/write",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
    "name": "set_client_fixed_ip",
    "description": "Reserve a fixed DHCP IP for a known client; it takes effect at next lease renewal. Resolve list_users record by MAC or _id (unknown MAC points to create_client_reservation). Optional network resolves by _id, Integration ID or name; unknown network lists choices. Classic PUT network/api/s/{site}/rest/user/{_id} sends use_fixedip:true, fixed_ip and optional network_id. Controller validates address. Returns verbatim Classic {meta:{rc},data:[updated record]}; dry-run sends nothing and previews method/path/params/body.\n\nUnder dry-run policy nothing is sent; returns {status: \"dry_run\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\n\nRequired arguments: host, site, client, fixed_ip.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
    "inputSchema": {
@@ -2004,6 +2062,72 @@
       "site",
       "client",
       "note"
+     ],
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "destructiveHint": true,
+     "idempotentHint": true,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "network/private.classic/write",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
+  "set_client_fixed_ap": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"set_client_fixed_ap\",\"title\":\"Set Client Fixed AP\",\"description\":\"Lock a known client to one access point, or release that lock. A locked client cannot roam: it loses Wi-Fi while out of that AP's range or while the AP is down.\\n\\nThe client's known-client record (list_users) is resolved by MAC or _id first; a MAC\\nwith no record fails pointing at create_client_reservation and nothing is sent. Then\\nClassic REST PUT network/api/s/{site}/rest/user/{_id} with\\n{\\\"fixed_ap_enabled\\\": true, \\\"fixed_ap_mac\\\": MAC}, or {\\\"fixed_ap_enabled\\\": false}\\n(the stored fixed_ap_mac is not cleared by this request).\\n\\nReturns the upstream Classic body verbatim: {meta: {rc}, data: [the updated record]}\\n(under dry-run policy, the dry-run preview {status: \\\"dry_run\\\", dryRun: true, sent: false,\\nmessage, preview: {method, path, params (query parameters), body}} instead).\\n\\nExample call (set_client_fixed_ap):\\n    {\\n      \\\"host\\\": \\\"my-console\\\",\\n      \\\"site\\\": \\\"Default\\\",\\n      \\\"client\\\": \\\"aa:bb:cc:dd:ee:ff\\\",\\n      \\\"enabled\\\": true,\\n      \\\"ap_mac\\\": \\\"02:00:5e:00:00:a1\\\"\\n    }\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID; resolved server-side. Get it from list_local_sites\\n(name or id). Names like \\\"Default\\\" work.\"},\"client\":{\"type\":\"string\",\"description\":\"The client's MAC (any separator style) or its known-client record _id from\\nlist_users (_id), e.g. \\\"aa:bb:cc:dd:ee:ff\\\". Not the list_clients UUID.\"},\"enabled\":{\"type\":\"boolean\",\"description\":\"true locks the client to ap_mac; false releases the lock.\"},\"ap_mac\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"The access point's MAC (any separator style), e.g. \\\"02:00:5e:00:00:a1\\\".\\nRequired when enabled is true; omit it when enabled is false.\"}},\"required\":[\"host\",\"site\",\"client\",\"enabled\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "set_client_fixed_ap",
+    "title": "Set Client Fixed AP",
+    "description": "Lock a known client to one access point, or release that lock. A locked client cannot roam: it loses Wi-Fi while out of that AP's range or while the AP is down.\n\nThe client's known-client record (list_users) is resolved by MAC or _id first; a MAC\nwith no record fails pointing at create_client_reservation and nothing is sent. Then\nClassic REST PUT network/api/s/{site}/rest/user/{_id} with\n{\"fixed_ap_enabled\": true, \"fixed_ap_mac\": MAC}, or {\"fixed_ap_enabled\": false}\n(the stored fixed_ap_mac is not cleared by this request).\n\nReturns the upstream Classic body verbatim: {meta: {rc}, data: [the updated record]}\n(under dry-run policy, the dry-run preview {status: \"dry_run\", dryRun: true, sent: false,\nmessage, preview: {method, path, params (query parameters), body}} instead).\n\nExample call (set_client_fixed_ap):\n    {\n      \"host\": \"my-console\",\n      \"site\": \"Default\",\n      \"client\": \"aa:bb:cc:dd:ee:ff\",\n      \"enabled\": true,\n      \"ap_mac\": \"02:00:5e:00:00:a1\"\n    }\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect."
+      },
+      "site": {
+       "type": "string",
+       "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work."
+      },
+      "client": {
+       "type": "string",
+       "description": "The client's MAC (any separator style) or its known-client record _id from\nlist_users (_id), e.g. \"aa:bb:cc:dd:ee:ff\". Not the list_clients UUID."
+      },
+      "enabled": {
+       "type": "boolean",
+       "description": "true locks the client to ap_mac; false releases the lock."
+      },
+      "ap_mac": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "The access point's MAC (any separator style), e.g. \"02:00:5e:00:00:a1\".\nRequired when enabled is true; omit it when enabled is false."
+      }
+     },
+     "required": [
+      "host",
+      "site",
+      "client",
+      "enabled"
      ],
      "type": "object"
     },

@@ -1065,3 +1065,14 @@ def test_large_camera_schema_matches_discovery_description():
     described = asyncio.run(listed_entry(server.mcp, tool))
     assert described["inputSchema"] == tool.parameters
     assert not _has_ref(described["inputSchema"])
+
+
+def _description(name: str) -> str:
+    return next(tool for tool in _tools() if tool.name == name).description or ""
+
+
+def test_known_console_side_limits_are_in_the_tool_descriptions():
+    assert "HTTP 500" in _description("list_ptz_presets")
+    doors = _description("list_innerspace_doors")
+    assert "HTTP 502" in doors and "UniFi Access app" in doors
+    assert "HTTP 501" in _description("list_traffic_rules")

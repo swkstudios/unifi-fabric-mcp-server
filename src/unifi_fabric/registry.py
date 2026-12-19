@@ -42,6 +42,9 @@ _UUID_RE = re.compile(
 )
 
 _PROXY_SITES_PATH = "/v1/connector/consoles/{host_id}/proxy/network/integration/v1/sites"
+_CLASSIC_SITES_PATH = "/v1/connector/consoles/{host_id}/proxy/network/api/self/sites"
+#: A Classic record id, the shape of a pre-Network 11 site id.
+_CLASSIC_ID_RE = re.compile(r"^[0-9a-f]{24}\Z", re.IGNORECASE)
 
 
 def _all_objects(items: Any) -> bool:
@@ -830,6 +833,68 @@ class Registry:
                 name_or_id, "site", [reason], self._max_pages(), "site id (UUID)"
             )
 
+    async def _legacy_site(
+        self,
+        sites: list[dict[str, Any]],
+        name_or_id: str,
+        host_id: str,
+        key: APIKeyConfig | None,
+    ) -> tuple[dict[str, Any] | None, str]:
+        """``(site, note)`` for a pre-Network 11 site id that nothing else matched.
+
+        Read from the Classic ``self/sites`` list: ``legacy_id`` first, then ``_id``. The row
+        is mapped to the console site whose ``id`` is its ``external_id``, else whose
+        ``internalReference`` is its ``name``; exactly one must match. ``note`` says why the
+        lookup failed, for the not-found error, and is empty otherwise. The read is skipped
+        when the operator or request policy excludes private Classic reads.
+        """
+        if not _CLASSIC_ID_RE.match(name_or_id):
+            return None, ""
+        from . import policy
+        from .header_credentials import current_request_context
+
+        context = current_request_context()
+        effective = context.effective_policy if context is not None else policy.current()
+        if not policy.allows_source_read(effective, "network/private.classic"):
+            return None, (
+                " The pre-Network 11 site id lookup was skipped: UNIFI_EXCLUDE or "
+                "X-UniFi-Exclude excludes private Classic reads."
+            )
+        from .shared_shapes._classic_objects import checked_classic_response
+
+        validate_host_id(host_id, "host_id")
+        path = _CLASSIC_SITES_PATH.format(host_id=host_id)
+        try:
+            body = checked_classic_response(
+                await self._client.get(path, key=key), path, client=self._client, key=key
+            )
+            data = body.get("data") if isinstance(body, dict) else body
+            rows = object_records(data, f"GET {path}")
+        except Exception as exc:  # cancellation is not an Exception and propagates
+            return None, f" The pre-Network 11 site id lookup failed ({type(exc).__name__})."
+        matches: list[dict[str, Any]] = []
+        for field in ("legacy_id", "_id"):
+            matches = [row for row in rows if same_id(name_or_id, row.get(field))]
+            if matches:
+                break
+        if not matches:
+            return None, ""
+        if len(matches) > 1:
+            raise ValueError(
+                f"ambiguous site {name_or_id!r}: {len(matches)} Classic sites carry that id. "
+                "Pass the site id (UUID) instead."
+            )
+        row = matches[0]
+        found = [s for s in sites if same_id(row.get("external_id"), _proxy_site_id(s))]
+        if not found:
+            slug = _text(row.get("name"))
+            found = [s for s in sites if slug and _text(s.get("internalReference")) == slug]
+        if len(found) != 1:
+            return None, (
+                f" The pre-Network 11 site id lookup matched {len(found)} of the console sites."
+            )
+        return found[0], ""
+
     async def resolve_site_id(
         self, name_or_id: str, host_id: str, *, key: APIKeyConfig | None = None
     ) -> str:
@@ -844,6 +909,9 @@ class Registry:
         sites = await self.get_sites(host_id, key=key)
         site = _match_proxy_site(sites, name_or_id)
         self._refuse_name_on_partial_sites(site, name_or_id, sites)
+        note = ""
+        if site is None:  # after the check above: an id match is not a name match
+            site, note = await self._legacy_site(sites, name_or_id, host_id, key)
         if site is not None:
             site_id = _proxy_site_id(site)
             _assert_uuid(site_id)
@@ -854,7 +922,7 @@ class Registry:
         raise ValueError(
             f"Site {name_or_id!r} not found on host {host_id!r}; valid: "
             f"{_valid_site_choices(sites)}{self._note("console's site", sites)}. "
-            "Pass the site name or UUID."
+            f"Pass the site name or UUID.{note}"
         )
 
     async def resolve_site_slug(
@@ -873,6 +941,9 @@ class Registry:
         sites = await self.get_sites(host_id, key=key)
         site = _match_proxy_site(sites, name_or_id)
         self._refuse_name_on_partial_sites(site, name_or_id, sites)
+        note = ""
+        if site is None:  # after the check above: an id match is not a name match
+            site, note = await self._legacy_site(sites, name_or_id, host_id, key)
         if site is not None:
             slug = _text(site.get("internalReference"))
             if not slug:
@@ -890,7 +961,7 @@ class Registry:
         raise ValueError(
             f"Site {name_or_id!r} not found on host {host_id!r}; valid: "
             f"{_valid_site_choices(sites)}{self._note("console's site", sites)}. "
-            "Pass the site name or UUID."
+            f"Pass the site name or UUID.{note}"
         )
 
     async def resolve_ea_site_id(

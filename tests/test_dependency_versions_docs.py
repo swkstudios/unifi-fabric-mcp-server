@@ -59,10 +59,9 @@ RELEASED_RUNTIME = _RELEASED["runtime_pins"]
 CHANGED = {n: (OLD[n], RELEASED[n]) for n in OLD.keys() & RELEASED.keys() if OLD[n] != RELEASED[n]}
 
 
-# The frozen 0.7.0 lock fixture, byte for byte (the released [0.7.0] CHANGELOG section is
-# pinned by tests/test_released_changelog_verbatim.py, which runs in the private tree only).
+# The frozen 0.7.0 lock fixture, byte for byte.
 # The fixture holds the pins of requirements.lock and requirements-runtime.lock at the v0.7.0
-# tag (72972915); the section is the text the v0.7.0 tag published. A dependency refresh or
+# tag (72972915). A dependency refresh or
 # upgrade after 0.7.0 records itself in the current release section and leaves both alone:
 # a mismatch here means released history was rewritten, so restore the file or section from
 # the v0.7.0 tag instead of updating the digest.
@@ -100,12 +99,13 @@ def test_current_release_records_the_fastmcp_upgrade_since_0_7_0():
     # The upgrade is recorded once, in the release that shipped it (0.7.1 for 4.1.6): any
     # section after 0.7.0, not only the in-flight one, so opening the next release section
     # does not lose it.
-    lines = [
-        line
-        for version in _releases_after("0.7.0")
-        for line in _release_section(version).splitlines()
-        if line.startswith(f"- FastMCP {new} (from {old};")
-    ]
+    # A lane records it in a changelog.d fragment, which a release folds into its section.
+    texts = [_release_section(version) for version in _releases_after("0.7.0")]
+    texts += [path.read_text() for path in sorted((ROOT / "changelog.d").glob("*.changed.md"))]
+    record = re.compile(
+        rf"- (?:\*\*Dependencies:\*\* )?FastMCP {re.escape(new)} \(from {re.escape(old)}[;)]"
+    )
+    lines = [line for text in texts for line in text.splitlines() if record.match(line)]
     assert len(lines) == 1, f"no release after 0.7.0 records FastMCP {old} to {new} once"
     # The enum/const JSON-equality comparison came with the 4.1.6 upgrade, so the current
     # release notes carry it and the 0.7.0 migration entry does not.

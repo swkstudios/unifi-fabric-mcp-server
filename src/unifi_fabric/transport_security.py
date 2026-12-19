@@ -295,8 +295,11 @@ def http_app_options(s: MCPTransportSettings, options: dict[str, Any]) -> dict[s
     """FastMCP ``http_app`` options with this server's Host policy applied.
 
     Unauthenticated loopback servers keep FastMCP's automatic Host defence.
-    Authenticated servers accept proxy Host values unless an explicit allowlist or
-    strict mode was requested: a browser cannot supply the required bearer token.
+    Authenticated servers (bearer, OAuth, or native mTLS with the client certificate
+    required, which includes an unset ``MCP_TLS_CERT_REQS``) accept proxy Host values
+    unless an explicit allowlist or strict mode was requested: a browser cannot supply
+    the required token or client certificate. Optional mTLS with ``auth_mode=none``
+    stays guarded.
     Origin validation remains in :class:`OriginGuardMiddleware`, including for
     authenticated requests. With ``MCP_HOST_ORIGIN_PROTECTION=off`` both are off.
     """
@@ -315,9 +318,10 @@ def http_app_options(s: MCPTransportSettings, options: dict[str, Any]) -> dict[s
     if configured_hosts is None:
         configured_hosts = fastmcp.settings.http_allowed_hosts
     hosts = [*(configured_hosts or []), *s.allowed_hosts]
-    authenticated_auto = (
-        s.auth_mode in {"bearer", "oauth"} and out["host_origin_protection"] == "auto"
-    )
+    # Unset MCP_TLS_CERT_REQS under mTLS is enforced as CERT_REQUIRED (server.py).
+    required_mtls = s.tls_mode == "mtls" and s.tls_cert_reqs in {None, "required"}
+    authenticated = s.auth_mode in {"bearer", "oauth"} or required_mtls
+    authenticated_auto = authenticated and out["host_origin_protection"] == "auto"
     out["allowed_hosts"] = (
         hosts if hosts or configured_hosts is not None else (["*"] if authenticated_auto else None)
     )

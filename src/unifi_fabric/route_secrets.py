@@ -418,6 +418,17 @@ ROUTE_SECRETS: tuple[RouteSecret, ...] = (
         ),
     ),
     RouteSecret(
+        name="pcap-get",
+        route=r"network/v2/api/site/[^/]+/pcap-get/[^/]+",
+        methods=frozenset({"GET"}),
+        response_body=True,
+        relay_path="network/v2/api/site/{site}/pcap-get/abc",
+        evidence=(
+            f"{_LEDGER} GET pcap-get/{{id}} (download_packet_capture); a packet capture "
+            "can carry credentials and private keys sent in clear (inferred)"
+        ),
+    ),
+    RouteSecret(
         name="controller-backup-download",
         route=r"network/dl/(?:auto)?backup/[^/]+",
         methods=frozenset({"GET"}),

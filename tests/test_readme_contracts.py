@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import doc_blocks
+from scripts import doc_blocks, generated_manifest
 from scripts import readme_contracts as rc
 from scripts.markdown_blocks import FENCE
 from tests._tracked_tree import copy_tracked_tree
@@ -223,7 +223,22 @@ IGNORE = shutil.ignore_patterns(
 def _tree(tmp_path_factory):
     dest = tmp_path_factory.mktemp("readme-contracts") / "repo"
     copy_tracked_tree(ROOT, dest, ignore=IGNORE)
+    _copy_built_outputs(ROOT, dest)
     return dest
+
+
+def _copy_built_outputs(root: Path, dest: Path) -> None:
+    """Copy the untracked generated outputs the tracked-only copy leaves behind.
+
+    The generators declare them (scripts/generated_manifest.py); the checks run inside the
+    copy import them (for example generated_api_facts._spec_limits_table).
+    """
+    for pattern in generated_manifest.standalone_outputs(root):
+        for source in sorted(root.glob(pattern)):
+            target = dest / source.relative_to(root)
+            if source.is_file() and not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
 
 
 @pytest.fixture

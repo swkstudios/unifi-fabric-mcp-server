@@ -11,6 +11,7 @@ from httpx import Response
 
 from unifi_fabric import refusals
 from unifi_fabric.client import (
+    UNKNOWN_OUTCOME_STATUSES,
     PaginationAbortedError,
     RateLimitError,
     UniFiClient,
@@ -1182,3 +1183,7 @@ async def test_real_and_unknown_charsets_are_read_as_before(
 ) -> None:
     respx.get(BASE + PATH).mock(return_value=_answer(200, "text/plain", charset, body))
     assert await _charset_client().get(PATH) == expected
+
+
+def test_unknown_outcome_statuses_include_request_timeout_and_gateway_errors() -> None:
+    assert UNKNOWN_OUTCOME_STATUSES == frozenset({408, 502, 503, 504})

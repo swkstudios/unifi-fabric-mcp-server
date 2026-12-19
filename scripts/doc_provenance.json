@@ -5,8 +5,8 @@
       "file": "docs/TOOLS.md",
       "section": "Enabling / disabling connector writes",
       "body_sha256": "b5ff21524067f22d80e8393b59a62483b5b8b972092aa1c1fb9655ec16228e71",
-      "source": "file:scripts/gen_tools_doc.py@sha256:feb97ce264d0a8a1f9e36802a28a57b78eb774344ff57995088a7103fae2a94b",
-      "citation": "file:scripts/gen_tools_doc.py@sha256:feb97ce264d0a8a1f9e36802a28a57b78eb774344ff57995088a7103fae2a94b"
+      "source": "file:scripts/gen_tools_doc.py@sha256:f05a729adfcb8b9b12f3dd5bcd1bf792a662af05d9b16ea1549dc64f24eac1e2",
+      "citation": "file:scripts/gen_tools_doc.py@sha256:f05a729adfcb8b9b12f3dd5bcd1bf792a662af05d9b16ea1549dc64f24eac1e2"
     }
   ]
 }
