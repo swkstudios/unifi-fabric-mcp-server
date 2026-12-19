@@ -16,7 +16,14 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
+GENERATED_OUTPUTS: tuple[str, ...] = ("docs/TOOLS.md",)
 DOCS_PATH = ROOT / "docs" / "TOOLS.md"
+for _p in (str(SRC), str(ROOT / "scripts")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+from generated_manifest import ensure_bootstrap_stubs  # noqa: E402
+
+ensure_bootstrap_stubs(ROOT)
 #: Prose files whose "this release's N tools" phrase names the current catalog size; the
 #: generator rewrites it from the registry and ``--check`` fails when it drifts.
 RELEASE_COUNT_FILES = (ROOT / "docs" / "COVERAGE.md",)
@@ -601,13 +608,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="fail when docs/TOOLS.md is stale")
     parser.add_argument("--output", type=Path, default=DOCS_PATH)
+    parser.add_argument(
+        "--standalone",
+        action="store_true",
+        help="build or check only the untracked docs/TOOLS.md; leave the release-count phrases",
+    )
     args = parser.parse_args()
 
     content = asyncio.run(generate())
     count = len(asyncio.run(_runtime_tools()))
     if args.check:
         existing = args.output.read_text() if args.output.exists() else ""
-        stale = release_count_drift(count)
+        stale = [] if args.standalone else release_count_drift(count)
         if existing != content or stale:
             print(
                 f"{args.output} or a release tool count ({', '.join(stale) or 'none'}) is out "
@@ -620,7 +632,7 @@ def main() -> int:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(content)
     # A preview written elsewhere leaves the tracked release-count phrases alone.
-    if args.output.resolve() == DOCS_PATH.resolve():
+    if not args.standalone and args.output.resolve() == DOCS_PATH.resolve():
         write_release_counts(count)
     print(f"Generated {args.output} from FastMCP metadata", file=sys.stderr)
     return 0

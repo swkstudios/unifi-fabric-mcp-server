@@ -11,6 +11,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.workflow_yaml import load_workflow
+
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / "scripts" / "ci_fast_jobs.py"
 CI = ROOT / ".github" / "workflows" / "ci.yml"
@@ -20,7 +22,7 @@ fast = importlib.util.module_from_spec(_spec)
 sys.modules.setdefault("ci_fast_jobs", fast)
 _spec.loader.exec_module(fast)
 WORKFLOWS = ROOT / ".github" / "workflows"
-WORKFLOW = yaml.safe_load(CI.read_text())
+WORKFLOW = load_workflow("ci.yml")
 
 
 def test_ci_only_jobs_are_the_reviewed_set():
@@ -134,7 +136,7 @@ def test_every_pull_request_workflow_is_classified():
     assert "ci.yml" in names
     for name in names:
         assert name in fast.CI_ONLY, name
-        jobs = yaml.safe_load((WORKFLOWS / name).read_text())["jobs"]
+        jobs = load_workflow(name)["jobs"]
         for job, reason in fast.CI_ONLY[name].items():
             assert reason.strip(), (name, job)
             # ci.yml's CI-only set is pinned by test_ci_only_jobs_are_the_reviewed_set

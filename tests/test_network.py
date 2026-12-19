@@ -512,6 +512,19 @@ class TestListWifiBroadcasts:
 
 
 class TestCreateWifiBroadcast:
+    async def test_six_ghz_basic_rate_key_sent_unchanged(self, client, registry):
+        # Network 11.2 early access adds key "6"; the body is passed through untouched.
+        payload = {
+            "type": "STANDARD",
+            "name": "Six",
+            "basicDataRateKbpsByFrequencyGHz": {"6": 6000},
+        }
+        client.post.return_value = {"id": "wifi-6"}
+        await create_wifi_broadcast(client, registry, "h", "s", payload)
+        assert client.post.call_args.kwargs["json"] == payload
+        rates = client.post.call_args.kwargs["json"]["basicDataRateKbpsByFrequencyGHz"]
+        assert rates == {"6": 6000}
+
     async def test_basic(self, client, registry):
         # 'type' is the discriminator the controller validates first (Missing $.type).
         payload = {

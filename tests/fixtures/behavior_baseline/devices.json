@@ -1681,6 +1681,16 @@
          "default": null,
          "description": "Minimum RSSI threshold in dBm, e.g. -78.",
          "type": "integer"
+        },
+        "antenna_gain": {
+         "default": null,
+         "description": "Antenna gain in dBi as stored in radio_table, e.g. 4.",
+         "type": "integer"
+        },
+        "antenna_id": {
+         "default": null,
+         "description": "Antenna selection as stored in radio_table (see antenna_table), e.g. 4.",
+         "type": "integer"
         }
        },
        "type": "object"
@@ -1693,7 +1703,7 @@
        ]
       },
       "type": "object",
-      "description": "Changes keyed by band ng, na or 6e, e.g. {\"na\": {\"channel\": 44, \"ht\": 40},\n\"ng\": {\"tx_power_mode\": \"medium\"}}. Set only fields to change: channel (auto\nor a primary channel number), ht (MHz, device capabilities), tx_power_mode,\ntx_power (dBm, reported min/max), min_rssi_enabled or min_rssi (dBm).\nShape: {ng?:RADIO,na?:RADIO,'6e'?:RADIO}; RADIO keys the server reads:\n{channel?:integer|'auto',ht?:integer,\ntx_power_mode?:'auto'|'low'|'medium'|'high'|'custom',tx_power?:integer,\nmin_rssi_enabled?:boolean,min_rssi?:integer}"
+      "description": "Changes keyed by band ng, na or 6e, e.g. {\"na\": {\"channel\": 44, \"ht\": 40},\n\"ng\": {\"tx_power_mode\": \"medium\"}}. Set only fields to change: channel (auto\nor a primary channel number), ht (MHz, device capabilities), tx_power_mode,\ntx_power (dBm, reported min/max), min_rssi_enabled, min_rssi (dBm),\nantenna_gain (dBi) or antenna_id.\nShape: {ng?:RADIO,na?:RADIO,'6e'?:RADIO}; RADIO keys the server reads:\n{channel?:integer|'auto',ht?:integer,\ntx_power_mode?:'auto'|'low'|'medium'|'high'|'custom',tx_power?:integer,\nmin_rssi_enabled?:boolean,min_rssi?:integer,antenna_gain?:integer,antenna_id?:integer}"
      },
      "dry_run": {
       "default": false,
@@ -1719,6 +1729,163 @@
     "openWorldHint": true
    },
    "title": "Update Device Radio",
+   "_meta": {
+    "unifi/apiSource": "network/private.classic/write",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
+   "name": "set_ap_outdoor_mode",
+   "description": "Set an AP's outdoor_mode_override. Read stat/device by MAC, PUT only this field to rest/device, then read back. The AP may reprovision and drop clients, and the allowed channels and power can change. Returns readBefore/readAfter, changed, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the field; readAfterError makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried.\n\nUnder dry-run policy nothing is sent; returns {status: \"dry_run\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\n\nDry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.\n\nRaw read-back is included as _readAfterResponse.\n\nRequired arguments: host, site, device, outdoor_mode_override.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Network site name or UUID from list_local_sites, e.g. \"Default\"."
+     },
+     "device": {
+      "type": "string",
+      "description": "AP MAC, e.g. \"02:00:5e:00:00:a1\", or Classic _id from list_device_stats.\nUnknown or ambiguous devices fail listing choices; Integration ids differ."
+     },
+     "outdoor_mode_override": {
+      "type": "string",
+      "description": "Controller value, sent as given, e.g. \"off\". Read the\ncurrent one with get_device_radios (_device.outdoor_mode_override). No\nclosed list of values is published."
+     },
+     "dry_run": {
+      "default": false,
+      "type": "boolean",
+      "description": "Preview the PUT body and diff without writing, e.g. true."
+     }
+    },
+    "required": [
+     "host",
+     "site",
+     "device",
+     "outdoor_mode_override"
+    ]
+   },
+   "outputSchema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true
+   },
+   "title": "Set AP Outdoor Mode",
+   "_meta": {
+    "unifi/apiSource": "network/private.classic/write",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
+   "name": "update_device_ip_settings",
+   "description": "Set a device's management IP settings (DHCP or static). WARNING: a wrong static address, mask or gateway can strand the device off the network until it is factory reset; preview with dry_run first. Read stat/device by MAC, merge the given keys into config_network, PUT the whole object to rest/device, then read back. Stored keys you do not give are kept. Returns readBefore/readAfter, changed by field, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the whole object; readAfterError (likely if the address moved) makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried; read back after an unknown timeout.\n\nUnder dry-run policy nothing is sent; returns {status: \"dry_run\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\n\nDry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.\n\nRaw read-back is included as _readAfterResponse.\n\nRequired arguments: host, site, device, config_network.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Network site name or UUID from list_local_sites, e.g. \"Default\"."
+     },
+     "device": {
+      "type": "string",
+      "description": "Device MAC, e.g. \"02:00:5e:00:00:a1\", or Classic _id from\nlist_device_stats. Unknown or ambiguous devices fail listing choices."
+     },
+     "config_network": {
+      "additionalProperties": false,
+      "description": "Settings to apply, e.g. {\"type\": \"static\", \"ip\": \"192.0.2.10\",\n\"netmask\": \"255.255.255.0\", \"gateway\": \"192.0.2.1\", \"dns1\": \"192.0.2.53\"} or\n{\"type\": \"dhcp\"}. static requires ip, netmask and gateway.\nShape: {type:'dhcp'|'static',ip?:string,netmask?:string,gateway?:string,\ndns1?:string,dns2?:string,dnssuffix?:string,bonding_enabled?:boolean}",
+      "properties": {
+       "type": {
+        "description": "Addressing mode, \"dhcp\" or \"static\".",
+        "enum": [
+         "dhcp",
+         "static"
+        ],
+        "type": "string"
+       },
+       "ip": {
+        "default": null,
+        "description": "Static IPv4 address; required with static, e.g. 192.0.2.10.",
+        "type": "string"
+       },
+       "netmask": {
+        "default": null,
+        "description": "IPv4 subnet mask; required with static, e.g. 255.255.255.0.",
+        "type": "string"
+       },
+       "gateway": {
+        "default": null,
+        "description": "IPv4 default gateway; required with static, e.g. 192.0.2.1.",
+        "type": "string"
+       },
+       "dns1": {
+        "default": null,
+        "description": "Primary DNS IPv4 address, or \"\" for none, e.g. 192.0.2.53.",
+        "type": "string"
+       },
+       "dns2": {
+        "default": null,
+        "description": "Secondary DNS IPv4 address, or \"\" for none, e.g. 192.0.2.54.",
+        "type": "string"
+       },
+       "dnssuffix": {
+        "default": null,
+        "description": "DNS search suffix, e.g. \"example.com\".",
+        "type": "string"
+       },
+       "bonding_enabled": {
+        "default": null,
+        "description": "Enable link aggregation on the management uplink.",
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "type": "object"
+     },
+     "dry_run": {
+      "default": false,
+      "type": "boolean",
+      "description": "Preview the merged object, PUT body and diff without writing, e.g. true."
+     }
+    },
+    "required": [
+     "host",
+     "site",
+     "device",
+     "config_network"
+    ]
+   },
+   "outputSchema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true
+   },
+   "title": "Update Device IP Settings",
    "_meta": {
     "unifi/apiSource": "network/private.classic/write",
     "fastmcp": {
@@ -1794,7 +1961,7 @@
        {
         "items": {
          "additionalProperties": true,
-         "description": "One port's requested override fields; any native port_overrides field is accepted.",
+         "description": "One port's requested override fields; any native port_overrides field is accepted.\n\nThe controller ignores tagged_networkconf_ids on port_overrides; restrict tagged VLANs with\nexcluded_networkconf_ids and tagged_vlan_mgmt \"custom\" instead.",
          "properties": {
           "port_idx": {
            "description": "Switch port number (1-based) whose override to change, e.g. 5.",
@@ -1814,7 +1981,7 @@
        }
       ],
       "default": null,
-      "description": "Ports to change, one entry per port, e.g. [{\"port_idx\": 5,\n\"portconf_id\": \"000000000000000000000001\"}, {\"port_idx\": 1, \"op_mode\": \"aggregate\",\n\"aggregate_num_ports\": 2}]. Each needs port_idx (integer, 1-based) and at\nleast one native port_overrides field to set; null values are refused (omit a\nfield to keep it). native_networkconf_id or voice_networkconf_id \"\" clears that\nnetwork, as the controller stores it. Free-form native fields; no published\nschema."
+      "description": "Ports to change, one entry per port, e.g. [{\"port_idx\": 5,\n\"portconf_id\": \"000000000000000000000001\"}, {\"port_idx\": 1, \"op_mode\": \"aggregate\",\n\"aggregate_num_ports\": 2}]. Each needs port_idx (integer, 1-based) and at\nleast one native port_overrides field to set; null values are refused (omit a\nfield to keep it). native_networkconf_id or voice_networkconf_id \"\" clears that\nnetwork, as the controller stores it. The controller ignores tagged_networkconf_ids on port_overrides; to restrict tagged VLANs on a port, use excluded_networkconf_ids with tagged_vlan_mgmt \"custom\". Free-form native fields; no published\nschema."
      },
      "remove_ports": {
       "anyOf": [
@@ -3992,7 +4159,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_device_radio\",\"title\":\"Update Device Radio\",\"description\":\"Update selected AP radio fields, preserving the full radio_table and order. Read stat/device by MAC, validate device radio capabilities, PUT the whole table to rest/device, then read back. Other radios and fields stay unchanged. DFS may wait about 60 s, clients may roam, and the AP may restart or reprovision. Do not co-channel a mesh AP's only wireless uplink. Returns readBefore/readAfter, changed by band/field, noOp, radio_table_stats, verbatim write response and raw lookup/read envelopes. _verified compares the complete desired table; readAfterError makes changed/noOp/_verified null. A no-op still needs fresh read-back. Dry-run policy or dry_run=true sends nothing and returns preview/diff. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried; read back after an unknown timeout.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\\n\\nDry-run also reports _diff, _noOp, _readBeforeResponse and _lookupResponse.\\n\\nRaw read-back is included as _readAfterResponse.\\n\\nRequired arguments: host, site, device, radios.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID from list_local_sites, e.g. \\\"Default\\\".\"},\"device\":{\"type\":\"string\",\"description\":\"AP MAC, e.g. \\\"02:00:5e:00:00:a1\\\", or Classic _id from list_device_stats.\\nUnknown or ambiguous devices fail listing choices; Integration ids differ.\"},\"radios\":{\"additionalProperties\":{\"additionalProperties\":false,\"description\":\"Only explicitly supplied fields are merged into the selected radio.\",\"properties\":{\"channel\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"string\"}],\"default\":null,\"description\":\"Primary channel number for this band, or \\\"auto\\\", e.g. 44.\"},\"ht\":{\"default\":null,\"description\":\"Positive channel width in MHz within reported radio caps, e.g. 40.\",\"minimum\":1,\"type\":\"integer\"},\"tx_power_mode\":{\"default\":null,\"description\":\"Transmit power mode, e.g. \\\"medium\\\"; custom uses tx_power.\",\"enum\":[\"auto\",\"low\",\"medium\",\"high\",\"custom\"],\"type\":\"string\"},\"tx_power\":{\"default\":null,\"description\":\"Power in dBm within this radio's min_txpower/max_txpower, e.g. 10.\",\"type\":\"integer\"},\"min_rssi_enabled\":{\"default\":null,\"description\":\"Enable the minimum RSSI threshold on this radio, e.g. true.\",\"type\":\"boolean\"},\"min_rssi\":{\"default\":null,\"description\":\"Minimum RSSI threshold in dBm, e.g. -78.\",\"type\":\"integer\"}},\"type\":\"object\"},\"propertyNames\":{\"enum\":[\"ng\",\"na\",\"6e\"]},\"type\":\"object\",\"description\":\"Changes keyed by band ng, na or 6e, e.g. {\\\"na\\\": {\\\"channel\\\": 44, \\\"ht\\\": 40},\\n\\\"ng\\\": {\\\"tx_power_mode\\\": \\\"medium\\\"}}. Set only fields to change: channel (auto\\nor a primary channel number), ht (MHz, device capabilities), tx_power_mode,\\ntx_power (dBm, reported min/max), min_rssi_enabled or min_rssi (dBm).\\nShape: {ng?:RADIO,na?:RADIO,'6e'?:RADIO}; RADIO keys the server reads:\\n{channel?:integer|'auto',ht?:integer,\\ntx_power_mode?:'auto'|'low'|'medium'|'high'|'custom',tx_power?:integer,\\nmin_rssi_enabled?:boolean,min_rssi?:integer}\"},\"dry_run\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Preview the exact full-table PUT body and diff without writing, e.g. true.\\ndry-run policy also previews; read-only and write opt-outs still apply.\"}},\"required\":[\"host\",\"site\",\"device\",\"radios\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_device_radio\",\"title\":\"Update Device Radio\",\"description\":\"Update selected AP radio fields, preserving the full radio_table and order. Read stat/device by MAC, validate device radio capabilities, PUT the whole table to rest/device, then read back. Other radios and fields stay unchanged. DFS may wait about 60 s, clients may roam, and the AP may restart or reprovision. Do not co-channel a mesh AP's only wireless uplink. Returns readBefore/readAfter, changed by band/field, noOp, radio_table_stats, verbatim write response and raw lookup/read envelopes. _verified compares the complete desired table; readAfterError makes changed/noOp/_verified null. A no-op still needs fresh read-back. Dry-run policy or dry_run=true sends nothing and returns preview/diff. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried; read back after an unknown timeout.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\\n\\nDry-run also reports _diff, _noOp, _readBeforeResponse and _lookupResponse.\\n\\nRaw read-back is included as _readAfterResponse.\\n\\nRequired arguments: host, site, device, radios.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID from list_local_sites, e.g. \\\"Default\\\".\"},\"device\":{\"type\":\"string\",\"description\":\"AP MAC, e.g. \\\"02:00:5e:00:00:a1\\\", or Classic _id from list_device_stats.\\nUnknown or ambiguous devices fail listing choices; Integration ids differ.\"},\"radios\":{\"additionalProperties\":{\"additionalProperties\":false,\"description\":\"Only explicitly supplied fields are merged into the selected radio.\",\"properties\":{\"channel\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"string\"}],\"default\":null,\"description\":\"Primary channel number for this band, or \\\"auto\\\", e.g. 44.\"},\"ht\":{\"default\":null,\"description\":\"Positive channel width in MHz within reported radio caps, e.g. 40.\",\"minimum\":1,\"type\":\"integer\"},\"tx_power_mode\":{\"default\":null,\"description\":\"Transmit power mode, e.g. \\\"medium\\\"; custom uses tx_power.\",\"enum\":[\"auto\",\"low\",\"medium\",\"high\",\"custom\"],\"type\":\"string\"},\"tx_power\":{\"default\":null,\"description\":\"Power in dBm within this radio's min_txpower/max_txpower, e.g. 10.\",\"type\":\"integer\"},\"min_rssi_enabled\":{\"default\":null,\"description\":\"Enable the minimum RSSI threshold on this radio, e.g. true.\",\"type\":\"boolean\"},\"min_rssi\":{\"default\":null,\"description\":\"Minimum RSSI threshold in dBm, e.g. -78.\",\"type\":\"integer\"},\"antenna_gain\":{\"default\":null,\"description\":\"Antenna gain in dBi as stored in radio_table, e.g. 4.\",\"type\":\"integer\"},\"antenna_id\":{\"default\":null,\"description\":\"Antenna selection as stored in radio_table (see antenna_table), e.g. 4.\",\"type\":\"integer\"}},\"type\":\"object\"},\"propertyNames\":{\"enum\":[\"ng\",\"na\",\"6e\"]},\"type\":\"object\",\"description\":\"Changes keyed by band ng, na or 6e, e.g. {\\\"na\\\": {\\\"channel\\\": 44, \\\"ht\\\": 40},\\n\\\"ng\\\": {\\\"tx_power_mode\\\": \\\"medium\\\"}}. Set only fields to change: channel (auto\\nor a primary channel number), ht (MHz, device capabilities), tx_power_mode,\\ntx_power (dBm, reported min/max), min_rssi_enabled, min_rssi (dBm),\\nantenna_gain (dBi) or antenna_id.\\nShape: {ng?:RADIO,na?:RADIO,'6e'?:RADIO}; RADIO keys the server reads:\\n{channel?:integer|'auto',ht?:integer,\\ntx_power_mode?:'auto'|'low'|'medium'|'high'|'custom',tx_power?:integer,\\nmin_rssi_enabled?:boolean,min_rssi?:integer,antenna_gain?:integer,antenna_id?:integer}\"},\"dry_run\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Preview the exact full-table PUT body and diff without writing, e.g. true.\\ndry-run policy also previews; read-only and write opt-outs still apply.\"}},\"required\":[\"host\",\"site\",\"device\",\"radios\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -4063,6 +4230,16 @@
           "default": null,
           "description": "Minimum RSSI threshold in dBm, e.g. -78.",
           "type": "integer"
+         },
+         "antenna_gain": {
+          "default": null,
+          "description": "Antenna gain in dBi as stored in radio_table, e.g. 4.",
+          "type": "integer"
+         },
+         "antenna_id": {
+          "default": null,
+          "description": "Antenna selection as stored in radio_table (see antenna_table), e.g. 4.",
+          "type": "integer"
          }
         },
         "type": "object"
@@ -4075,7 +4252,7 @@
         ]
        },
        "type": "object",
-       "description": "Changes keyed by band ng, na or 6e, e.g. {\"na\": {\"channel\": 44, \"ht\": 40},\n\"ng\": {\"tx_power_mode\": \"medium\"}}. Set only fields to change: channel (auto\nor a primary channel number), ht (MHz, device capabilities), tx_power_mode,\ntx_power (dBm, reported min/max), min_rssi_enabled or min_rssi (dBm).\nShape: {ng?:RADIO,na?:RADIO,'6e'?:RADIO}; RADIO keys the server reads:\n{channel?:integer|'auto',ht?:integer,\ntx_power_mode?:'auto'|'low'|'medium'|'high'|'custom',tx_power?:integer,\nmin_rssi_enabled?:boolean,min_rssi?:integer}"
+       "description": "Changes keyed by band ng, na or 6e, e.g. {\"na\": {\"channel\": 44, \"ht\": 40},\n\"ng\": {\"tx_power_mode\": \"medium\"}}. Set only fields to change: channel (auto\nor a primary channel number), ht (MHz, device capabilities), tx_power_mode,\ntx_power (dBm, reported min/max), min_rssi_enabled, min_rssi (dBm),\nantenna_gain (dBi) or antenna_id.\nShape: {ng?:RADIO,na?:RADIO,'6e'?:RADIO}; RADIO keys the server reads:\n{channel?:integer|'auto',ht?:integer,\ntx_power_mode?:'auto'|'low'|'medium'|'high'|'custom',tx_power?:integer,\nmin_rssi_enabled?:boolean,min_rssi?:integer,antenna_gain?:integer,antenna_id?:integer}"
       },
       "dry_run": {
        "default": false,
@@ -4088,6 +4265,181 @@
       "site",
       "device",
       "radios"
+     ],
+     "type": "object"
+    },
+    "outputSchema": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "destructiveHint": true,
+     "idempotentHint": true,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "network/private.classic/write",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
+  "set_ap_outdoor_mode": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"set_ap_outdoor_mode\",\"title\":\"Set AP Outdoor Mode\",\"description\":\"Set an AP's outdoor_mode_override. Read stat/device by MAC, PUT only this field to rest/device, then read back. The AP may reprovision and drop clients, and the allowed channels and power can change. Returns readBefore/readAfter, changed, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the field; readAfterError makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\\n\\nDry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.\\n\\nRaw read-back is included as _readAfterResponse.\\n\\nRequired arguments: host, site, device, outdoor_mode_override.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID from list_local_sites, e.g. \\\"Default\\\".\"},\"device\":{\"type\":\"string\",\"description\":\"AP MAC, e.g. \\\"02:00:5e:00:00:a1\\\", or Classic _id from list_device_stats.\\nUnknown or ambiguous devices fail listing choices; Integration ids differ.\"},\"outdoor_mode_override\":{\"type\":\"string\",\"description\":\"Controller value, sent as given, e.g. \\\"off\\\". Read the\\ncurrent one with get_device_radios (_device.outdoor_mode_override). No\\nclosed list of values is published.\"},\"dry_run\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Preview the PUT body and diff without writing, e.g. true.\"}},\"required\":[\"host\",\"site\",\"device\",\"outdoor_mode_override\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "set_ap_outdoor_mode",
+    "title": "Set AP Outdoor Mode",
+    "description": "Set an AP's outdoor_mode_override. Read stat/device by MAC, PUT only this field to rest/device, then read back. The AP may reprovision and drop clients, and the allowed channels and power can change. Returns readBefore/readAfter, changed, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the field; readAfterError makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried.\n\nUnder dry-run policy nothing is sent; returns {status: \"dry_run\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\n\nDry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.\n\nRaw read-back is included as _readAfterResponse.\n\nRequired arguments: host, site, device, outdoor_mode_override.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+      },
+      "site": {
+       "type": "string",
+       "description": "Network site name or UUID from list_local_sites, e.g. \"Default\"."
+      },
+      "device": {
+       "type": "string",
+       "description": "AP MAC, e.g. \"02:00:5e:00:00:a1\", or Classic _id from list_device_stats.\nUnknown or ambiguous devices fail listing choices; Integration ids differ."
+      },
+      "outdoor_mode_override": {
+       "type": "string",
+       "description": "Controller value, sent as given, e.g. \"off\". Read the\ncurrent one with get_device_radios (_device.outdoor_mode_override). No\nclosed list of values is published."
+      },
+      "dry_run": {
+       "default": false,
+       "type": "boolean",
+       "description": "Preview the PUT body and diff without writing, e.g. true."
+      }
+     },
+     "required": [
+      "host",
+      "site",
+      "device",
+      "outdoor_mode_override"
+     ],
+     "type": "object"
+    },
+    "outputSchema": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "destructiveHint": true,
+     "idempotentHint": true,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "network/private.classic/write",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
+  "update_device_ip_settings": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"update_device_ip_settings\",\"title\":\"Update Device IP Settings\",\"description\":\"Set a device's management IP settings (DHCP or static). WARNING: a wrong static address, mask or gateway can strand the device off the network until it is factory reset; preview with dry_run first. Read stat/device by MAC, merge the given keys into config_network, PUT the whole object to rest/device, then read back. Stored keys you do not give are kept. Returns readBefore/readAfter, changed by field, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the whole object; readAfterError (likely if the address moved) makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried; read back after an unknown timeout.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\\n\\nDry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.\\n\\nRaw read-back is included as _readAfterResponse.\\n\\nRequired arguments: host, site, device, config_network.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID from list_local_sites, e.g. \\\"Default\\\".\"},\"device\":{\"type\":\"string\",\"description\":\"Device MAC, e.g. \\\"02:00:5e:00:00:a1\\\", or Classic _id from\\nlist_device_stats. Unknown or ambiguous devices fail listing choices.\"},\"config_network\":{\"additionalProperties\":false,\"description\":\"Settings to apply, e.g. {\\\"type\\\": \\\"static\\\", \\\"ip\\\": \\\"192.0.2.10\\\",\\n\\\"netmask\\\": \\\"255.255.255.0\\\", \\\"gateway\\\": \\\"192.0.2.1\\\", \\\"dns1\\\": \\\"192.0.2.53\\\"} or\\n{\\\"type\\\": \\\"dhcp\\\"}. static requires ip, netmask and gateway.\\nShape: {type:'dhcp'|'static',ip?:string,netmask?:string,gateway?:string,\\ndns1?:string,dns2?:string,dnssuffix?:string,bonding_enabled?:boolean}\",\"properties\":{\"type\":{\"description\":\"Addressing mode, \\\"dhcp\\\" or \\\"static\\\".\",\"enum\":[\"dhcp\",\"static\"],\"type\":\"string\"},\"ip\":{\"default\":null,\"description\":\"Static IPv4 address; required with static, e.g. 192.0.2.10.\",\"type\":\"string\"},\"netmask\":{\"default\":null,\"description\":\"IPv4 subnet mask; required with static, e.g. 255.255.255.0.\",\"type\":\"string\"},\"gateway\":{\"default\":null,\"description\":\"IPv4 default gateway; required with static, e.g. 192.0.2.1.\",\"type\":\"string\"},\"dns1\":{\"default\":null,\"description\":\"Primary DNS IPv4 address, or \\\"\\\" for none, e.g. 192.0.2.53.\",\"type\":\"string\"},\"dns2\":{\"default\":null,\"description\":\"Secondary DNS IPv4 address, or \\\"\\\" for none, e.g. 192.0.2.54.\",\"type\":\"string\"},\"dnssuffix\":{\"default\":null,\"description\":\"DNS search suffix, e.g. \\\"example.com\\\".\",\"type\":\"string\"},\"bonding_enabled\":{\"default\":null,\"description\":\"Enable link aggregation on the management uplink.\",\"type\":\"boolean\"}},\"required\":[\"type\"],\"type\":\"object\"},\"dry_run\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Preview the merged object, PUT body and diff without writing, e.g. true.\"}},\"required\":[\"host\",\"site\",\"device\",\"config_network\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "update_device_ip_settings",
+    "title": "Update Device IP Settings",
+    "description": "Set a device's management IP settings (DHCP or static). WARNING: a wrong static address, mask or gateway can strand the device off the network until it is factory reset; preview with dry_run first. Read stat/device by MAC, merge the given keys into config_network, PUT the whole object to rest/device, then read back. Stored keys you do not give are kept. Returns readBefore/readAfter, changed by field, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the whole object; readAfterError (likely if the address moved) makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried; read back after an unknown timeout.\n\nUnder dry-run policy nothing is sent; returns {status: \"dry_run\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\n\nDry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.\n\nRaw read-back is included as _readAfterResponse.\n\nRequired arguments: host, site, device, config_network.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+      },
+      "site": {
+       "type": "string",
+       "description": "Network site name or UUID from list_local_sites, e.g. \"Default\"."
+      },
+      "device": {
+       "type": "string",
+       "description": "Device MAC, e.g. \"02:00:5e:00:00:a1\", or Classic _id from\nlist_device_stats. Unknown or ambiguous devices fail listing choices."
+      },
+      "config_network": {
+       "additionalProperties": false,
+       "description": "Settings to apply, e.g. {\"type\": \"static\", \"ip\": \"192.0.2.10\",\n\"netmask\": \"255.255.255.0\", \"gateway\": \"192.0.2.1\", \"dns1\": \"192.0.2.53\"} or\n{\"type\": \"dhcp\"}. static requires ip, netmask and gateway.\nShape: {type:'dhcp'|'static',ip?:string,netmask?:string,gateway?:string,\ndns1?:string,dns2?:string,dnssuffix?:string,bonding_enabled?:boolean}",
+       "properties": {
+        "type": {
+         "description": "Addressing mode, \"dhcp\" or \"static\".",
+         "enum": [
+          "dhcp",
+          "static"
+         ],
+         "type": "string"
+        },
+        "ip": {
+         "default": null,
+         "description": "Static IPv4 address; required with static, e.g. 192.0.2.10.",
+         "type": "string"
+        },
+        "netmask": {
+         "default": null,
+         "description": "IPv4 subnet mask; required with static, e.g. 255.255.255.0.",
+         "type": "string"
+        },
+        "gateway": {
+         "default": null,
+         "description": "IPv4 default gateway; required with static, e.g. 192.0.2.1.",
+         "type": "string"
+        },
+        "dns1": {
+         "default": null,
+         "description": "Primary DNS IPv4 address, or \"\" for none, e.g. 192.0.2.53.",
+         "type": "string"
+        },
+        "dns2": {
+         "default": null,
+         "description": "Secondary DNS IPv4 address, or \"\" for none, e.g. 192.0.2.54.",
+         "type": "string"
+        },
+        "dnssuffix": {
+         "default": null,
+         "description": "DNS search suffix, e.g. \"example.com\".",
+         "type": "string"
+        },
+        "bonding_enabled": {
+         "default": null,
+         "description": "Enable link aggregation on the management uplink.",
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "type"
+       ],
+       "type": "object"
+      },
+      "dry_run": {
+       "default": false,
+       "type": "boolean",
+       "description": "Preview the merged object, PUT body and diff without writing, e.g. true."
+      }
+     },
+     "required": [
+      "host",
+      "site",
+      "device",
+      "config_network"
      ],
      "type": "object"
     },
@@ -4167,7 +4519,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_switch_port_overrides\",\"title\":\"Update Switch Port Overrides\",\"description\":\"Change selected switch port_overrides by port_idx. Read stat/device, merge requested fields, remove remove_ports entries to revert defaults, PUT the whole array once to rest/device, then read back. Native fields include portconf_id (from list_port_profiles), op_mode/SPAN (keys from get_switch_port_overrides._spanMode; no self-monitoring), and aggregate_num_ports within the last physical port. Port changes can drop links and PoE; avoid your uplink. Concurrent UI writes can be overwritten. Returns _outcome verified/mismatch/unknown, _mismatches or readAfterError, _verified, readBefore/readAfter, changed, _diff, noOp, _plan, _warnings and verbatim response. Dry-run policy or dry_run=true sends nothing and adds diff/_plan. UNIFI_WRITE_POLICY=deny and family:connector=deny block writes. Never auto-retried; after timeout or 502/503/504 check get_switch_port_overrides.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\\n\\nDry-run also reports _noOp, _readBeforeResponse and _lookupResponse.\\n\\nRead-back: _readAfterResponse.\\n\\nRequired arguments: host, site, device.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID from list_local_sites, e.g. \\\"Default\\\".\"},\"device\":{\"type\":\"string\",\"description\":\"Switch MAC, e.g. \\\"02:00:5e:00:00:a1\\\", or Classic _id from\\nlist_device_stats. Unknown or ambiguous devices fail listing choices.\"},\"ports\":{\"anyOf\":[{\"items\":{\"additionalProperties\":true,\"description\":\"One port's requested override fields; any native port_overrides field is accepted.\",\"properties\":{\"port_idx\":{\"description\":\"Switch port number (1-based) whose override to change, e.g. 5.\",\"minimum\":1,\"type\":\"integer\"}},\"required\":[\"port_idx\"],\"type\":\"object\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Ports to change, one entry per port, e.g. [{\\\"port_idx\\\": 5,\\n\\\"portconf_id\\\": \\\"000000000000000000000001\\\"}, {\\\"port_idx\\\": 1, \\\"op_mode\\\": \\\"aggregate\\\",\\n\\\"aggregate_num_ports\\\": 2}]. Each needs port_idx (integer, 1-based) and at\\nleast one native port_overrides field to set; null values are refused (omit a\\nfield to keep it). native_networkconf_id or voice_networkconf_id \\\"\\\" clears that\\nnetwork, as the controller stores it. Free-form native fields; no published\\nschema.\"},\"remove_ports\":{\"anyOf\":[{\"items\":{\"type\":\"integer\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Port numbers whose override to delete so they revert to\\ndefaults, e.g. [3, 4]. A port must currently have an override and cannot\\nalso appear in ports; otherwise the call fails before any write.\\nShape: integer[]\"},\"dry_run\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Preview the merged array, PUT body and diff without writing, e.g. true.\\ndry-run policy also previews; read-only and write opt-outs still apply.\"},\"precondition\":{\"anyOf\":[{\"additionalProperties\":false,\"properties\":{\"console_id\":{\"description\":\"Canonical console ID from the switch read.\",\"minLength\":1,\"type\":\"string\"},\"site_slug\":{\"description\":\"Classic site slug from the switch read.\",\"minLength\":1,\"type\":\"string\"},\"switch_id\":{\"description\":\"Classic switch _id from the switch read.\",\"minLength\":1,\"type\":\"string\"},\"mac\":{\"description\":\"Lowercase switch MAC without separators.\",\"pattern\":\"^[0-9a-f]{12}$\",\"type\":\"string\"},\"port_idx\":{\"description\":\"One-based physical switch port.\",\"exclusiveMinimum\":0,\"type\":\"integer\"},\"before_digest\":{\"anyOf\":[{\"pattern\":\"^[0-9a-f]{64}$\",\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Ordered JSON SHA-256 of the prior port overrides.\"},\"probe_name\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Exact name of the override to remove.\"}},\"required\":[\"console_id\",\"site_slug\",\"switch_id\",\"mac\",\"port_idx\"],\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional last-read guard binding console_id, site_slug, switch_id,\\nnormalized mac and port_idx. Use before_digest (ordered JSON SHA-256 of\\n_port_overrides) to add a name to a down port without an override, or\\nprobe_name to remove only that name-only entry. Rechecks the switch at send admission. Mismatches send nothing.\\nShape: {console_id:string,site_slug:string,switch_id:string,mac:string,port_idx:integer,before_digest?:string,probe_name?:string}.\"}},\"required\":[\"host\",\"site\",\"device\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_switch_port_overrides\",\"title\":\"Update Switch Port Overrides\",\"description\":\"Change selected switch port_overrides by port_idx. Read stat/device, merge requested fields, remove remove_ports entries to revert defaults, PUT the whole array once to rest/device, then read back. Native fields include portconf_id (from list_port_profiles), op_mode/SPAN (keys from get_switch_port_overrides._spanMode; no self-monitoring), and aggregate_num_ports within the last physical port. Port changes can drop links and PoE; avoid your uplink. Concurrent UI writes can be overwritten. Returns _outcome verified/mismatch/unknown, _mismatches or readAfterError, _verified, readBefore/readAfter, changed, _diff, noOp, _plan, _warnings and verbatim response. Dry-run policy or dry_run=true sends nothing and adds diff/_plan. UNIFI_WRITE_POLICY=deny and family:connector=deny block writes. Never auto-retried; after timeout or 502/503/504 check get_switch_port_overrides.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\\n\\nDry-run also reports _noOp, _readBeforeResponse and _lookupResponse.\\n\\nRead-back: _readAfterResponse.\\n\\nRequired arguments: host, site, device.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID from list_local_sites, e.g. \\\"Default\\\".\"},\"device\":{\"type\":\"string\",\"description\":\"Switch MAC, e.g. \\\"02:00:5e:00:00:a1\\\", or Classic _id from\\nlist_device_stats. Unknown or ambiguous devices fail listing choices.\"},\"ports\":{\"anyOf\":[{\"items\":{\"additionalProperties\":true,\"description\":\"One port's requested override fields; any native port_overrides field is accepted.\\n\\nThe controller ignores tagged_networkconf_ids on port_overrides; restrict tagged VLANs with\\nexcluded_networkconf_ids and tagged_vlan_mgmt \\\"custom\\\" instead.\",\"properties\":{\"port_idx\":{\"description\":\"Switch port number (1-based) whose override to change, e.g. 5.\",\"minimum\":1,\"type\":\"integer\"}},\"required\":[\"port_idx\"],\"type\":\"object\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Ports to change, one entry per port, e.g. [{\\\"port_idx\\\": 5,\\n\\\"portconf_id\\\": \\\"000000000000000000000001\\\"}, {\\\"port_idx\\\": 1, \\\"op_mode\\\": \\\"aggregate\\\",\\n\\\"aggregate_num_ports\\\": 2}]. Each needs port_idx (integer, 1-based) and at\\nleast one native port_overrides field to set; null values are refused (omit a\\nfield to keep it). native_networkconf_id or voice_networkconf_id \\\"\\\" clears that\\nnetwork, as the controller stores it. The controller ignores tagged_networkconf_ids on port_overrides; to restrict tagged VLANs on a port, use excluded_networkconf_ids with tagged_vlan_mgmt \\\"custom\\\". Free-form native fields; no published\\nschema.\"},\"remove_ports\":{\"anyOf\":[{\"items\":{\"type\":\"integer\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Port numbers whose override to delete so they revert to\\ndefaults, e.g. [3, 4]. A port must currently have an override and cannot\\nalso appear in ports; otherwise the call fails before any write.\\nShape: integer[]\"},\"dry_run\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Preview the merged array, PUT body and diff without writing, e.g. true.\\ndry-run policy also previews; read-only and write opt-outs still apply.\"},\"precondition\":{\"anyOf\":[{\"additionalProperties\":false,\"properties\":{\"console_id\":{\"description\":\"Canonical console ID from the switch read.\",\"minLength\":1,\"type\":\"string\"},\"site_slug\":{\"description\":\"Classic site slug from the switch read.\",\"minLength\":1,\"type\":\"string\"},\"switch_id\":{\"description\":\"Classic switch _id from the switch read.\",\"minLength\":1,\"type\":\"string\"},\"mac\":{\"description\":\"Lowercase switch MAC without separators.\",\"pattern\":\"^[0-9a-f]{12}$\",\"type\":\"string\"},\"port_idx\":{\"description\":\"One-based physical switch port.\",\"exclusiveMinimum\":0,\"type\":\"integer\"},\"before_digest\":{\"anyOf\":[{\"pattern\":\"^[0-9a-f]{64}$\",\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Ordered JSON SHA-256 of the prior port overrides.\"},\"probe_name\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Exact name of the override to remove.\"}},\"required\":[\"console_id\",\"site_slug\",\"switch_id\",\"mac\",\"port_idx\"],\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional last-read guard binding console_id, site_slug, switch_id,\\nnormalized mac and port_idx. Use before_digest (ordered JSON SHA-256 of\\n_port_overrides) to add a name to a down port without an override, or\\nprobe_name to remove only that name-only entry. Rechecks the switch at send admission. Mismatches send nothing.\\nShape: {console_id:string,site_slug:string,switch_id:string,mac:string,port_idx:integer,before_digest?:string,probe_name?:string}.\"}},\"required\":[\"host\",\"site\",\"device\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -4194,7 +4546,7 @@
         {
          "items": {
           "additionalProperties": true,
-          "description": "One port's requested override fields; any native port_overrides field is accepted.",
+          "description": "One port's requested override fields; any native port_overrides field is accepted.\n\nThe controller ignores tagged_networkconf_ids on port_overrides; restrict tagged VLANs with\nexcluded_networkconf_ids and tagged_vlan_mgmt \"custom\" instead.",
           "properties": {
            "port_idx": {
             "description": "Switch port number (1-based) whose override to change, e.g. 5.",
@@ -4214,7 +4566,7 @@
         }
        ],
        "default": null,
-       "description": "Ports to change, one entry per port, e.g. [{\"port_idx\": 5,\n\"portconf_id\": \"000000000000000000000001\"}, {\"port_idx\": 1, \"op_mode\": \"aggregate\",\n\"aggregate_num_ports\": 2}]. Each needs port_idx (integer, 1-based) and at\nleast one native port_overrides field to set; null values are refused (omit a\nfield to keep it). native_networkconf_id or voice_networkconf_id \"\" clears that\nnetwork, as the controller stores it. Free-form native fields; no published\nschema."
+       "description": "Ports to change, one entry per port, e.g. [{\"port_idx\": 5,\n\"portconf_id\": \"000000000000000000000001\"}, {\"port_idx\": 1, \"op_mode\": \"aggregate\",\n\"aggregate_num_ports\": 2}]. Each needs port_idx (integer, 1-based) and at\nleast one native port_overrides field to set; null values are refused (omit a\nfield to keep it). native_networkconf_id or voice_networkconf_id \"\" clears that\nnetwork, as the controller stores it. The controller ignores tagged_networkconf_ids on port_overrides; to restrict tagged VLANs on a port, use excluded_networkconf_ids with tagged_vlan_mgmt \"custom\". Free-form native fields; no published\nschema."
       },
       "remove_ports": {
        "anyOf": [

@@ -10,11 +10,12 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
+
+from tests.workflow_yaml import load_workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "run_full_suite.sh"
-CI = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+CI = load_workflow("ci.yml")
 BASH = shutil.which("bash") or "/bin/bash"
 #: The command the jobs ran inline before the script owned it (ci.yml at dev 2e2651e).
 FULL_SUITE = (
@@ -133,7 +134,7 @@ def test_runs_the_command_from_the_repository_root(tmp_path):
 
 def test_both_ci_jobs_run_the_same_full_suite_through_the_script(monkeypatch):
     # --workers auto resolves to the job CPU share; pin it so the composed command is the
-    # documented -n 4 on any host (test_ci_tiers.py covers how auto sizes itself).
+    # documented -n 4 on any host (test_workflow_ci_contract.py covers how auto sizes itself).
     monkeypatch.setenv("CI_JOB_CPUS", "4")
     commands = {}
     for job, suite in SHARD_JOB_SUITES.items():

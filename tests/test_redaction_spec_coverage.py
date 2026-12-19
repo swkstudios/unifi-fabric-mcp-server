@@ -207,6 +207,53 @@ ALLOWLIST = {
         "PIN list container; each item's code is masked (redaction.py pin_codes -> code), the "
         "title is kept."
     ),
+    (
+        "key",
+        "",
+    ): (
+        "GET /v1/whoami key metadata container {id, type, expiresAt}; carries display metadata "
+        "only, never the API key secret."
+    ),
+    (
+        "grants",
+        "v1 authorization state. Empty for a v2 key, which reports keyGrants instead.",
+    ): "GET /v1/whoami v1 authorization grant metadata, not a credential.",
+    (
+        "keyGrants",
+        "Per-surface grants of a v2 key; absent for a v1 key.",
+    ): "GET /v1/whoami v2 per-surface grant metadata, not a credential.",
+    (
+        "keyGrants",
+        "",
+    ): "GET /v1/whoami v2 per-surface grant metadata in the spec-drift snapshot, not a credential.",
+    (
+        "id",
+        "Display id of the calling key. Never the secret.",
+    ): "GET /v1/whoami calling key display identifier, explicitly never the secret.",
+    (
+        "type",
+        "API key type.",
+    ): "GET /v1/whoami API key type classification, not a credential.",
+    (
+        "expiresAt",
+        "Expiry, or null when the key never expires.",
+    ): "GET /v1/whoami API key expiry timestamp, not a credential.",
+    (
+        "orgId",
+        "Owning organization, or null for a personal key.",
+    ): "GET /v1/whoami owning organization identifier, not a credential.",
+    (
+        "userId",
+        "Owning user, when the key resolves to one.",
+    ): "GET /v1/whoami owning user identifier, not a credential.",
+    (
+        "appScope",
+        "Application scopes granted to the key.",
+    ): "GET /v1/whoami granted application scope list, not a credential.",
+    (
+        "subscriberGroups",
+        "Subscriber-group scope of an ISP key. Summarised, not enumerated.",
+    ): "GET /v1/whoami ISP subscriber-group scope summary, not a credential.",
 }
 
 

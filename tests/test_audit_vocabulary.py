@@ -8,6 +8,7 @@ import inspect
 import json
 import logging
 import re
+import sys
 import textwrap
 from pathlib import Path
 
@@ -15,6 +16,7 @@ import pytest
 
 from tests._synthetic_secrets import synth
 from unifi_fabric import audit, audit_vocabulary, write_body
+from unifi_fabric import audit_vocabulary as av
 from unifi_fabric.audit import AuditSink
 from unifi_fabric.audit_vocabulary import (
     OTHER_REASON,
@@ -24,6 +26,7 @@ from unifi_fabric.audit_vocabulary import (
     reason_code,
     route_template,
 )
+from unifi_fabric.catalog import membership
 from unifi_fabric.catalog.membership import family_index
 from unifi_fabric.client import UniFiClient
 from unifi_fabric.config import Settings
@@ -583,6 +586,75 @@ async def test_update_setting_audit_path_keeps_the_key_its_payload_echoes(
     assert paths[0].endswith("/rest/setting/" + ("guest_access" if kept else PATH_MASK)), paths
 
 
+# The discovery meta-tools (the default UNIFI_TOOL_MODE) wrap the same call: the audit
+# path's last segment must survive there too, and a real credential must still be bound.
+def _setting_args(secret: str) -> dict:
+    return {
+        "host": "h",
+        "site": "default",
+        "setting_key": "guest_access",
+        "payload": {"key": "guest_access", "portal_enabled": True, "x_password": secret},
+    }
+
+
+@pytest.mark.parametrize(
+    "wrapper,inner",
+    [
+        ("call_write_tool", "update_setting"),
+        ("call_read_tool", "get_setting"),
+        (None, "update_setting"),  # direct full-mode call
+        (None, "get_setting"),
+    ],
+)
+def test_call_credential_values_unwraps_discovery_setting_calls(wrapper, inner):
+    from unifi_fabric.refusal_audit import call_credential_values
+
+    secret = synth("setting-secret")
+    args = _setting_args(secret)
+    values = (
+        call_credential_values(wrapper, {"name": inner, "arguments": args})
+        if wrapper
+        else call_credential_values(inner, args)
+    )
+    assert secret in values
+    assert "guest_access" not in values
+
+
+def test_call_credential_values_keeps_outer_fields_of_a_wrapper():
+    from unifi_fabric.refusal_audit import call_credential_values
+
+    secret, outer = synth("inner-secret"), synth("outer-secret")
+    values = call_credential_values(
+        "call_write_tool",
+        {"name": "update_setting", "arguments": _setting_args(secret), "x_password": outer},
+    )
+    assert secret in values and outer in values and "guest_access" not in values
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"name": 5, "arguments": {"x_password": "S"}},
+        {"name": "update_setting", "arguments": "not-a-dict", "x_password": "S"},
+        {"arguments": {"x_password": "S"}},
+    ],
+)
+def test_call_credential_values_malformed_wrapper_masks_outer_fields(arguments):
+    from unifi_fabric.refusal_audit import call_credential_values, unwrap_dispatch
+
+    assert unwrap_dispatch("call_write_tool", arguments) is None
+    assert "S" in call_credential_values("call_write_tool", arguments)
+
+
+def test_call_credential_values_only_unwraps_the_dispatch_tools():
+    from unifi_fabric.refusal_audit import call_credential_values
+
+    values = call_credential_values(
+        "some_other_tool", {"name": "update_setting", "arguments": {"setting_key": "guest_access"}}
+    )
+    assert values == []
+
+
 # ---------------------------------------------------------------------------
 # Every refusal the body guard audits has a code in the closed reason vocabulary.
 #
@@ -622,3 +694,62 @@ def test_every_reason_the_body_guard_audits_is_a_closed_code() -> None:
 def test_free_text_is_still_recorded_as_other() -> None:
     text = "Missing required field(s) orderedAclRuleIds in a body"
     assert reason_code(text) == (OTHER_REASON, text)
+
+
+# ---- Folded from tests/test_r073_beta26_one_catalog_readers.py: The audit vocabulary and the
+#   site figures read the one explicit inventory.
+#
+# The family-modules specification says one metadata source per tool drives registration,
+# selection, the site statistics, the discovery meta-tools and the audit vocabulary, with "no
+# second inventory anywhere". ``tests/test_audit_vocabulary.py`` proves every inventory tool
+# has a route template and ``tests/test_site_stats.py`` proves the committed figure equals the
+# registered catalog; neither proves that the reader follows the inventory rather than a copy
+# of it. These tests drop a member from the inventory and require both readers to follow, and
+# require the committed figure to equal the inventory itself.
+ROOT = Path(__file__).resolve().parents[1]
+
+_spec = importlib.util.spec_from_file_location("site_stats", ROOT / "scripts" / "site_stats.py")
+assert _spec and _spec.loader
+site_stats = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = site_stats
+_spec.loader.exec_module(site_stats)
+
+#: A tool that has both a route template and a deny token in the audit vocabulary.
+TOOL = "create_firewall_policy"
+
+
+def _without(name: str) -> tuple[membership.Member, ...]:
+    return tuple(member for member in membership.MEMBERS if member.name != name)
+
+
+def test_the_committed_site_figure_is_the_size_of_the_inventory() -> None:
+    stats = json.loads((ROOT / "docs" / "site-stats.json").read_text())
+    tools_doc = (ROOT / "docs" / "TOOLS.md").read_text()
+    assert stats["tools"] == len(membership.MEMBERS) == site_stats.tools_doc_count(tools_doc)
+
+
+def test_the_route_template_follows_the_inventory(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert av.route_template(TOOL) == "firewall.policies.create"
+    monkeypatch.setattr(membership, "MEMBERS", _without(TOOL))
+    assert av.route_template(TOOL) is None
+
+
+def test_the_deny_token_follows_the_inventory(monkeypatch: pytest.MonkeyPatch) -> None:
+    token = f"tool:{TOOL}=deny"
+    assert av.reason_code(token) == (token, None)
+    monkeypatch.setattr(membership, "MEMBERS", _without(TOOL))
+    assert av.reason_code(token) == (av.OTHER_REASON, token)
+
+
+def test_the_route_words_come_from_the_generated_manifest(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unifi_fabric.generated_api_facts import route_manifest
+
+    seeded = {"version": 1, "baseline": {}, "tools": {"x": [{"method": "GET", "path": "/v1/zzz"}]}}
+    assert "zzz" not in av._route_words()
+    monkeypatch.setattr(route_manifest, "MANIFEST", seeded)
+    av._route_words.cache_clear()
+    try:
+        assert "zzz" in av._route_words()
+    finally:
+        monkeypatch.undo()
+        av._route_words.cache_clear()

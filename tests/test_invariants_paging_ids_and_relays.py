@@ -268,7 +268,7 @@ def _required_array_query_params() -> set[tuple[str, str, str, str]]:
 #: Every published required array query parameter -> (tool, argument). A new one in a
 #: vendored spec fails test_dc_every_required_array_query_param_is_mapped until it is mapped.
 REQUIRED_ARRAY_QUERY: dict[tuple[str, str, str, str], tuple[str, str]] = {
-    ("protect-7.4.114.json", "DELETE", "/v1/cameras/{id}/rtsps-stream", "qualities"): (
+    ("protect-7.4.119.json", "DELETE", "/v1/cameras/{id}/rtsps-stream", "qualities"): (
         "delete_rtsps_stream",
         "qualities",
     ),
@@ -279,7 +279,7 @@ REQUIRED_ARRAY_QUERY: dict[tuple[str, str, str, str], tuple[str, str]] = {
 #: which the Fabric connector cannot carry (docs/COVERAGE.md, Protect persistent WebSocket
 #: subscription).
 WEBSOCKET_ONLY_ARRAY_QUERY: dict[tuple[str, str, str, str], str] = {
-    ("protect-7.4.114.json", "GET", "/v1/subscribe/updates", "modelKeys"): "WebSocket subscription",
+    ("protect-7.4.119.json", "GET", "/v1/subscribe/updates", "modelKeys"): "WebSocket subscription",
 }
 
 

@@ -57,7 +57,7 @@ RESOLVED_SENSOR_KEY = "_resolved_sensor"
 # feed is the WebSocket ``/v1/subscribe/devices`` bootstrap, unreachable over the
 # cloud connector — so the union of these per-family list endpoints is the REST
 # parity source. Each returns a bare JSON array of objects carrying a unique ``id``.
-# This is every device list of the vendored Protect 7.4.114 spec (each ``GET /v1/<family>``
+# This is every device list of the vendored Protect 7.4.119 spec (each ``GET /v1/<family>``
 # tagged "<Family> information & management" that returns an array);
 # tests/test_protect_collectors.py derives that set from the spec and pins it equal.
 DEVICE_FAMILIES = (
@@ -82,7 +82,7 @@ DEVICE_FAMILIES = (
 # upstream body (these fields are stripped only for the comparison).
 _VOLATILE_DEVICE_FIELDS = ("lastSeen", "uptime", "upSince")
 
-#: The MIME types Protect 7.4.114 POST /v1/files/{fileType} accepts for the file part,
+#: The MIME types Protect 7.4.119 POST /v1/files/{fileType} accepts for the file part,
 #: by filename extension (the spec: "image/gif, image/jpeg, image/png, audio/mpeg,
 #: audio/mp4, audio/wave, audio/x-caf"). Not mimetypes.guess_type: it answers
 #: audio/x-wav for .wav and nothing for .caf, which the spec does not list.
@@ -116,7 +116,7 @@ GLOBAL_ALARM_MANAGER_HINT = (
     "tools"
 )
 
-# ``nvrArmMode.status`` values (pinned spec protect-7.4.114.json ``nvrArmMode``): ``arming``,
+# ``nvrArmMode.status`` values (pinned spec protect-7.4.119.json ``nvrArmMode``): ``arming``,
 # ``armed``, ``breach`` and ``disabled``. After an enable the alarm is in one of the three
 # armed-side states (arming is the countdown, breach is an armed system that already
 # tripped); after a disable only ``disabled`` confirms it.
@@ -186,6 +186,9 @@ SettingsDeviceType = Literal[
 ]
 RetroactiveAction = Literal["start", "pause", "resume", "cancel"]
 ChimeOutput = Literal["speaker", "buzzer"]
+CameraZoneType = Literal[
+    "smartDetectZones", "smartDetectLines", "smartDetectLoiterZones", "motionZones"
+]
 
 #: What the tool advertises and accepts: only the actions the console serves.
 DoorLockRequest = Literal["unlock", "open"]
@@ -323,7 +326,11 @@ class SmartSettings(PrivateSettings):
     )
     audioTypes: list[str] | None = Field(
         default=None,
-        description="Smart audio detection types reported by the camera. Shape: string[]",
+        description=(
+            "Smart audio detection types reported by the camera. A camera can report the legacy "
+            "smoke_cmonx; PATCH /v1/cameras/{id} rejects it with HTTP 400, so send alrmSmoke and "
+            "alrmCmonx instead. Shape: string[]"
+        ),
     )
     autoTrackingObjectTypes: list[str] | None = Field(
         default=None,
@@ -408,7 +415,7 @@ class CameraSettings(PrivateSettings):
     smartDetectSettings: SmartSettings | None = Field(
         default=None,
         description=(
-            "Motion object/audio detection and person tracking. Shape: "
+            "Motion object/audio detection and person tracking. Legacy smoke_cmonx in audioTypes gets HTTP 400 from PATCH; use alrmSmoke and alrmCmonx. Shape: "
             "{objectTypes?:string[],audioTypes?:string[],autoTrackingObjectTypes?:string[]}"
         ),
     )
@@ -522,7 +529,7 @@ INTEGRATION_ARM_PROFILE_TOOLS = (
 _MODE_FLAG = "useExternalAlarmManager"
 _NOT_DETERMINED = "the Alarm Manager mode was not determined"
 
-#: The PTZ home position is preset slot -1 on the official goto route (Protect 7.4.114
+#: The PTZ home position is preset slot -1 on the official goto route (Protect 7.4.119
 #: ``POST /v1/cameras/{id}/ptz/goto/{slot}``; ``ptz_goto_preset`` documents -1 as home).
 PTZ_HOME_SLOT = -1
 
@@ -536,7 +543,7 @@ METADATA_ROUTES: dict[str, str] = {
     "progress": "/detection-search/progress",
 }
 
-#: The multipart field name the published Protect upload uses (protect-7.4.114
+#: The multipart field name the published Protect upload uses (protect-7.4.119
 #: ``POST /v1/files/{fileType}``); the private routes' field name is not in the inventory.
 DEFAULT_FORM_FIELD = "file"
 

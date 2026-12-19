@@ -185,7 +185,7 @@ Requested record totals and default drains honour an explicitly configured
 With the setting unset there is no page cap. When its cap is reached before the
 requested count or the end, the response includes:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/client.py@sha256:6cd322524a80504a77e8fc464dcd380fb46958618414c0e39f7ed355d61a0794 citation=file:src/unifi_fabric/client.py@sha256:6cd322524a80504a77e8fc464dcd380fb46958618414c0e39f7ed355d61a0794 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/client.py@sha256:d3409b01f3b57ec8d1602b1a3bf6c1b79e195b0e775f7c11826cfda2bb1df1ce citation=file:src/unifi_fabric/client.py@sha256:d3409b01f3b57ec8d1602b1a3bf6c1b79e195b0e775f7c11826cfda2bb1df1ce -->
 ```json
 {
   "incomplete": true,
@@ -249,7 +249,7 @@ expression. Filtering is applied server-side in both full-drain and single-page 
 so a narrowed query returns a smaller `totalCount`/result set without draining the
 unfiltered collection first. When `filter` is omitted the parameter is not sent at all.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/client.py@sha256:6cd322524a80504a77e8fc464dcd380fb46958618414c0e39f7ed355d61a0794 citation=file:src/unifi_fabric/client.py@sha256:6cd322524a80504a77e8fc464dcd380fb46958618414c0e39f7ed355d61a0794 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/client.py@sha256:d3409b01f3b57ec8d1602b1a3bf6c1b79e195b0e775f7c11826cfda2bb1df1ce citation=file:src/unifi_fabric/client.py@sha256:d3409b01f3b57ec8d1602b1a3bf6c1b79e195b0e775f7c11826cfda2bb1df1ce -->
 ```text
 list_networks(host="HQ", site="Default", filter="vlanId.eq(100)")
 list_clients(host="HQ", site="Default", filter="macAddress.eq('AA:BB:CC:DD:EE:FF')")

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import codecs
+import gzip
 import inspect
+import io
 import json
 import logging
 import math
@@ -13,6 +15,7 @@ import os
 import random
 import re
 import time
+import zlib
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
@@ -275,6 +278,41 @@ def _with_content(resp: httpx.Response, content: bytes) -> httpx.Response:
             extensions=resp.extensions,
         )
     )
+
+
+#: Most bytes a gzip body sent without ``Content-Encoding`` may inflate to.
+MAX_UNDECLARED_GZIP_BYTES: int = 32 * 1024 * 1024
+
+
+class _UndeclaredGzipTooLarge(Exception):
+    """An undeclared gzip body inflates past :data:`MAX_UNDECLARED_GZIP_BYTES`."""
+
+
+def _inflate_undeclared_gzip(resp: httpx.Response) -> httpx.Response:
+    """``resp`` with a textual body inflated when it is gzip with no ``Content-Encoding``.
+
+    The Site Manager connector can drop that header. Anything that is not a complete,
+    valid gzip stream is returned unchanged, never partly inflated.
+    """
+    if "content-encoding" in resp.headers or not resp.content.startswith(b"\x1f\x8b"):
+        return resp
+    media = resp.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if not (
+        media.startswith("text/")
+        or media.endswith("+json")
+        or media in ("application/json", "application/x-ndjson", "application/csv")
+    ):
+        return resp
+    inflated = bytearray()
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(resp.content)) as stream:
+            while chunk := stream.read(64 * 1024):
+                inflated += chunk
+                if len(inflated) > MAX_UNDECLARED_GZIP_BYTES:
+                    raise _UndeclaredGzipTooLarge
+    except (OSError, EOFError, zlib.error):
+        return resp
+    return _with_content(resp, bytes(inflated))
 
 
 def _scrub_content_type(value: bytes, secrets: tuple[str, ...]) -> bytes:
@@ -1307,6 +1345,12 @@ def upstream_error_value(value: Any, client: Any = None) -> Any:
     return upstream_error_text(value, client)
 
 
+def _declares_json(resp: httpx.Response) -> bool:
+    """True when the response Content-Type declares JSON (``application/json``, ``+json``)."""
+    media = resp.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    return media == "application/json" or media.endswith("+json")
+
+
 def decode_body(resp: httpx.Response) -> Any:
     """Decode an upstream response body with the server's single pass-through rule.
 
@@ -1977,8 +2021,12 @@ class UniFiClient:
         path: str,
         *,
         failed: bool = False,
+        raw_binary: bool = False,
     ) -> httpx.Response:
         """Scrub registered error credentials before formatting; opt-in mask successes.
+
+        ``raw_binary``: a binary caller's non-JSON 2xx body is never parsed or re-encoded as
+        text; on a ``response_body`` route the whole body is masked as bytes.
 
         ``failed``: a 2xx the caller classified as an upstream error (and raises). It is
         scrubbed like any error, never replaced by the success mask, so the error keeps
@@ -2000,7 +2048,9 @@ class UniFiClient:
         if not self._settings.redact_secrets or (method == "GET" and _UNMASKED_READ.get()):
             return resp
         codec = declared_text_codec(resp.headers.get("content-type")) or "utf-8"
-        if masks_whole_body(method, path) and not _is_utf8_text(resp.content):
+        if masks_whole_body(method, path) and (
+            (raw_binary and not _declares_json(resp)) or not _is_utf8_text(resp.content)
+        ):
             # The whole body is the credential (e.g. openvpn-client-config). httpx's json()
             # auto-detects UTF-16/32 from raw bytes, so a body that is not UTF-8 text could
             # parse as JSON and be masked only at its listed keys, then leave as base64.
@@ -2100,6 +2150,7 @@ class UniFiClient:
         send_json_null: bool = False,
         accept: str | None = None,
         before_send: Callable[[], Awaitable[None]] | None = None,
+        raw_binary: bool = False,
     ) -> httpx.Response:
         """Bind request credentials for error and log scrubbing across the whole call.
 
@@ -2125,6 +2176,7 @@ class UniFiClient:
                 send_json_null=send_json_null,
                 accept=accept,
                 before_send=before_send,
+                raw_binary=raw_binary,
             )
 
     async def _request(
@@ -2143,6 +2195,7 @@ class UniFiClient:
         send_json_null: bool = False,
         accept: str | None = None,
         before_send: Callable[[], Awaitable[None]] | None = None,
+        raw_binary: bool = False,
     ) -> httpx.Response:
         """Make an HTTP request; a read via GET retries HTTP 429 with backoff + jitter.
 
@@ -2820,6 +2873,24 @@ class UniFiClient:
         async def dispatch() -> httpx.Response:
             while True:
                 resp = await send_recorded_attempt()
+                # Before anything reads the body, so binding, classification and
+                # scrubbing see text. A binary caller keeps a success body's exact bytes.
+                if not (raw_binary and resp.is_success):
+                    try:
+                        resp = _inflate_undeclared_gzip(resp)
+                    except _UndeclaredGzipTooLarge:
+                        if is_write:
+                            self._audit_write(method, path, "error", resp.status_code, body=json)
+                        raise UniFiConnectionError(
+                            self._scrub(
+                                f"Undeclared gzip response from {verb} {path} inflates past "
+                                f"{MAX_UNDECLARED_GZIP_BYTES} bytes"
+                                + (unknown_outcome_hint(path) if is_write else ""),
+                                key,
+                            ),
+                            request_sent=True,
+                            status=resp.status_code,
+                        ) from None
                 # A registered secret route's response secrets (a share link in a body or a
                 # redirect Location) are bound into the call scope before any error, log or
                 # relay result is built, from the response as received.
@@ -2853,16 +2924,18 @@ class UniFiClient:
             # non-UTF-8 charset) must not turn an upstream error inside a 2xx into a
             # success. A Classic route reports its outcome in meta.rc: HTTP 2xx with any rc
             # but "ok" is an upstream error (the one rule: :func:`classic_rc_error`).
+            # A binary caller's non-JSON 2xx is file bytes: never decoded or classified.
+            binary_success = raw_binary and resp.is_success and not _declares_json(resp)
             classic_error = (
                 classic_rc_error(path, resp.status_code, decode_body(resp))
-                if is_classic_route(path) and resp.is_success
+                if is_classic_route(path) and resp.is_success and not binary_success
                 else None
             )
             # A Network v2 route reports a refusal as a bare ``{"error": {...}}`` body
             # with HTTP 2xx: also an upstream error (:func:`v2_error_envelope`).
             v2_error = (
                 v2_error_envelope(path, resp.status_code, decode_body(resp))
-                if is_v2_route(path) and resp.is_success
+                if is_v2_route(path) and resp.is_success and not binary_success
                 else None
             )
             upstream_error = (
@@ -2878,7 +2951,12 @@ class UniFiClient:
             # the success mask and carries the classification beside it.
             retry_response = resp
             resp = self._route_response(
-                resp, key, verb, path, failed=upstream_error is not None and raise_on_error
+                resp,
+                key,
+                verb,
+                path,
+                failed=upstream_error is not None and raise_on_error,
+                raw_binary=raw_binary,
             )
             if retry_response.status_code != 429:
                 if is_write:
@@ -3271,7 +3349,7 @@ class UniFiClient:
 
         The complete body is returned; no size limit is applied.
         """
-        resp = await self.request("GET", path, key=key, params=params)
+        resp = await self.request("GET", path, key=key, params=params, raw_binary=True)
         return resp.content, resp.headers.get("content-type")
 
     async def post(

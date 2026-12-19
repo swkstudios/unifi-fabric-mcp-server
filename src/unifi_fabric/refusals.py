@@ -260,7 +260,18 @@ REFUSALS: tuple[Refusal, ...] = (
         "Resolve a Protect asset id against the upstream collection "
         "before selecting its native spelling",
         r"^Unknown Protect .*valid choices:",
-        ("families/protect/protect_users_assets.py:_find",),
+        (
+            "families/protect/protect_users_assets.py:_find",
+            "families/protect/_protect_device_types.py:require_listed_policy",
+        ),
+        upstream_reason="missing-target",
+    ),
+    Refusal(
+        "protect-zone-lookup",
+        UPSTREAM_JUDGED,
+        "The zone or line to rename is matched against the camera's own array, id then name",
+        r"^(Unknown|Ambiguous) camera zone .*valid choices:",
+        ("families/protect/protect_private.py:_match_zone",),
         upstream_reason="missing-target",
     ),
     Refusal(
@@ -824,7 +835,7 @@ REFUSALS: tuple[Refusal, ...] = (
     Refusal(
         "protect-request-fields",
         SPEC,
-        "protect-7.4.114: posTransactionRequest required [type, externalId, amount], type "
+        "protect-7.4.119: posTransactionRequest required [type, externalId, amount], type "
         "enum [sale, refund], externalId minLength 1, amount minimum 0; createArmProfile "
         "name minLength 1; RTSPS qualities minItems 1 (create body, delete query); "
         "{outputId} type integer; POST /v1/files/{fileType} accepted media types "
@@ -918,6 +929,7 @@ REFUSALS: tuple[Refusal, ...] = (
             "argument_errors.py:ArgumentErrorMiddleware.on_call_tool",
             "families/devices/schemas.py:RadioChanges._no_null_fields",
             "families/devices/schemas.py:PortOverrideChange._fields_present",
+            "families/devices/schemas.py:DeviceNetworkConfig._addresses",
             "families/protect/protect_automation_backup.py:_text",
         ),
     ),
@@ -1060,6 +1072,31 @@ REFUSALS: tuple[Refusal, ...] = (
         ("shared_shapes/_history_common.py:require_epoch_seconds",),
     ),
     Refusal(
+        "client-fixed-ap-arguments",
+        SELECTOR_SYNTAX,
+        "set_client_fixed_ap: ap_mac is the server's own MAC selector, required with "
+        "enabled=true and meaningless with enabled=false",
+        r"^set_client_fixed_ap: ",
+        ("families/clients/client_records.py:_set_client_fixed_ap",),
+        frozenset({"set_client_fixed_ap"}),
+    ),
+    Refusal(
+        "outdoor-mode-blank",
+        RULED_KEEP,
+        "outdoor_mode_override has no published enum, so only a blank value is refused",
+        r"^outdoor_mode_override is blank",
+        ("families/devices/device_radios.py:_set_ap_outdoor_mode",),
+        frozenset({"set_ap_outdoor_mode"}),
+    ),
+    Refusal(
+        "teleport-subnet-cidr",
+        RULED_KEEP,
+        "a Teleport subnet is checked as an IPv4 CIDR before any request",
+        r"^subnet_cidr must be an IPv4 CIDR",
+        ("families/vpn/network_vpn_dns.py:update_teleport_settings",),
+        frozenset({"update_teleport_settings"}),
+    ),
+    Refusal(
         "radio-channel-grammar",
         RULED_KEEP,
         "BRIEF-L15-master.md, L15-AP Behaviour 1: validate band/channel combinations "
@@ -1148,6 +1185,7 @@ REFUSALS: tuple[Refusal, ...] = (
             "read_only_tools.py:AreaOptOutMiddleware.on_call_tool",
             "read_only.py:guard_area_write",
             "read_only.py:guard_tool_write",
+            "families/devices/device_radios.py:_guard_device_write",
             "relay_policy.py:_check_area_opt_out",
             "families/connector/connector.py:connector_get",
             "families/carrier/carrier_fabric.py:_require_writes",
@@ -1241,6 +1279,13 @@ REFUSALS: tuple[Refusal, ...] = (
             "families/network/network_device_operations.py:_empty",
         ),
     ),
+    Refusal(
+        "protect-zone-blank-name",
+        RULED_KEEP,
+        "a zone or line rename to a blank name is refused before any request",
+        r"^new_name must not be blank",
+        ("families/protect/protect_private.py:rename_camera_detection_zone",),
+    ),
     # ------------------------------------------------------------ upstream-judged
     Refusal(
         "classic-upstream-error",
@@ -1287,6 +1332,7 @@ REFUSALS: tuple[Refusal, ...] = (
             "registry.py:Registry._refuse_name_on_partial_sites",
             "registry.py:Registry.resolve_site_id",
             "registry.py:Registry.resolve_site_slug",
+            "registry.py:Registry._legacy_site",
             "registry.py:_assert_uuid",
             "matching.py:find_by_id",
             "families/network/network_mobile_wan.py:_device_macs",
@@ -1517,6 +1563,19 @@ REFUSALS: tuple[Refusal, ...] = (
         r"^(catalog|mode|action) must be one of |^capture_id is (required )?for action="
         r"|^options (must not override cmd|is for action='start' only)",
         ("families/network/network_security_diagnostics.py:_grammar",),
+    ),
+    Refusal(
+        "ips-suppression-argument",
+        SELECTOR_SYNTAX,
+        "the IPS suppression tools' own argument grammar: signature_id and gid are positive "
+        "integers, direction is one of both / src / dest, and ip_or_cidr is an IPv4, IPv6 or "
+        "CIDR network (the Classic setting/ips tracking item direction, mode and value); a "
+        "direction other than both is refused without ip_or_cidr (a global suppression has none)",
+        r"^(signature_id|gid) must be a positive integer; got "
+        r"|^direction must be one of \['both', 'src', 'dest'\]; got "
+        r"|^ip_or_cidr must be an IPv4 address, an IPv6 address or a CIDR network; got "
+        r"|^direction applies only with ip_or_cidr; got direction=",
+        ("families/network/network_security_diagnostics.py:_ips_refusal",),
     ),
     Refusal(
         "n11-argument-type",

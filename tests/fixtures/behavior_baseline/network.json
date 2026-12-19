@@ -1141,7 +1141,7 @@
   },
   {
    "name": "create_wifi_broadcast",
-   "description": "Create a WiFi broadcast SSID; broadcast is sent verbatim in camelCase. type is required; the parameter description lists the keys each ``type`` requires (STANDARD and IOT_OPTIMIZED differ). For an OPEN SSID supply an explicit network and use securityConfiguration: {type: \"OPEN\"}. The spec permits omitting network; the live controller requires it for OPEN broadcasts. Use network: {type: \"SPECIFIC\", networkId: UUID from list_networks} for non-default networks; a default reference gives HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed. Verified live: network: {type: \"NATIVE\"} uses the default network (create/update/delete, no residue). SSID limits apply even with enabled=false; HTTP 400 too-many-wifi-broadcasts includes a broadcastingDeviceFilter hint. Returns the upstream object. Under dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body). Details: docs/TOOL-USAGE.md#create_wifi_broadcast.\n\nRequired arguments: host, site, broadcast.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "description": "Create a WiFi broadcast SSID; broadcast is sent verbatim in camelCase. type is required; the parameter description lists the keys each ``type`` requires (STANDARD and IOT_OPTIMIZED differ). For an OPEN SSID supply an explicit network and use securityConfiguration: {type: \"OPEN\"}. The spec permits omitting network; the live controller requires it for OPEN broadcasts. Use network: {type: \"SPECIFIC\", networkId: UUID from list_networks} for non-default networks; a default reference gives HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed. Verified live: network: {type: \"NATIVE\"} uses the default network (create/update/delete, no residue). Network 11.2 adds key \"6\" to basicDataRateKbpsByFrequencyGHz for 6 GHz. SSID limits apply even with enabled=false; HTTP 400 too-many-wifi-broadcasts includes a broadcastingDeviceFilter hint. Returns the upstream object. Under dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body). Details: docs/TOOL-USAGE.md#create_wifi_broadcast.\n\nRequired arguments: host, site, broadcast.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -1469,7 +1469,7 @@
   },
   {
    "name": "update_wifi_broadcast",
-   "description": "Update an existing WiFi broadcast SSID.\n\nReturns the upstream response body verbatim: the updated WiFi broadcast object the API\nanswers with (under dry-run policy, the preview {status: \"dry_run\", dryRun: true, sent: false,\nmessage, preview: {method, path, params (query parameters), body}} instead).\n\nFor OPEN securityConfiguration retain an explicit network reference in the full replacement object.\nUse network: {type: \"SPECIFIC\", networkId: UUID from list_networks} for a non-default\nnetwork. Live HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed\nrefuses a SPECIFIC reference to the site's default network. Verified live:\nnetwork: {type: \"NATIVE\"} for that default network (create, update and delete; no residue).\n\nFull request shapes are in the parameter schema; detailed examples and workflows:\ndocs/TOOL-USAGE.md#update_wifi_broadcast.\n\nRequired arguments: host, site, broadcast_id, broadcast (see parameter descriptions for\nidentifiers).\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "description": "Update an existing WiFi broadcast SSID.\n\nReturns the upstream response body verbatim: the updated WiFi broadcast object the API\nanswers with (under dry-run policy, the preview {status: \"dry_run\", dryRun: true, sent: false,\nmessage, preview: {method, path, params (query parameters), body}} instead).\n\nFor OPEN securityConfiguration retain an explicit network reference in the full replacement object.\nNetwork 11.2 adds key \"6\" to basicDataRateKbpsByFrequencyGHz for 6 GHz.\nUse network: {type: \"SPECIFIC\", networkId: UUID from list_networks} for a non-default\nnetwork. Live HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed\nrefuses a SPECIFIC reference to the site's default network. Verified live:\nnetwork: {type: \"NATIVE\"} for that default network (create, update and delete; no residue).\n\nFull request shapes are in the parameter schema; detailed examples and workflows:\ndocs/TOOL-USAGE.md#update_wifi_broadcast.\n\nRequired arguments: host, site, broadcast_id, broadcast (see parameter descriptions for\nidentifiers).\n\nSet UNIFI_WRITE_POLICY=dry-run.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -3818,6 +3818,47 @@
    "title": "Export Traffic Flows",
    "_meta": {
     "unifi/apiSource": "network/private.v2/write",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
+   "name": "get_traffic_flow",
+   "description": "Read one v2 traffic flow's detail record.\n\nRequired arguments: host, site, flow_id. Returns the upstream object verbatim.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Required Network site name or UUID from list_local_sites, e.g. \"Default\"."
+     },
+     "flow_id": {
+      "type": "string",
+      "description": "Required flow id from query_traffic_flows,\ne.g. \"000000000000000000000101\"."
+     }
+    },
+    "required": [
+     "host",
+     "site",
+     "flow_id"
+    ]
+   },
+   "outputSchema": null,
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true
+   },
+   "title": "Get Traffic Flow",
+   "_meta": {
+    "unifi/apiSource": "network/private.v2/read",
     "fastmcp": {
      "tags": []
     }
@@ -11522,7 +11563,7 @@
   },
   {
    "name": "get_controller_stats",
-   "description": "Query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers an array of {siteId, deviceMac?, series: [...]}; it needs schema and exactly one of period or start (end optional), else the console may return 400. View series (GET /v2/api/stats/series) reads history over an explicit window: schema, bucket, start, end and filter (a missing one adds a hint to the console's error). View source answers the statistics backend (\"MODERN\" or \"LEGACY\"). start and end are converted from seconds to milliseconds; negative or millisecond-like values add _warnings (an array result becomes {result, _warnings}). Only passed arguments are sent. filter uses the service's own grammar: a one-term and(...) is rejected (400 InvalidStatQuery); a single term without and(...) or and(...) with two or three terms works (Network 11.0.81).\n\nRequired inputs: host.",
+   "description": "Query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers an array of {siteId, deviceMac?, series: [...]}; it needs schema and exactly one of period or start (end optional), else the console may return 400. View series (GET /v2/api/stats/series) reads history over an explicit window: schema, bucket, start, end and filter (a missing one adds a hint to the console's error). View source answers the statistics backend (\"MODERN\" or \"LEGACY\"). start and end are converted from seconds to milliseconds; negative or millisecond-like values add _warnings (an array result becomes {result, _warnings}). Only passed arguments are sent. filter uses the service's own grammar: a one-term and(...) is rejected (400 InvalidStatQuery); a single term without and(...) or and(...) with two or three terms works (Network 11.0.81). recent_series windows over 7 days use 8-hour UTC-aligned buckets.\n\nRequired inputs: host.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -13880,6 +13921,178 @@
    }
   },
   {
+   "name": "list_ips_suppressions",
+   "description": "List the IPS (intrusion prevention) signature suppressions of a site.\n\nRequired arguments: host, site. Reads Classic /rest/setting/ips. Returns the upstream\n{meta, data} envelope verbatim, plus the additive _suppressions summary: one item per\nsuppressed signature {signature_id, gid, type, tracking}. type \"all\" silences the signature\neverywhere; type \"track\" only for the listed tracking items {direction, mode, value}.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Required Network site name, id or slug from list_local_sites, e.g. \"default\"."
+     }
+    },
+    "required": [
+     "host",
+     "site"
+    ]
+   },
+   "outputSchema": null,
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true
+   },
+   "title": "List IPS Suppressions",
+   "_meta": {
+    "unifi/apiSource": "network/private.classic/read",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
+   "name": "create_ips_suppression",
+   "description": "Suppress one IPS signature, globally or for one IP or CIDR network.\n\nConsequence: the gateway stops raising (and, in IPS mode, blocking on) alerts of that\nsignature, so real traffic matching it is no longer reported. Required arguments: host,\nsite, signature_id. Without ip_or_cidr the suppression is global (type \"all\", replacing any\nscoped entry of the signature); with it, the suppression is scoped to that address or\nnetwork (type \"track\") and is merged into the signature's existing entry. Reads\n/rest/setting/ips, changes only that one entry and PUTs only {suppression}; existing\nalerts, whitelist and other IPS settings are preserved. An already present suppression\nsends nothing and answers with the read body plus _note. Returns the PUT response plus _verified from a read-after (false when the\ncontroller silently dropped the value, with _verificationNote saying why). With dry-run policy, returns the dry-run preview {status: \"dry_run\", dryRun, sent: false,\nmessage, preview: {method, path, params, body}} and sends nothing.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Required Network site name, id or slug from list_local_sites, e.g. \"default\"."
+     },
+     "signature_id": {
+      "type": "integer",
+      "description": "Required positive Suricata signature id, e.g. 2210054."
+     },
+     "gid": {
+      "default": 1,
+      "type": "integer",
+      "description": "Optional positive signature generator id, default 1."
+     },
+     "ip_or_cidr": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Optional IPv4, IPv6 or CIDR network to scope the suppression to, e.g. \"192.0.2.10\" or \"192.0.2.0/24\". Omit for a global suppression."
+     },
+     "direction": {
+      "default": "both",
+      "enum": [
+       "both",
+       "src",
+       "dest"
+      ],
+      "type": "string",
+      "description": "Optional match direction of the scoped suppression: \"both\" (default), \"src\" or \"dest\". Only valid together with ip_or_cidr; \"src\" or \"dest\" without ip_or_cidr is refused."
+     }
+    },
+    "required": [
+     "host",
+     "site",
+     "signature_id"
+    ]
+   },
+   "outputSchema": null,
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true
+   },
+   "title": "Create IPS Suppression",
+   "_meta": {
+    "unifi/apiSource": "network/private.classic/write",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
+   "name": "delete_ips_suppression",
+   "description": "Remove one IPS signature suppression.\n\nConsequence: the signature raises alerts again where it was suppressed. Required\narguments: host, site, signature_id. Without ip_or_cidr the global suppression (type \"all\")\nis removed; with it, only that tracking item is removed (and the signature's entry once its\nlast tracking item is gone). Sibling suppressions and the whitelist are kept. A suppression\nthat does not exist is refused with no write sent. Returns the delete result with\n_verified from a read-after (_verificationNote says why when false). With dry-run policy, returns {status: \"dry_run\", deleted: false,\nmessage, response} and sends nothing. response is the preview: it names the params and body\nthe write would send.\n\nReturns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Required Network site name, id or slug from list_local_sites, e.g. \"default\"."
+     },
+     "signature_id": {
+      "type": "integer",
+      "description": "Required positive Suricata signature id, e.g. 2210054."
+     },
+     "gid": {
+      "default": 1,
+      "type": "integer",
+      "description": "Optional positive signature generator id, default 1."
+     },
+     "ip_or_cidr": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Optional IPv4, IPv6 or CIDR network of the scoped suppression to remove. Omit to remove the global suppression."
+     },
+     "direction": {
+      "default": "both",
+      "enum": [
+       "both",
+       "src",
+       "dest"
+      ],
+      "type": "string",
+      "description": "Optional direction of the scoped suppression to remove: \"both\" (default), \"src\" or \"dest\". Only valid together with ip_or_cidr; \"src\" or \"dest\" without ip_or_cidr is refused."
+     }
+    },
+    "required": [
+     "host",
+     "site",
+     "signature_id"
+    ]
+   },
+   "outputSchema": null,
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true
+   },
+   "title": "Delete IPS Suppression",
+   "_meta": {
+    "unifi/apiSource": "network/private.classic/write",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
    "name": "get_system_log_settings",
    "description": "Read the system-log (syslog / activity log) setting.\n\nRequired arguments: host, site. Returns the upstream body verbatim (a JSON array arrives as\n{result: [...]}).",
    "inputSchema": {
@@ -14080,7 +14293,7 @@
        }
       ],
       "default": null,
-      "description": "Capture id for stop, from the start result, e.g. \"capture-0001\"."
+      "description": "Capture id for stop: the adopted gateway's MAC address (lowercase,\ncolon-separated), e.g. \"02:00:5e:00:53:01\"."
      },
      "options": {
       "anyOf": [
@@ -14134,7 +14347,7 @@
      },
      "capture_id": {
       "type": "string",
-      "description": "Required capture id from control_packet_capture, e.g. \"capture-0001\"."
+      "description": "Required capture id: the adopted gateway's MAC address (lowercase,\ncolon-separated), e.g. \"02:00:5e:00:53:01\"."
      }
     },
     "required": [
@@ -14151,6 +14364,47 @@
     "openWorldHint": true
    },
    "title": "Get Packet Capture Status",
+   "_meta": {
+    "unifi/apiSource": "network/private.v2/read",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
+   "name": "download_packet_capture",
+   "description": "Download a gateway's packet capture file.\n\nRequired arguments: host, site, capture_id. Returns {contentType, sizeBytes, bodyBase64}:\nthe file's exact bytes (.pcap or .pcap.gz, never decompressed), base64-encoded. No size cap\nis applied here; the connector's 10 MB wire limit is the only bound. Upstream errors such as\napi.err.NoPcapFileExist and api.err.UnknownDevice are raised with their full bodies.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Required Network site name, id or slug from list_local_sites, e.g. \"default\"."
+     },
+     "capture_id": {
+      "type": "string",
+      "description": "Required capture id: the adopted gateway's MAC address (lowercase,\ncolon-separated), e.g. \"02:00:5e:00:53:01\"."
+     }
+    },
+    "required": [
+     "host",
+     "site",
+     "capture_id"
+    ]
+   },
+   "outputSchema": null,
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true
+   },
+   "title": "Download Packet Capture",
    "_meta": {
     "unifi/apiSource": "network/private.v2/read",
     "fastmcp": {
@@ -16861,6 +17115,42 @@
    }
   },
   {
+   "name": "list_remote_user_vpn_sessions",
+   "description": "List connected remote-access VPN user sessions.\n\nReads Classic stat/remoteuservpn. Returns {meta, data} verbatim; an empty data list means\nno session is connected.\n\nRequired arguments: host, site.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (for example \"Home UDM\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Network site name or id from list_local_sites; for example \"Default\"."
+     }
+    },
+    "required": [
+     "host",
+     "site"
+    ]
+   },
+   "outputSchema": null,
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true
+   },
+   "title": "List Remote User VPN Sessions",
+   "_meta": {
+    "unifi/apiSource": "network/private.classic/read",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
    "name": "locate_switch_port",
    "description": "Blink (or stop blinking) the LEDs of switch ports so they can be found.\n\nSends Classic POST cmd/devmgr/port-locate {cmd: set-port-locate (enabled true) or\nunset-port-locate, mac, port_idx_list: [port_idx], unit_id}. Returns {meta, data} verbatim;\nsuccess requires meta.rc \"ok\". With dry-run policy, returns the dry-run preview {status:\n\"dry_run\", dryRun, sent: false, message, preview: {method, path, params, body}} and sends\nnothing.\nConsequence: only the port LEDs change; traffic is unaffected.\n\nRequired arguments: host, site, device, port_idx, enabled (see each parameter's\ndescription).\n\nSet UNIFI_WRITE_POLICY=dry-run.",
    "inputSchema": {
@@ -18063,7 +18353,7 @@
   },
   {
    "name": "get_setting",
-   "description": "Read a Classic controller setting group. Returns: upstream {meta, data} verbatim; edit data[0] and pass it as `payload` to update_setting. Inspect it first: unrecognized fields or enum values are silently dropped on update. Common groups and enums include mdns(mode, enabled_for), ntp(setting_preference), doh(state), ips(ips_mode), global_nat(mode), ssl_inspection(state), dashboard(layout_preference), locale(timezone), country(code), guest_access(auth) and super_mgmt(data_retention_setting_preference). x_ fields may contain credentials and pass through unless UNIFI_REDACT_SECRETS is enabled.\n\nRequired arguments: host, site, setting_key (see each parameter's description).",
+   "description": "Read a Classic controller setting group. Returns: upstream {meta, data} verbatim; edit data[0] and pass it as `payload` to update_setting. Inspect it first: unrecognized fields or enum values are silently dropped on update. Common groups and enums include mdns(mode, enabled_for), ntp(setting_preference), doh(state), ips(ips_mode), global_nat(mode), ssl_inspection(state), dashboard(layout_preference), locale(timezone), country(code), guest_access(auth) and super_mgmt(data_retention_setting_preference). x_ fields may contain credentials and pass through unless UNIFI_REDACT_SECRETS is enabled.\n\nNetwork 11 moved mDNS network selection from mdns to update_global_network_config (mdns_enabled_for, mdns_enabled_for_network_ids). While ips advanced_filtering_preference is \"disabled\", update_setting silently ignores ips_mode, enabled_categories and enabled_networks; also send advanced_filtering_preference \"manual\".\n\nRequired arguments: host, site, setting_key (see each parameter's description).",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -18104,7 +18394,7 @@
   },
   {
    "name": "update_setting",
-   "description": "Update a Classic controller setting group. Read get_setting first for valid fields and enum values; the controller silently drops unrecognized leaves. payload may be a partial nested object. Returns the PUT {meta, data} envelope plus type-strict _verified; rejected leaves appear as dotted paths in _unverifiedFields/_verificationNote, and read-back failure gives _readAfterError. If values already match, no PUT occurs and _note says no change needed. Dry-run previews without writing.\n\nSet UNIFI_WRITE_POLICY=dry-run.\n\nUnder dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body).\n\nRequired arguments: host, site, setting_key, payload.",
+   "description": "Update a Classic controller setting group. Read get_setting first for valid fields and enum values; the controller silently drops unrecognized leaves. payload may be a partial nested object. Network 11: set mDNS network selection with update_global_network_config (mdns_enabled_for, mdns_enabled_for_network_ids), not mdns. For ips, while advanced_filtering_preference is \"disabled\", ips_mode, enabled_categories and enabled_networks are silently ignored; also send advanced_filtering_preference \"manual\". Returns the PUT {meta, data} envelope plus type-strict _verified; rejected leaves appear as dotted paths in _unverifiedFields/_verificationNote, and read-back failure gives _readAfterError. If values already match, no PUT occurs and _note says no change needed. Dry-run previews without writing.\n\nSet UNIFI_WRITE_POLICY=dry-run.\n\nUnder dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body).\n\nRequired arguments: host, site, setting_key, payload.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -20413,13 +20703,13 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"create_wifi_broadcast\",\"title\":\"Create WiFi Broadcast\",\"description\":\"Create a WiFi broadcast SSID; broadcast is sent verbatim in camelCase. type is required; the parameter description lists the keys each ``type`` requires (STANDARD and IOT_OPTIMIZED differ). For an OPEN SSID supply an explicit network and use securityConfiguration: {type: \\\"OPEN\\\"}. The spec permits omitting network; the live controller requires it for OPEN broadcasts. Use network: {type: \\\"SPECIFIC\\\", networkId: UUID from list_networks} for non-default networks; a default reference gives HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed. Verified live: network: {type: \\\"NATIVE\\\"} uses the default network (create/update/delete, no residue). SSID limits apply even with enabled=false; HTTP 400 too-many-wifi-broadcasts includes a broadcastingDeviceFilter hint. Returns the upstream object. Under dry-run policy no write is sent; the dry-run preview carries status:\\\"dry_run\\\", dryRun, sent, message and preview (method, path, params, body). Details: docs/TOOL-USAGE.md#create_wifi_broadcast.\\n\\nRequired arguments: host, site, broadcast.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID; resolved server-side. Get it from list_local_sites (name or\\nid). Names like \\\"Default\\\" work.\"},\"broadcast\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Full object to create; spec Wifi broadcast create or update. 'type' selects\\nvariant: IOT_OPTIMIZED|STANDARD.\\nAdvisory spec fields; any JSON passes. Required: channel2gLockedTo6, clientIsolationEnabled, dtimPeriod2gLockedTo3, enabled, hideName, multicastToUnicastConversionEnabled, name, securityConfiguration, type, uapsdEnabled. Variants by type: IOT_OPTIMIZED; STANDARD (requires advertiseDeviceName, arpProxyEnabled, broadcastingFrequenciesGHz, bssTransitionEnabled; optional bandSteeringEnabled, dnsAssistanceConfiguration, dtimPeriodByFrequencyGHzOverride, handoffSuggestionsConfiguration, hotspotConfiguration, mloEnabled).\\nFor OPEN securityConfiguration, supply an explicit network reference. Use network: {type: \\\"SPECIFIC\\\", networkId: UUID from list_networks} for a non-default network. Verified live: network: {type: \\\"NATIVE\\\"} for the site's default network (create, update and delete; no residue). Live HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed refuses a SPECIFIC reference to that default network. The live controller requires a reference although the spec marks network optional.\",\"properties\":{\"advertiseDeviceName\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Indicates whether the device name is advertised in beacon frames.\"},\"arpProxyEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether the access point answers ARP for clients.\"},\"bandSteeringEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether capable clients are steered to 5 GHz.\"},\"basicDataRateKbpsByFrequencyGHz\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {2.4:'1000'|'2000'|'5500'|'6000'|'9000'|'11000'|'12000'|'24000',5:'6000'|'9000'|'12000'|'24000'}\"},\"blackoutScheduleConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {days:({day:'SUN'|'MON'|'TUE'|'WED'|'THU'|'FRI'|'SAT'}&({type:'TIME_RANGE',timeRanges:{endTime:string,startTime:string}[]}|{type:'ALL_DAY'}))[]}\"},\"broadcastingDeviceFilter\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Defines the custom scope of devices that will broadcast this WiFi network. Shape: {type:'DEVICES',deviceIds:string(uuid)[]}|{type:'DEVICE_TAGS',deviceTagIds:string(uuid)[]}\"},\"broadcastingFrequenciesGHz\":{\"anyOf\":[{\"type\":\"array\"},{}],\"description\":\"Shape: (2.4|5|6)[]\"},\"bssTransitionEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether 802.11v BSS transition is enabled.\"},\"channel2gLockedTo6\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Locks 2.4GHz radio channel to 6 on all broadcasting devices\"},\"clientFilteringPolicy\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Client connection filtering policy. Shape: {action:'ALLOW'|'BLOCK',macAddressFilter:string[]}\"},\"clientIsolationEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether clients are isolated from each other.\"},\"dnsAssistanceConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {mode:'MANUAL',servers:string[]}|{mode:'AUTO'}\"},\"dtimPeriod2gLockedTo3\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Locks DTIM period to 3 for 2.4GHz radio\"},\"dtimPeriodByFrequencyGHzOverride\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {2.4:integer,5:integer,6:integer}\"},\"enabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether the broadcast is enabled.\"},\"handoffSuggestionsConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Suggests low-signal clients to roam to a better access point. Shape: {band5GHzRssiThreshold?:integer,band6GHzRssiThreshold?:integer}\"},\"hideName\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether the SSID is hidden.\"},\"hotspotConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {type:'CAPTIVE_PORTAL'|'PASSPOINT'}\"},\"mdnsProxyConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {mode:'CUSTOM',policies:({deviceFilter?:{type:'DEVICES',deviceIds:string(uuid)[]}|{type:'DEVICE_TAGS',deviceTagIds:string(uuid)[]}}&({action:'ALLOW',bridgingNetworkIds?:string(uuid)[],serviceFilter?:({type:'CUSTOM',name:string,typeDomain:string}|{type:'PREDEFINED',name:'AMAZON_DEVICES'|'ANDROID_TV_REMOTE'|'APPLE_AIR_DROP'|'APPLE_AIR_PLAY'|'APPLE_FILE_SHARING'|'APPLE_ICHAT'|'APPLE_ITUNES'|'AQARA'|'BOSE'|'DNS_SERVICE_DISCOVERY'|'FTP_SERVERS'|'GOOGLE_CHROMECAST'|'HOMEKIT'|'MATTER_NETWORK'|'PHILIPS_HUE'|'PRINTERS'|'ROKU'|'SCANNERS'|'SHELLY'|'SONOS'|'SPOTIFY_CONNECT'|'SSH_SERVERS'|'TIME_CAPSULE'|'WEB_SERVERS'|'WINDOWS_FILE_SHARING_SAMBA'})[]}|{action:'BLOCK'}))[]}|{mode:'AUTO'}\"},\"mloEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether WiFi 7 Multi-Link Operation is enabled.\"},\"multicastFilteringPolicy\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {action:'ALLOW',sourceMacAddressFilter:string[]}|{action:'BLOCK'}\"},\"multicastToUnicastConversionEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether multicast is converted to unicast.\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"Network name (SSID).\"},\"network\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {type:'SPECIFIC',networkId:string(uuid)}|{type:'NATIVE'}\"},\"securityConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {radiusConfiguration?:any}&({type:'OPEN',encryption?:'ENHANCED_OPEN'|'ENHANCED_OPEN_WITH_TRANSITION',radiusConfiguration?:T2}|{type:'WPA2_ENTERPRISE',coaEnabled:boolean,fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,pmfMode?:T6,radiusConfiguration:T3}|{type:'WPA2_PERSONAL',fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,passphrase?:string,pmfMode?:T6,presharedKeys?:({network:{type:'SPECIFIC',networkId:string(uuid)}|{type:'NATIVE'},passphrase:string})[],radiusConfiguration?:T2}|{type:'WPA2_WPA3_ENTERPRISE',coaEnabled:boolean,fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,pmfMode:T6,radiusConfiguration:T3,wpa3FastRoamingEnabled:boolean}|{type:'WPA2_WPA3_PERSONAL',fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,passphrase:string,pmfMode:T6,radiusConfiguration?:T2,saeConfiguration:T5,wpa3FastRoamingEnabled:boolean}|{type:'WPA3_ENTERPRISE',coaEnabled:boolean,fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,radiusConfiguration:T3,securityMode:'DEFAULT'|'HIGH_SECURITY_192_BIT'}|{type:'WPA3_PERSONAL',fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,passphrase:string,radiusConfiguration?:T2,saeConfiguration:T5}) where T1={macAddressFormat:'UPPERCASE_NOT_SEPARATED'|'UPPERCASE_DASH_SEPARATED'|'UPPERCASE_COLON_SEPARATED'|'LOWERCASE_NOT_SEPARATED'|'LOWERCASE_COLON_SEPARATED'|'LOWERCASE_DASH_SEPARATED'};T2={macAuthenticationConfiguration:T1,nasId:T4|T7,profileId:string(uuid)};T3={macAuthenticationConfiguration?:T1,nasId:T4|T7,profileId:string(uuid)};T4={type:'DERIVED',source:'DEVICE_MAC_ADDRESS'|'DEVICE_NAME'|'SITE_NAME'|'BSSID'};T5={anticloggingThresholdSeconds:integer,syncTimeSeconds:integer};T6='REQUIRED'|'OPTIONAL';T7={type:'USER_DEFINED',value:string}\"},\"type\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"Variant tag; one of: 'IOT_OPTIMIZED', 'STANDARD'.\"},\"uapsdEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Indicates whether Unscheduled Automatic Power Save Delivery (U-APSD) is enabled\"}}}},\"required\":[\"host\",\"site\",\"broadcast\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/official/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"create_wifi_broadcast\",\"title\":\"Create WiFi Broadcast\",\"description\":\"Create a WiFi broadcast SSID; broadcast is sent verbatim in camelCase. type is required; the parameter description lists the keys each ``type`` requires (STANDARD and IOT_OPTIMIZED differ). For an OPEN SSID supply an explicit network and use securityConfiguration: {type: \\\"OPEN\\\"}. The spec permits omitting network; the live controller requires it for OPEN broadcasts. Use network: {type: \\\"SPECIFIC\\\", networkId: UUID from list_networks} for non-default networks; a default reference gives HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed. Verified live: network: {type: \\\"NATIVE\\\"} uses the default network (create/update/delete, no residue). Network 11.2 adds key \\\"6\\\" to basicDataRateKbpsByFrequencyGHz for 6 GHz. SSID limits apply even with enabled=false; HTTP 400 too-many-wifi-broadcasts includes a broadcastingDeviceFilter hint. Returns the upstream object. Under dry-run policy no write is sent; the dry-run preview carries status:\\\"dry_run\\\", dryRun, sent, message and preview (method, path, params, body). Details: docs/TOOL-USAGE.md#create_wifi_broadcast.\\n\\nRequired arguments: host, site, broadcast.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID; resolved server-side. Get it from list_local_sites (name or\\nid). Names like \\\"Default\\\" work.\"},\"broadcast\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Full object to create; spec Wifi broadcast create or update. 'type' selects\\nvariant: IOT_OPTIMIZED|STANDARD.\\nAdvisory spec fields; any JSON passes. Required: channel2gLockedTo6, clientIsolationEnabled, dtimPeriod2gLockedTo3, enabled, hideName, multicastToUnicastConversionEnabled, name, securityConfiguration, type, uapsdEnabled. Variants by type: IOT_OPTIMIZED; STANDARD (requires advertiseDeviceName, arpProxyEnabled, broadcastingFrequenciesGHz, bssTransitionEnabled; optional bandSteeringEnabled, dnsAssistanceConfiguration, dtimPeriodByFrequencyGHzOverride, handoffSuggestionsConfiguration, hotspotConfiguration, mloEnabled).\\nFor OPEN securityConfiguration, supply an explicit network reference. Use network: {type: \\\"SPECIFIC\\\", networkId: UUID from list_networks} for a non-default network. Verified live: network: {type: \\\"NATIVE\\\"} for the site's default network (create, update and delete; no residue). Live HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed refuses a SPECIFIC reference to that default network. The live controller requires a reference although the spec marks network optional.\",\"properties\":{\"advertiseDeviceName\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Indicates whether the device name is advertised in beacon frames.\"},\"arpProxyEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether the access point answers ARP for clients.\"},\"bandSteeringEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether capable clients are steered to 5 GHz.\"},\"basicDataRateKbpsByFrequencyGHz\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {2.4:'1000'|'2000'|'5500'|'6000'|'9000'|'11000'|'12000'|'24000',5:'6000'|'9000'|'12000'|'24000'}\"},\"blackoutScheduleConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {days:({day:'SUN'|'MON'|'TUE'|'WED'|'THU'|'FRI'|'SAT'}&({type:'TIME_RANGE',timeRanges:{endTime:string,startTime:string}[]}|{type:'ALL_DAY'}))[]}\"},\"broadcastingDeviceFilter\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Defines the custom scope of devices that will broadcast this WiFi network. Shape: {type:'DEVICES',deviceIds:string(uuid)[]}|{type:'DEVICE_TAGS',deviceTagIds:string(uuid)[]}\"},\"broadcastingFrequenciesGHz\":{\"anyOf\":[{\"type\":\"array\"},{}],\"description\":\"Shape: (2.4|5|6)[]\"},\"bssTransitionEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether 802.11v BSS transition is enabled.\"},\"channel2gLockedTo6\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Locks 2.4GHz radio channel to 6 on all broadcasting devices\"},\"clientFilteringPolicy\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Client connection filtering policy. Shape: {action:'ALLOW'|'BLOCK',macAddressFilter:string[]}\"},\"clientIsolationEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether clients are isolated from each other.\"},\"dnsAssistanceConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {mode:'MANUAL',servers:string[]}|{mode:'AUTO'}\"},\"dtimPeriod2gLockedTo3\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Locks DTIM period to 3 for 2.4GHz radio\"},\"dtimPeriodByFrequencyGHzOverride\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {2.4:integer,5:integer,6:integer}\"},\"enabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether the broadcast is enabled.\"},\"handoffSuggestionsConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Suggests low-signal clients to roam to a better access point. Shape: {band5GHzRssiThreshold?:integer,band6GHzRssiThreshold?:integer}\"},\"hideName\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether the SSID is hidden.\"},\"hotspotConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {type:'CAPTIVE_PORTAL'|'PASSPOINT'}\"},\"mdnsProxyConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {mode:'CUSTOM',policies:({deviceFilter?:{type:'DEVICES',deviceIds:string(uuid)[]}|{type:'DEVICE_TAGS',deviceTagIds:string(uuid)[]}}&({action:'ALLOW',bridgingNetworkIds?:string(uuid)[],serviceFilter?:({type:'CUSTOM',name:string,typeDomain:string}|{type:'PREDEFINED',name:'AMAZON_DEVICES'|'ANDROID_TV_REMOTE'|'APPLE_AIR_DROP'|'APPLE_AIR_PLAY'|'APPLE_FILE_SHARING'|'APPLE_ICHAT'|'APPLE_ITUNES'|'AQARA'|'BOSE'|'DNS_SERVICE_DISCOVERY'|'FTP_SERVERS'|'GOOGLE_CHROMECAST'|'HOMEKIT'|'MATTER_NETWORK'|'PHILIPS_HUE'|'PRINTERS'|'ROKU'|'SCANNERS'|'SHELLY'|'SONOS'|'SPOTIFY_CONNECT'|'SSH_SERVERS'|'TIME_CAPSULE'|'WEB_SERVERS'|'WINDOWS_FILE_SHARING_SAMBA'})[]}|{action:'BLOCK'}))[]}|{mode:'AUTO'}\"},\"mloEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether WiFi 7 Multi-Link Operation is enabled.\"},\"multicastFilteringPolicy\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {action:'ALLOW',sourceMacAddressFilter:string[]}|{action:'BLOCK'}\"},\"multicastToUnicastConversionEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether multicast is converted to unicast.\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"Network name (SSID).\"},\"network\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {type:'SPECIFIC',networkId:string(uuid)}|{type:'NATIVE'}\"},\"securityConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {radiusConfiguration?:any}&({type:'OPEN',encryption?:'ENHANCED_OPEN'|'ENHANCED_OPEN_WITH_TRANSITION',radiusConfiguration?:T2}|{type:'WPA2_ENTERPRISE',coaEnabled:boolean,fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,pmfMode?:T6,radiusConfiguration:T3}|{type:'WPA2_PERSONAL',fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,passphrase?:string,pmfMode?:T6,presharedKeys?:({network:{type:'SPECIFIC',networkId:string(uuid)}|{type:'NATIVE'},passphrase:string})[],radiusConfiguration?:T2}|{type:'WPA2_WPA3_ENTERPRISE',coaEnabled:boolean,fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,pmfMode:T6,radiusConfiguration:T3,wpa3FastRoamingEnabled:boolean}|{type:'WPA2_WPA3_PERSONAL',fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,passphrase:string,pmfMode:T6,radiusConfiguration?:T2,saeConfiguration:T5,wpa3FastRoamingEnabled:boolean}|{type:'WPA3_ENTERPRISE',coaEnabled:boolean,fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,radiusConfiguration:T3,securityMode:'DEFAULT'|'HIGH_SECURITY_192_BIT'}|{type:'WPA3_PERSONAL',fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,passphrase:string,radiusConfiguration?:T2,saeConfiguration:T5}) where T1={macAddressFormat:'UPPERCASE_NOT_SEPARATED'|'UPPERCASE_DASH_SEPARATED'|'UPPERCASE_COLON_SEPARATED'|'LOWERCASE_NOT_SEPARATED'|'LOWERCASE_COLON_SEPARATED'|'LOWERCASE_DASH_SEPARATED'};T2={macAuthenticationConfiguration:T1,nasId:T4|T7,profileId:string(uuid)};T3={macAuthenticationConfiguration?:T1,nasId:T4|T7,profileId:string(uuid)};T4={type:'DERIVED',source:'DEVICE_MAC_ADDRESS'|'DEVICE_NAME'|'SITE_NAME'|'BSSID'};T5={anticloggingThresholdSeconds:integer,syncTimeSeconds:integer};T6='REQUIRED'|'OPTIONAL';T7={type:'USER_DEFINED',value:string}\"},\"type\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"Variant tag; one of: 'IOT_OPTIMIZED', 'STANDARD'.\"},\"uapsdEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Indicates whether Unscheduled Automatic Power Save Delivery (U-APSD) is enabled\"}}}},\"required\":[\"host\",\"site\",\"broadcast\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/official/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
     "name": "create_wifi_broadcast",
     "title": "Create WiFi Broadcast",
-    "description": "Create a WiFi broadcast SSID; broadcast is sent verbatim in camelCase. type is required; the parameter description lists the keys each ``type`` requires (STANDARD and IOT_OPTIMIZED differ). For an OPEN SSID supply an explicit network and use securityConfiguration: {type: \"OPEN\"}. The spec permits omitting network; the live controller requires it for OPEN broadcasts. Use network: {type: \"SPECIFIC\", networkId: UUID from list_networks} for non-default networks; a default reference gives HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed. Verified live: network: {type: \"NATIVE\"} uses the default network (create/update/delete, no residue). SSID limits apply even with enabled=false; HTTP 400 too-many-wifi-broadcasts includes a broadcastingDeviceFilter hint. Returns the upstream object. Under dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body). Details: docs/TOOL-USAGE.md#create_wifi_broadcast.\n\nRequired arguments: host, site, broadcast.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+    "description": "Create a WiFi broadcast SSID; broadcast is sent verbatim in camelCase. type is required; the parameter description lists the keys each ``type`` requires (STANDARD and IOT_OPTIMIZED differ). For an OPEN SSID supply an explicit network and use securityConfiguration: {type: \"OPEN\"}. The spec permits omitting network; the live controller requires it for OPEN broadcasts. Use network: {type: \"SPECIFIC\", networkId: UUID from list_networks} for non-default networks; a default reference gives HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed. Verified live: network: {type: \"NATIVE\"} uses the default network (create/update/delete, no residue). Network 11.2 adds key \"6\" to basicDataRateKbpsByFrequencyGHz for 6 GHz. SSID limits apply even with enabled=false; HTTP 400 too-many-wifi-broadcasts includes a broadcastingDeviceFilter hint. Returns the upstream object. Under dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body). Details: docs/TOOL-USAGE.md#create_wifi_broadcast.\n\nRequired arguments: host, site, broadcast.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
     "inputSchema": {
      "additionalProperties": false,
      "properties": {
@@ -20757,13 +21047,13 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_wifi_broadcast\",\"title\":\"Update WiFi Broadcast\",\"description\":\"Update an existing WiFi broadcast SSID.\\n\\nReturns the upstream response body verbatim: the updated WiFi broadcast object the API\\nanswers with (under dry-run policy, the preview {status: \\\"dry_run\\\", dryRun: true, sent: false,\\nmessage, preview: {method, path, params (query parameters), body}} instead).\\n\\nFor OPEN securityConfiguration retain an explicit network reference in the full replacement object.\\nUse network: {type: \\\"SPECIFIC\\\", networkId: UUID from list_networks} for a non-default\\nnetwork. Live HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed\\nrefuses a SPECIFIC reference to the site's default network. Verified live:\\nnetwork: {type: \\\"NATIVE\\\"} for that default network (create, update and delete; no residue).\\n\\nFull request shapes are in the parameter schema; detailed examples and workflows:\\ndocs/TOOL-USAGE.md#update_wifi_broadcast.\\n\\nRequired arguments: host, site, broadcast_id, broadcast (see parameter descriptions for\\nidentifiers).\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID; resolved server-side. Get it from list_local_sites (name or\\nid). Names like \\\"Default\\\" work.\"},\"broadcast_id\":{\"type\":\"string\",\"description\":\"WiFi broadcast (SSID) UUID. Get it from list_wifi_broadcasts (data[].id).\\nNetwork-app UUID — not a Protect id.\"},\"broadcast\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"FULL replacement object (PUT; omitted fields reset); spec Wifi broadcast create\\nor update. 'type' selects variant: IOT_OPTIMIZED|STANDARD.\\nAdvisory spec fields; any JSON passes. Required: channel2gLockedTo6, clientIsolationEnabled, dtimPeriod2gLockedTo3, enabled, hideName, multicastToUnicastConversionEnabled, name, securityConfiguration, type, uapsdEnabled. Variants by type: IOT_OPTIMIZED; STANDARD (requires advertiseDeviceName, arpProxyEnabled, broadcastingFrequenciesGHz, bssTransitionEnabled; optional bandSteeringEnabled, dnsAssistanceConfiguration, dtimPeriodByFrequencyGHzOverride, handoffSuggestionsConfiguration, hotspotConfiguration, mloEnabled).\\nFor OPEN securityConfiguration, supply an explicit network reference. Use network: {type: \\\"SPECIFIC\\\", networkId: UUID from list_networks} for a non-default network. Verified live: network: {type: \\\"NATIVE\\\"} for the site's default network (create, update and delete; no residue). Live HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed refuses a SPECIFIC reference to that default network. The live controller requires a reference although the spec marks network optional.\",\"properties\":{\"advertiseDeviceName\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Indicates whether the device name is advertised in beacon frames.\"},\"arpProxyEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether the access point answers ARP for clients.\"},\"bandSteeringEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether capable clients are steered to 5 GHz.\"},\"basicDataRateKbpsByFrequencyGHz\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {2.4:'1000'|'2000'|'5500'|'6000'|'9000'|'11000'|'12000'|'24000',5:'6000'|'9000'|'12000'|'24000'}\"},\"blackoutScheduleConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {days:({day:'SUN'|'MON'|'TUE'|'WED'|'THU'|'FRI'|'SAT'}&({type:'TIME_RANGE',timeRanges:{endTime:string,startTime:string}[]}|{type:'ALL_DAY'}))[]}\"},\"broadcastingDeviceFilter\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Defines the custom scope of devices that will broadcast this WiFi network. Shape: {type:'DEVICES',deviceIds:string(uuid)[]}|{type:'DEVICE_TAGS',deviceTagIds:string(uuid)[]}\"},\"broadcastingFrequenciesGHz\":{\"anyOf\":[{\"type\":\"array\"},{}],\"description\":\"Shape: (2.4|5|6)[]\"},\"bssTransitionEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether 802.11v BSS transition is enabled.\"},\"channel2gLockedTo6\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Locks 2.4GHz radio channel to 6 on all broadcasting devices\"},\"clientFilteringPolicy\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Client connection filtering policy. Shape: {action:'ALLOW'|'BLOCK',macAddressFilter:string[]}\"},\"clientIsolationEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether clients are isolated from each other.\"},\"dnsAssistanceConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {mode:'MANUAL',servers:string[]}|{mode:'AUTO'}\"},\"dtimPeriod2gLockedTo3\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Locks DTIM period to 3 for 2.4GHz radio\"},\"dtimPeriodByFrequencyGHzOverride\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {2.4:integer,5:integer,6:integer}\"},\"enabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether the broadcast is enabled.\"},\"handoffSuggestionsConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Suggests low-signal clients to roam to a better access point. Shape: {band5GHzRssiThreshold?:integer,band6GHzRssiThreshold?:integer}\"},\"hideName\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether the SSID is hidden.\"},\"hotspotConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {type:'CAPTIVE_PORTAL'|'PASSPOINT'}\"},\"mdnsProxyConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {mode:'CUSTOM',policies:({deviceFilter?:{type:'DEVICES',deviceIds:string(uuid)[]}|{type:'DEVICE_TAGS',deviceTagIds:string(uuid)[]}}&({action:'ALLOW',bridgingNetworkIds?:string(uuid)[],serviceFilter?:({type:'CUSTOM',name:string,typeDomain:string}|{type:'PREDEFINED',name:'AMAZON_DEVICES'|'ANDROID_TV_REMOTE'|'APPLE_AIR_DROP'|'APPLE_AIR_PLAY'|'APPLE_FILE_SHARING'|'APPLE_ICHAT'|'APPLE_ITUNES'|'AQARA'|'BOSE'|'DNS_SERVICE_DISCOVERY'|'FTP_SERVERS'|'GOOGLE_CHROMECAST'|'HOMEKIT'|'MATTER_NETWORK'|'PHILIPS_HUE'|'PRINTERS'|'ROKU'|'SCANNERS'|'SHELLY'|'SONOS'|'SPOTIFY_CONNECT'|'SSH_SERVERS'|'TIME_CAPSULE'|'WEB_SERVERS'|'WINDOWS_FILE_SHARING_SAMBA'})[]}|{action:'BLOCK'}))[]}|{mode:'AUTO'}\"},\"mloEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether WiFi 7 Multi-Link Operation is enabled.\"},\"multicastFilteringPolicy\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {action:'ALLOW',sourceMacAddressFilter:string[]}|{action:'BLOCK'}\"},\"multicastToUnicastConversionEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether multicast is converted to unicast.\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"Network name (SSID).\"},\"network\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {type:'SPECIFIC',networkId:string(uuid)}|{type:'NATIVE'}\"},\"securityConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {radiusConfiguration?:any}&({type:'OPEN',encryption?:'ENHANCED_OPEN'|'ENHANCED_OPEN_WITH_TRANSITION',radiusConfiguration?:T2}|{type:'WPA2_ENTERPRISE',coaEnabled:boolean,fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,pmfMode?:T6,radiusConfiguration:T3}|{type:'WPA2_PERSONAL',fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,passphrase?:string,pmfMode?:T6,presharedKeys?:({network:{type:'SPECIFIC',networkId:string(uuid)}|{type:'NATIVE'},passphrase:string})[],radiusConfiguration?:T2}|{type:'WPA2_WPA3_ENTERPRISE',coaEnabled:boolean,fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,pmfMode:T6,radiusConfiguration:T3,wpa3FastRoamingEnabled:boolean}|{type:'WPA2_WPA3_PERSONAL',fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,passphrase:string,pmfMode:T6,radiusConfiguration?:T2,saeConfiguration:T5,wpa3FastRoamingEnabled:boolean}|{type:'WPA3_ENTERPRISE',coaEnabled:boolean,fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,radiusConfiguration:T3,securityMode:'DEFAULT'|'HIGH_SECURITY_192_BIT'}|{type:'WPA3_PERSONAL',fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,passphrase:string,radiusConfiguration?:T2,saeConfiguration:T5}) where T1={macAddressFormat:'UPPERCASE_NOT_SEPARATED'|'UPPERCASE_DASH_SEPARATED'|'UPPERCASE_COLON_SEPARATED'|'LOWERCASE_NOT_SEPARATED'|'LOWERCASE_COLON_SEPARATED'|'LOWERCASE_DASH_SEPARATED'};T2={macAuthenticationConfiguration:T1,nasId:T4|T7,profileId:string(uuid)};T3={macAuthenticationConfiguration?:T1,nasId:T4|T7,profileId:string(uuid)};T4={type:'DERIVED',source:'DEVICE_MAC_ADDRESS'|'DEVICE_NAME'|'SITE_NAME'|'BSSID'};T5={anticloggingThresholdSeconds:integer,syncTimeSeconds:integer};T6='REQUIRED'|'OPTIONAL';T7={type:'USER_DEFINED',value:string}\"},\"type\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"Variant tag; one of: 'IOT_OPTIMIZED', 'STANDARD'.\"},\"uapsdEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Indicates whether Unscheduled Automatic Power Save Delivery (U-APSD) is enabled\"}}}},\"required\":[\"host\",\"site\",\"broadcast_id\",\"broadcast\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/official/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_wifi_broadcast\",\"title\":\"Update WiFi Broadcast\",\"description\":\"Update an existing WiFi broadcast SSID.\\n\\nReturns the upstream response body verbatim: the updated WiFi broadcast object the API\\nanswers with (under dry-run policy, the preview {status: \\\"dry_run\\\", dryRun: true, sent: false,\\nmessage, preview: {method, path, params (query parameters), body}} instead).\\n\\nFor OPEN securityConfiguration retain an explicit network reference in the full replacement object.\\nNetwork 11.2 adds key \\\"6\\\" to basicDataRateKbpsByFrequencyGHz for 6 GHz.\\nUse network: {type: \\\"SPECIFIC\\\", networkId: UUID from list_networks} for a non-default\\nnetwork. Live HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed\\nrefuses a SPECIFIC reference to the site's default network. Verified live:\\nnetwork: {type: \\\"NATIVE\\\"} for that default network (create, update and delete; no residue).\\n\\nFull request shapes are in the parameter schema; detailed examples and workflows:\\ndocs/TOOL-USAGE.md#update_wifi_broadcast.\\n\\nRequired arguments: host, site, broadcast_id, broadcast (see parameter descriptions for\\nidentifiers).\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID; resolved server-side. Get it from list_local_sites (name or\\nid). Names like \\\"Default\\\" work.\"},\"broadcast_id\":{\"type\":\"string\",\"description\":\"WiFi broadcast (SSID) UUID. Get it from list_wifi_broadcasts (data[].id).\\nNetwork-app UUID — not a Protect id.\"},\"broadcast\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"FULL replacement object (PUT; omitted fields reset); spec Wifi broadcast create\\nor update. 'type' selects variant: IOT_OPTIMIZED|STANDARD.\\nAdvisory spec fields; any JSON passes. Required: channel2gLockedTo6, clientIsolationEnabled, dtimPeriod2gLockedTo3, enabled, hideName, multicastToUnicastConversionEnabled, name, securityConfiguration, type, uapsdEnabled. Variants by type: IOT_OPTIMIZED; STANDARD (requires advertiseDeviceName, arpProxyEnabled, broadcastingFrequenciesGHz, bssTransitionEnabled; optional bandSteeringEnabled, dnsAssistanceConfiguration, dtimPeriodByFrequencyGHzOverride, handoffSuggestionsConfiguration, hotspotConfiguration, mloEnabled).\\nFor OPEN securityConfiguration, supply an explicit network reference. Use network: {type: \\\"SPECIFIC\\\", networkId: UUID from list_networks} for a non-default network. Verified live: network: {type: \\\"NATIVE\\\"} for the site's default network (create, update and delete; no residue). Live HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed refuses a SPECIFIC reference to that default network. The live controller requires a reference although the spec marks network optional.\",\"properties\":{\"advertiseDeviceName\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Indicates whether the device name is advertised in beacon frames.\"},\"arpProxyEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether the access point answers ARP for clients.\"},\"bandSteeringEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether capable clients are steered to 5 GHz.\"},\"basicDataRateKbpsByFrequencyGHz\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {2.4:'1000'|'2000'|'5500'|'6000'|'9000'|'11000'|'12000'|'24000',5:'6000'|'9000'|'12000'|'24000'}\"},\"blackoutScheduleConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {days:({day:'SUN'|'MON'|'TUE'|'WED'|'THU'|'FRI'|'SAT'}&({type:'TIME_RANGE',timeRanges:{endTime:string,startTime:string}[]}|{type:'ALL_DAY'}))[]}\"},\"broadcastingDeviceFilter\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Defines the custom scope of devices that will broadcast this WiFi network. Shape: {type:'DEVICES',deviceIds:string(uuid)[]}|{type:'DEVICE_TAGS',deviceTagIds:string(uuid)[]}\"},\"broadcastingFrequenciesGHz\":{\"anyOf\":[{\"type\":\"array\"},{}],\"description\":\"Shape: (2.4|5|6)[]\"},\"bssTransitionEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether 802.11v BSS transition is enabled.\"},\"channel2gLockedTo6\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Locks 2.4GHz radio channel to 6 on all broadcasting devices\"},\"clientFilteringPolicy\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Client connection filtering policy. Shape: {action:'ALLOW'|'BLOCK',macAddressFilter:string[]}\"},\"clientIsolationEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether clients are isolated from each other.\"},\"dnsAssistanceConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {mode:'MANUAL',servers:string[]}|{mode:'AUTO'}\"},\"dtimPeriod2gLockedTo3\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Locks DTIM period to 3 for 2.4GHz radio\"},\"dtimPeriodByFrequencyGHzOverride\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {2.4:integer,5:integer,6:integer}\"},\"enabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether the broadcast is enabled.\"},\"handoffSuggestionsConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Suggests low-signal clients to roam to a better access point. Shape: {band5GHzRssiThreshold?:integer,band6GHzRssiThreshold?:integer}\"},\"hideName\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether the SSID is hidden.\"},\"hotspotConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {type:'CAPTIVE_PORTAL'|'PASSPOINT'}\"},\"mdnsProxyConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {mode:'CUSTOM',policies:({deviceFilter?:{type:'DEVICES',deviceIds:string(uuid)[]}|{type:'DEVICE_TAGS',deviceTagIds:string(uuid)[]}}&({action:'ALLOW',bridgingNetworkIds?:string(uuid)[],serviceFilter?:({type:'CUSTOM',name:string,typeDomain:string}|{type:'PREDEFINED',name:'AMAZON_DEVICES'|'ANDROID_TV_REMOTE'|'APPLE_AIR_DROP'|'APPLE_AIR_PLAY'|'APPLE_FILE_SHARING'|'APPLE_ICHAT'|'APPLE_ITUNES'|'AQARA'|'BOSE'|'DNS_SERVICE_DISCOVERY'|'FTP_SERVERS'|'GOOGLE_CHROMECAST'|'HOMEKIT'|'MATTER_NETWORK'|'PHILIPS_HUE'|'PRINTERS'|'ROKU'|'SCANNERS'|'SHELLY'|'SONOS'|'SPOTIFY_CONNECT'|'SSH_SERVERS'|'TIME_CAPSULE'|'WEB_SERVERS'|'WINDOWS_FILE_SHARING_SAMBA'})[]}|{action:'BLOCK'}))[]}|{mode:'AUTO'}\"},\"mloEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether WiFi 7 Multi-Link Operation is enabled.\"},\"multicastFilteringPolicy\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {action:'ALLOW',sourceMacAddressFilter:string[]}|{action:'BLOCK'}\"},\"multicastToUnicastConversionEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Whether multicast is converted to unicast.\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"Network name (SSID).\"},\"network\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {type:'SPECIFIC',networkId:string(uuid)}|{type:'NATIVE'}\"},\"securityConfiguration\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {radiusConfiguration?:any}&({type:'OPEN',encryption?:'ENHANCED_OPEN'|'ENHANCED_OPEN_WITH_TRANSITION',radiusConfiguration?:T2}|{type:'WPA2_ENTERPRISE',coaEnabled:boolean,fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,pmfMode?:T6,radiusConfiguration:T3}|{type:'WPA2_PERSONAL',fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,passphrase?:string,pmfMode?:T6,presharedKeys?:({network:{type:'SPECIFIC',networkId:string(uuid)}|{type:'NATIVE'},passphrase:string})[],radiusConfiguration?:T2}|{type:'WPA2_WPA3_ENTERPRISE',coaEnabled:boolean,fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,pmfMode:T6,radiusConfiguration:T3,wpa3FastRoamingEnabled:boolean}|{type:'WPA2_WPA3_PERSONAL',fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,passphrase:string,pmfMode:T6,radiusConfiguration?:T2,saeConfiguration:T5,wpa3FastRoamingEnabled:boolean}|{type:'WPA3_ENTERPRISE',coaEnabled:boolean,fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,radiusConfiguration:T3,securityMode:'DEFAULT'|'HIGH_SECURITY_192_BIT'}|{type:'WPA3_PERSONAL',fastRoamingEnabled?:boolean,groupRekeyIntervalSeconds?:integer,passphrase:string,radiusConfiguration?:T2,saeConfiguration:T5}) where T1={macAddressFormat:'UPPERCASE_NOT_SEPARATED'|'UPPERCASE_DASH_SEPARATED'|'UPPERCASE_COLON_SEPARATED'|'LOWERCASE_NOT_SEPARATED'|'LOWERCASE_COLON_SEPARATED'|'LOWERCASE_DASH_SEPARATED'};T2={macAuthenticationConfiguration:T1,nasId:T4|T7,profileId:string(uuid)};T3={macAuthenticationConfiguration?:T1,nasId:T4|T7,profileId:string(uuid)};T4={type:'DERIVED',source:'DEVICE_MAC_ADDRESS'|'DEVICE_NAME'|'SITE_NAME'|'BSSID'};T5={anticloggingThresholdSeconds:integer,syncTimeSeconds:integer};T6='REQUIRED'|'OPTIONAL';T7={type:'USER_DEFINED',value:string}\"},\"type\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"Variant tag; one of: 'IOT_OPTIMIZED', 'STANDARD'.\"},\"uapsdEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{}],\"description\":\"Indicates whether Unscheduled Automatic Power Save Delivery (U-APSD) is enabled\"}}}},\"required\":[\"host\",\"site\",\"broadcast_id\",\"broadcast\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/official/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
     "name": "update_wifi_broadcast",
     "title": "Update WiFi Broadcast",
-    "description": "Update an existing WiFi broadcast SSID.\n\nReturns the upstream response body verbatim: the updated WiFi broadcast object the API\nanswers with (under dry-run policy, the preview {status: \"dry_run\", dryRun: true, sent: false,\nmessage, preview: {method, path, params (query parameters), body}} instead).\n\nFor OPEN securityConfiguration retain an explicit network reference in the full replacement object.\nUse network: {type: \"SPECIFIC\", networkId: UUID from list_networks} for a non-default\nnetwork. Live HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed\nrefuses a SPECIFIC reference to the site's default network. Verified live:\nnetwork: {type: \"NATIVE\"} for that default network (create, update and delete; no residue).\n\nFull request shapes are in the parameter schema; detailed examples and workflows:\ndocs/TOOL-USAGE.md#update_wifi_broadcast.\n\nRequired arguments: host, site, broadcast_id, broadcast (see parameter descriptions for\nidentifiers).\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+    "description": "Update an existing WiFi broadcast SSID.\n\nReturns the upstream response body verbatim: the updated WiFi broadcast object the API\nanswers with (under dry-run policy, the preview {status: \"dry_run\", dryRun: true, sent: false,\nmessage, preview: {method, path, params (query parameters), body}} instead).\n\nFor OPEN securityConfiguration retain an explicit network reference in the full replacement object.\nNetwork 11.2 adds key \"6\" to basicDataRateKbpsByFrequencyGHz for 6 GHz.\nUse network: {type: \"SPECIFIC\", networkId: UUID from list_networks} for a non-default\nnetwork. Live HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed\nrefuses a SPECIFIC reference to the site's default network. Verified live:\nnetwork: {type: \"NATIVE\"} for that default network (create, update and delete; no residue).\n\nFull request shapes are in the parameter schema; detailed examples and workflows:\ndocs/TOOL-USAGE.md#update_wifi_broadcast.\n\nRequired arguments: host, site, broadcast_id, broadcast (see parameter descriptions for\nidentifiers).\n\nSet UNIFI_WRITE_POLICY=dry-run.",
     "inputSchema": {
      "additionalProperties": false,
      "properties": {
@@ -23424,6 +23714,55 @@
     },
     "_meta": {
      "unifi/apiSource": "network/private.v2/write",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
+  "get_traffic_flow": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"get_traffic_flow\",\"title\":\"Get Traffic Flow\",\"description\":\"Read one v2 traffic flow's detail record.\\n\\nRequired arguments: host, site, flow_id. Returns the upstream object verbatim.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Required Network site name or UUID from list_local_sites, e.g. \\\"Default\\\".\"},\"flow_id\":{\"type\":\"string\",\"description\":\"Required flow id from query_traffic_flows,\\ne.g. \\\"000000000000000000000101\\\".\"}},\"required\":[\"host\",\"site\",\"flow_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/read\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "get_traffic_flow",
+    "title": "Get Traffic Flow",
+    "description": "Read one v2 traffic flow's detail record.\n\nRequired arguments: host, site, flow_id. Returns the upstream object verbatim.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+      },
+      "site": {
+       "type": "string",
+       "description": "Required Network site name or UUID from list_local_sites, e.g. \"Default\"."
+      },
+      "flow_id": {
+       "type": "string",
+       "description": "Required flow id from query_traffic_flows,\ne.g. \"000000000000000000000101\"."
+      }
+     },
+     "required": [
+      "host",
+      "site",
+      "flow_id"
+     ],
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "destructiveHint": false,
+     "idempotentHint": true,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "network/private.v2/read",
      "fastmcp": {
       "tags": []
      }
@@ -32316,13 +32655,13 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"get_controller_stats\",\"title\":\"Get Controller Stats\",\"description\":\"Query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers an array of {siteId, deviceMac?, series: [...]}; it needs schema and exactly one of period or start (end optional), else the console may return 400. View series (GET /v2/api/stats/series) reads history over an explicit window: schema, bucket, start, end and filter (a missing one adds a hint to the console's error). View source answers the statistics backend (\\\"MODERN\\\" or \\\"LEGACY\\\"). start and end are converted from seconds to milliseconds; negative or millisecond-like values add _warnings (an array result becomes {result, _warnings}). Only passed arguments are sent. filter uses the service's own grammar: a one-term and(...) is rejected (400 InvalidStatQuery); a single term without and(...) or and(...) with two or three terms works (Network 11.0.81).\\n\\nRequired inputs: host.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (for example \\\"Home UDM\\\") or data[].id.\"},\"view\":{\"default\":\"recent_series\",\"enum\":[\"recent_series\",\"series\",\"source\"],\"type\":\"string\",\"description\":\"recent_series, series or source; for example \\\"series\\\".\"},\"schema\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Series schema, such as wanBySiteByDevice, wirelessBySiteByDevice,\\nsystemBySiteByDevice, clientCountBySite or portBySiteByDevice; for example\\n\\\"clientCountBySite\\\".\"},\"period\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"HOUR, DAY, WEEK or MONTH; for example \\\"DAY\\\".\"},\"start\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Window start, epoch SECONDS (sent as ms); for example 1760140800.\"},\"end\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Window end, epoch SECONDS (sent as ms); for example 1760227200.\"},\"bucket\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"OF_5_MINUTES, OF_1_HOUR, OF_8_HOURS or OF_1_MONTH; for example\\n\\\"OF_5_MINUTES\\\".\"},\"filter\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Filter expression sent as given; for example\\n\\\"deviceMac.eq('02:00:5e:00:53:01')\\\".\"},\"projection\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Value fields, sent as values(...); for example [\\\"rxBytes\\\",\\n\\\"txBytes\\\"].\\nShape: string[]\"},\"nested_projection\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Nested groupings, sent as nested(...); for example\\n[\\\"byNetworkGroup\\\"].\\nShape: string[]\"},\"no_gaps\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Fill empty buckets, sent as noGaps; for example true.\"}},\"required\":[\"host\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/read\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"get_controller_stats\",\"title\":\"Get Controller Stats\",\"description\":\"Query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers an array of {siteId, deviceMac?, series: [...]}; it needs schema and exactly one of period or start (end optional), else the console may return 400. View series (GET /v2/api/stats/series) reads history over an explicit window: schema, bucket, start, end and filter (a missing one adds a hint to the console's error). View source answers the statistics backend (\\\"MODERN\\\" or \\\"LEGACY\\\"). start and end are converted from seconds to milliseconds; negative or millisecond-like values add _warnings (an array result becomes {result, _warnings}). Only passed arguments are sent. filter uses the service's own grammar: a one-term and(...) is rejected (400 InvalidStatQuery); a single term without and(...) or and(...) with two or three terms works (Network 11.0.81). recent_series windows over 7 days use 8-hour UTC-aligned buckets.\\n\\nRequired inputs: host.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (for example \\\"Home UDM\\\") or data[].id.\"},\"view\":{\"default\":\"recent_series\",\"enum\":[\"recent_series\",\"series\",\"source\"],\"type\":\"string\",\"description\":\"recent_series, series or source; for example \\\"series\\\".\"},\"schema\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Series schema, such as wanBySiteByDevice, wirelessBySiteByDevice,\\nsystemBySiteByDevice, clientCountBySite or portBySiteByDevice; for example\\n\\\"clientCountBySite\\\".\"},\"period\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"HOUR, DAY, WEEK or MONTH; for example \\\"DAY\\\".\"},\"start\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Window start, epoch SECONDS (sent as ms); for example 1760140800.\"},\"end\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Window end, epoch SECONDS (sent as ms); for example 1760227200.\"},\"bucket\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"OF_5_MINUTES, OF_1_HOUR, OF_8_HOURS or OF_1_MONTH; for example\\n\\\"OF_5_MINUTES\\\".\"},\"filter\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Filter expression sent as given; for example\\n\\\"deviceMac.eq('02:00:5e:00:53:01')\\\".\"},\"projection\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Value fields, sent as values(...); for example [\\\"rxBytes\\\",\\n\\\"txBytes\\\"].\\nShape: string[]\"},\"nested_projection\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Nested groupings, sent as nested(...); for example\\n[\\\"byNetworkGroup\\\"].\\nShape: string[]\"},\"no_gaps\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Fill empty buckets, sent as noGaps; for example true.\"}},\"required\":[\"host\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/read\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
     "name": "get_controller_stats",
     "title": "Get Controller Stats",
-    "description": "Query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers an array of {siteId, deviceMac?, series: [...]}; it needs schema and exactly one of period or start (end optional), else the console may return 400. View series (GET /v2/api/stats/series) reads history over an explicit window: schema, bucket, start, end and filter (a missing one adds a hint to the console's error). View source answers the statistics backend (\"MODERN\" or \"LEGACY\"). start and end are converted from seconds to milliseconds; negative or millisecond-like values add _warnings (an array result becomes {result, _warnings}). Only passed arguments are sent. filter uses the service's own grammar: a one-term and(...) is rejected (400 InvalidStatQuery); a single term without and(...) or and(...) with two or three terms works (Network 11.0.81).\n\nRequired inputs: host.",
+    "description": "Query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers an array of {siteId, deviceMac?, series: [...]}; it needs schema and exactly one of period or start (end optional), else the console may return 400. View series (GET /v2/api/stats/series) reads history over an explicit window: schema, bucket, start, end and filter (a missing one adds a hint to the console's error). View source answers the statistics backend (\"MODERN\" or \"LEGACY\"). start and end are converted from seconds to milliseconds; negative or millisecond-like values add _warnings (an array result becomes {result, _warnings}). Only passed arguments are sent. filter uses the service's own grammar: a one-term and(...) is rejected (400 InvalidStatQuery); a single term without and(...) or and(...) with two or three terms works (Network 11.0.81). recent_series windows over 7 days use 8-hour UTC-aligned buckets.\n\nRequired inputs: host.",
     "inputSchema": {
      "additionalProperties": false,
      "properties": {
@@ -35070,6 +35409,202 @@
     }
    }
   },
+  "list_ips_suppressions": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"list_ips_suppressions\",\"title\":\"List IPS Suppressions\",\"description\":\"List the IPS (intrusion prevention) signature suppressions of a site.\\n\\nRequired arguments: host, site. Reads Classic /rest/setting/ips. Returns the upstream\\n{meta, data} envelope verbatim, plus the additive _suppressions summary: one item per\\nsuppressed signature {signature_id, gid, type, tracking}. type \\\"all\\\" silences the signature\\neverywhere; type \\\"track\\\" only for the listed tracking items {direction, mode, value}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Required Network site name, id or slug from list_local_sites, e.g. \\\"default\\\".\"}},\"required\":[\"host\",\"site\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/read\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "list_ips_suppressions",
+    "title": "List IPS Suppressions",
+    "description": "List the IPS (intrusion prevention) signature suppressions of a site.\n\nRequired arguments: host, site. Reads Classic /rest/setting/ips. Returns the upstream\n{meta, data} envelope verbatim, plus the additive _suppressions summary: one item per\nsuppressed signature {signature_id, gid, type, tracking}. type \"all\" silences the signature\neverywhere; type \"track\" only for the listed tracking items {direction, mode, value}.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+      },
+      "site": {
+       "type": "string",
+       "description": "Required Network site name, id or slug from list_local_sites, e.g. \"default\"."
+      }
+     },
+     "required": [
+      "host",
+      "site"
+     ],
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "destructiveHint": false,
+     "idempotentHint": true,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "network/private.classic/read",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
+  "create_ips_suppression": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"create_ips_suppression\",\"title\":\"Create IPS Suppression\",\"description\":\"Suppress one IPS signature, globally or for one IP or CIDR network.\\n\\nConsequence: the gateway stops raising (and, in IPS mode, blocking on) alerts of that\\nsignature, so real traffic matching it is no longer reported. Required arguments: host,\\nsite, signature_id. Without ip_or_cidr the suppression is global (type \\\"all\\\", replacing any\\nscoped entry of the signature); with it, the suppression is scoped to that address or\\nnetwork (type \\\"track\\\") and is merged into the signature's existing entry. Reads\\n/rest/setting/ips, changes only that one entry and PUTs only {suppression}; existing\\nalerts, whitelist and other IPS settings are preserved. An already present suppression\\nsends nothing and answers with the read body plus _note. Returns the PUT response plus _verified from a read-after (false when the\\ncontroller silently dropped the value, with _verificationNote saying why). With dry-run policy, returns the dry-run preview {status: \\\"dry_run\\\", dryRun, sent: false,\\nmessage, preview: {method, path, params, body}} and sends nothing.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Required Network site name, id or slug from list_local_sites, e.g. \\\"default\\\".\"},\"signature_id\":{\"type\":\"integer\",\"description\":\"Required positive Suricata signature id, e.g. 2210054.\"},\"gid\":{\"default\":1,\"type\":\"integer\",\"description\":\"Optional positive signature generator id, default 1.\"},\"ip_or_cidr\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional IPv4, IPv6 or CIDR network to scope the suppression to, e.g. \\\"192.0.2.10\\\" or \\\"192.0.2.0/24\\\". Omit for a global suppression.\"},\"direction\":{\"default\":\"both\",\"enum\":[\"both\",\"src\",\"dest\"],\"type\":\"string\",\"description\":\"Optional match direction of the scoped suppression: \\\"both\\\" (default), \\\"src\\\" or \\\"dest\\\". Only valid together with ip_or_cidr; \\\"src\\\" or \\\"dest\\\" without ip_or_cidr is refused.\"}},\"required\":[\"host\",\"site\",\"signature_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "create_ips_suppression",
+    "title": "Create IPS Suppression",
+    "description": "Suppress one IPS signature, globally or for one IP or CIDR network.\n\nConsequence: the gateway stops raising (and, in IPS mode, blocking on) alerts of that\nsignature, so real traffic matching it is no longer reported. Required arguments: host,\nsite, signature_id. Without ip_or_cidr the suppression is global (type \"all\", replacing any\nscoped entry of the signature); with it, the suppression is scoped to that address or\nnetwork (type \"track\") and is merged into the signature's existing entry. Reads\n/rest/setting/ips, changes only that one entry and PUTs only {suppression}; existing\nalerts, whitelist and other IPS settings are preserved. An already present suppression\nsends nothing and answers with the read body plus _note. Returns the PUT response plus _verified from a read-after (false when the\ncontroller silently dropped the value, with _verificationNote saying why). With dry-run policy, returns the dry-run preview {status: \"dry_run\", dryRun, sent: false,\nmessage, preview: {method, path, params, body}} and sends nothing.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+      },
+      "site": {
+       "type": "string",
+       "description": "Required Network site name, id or slug from list_local_sites, e.g. \"default\"."
+      },
+      "signature_id": {
+       "type": "integer",
+       "description": "Required positive Suricata signature id, e.g. 2210054."
+      },
+      "gid": {
+       "default": 1,
+       "type": "integer",
+       "description": "Optional positive signature generator id, default 1."
+      },
+      "ip_or_cidr": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Optional IPv4, IPv6 or CIDR network to scope the suppression to, e.g. \"192.0.2.10\" or \"192.0.2.0/24\". Omit for a global suppression."
+      },
+      "direction": {
+       "default": "both",
+       "enum": [
+        "both",
+        "src",
+        "dest"
+       ],
+       "type": "string",
+       "description": "Optional match direction of the scoped suppression: \"both\" (default), \"src\" or \"dest\". Only valid together with ip_or_cidr; \"src\" or \"dest\" without ip_or_cidr is refused."
+      }
+     },
+     "required": [
+      "host",
+      "site",
+      "signature_id"
+     ],
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "destructiveHint": true,
+     "idempotentHint": true,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "network/private.classic/write",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
+  "delete_ips_suppression": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"delete_ips_suppression\",\"title\":\"Delete IPS Suppression\",\"description\":\"Remove one IPS signature suppression.\\n\\nConsequence: the signature raises alerts again where it was suppressed. Required\\narguments: host, site, signature_id. Without ip_or_cidr the global suppression (type \\\"all\\\")\\nis removed; with it, only that tracking item is removed (and the signature's entry once its\\nlast tracking item is gone). Sibling suppressions and the whitelist are kept. A suppression\\nthat does not exist is refused with no write sent. Returns the delete result with\\n_verified from a read-after (_verificationNote says why when false). With dry-run policy, returns {status: \\\"dry_run\\\", deleted: false,\\nmessage, response} and sends nothing. response is the preview: it names the params and body\\nthe write would send.\\n\\nReturns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Required Network site name, id or slug from list_local_sites, e.g. \\\"default\\\".\"},\"signature_id\":{\"type\":\"integer\",\"description\":\"Required positive Suricata signature id, e.g. 2210054.\"},\"gid\":{\"default\":1,\"type\":\"integer\",\"description\":\"Optional positive signature generator id, default 1.\"},\"ip_or_cidr\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional IPv4, IPv6 or CIDR network of the scoped suppression to remove. Omit to remove the global suppression.\"},\"direction\":{\"default\":\"both\",\"enum\":[\"both\",\"src\",\"dest\"],\"type\":\"string\",\"description\":\"Optional direction of the scoped suppression to remove: \\\"both\\\" (default), \\\"src\\\" or \\\"dest\\\". Only valid together with ip_or_cidr; \\\"src\\\" or \\\"dest\\\" without ip_or_cidr is refused.\"}},\"required\":[\"host\",\"site\",\"signature_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "delete_ips_suppression",
+    "title": "Delete IPS Suppression",
+    "description": "Remove one IPS signature suppression.\n\nConsequence: the signature raises alerts again where it was suppressed. Required\narguments: host, site, signature_id. Without ip_or_cidr the global suppression (type \"all\")\nis removed; with it, only that tracking item is removed (and the signature's entry once its\nlast tracking item is gone). Sibling suppressions and the whitelist are kept. A suppression\nthat does not exist is refused with no write sent. Returns the delete result with\n_verified from a read-after (_verificationNote says why when false). With dry-run policy, returns {status: \"dry_run\", deleted: false,\nmessage, response} and sends nothing. response is the preview: it names the params and body\nthe write would send.\n\nReturns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+      },
+      "site": {
+       "type": "string",
+       "description": "Required Network site name, id or slug from list_local_sites, e.g. \"default\"."
+      },
+      "signature_id": {
+       "type": "integer",
+       "description": "Required positive Suricata signature id, e.g. 2210054."
+      },
+      "gid": {
+       "default": 1,
+       "type": "integer",
+       "description": "Optional positive signature generator id, default 1."
+      },
+      "ip_or_cidr": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Optional IPv4, IPv6 or CIDR network of the scoped suppression to remove. Omit to remove the global suppression."
+      },
+      "direction": {
+       "default": "both",
+       "enum": [
+        "both",
+        "src",
+        "dest"
+       ],
+       "type": "string",
+       "description": "Optional direction of the scoped suppression to remove: \"both\" (default), \"src\" or \"dest\". Only valid together with ip_or_cidr; \"src\" or \"dest\" without ip_or_cidr is refused."
+      }
+     },
+     "required": [
+      "host",
+      "site",
+      "signature_id"
+     ],
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "destructiveHint": true,
+     "idempotentHint": true,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "network/private.classic/write",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
   "get_system_log_settings": {
    "isError": false,
    "content": [
@@ -35275,7 +35810,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"control_packet_capture\",\"title\":\"Control Packet Capture\",\"description\":\"Start or stop a gateway packet capture.\\n\\nConsequence: a capture runs on the gateway and uses its CPU and storage. Required arguments:\\nhost, site, action. start POSTs pcap-start with {cmd: \\\"pcap-start\\\"} plus options (free-form,\\nsent as given); stop POSTs pcap-stop/{capture_id} with {cmd: \\\"pcap-stop\\\"}. Sent once and\\nnever retried. Returns the upstream body verbatim (a JSON array arrives as {result: [...]}).\\nWith dry-run policy, returns a dry-run preview {status: \\\"dry_run\\\", dryRun, sent: false,\\nmessage, preview: {method, path, params, body}} and sends nothing.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Required Network site name, id or slug from list_local_sites, e.g. \\\"default\\\".\"},\"action\":{\"enum\":[\"start\",\"stop\"],\"type\":\"string\",\"description\":\"Required start or stop, e.g. \\\"start\\\".\"},\"capture_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Capture id for stop, from the start result, e.g. \\\"capture-0001\\\".\"},\"options\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional free-form start fields merged under cmd, e.g. {}.\"}},\"required\":[\"host\",\"site\",\"action\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"control_packet_capture\",\"title\":\"Control Packet Capture\",\"description\":\"Start or stop a gateway packet capture.\\n\\nConsequence: a capture runs on the gateway and uses its CPU and storage. Required arguments:\\nhost, site, action. start POSTs pcap-start with {cmd: \\\"pcap-start\\\"} plus options (free-form,\\nsent as given); stop POSTs pcap-stop/{capture_id} with {cmd: \\\"pcap-stop\\\"}. Sent once and\\nnever retried. Returns the upstream body verbatim (a JSON array arrives as {result: [...]}).\\nWith dry-run policy, returns a dry-run preview {status: \\\"dry_run\\\", dryRun, sent: false,\\nmessage, preview: {method, path, params, body}} and sends nothing.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Required Network site name, id or slug from list_local_sites, e.g. \\\"default\\\".\"},\"action\":{\"enum\":[\"start\",\"stop\"],\"type\":\"string\",\"description\":\"Required start or stop, e.g. \\\"start\\\".\"},\"capture_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Capture id for stop: the adopted gateway's MAC address (lowercase,\\ncolon-separated), e.g. \\\"02:00:5e:00:53:01\\\".\"},\"options\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional free-form start fields merged under cmd, e.g. {}.\"}},\"required\":[\"host\",\"site\",\"action\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -35311,7 +35846,7 @@
         }
        ],
        "default": null,
-       "description": "Capture id for stop, from the start result, e.g. \"capture-0001\"."
+       "description": "Capture id for stop: the adopted gateway's MAC address (lowercase,\ncolon-separated), e.g. \"02:00:5e:00:53:01\"."
       },
       "options": {
        "anyOf": [
@@ -35353,7 +35888,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"get_packet_capture_status\",\"title\":\"Get Packet Capture Status\",\"description\":\"Read a packet capture's status.\\n\\nRequired arguments: host, site, capture_id. Returns the upstream body verbatim (a JSON array\\narrives as {result: [...]}).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Required Network site name, id or slug from list_local_sites, e.g. \\\"default\\\".\"},\"capture_id\":{\"type\":\"string\",\"description\":\"Required capture id from control_packet_capture, e.g. \\\"capture-0001\\\".\"}},\"required\":[\"host\",\"site\",\"capture_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/read\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"get_packet_capture_status\",\"title\":\"Get Packet Capture Status\",\"description\":\"Read a packet capture's status.\\n\\nRequired arguments: host, site, capture_id. Returns the upstream body verbatim (a JSON array\\narrives as {result: [...]}).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Required Network site name, id or slug from list_local_sites, e.g. \\\"default\\\".\"},\"capture_id\":{\"type\":\"string\",\"description\":\"Required capture id: the adopted gateway's MAC address (lowercase,\\ncolon-separated), e.g. \\\"02:00:5e:00:53:01\\\".\"}},\"required\":[\"host\",\"site\",\"capture_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/read\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -35373,7 +35908,56 @@
       },
       "capture_id": {
        "type": "string",
-       "description": "Required capture id from control_packet_capture, e.g. \"capture-0001\"."
+       "description": "Required capture id: the adopted gateway's MAC address (lowercase,\ncolon-separated), e.g. \"02:00:5e:00:53:01\"."
+      }
+     },
+     "required": [
+      "host",
+      "site",
+      "capture_id"
+     ],
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "destructiveHint": false,
+     "idempotentHint": true,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "network/private.v2/read",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
+  "download_packet_capture": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"download_packet_capture\",\"title\":\"Download Packet Capture\",\"description\":\"Download a gateway's packet capture file.\\n\\nRequired arguments: host, site, capture_id. Returns {contentType, sizeBytes, bodyBase64}:\\nthe file's exact bytes (.pcap or .pcap.gz, never decompressed), base64-encoded. No size cap\\nis applied here; the connector's 10 MB wire limit is the only bound. Upstream errors such as\\napi.err.NoPcapFileExist and api.err.UnknownDevice are raised with their full bodies.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Required Network site name, id or slug from list_local_sites, e.g. \\\"default\\\".\"},\"capture_id\":{\"type\":\"string\",\"description\":\"Required capture id: the adopted gateway's MAC address (lowercase,\\ncolon-separated), e.g. \\\"02:00:5e:00:53:01\\\".\"}},\"required\":[\"host\",\"site\",\"capture_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/read\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "download_packet_capture",
+    "title": "Download Packet Capture",
+    "description": "Download a gateway's packet capture file.\n\nRequired arguments: host, site, capture_id. Returns {contentType, sizeBytes, bodyBase64}:\nthe file's exact bytes (.pcap or .pcap.gz, never decompressed), base64-encoded. No size cap\nis applied here; the connector's 10 MB wire limit is the only bound. Upstream errors such as\napi.err.NoPcapFileExist and api.err.UnknownDevice are raised with their full bodies.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+      },
+      "site": {
+       "type": "string",
+       "description": "Required Network site name, id or slug from list_local_sites, e.g. \"default\"."
+      },
+      "capture_id": {
+       "type": "string",
+       "description": "Required capture id: the adopted gateway's MAC address (lowercase,\ncolon-separated), e.g. \"02:00:5e:00:53:01\"."
       }
      },
      "required": [
@@ -38507,6 +39091,50 @@
     }
    }
   },
+  "list_remote_user_vpn_sessions": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"list_remote_user_vpn_sessions\",\"title\":\"List Remote User VPN Sessions\",\"description\":\"List connected remote-access VPN user sessions.\\n\\nReads Classic stat/remoteuservpn. Returns {meta, data} verbatim; an empty data list means\\nno session is connected.\\n\\nRequired arguments: host, site.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (for example \\\"Home UDM\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or id from list_local_sites; for example \\\"Default\\\".\"}},\"required\":[\"host\",\"site\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/read\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "list_remote_user_vpn_sessions",
+    "title": "List Remote User VPN Sessions",
+    "description": "List connected remote-access VPN user sessions.\n\nReads Classic stat/remoteuservpn. Returns {meta, data} verbatim; an empty data list means\nno session is connected.\n\nRequired arguments: host, site.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (for example \"Home UDM\") or data[].id."
+      },
+      "site": {
+       "type": "string",
+       "description": "Network site name or id from list_local_sites; for example \"Default\"."
+      }
+     },
+     "required": [
+      "host",
+      "site"
+     ],
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "destructiveHint": false,
+     "idempotentHint": true,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "network/private.classic/read",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
   "locate_switch_port": {
    "isError": false,
    "content": [
@@ -39899,13 +40527,13 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"get_setting\",\"title\":\"Get Setting\",\"description\":\"Read a Classic controller setting group. Returns: upstream {meta, data} verbatim; edit data[0] and pass it as `payload` to update_setting. Inspect it first: unrecognized fields or enum values are silently dropped on update. Common groups and enums include mdns(mode, enabled_for), ntp(setting_preference), doh(state), ips(ips_mode), global_nat(mode), ssl_inspection(state), dashboard(layout_preference), locale(timezone), country(code), guest_access(auth) and super_mgmt(data_retention_setting_preference). x_ fields may contain credentials and pass through unless UNIFI_REDACT_SECRETS is enabled.\\n\\nRequired arguments: host, site, setting_key (see each parameter's description).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID; resolved server-side. Get it from list_local_sites (name or\\nid). Names like \\\"Default\\\" work.\"},\"setting_key\":{\"type\":\"string\",\"description\":\"setting group identifier (e.g. 'mgmt', 'super_smtp', 'guest_access').\"}},\"required\":[\"host\",\"site\",\"setting_key\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/read\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"get_setting\",\"title\":\"Get Setting\",\"description\":\"Read a Classic controller setting group. Returns: upstream {meta, data} verbatim; edit data[0] and pass it as `payload` to update_setting. Inspect it first: unrecognized fields or enum values are silently dropped on update. Common groups and enums include mdns(mode, enabled_for), ntp(setting_preference), doh(state), ips(ips_mode), global_nat(mode), ssl_inspection(state), dashboard(layout_preference), locale(timezone), country(code), guest_access(auth) and super_mgmt(data_retention_setting_preference). x_ fields may contain credentials and pass through unless UNIFI_REDACT_SECRETS is enabled.\\n\\nNetwork 11 moved mDNS network selection from mdns to update_global_network_config (mdns_enabled_for, mdns_enabled_for_network_ids). While ips advanced_filtering_preference is \\\"disabled\\\", update_setting silently ignores ips_mode, enabled_categories and enabled_networks; also send advanced_filtering_preference \\\"manual\\\".\\n\\nRequired arguments: host, site, setting_key (see each parameter's description).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID; resolved server-side. Get it from list_local_sites (name or\\nid). Names like \\\"Default\\\" work.\"},\"setting_key\":{\"type\":\"string\",\"description\":\"setting group identifier (e.g. 'mgmt', 'super_smtp', 'guest_access').\"}},\"required\":[\"host\",\"site\",\"setting_key\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/read\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
     "name": "get_setting",
     "title": "Get Setting",
-    "description": "Read a Classic controller setting group. Returns: upstream {meta, data} verbatim; edit data[0] and pass it as `payload` to update_setting. Inspect it first: unrecognized fields or enum values are silently dropped on update. Common groups and enums include mdns(mode, enabled_for), ntp(setting_preference), doh(state), ips(ips_mode), global_nat(mode), ssl_inspection(state), dashboard(layout_preference), locale(timezone), country(code), guest_access(auth) and super_mgmt(data_retention_setting_preference). x_ fields may contain credentials and pass through unless UNIFI_REDACT_SECRETS is enabled.\n\nRequired arguments: host, site, setting_key (see each parameter's description).",
+    "description": "Read a Classic controller setting group. Returns: upstream {meta, data} verbatim; edit data[0] and pass it as `payload` to update_setting. Inspect it first: unrecognized fields or enum values are silently dropped on update. Common groups and enums include mdns(mode, enabled_for), ntp(setting_preference), doh(state), ips(ips_mode), global_nat(mode), ssl_inspection(state), dashboard(layout_preference), locale(timezone), country(code), guest_access(auth) and super_mgmt(data_retention_setting_preference). x_ fields may contain credentials and pass through unless UNIFI_REDACT_SECRETS is enabled.\n\nNetwork 11 moved mDNS network selection from mdns to update_global_network_config (mdns_enabled_for, mdns_enabled_for_network_ids). While ips advanced_filtering_preference is \"disabled\", update_setting silently ignores ips_mode, enabled_categories and enabled_networks; also send advanced_filtering_preference \"manual\".\n\nRequired arguments: host, site, setting_key (see each parameter's description).",
     "inputSchema": {
      "additionalProperties": false,
      "properties": {
@@ -39948,13 +40576,13 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_setting\",\"title\":\"Update Setting\",\"description\":\"Update a Classic controller setting group. Read get_setting first for valid fields and enum values; the controller silently drops unrecognized leaves. payload may be a partial nested object. Returns the PUT {meta, data} envelope plus type-strict _verified; rejected leaves appear as dotted paths in _unverifiedFields/_verificationNote, and read-back failure gives _readAfterError. If values already match, no PUT occurs and _note says no change needed. Dry-run previews without writing.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\\n\\nUnder dry-run policy no write is sent; the dry-run preview carries status:\\\"dry_run\\\", dryRun, sent, message and preview (method, path, params, body).\\n\\nRequired arguments: host, site, setting_key, payload.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID; resolved server-side. Get it from list_local_sites (name or\\nid). Names like \\\"Default\\\" work.\"},\"setting_key\":{\"type\":\"string\",\"description\":\"Classic setting group key, e.g. 'mgmt', 'super_smtp', 'guest_access'. Get keys\\nfrom list_settings (data[].key). Keys a Network 11.0.81 site reports: auto_speedtest,\\nconnectivity, country, dashboard, device_supervision, doh, dpi, element_adopt,\\nether_lighting, global_nat, global_network, global_switch, guest_access,\\nigmp_snooping, ips, ips_suppression, ipsec, lcm, locale, magic_site_to_site_vpn, mdns,\\nmgmt, netflow, network_optimization, ntp, openvpn, peer_to_peer,\\nprovider_capabilities, radio_ai, radius, rsyslogd, snmp, ssl_inspection,\\nsuper_cloudaccess, super_fabric_system_log, super_fwupdate, super_identity,\\nsuper_mail, super_mgmt, super_smtp, super_stats, teleport, traffic_flow, ugw, usg,\\nusg_geo (super_* groups are console-wide). Groups holding credentials in x_-prefixed\\nfields: connectivity, element_adopt, guest_access, magic_site_to_site_vpn, mgmt,\\nopenvpn, radius, snmp, super_cloudaccess, super_fwupdate, super_smtp.\"},\"payload\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"spec: free-form (classic REST setting). Call get_setting(setting_key) first and\\nchange only fields it returns; unknown fields/enums are reported separately in\\nverification metadata.\\nFree-form JSON object; no fixed body shape is published.\"}},\"required\":[\"host\",\"site\",\"setting_key\",\"payload\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_setting\",\"title\":\"Update Setting\",\"description\":\"Update a Classic controller setting group. Read get_setting first for valid fields and enum values; the controller silently drops unrecognized leaves. payload may be a partial nested object. Network 11: set mDNS network selection with update_global_network_config (mdns_enabled_for, mdns_enabled_for_network_ids), not mdns. For ips, while advanced_filtering_preference is \\\"disabled\\\", ips_mode, enabled_categories and enabled_networks are silently ignored; also send advanced_filtering_preference \\\"manual\\\". Returns the PUT {meta, data} envelope plus type-strict _verified; rejected leaves appear as dotted paths in _unverifiedFields/_verificationNote, and read-back failure gives _readAfterError. If values already match, no PUT occurs and _note says no change needed. Dry-run previews without writing.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\\n\\nUnder dry-run policy no write is sent; the dry-run preview carries status:\\\"dry_run\\\", dryRun, sent, message and preview (method, path, params, body).\\n\\nRequired arguments: host, site, setting_key, payload.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID; resolved server-side. Get it from list_local_sites (name or\\nid). Names like \\\"Default\\\" work.\"},\"setting_key\":{\"type\":\"string\",\"description\":\"Classic setting group key, e.g. 'mgmt', 'super_smtp', 'guest_access'. Get keys\\nfrom list_settings (data[].key). Keys a Network 11.0.81 site reports: auto_speedtest,\\nconnectivity, country, dashboard, device_supervision, doh, dpi, element_adopt,\\nether_lighting, global_nat, global_network, global_switch, guest_access,\\nigmp_snooping, ips, ips_suppression, ipsec, lcm, locale, magic_site_to_site_vpn, mdns,\\nmgmt, netflow, network_optimization, ntp, openvpn, peer_to_peer,\\nprovider_capabilities, radio_ai, radius, rsyslogd, snmp, ssl_inspection,\\nsuper_cloudaccess, super_fabric_system_log, super_fwupdate, super_identity,\\nsuper_mail, super_mgmt, super_smtp, super_stats, teleport, traffic_flow, ugw, usg,\\nusg_geo (super_* groups are console-wide). Groups holding credentials in x_-prefixed\\nfields: connectivity, element_adopt, guest_access, magic_site_to_site_vpn, mgmt,\\nopenvpn, radius, snmp, super_cloudaccess, super_fwupdate, super_smtp.\"},\"payload\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"spec: free-form (classic REST setting). Call get_setting(setting_key) first and\\nchange only fields it returns; unknown fields/enums are reported separately in\\nverification metadata.\\nFree-form JSON object; no fixed body shape is published.\"}},\"required\":[\"host\",\"site\",\"setting_key\",\"payload\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
     "name": "update_setting",
     "title": "Update Setting",
-    "description": "Update a Classic controller setting group. Read get_setting first for valid fields and enum values; the controller silently drops unrecognized leaves. payload may be a partial nested object. Returns the PUT {meta, data} envelope plus type-strict _verified; rejected leaves appear as dotted paths in _unverifiedFields/_verificationNote, and read-back failure gives _readAfterError. If values already match, no PUT occurs and _note says no change needed. Dry-run previews without writing.\n\nSet UNIFI_WRITE_POLICY=dry-run.\n\nUnder dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body).\n\nRequired arguments: host, site, setting_key, payload.",
+    "description": "Update a Classic controller setting group. Read get_setting first for valid fields and enum values; the controller silently drops unrecognized leaves. payload may be a partial nested object. Network 11: set mDNS network selection with update_global_network_config (mdns_enabled_for, mdns_enabled_for_network_ids), not mdns. For ips, while advanced_filtering_preference is \"disabled\", ips_mode, enabled_categories and enabled_networks are silently ignored; also send advanced_filtering_preference \"manual\". Returns the PUT {meta, data} envelope plus type-strict _verified; rejected leaves appear as dotted paths in _unverifiedFields/_verificationNote, and read-back failure gives _readAfterError. If values already match, no PUT occurs and _note says no change needed. Dry-run previews without writing.\n\nSet UNIFI_WRITE_POLICY=dry-run.\n\nUnder dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body).\n\nRequired arguments: host, site, setting_key, payload.",
     "inputSchema": {
      "additionalProperties": false,
      "properties": {

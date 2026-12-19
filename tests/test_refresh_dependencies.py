@@ -12,7 +12,8 @@ import sys
 from pathlib import Path
 
 import pytest
-import yaml
+
+from tests.workflow_yaml import load_workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 _SPEC = importlib.util.spec_from_file_location(
@@ -335,14 +336,14 @@ def test_generated_headers_fit_the_line_length(manifest) -> None:
 
 
 def test_refresh_check_runs_for_every_pull_request_push_and_queue_entry() -> None:
-    workflow = yaml.safe_load(WORKFLOW.read_text())
+    workflow = load_workflow("dependency-refresh.yml")
     on = workflow[True] if True in workflow else workflow["on"]
     assert "requirements*.lock" in on["push"]["paths"]
     assert "main" in on["push"]["branches"] and on["pull_request"]["branches"] == ["main"]
     assert on["push"]["paths"] == on["pull_request"]["paths"]
     # Built from fragments: the codeql workflow greps src/ tests/ .github/ for the literal.
     assert "-".join(("paths", "ignore")) not in on["push"]
-    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+    ci = load_workflow("ci.yml")
     if "dependency-refresh" in ci["jobs"]:  # the public copy has no ci.yml caller
         ci_on = ci[True] if True in ci else ci["on"]
         assert "workflow_call" in on

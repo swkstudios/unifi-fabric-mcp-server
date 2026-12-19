@@ -42,7 +42,16 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl
 
-from tests import test_spec_conformance as sc
+ROOT = Path(__file__).resolve().parents[1]
+GENERATED_OUTPUTS: tuple[str, ...] = ("src/unifi_fabric/generated_api_facts/_spec_limits_table.py",)
+for _p in (str(ROOT / "src"), str(ROOT / "scripts"), str(ROOT)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+from generated_manifest import ensure_bootstrap_stubs  # noqa: E402
+
+ensure_bootstrap_stubs(ROOT)
+
+from tests import test_spec_conformance as sc  # noqa: E402
 
 TABLE_PATH = (
     Path(__file__).resolve().parents[1]

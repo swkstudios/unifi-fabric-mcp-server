@@ -513,6 +513,21 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
             client, registry, site, device_filter=device_filter, client_filter=client_filter
         )
 
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_api_key_access(
+        key_label: str | None = None,
+    ) -> dict[str, Any]:
+        """Get API key access (whoami, GET /v1/whoami): what each configured API key is and can reach, to check before calling a surface that may answer 403.
+
+        Returns, for one key or key_label, the upstream body unchanged, {data: {key, principal, grants, keyGrants, reach}, httpStatusCode, traceId}; data.key.id is a display ID, not the secret. With several keys, key_label also adds _key_labels. Several keys without key_label: {data: [each key's data plus _keyLabel], byKey: {label: upstream body}, _key_labels}, with a failed key under errors.
+
+        Args:
+            key_label: Configured API-key label from list_configured_api_keys, for example
+                production. Omit to cover every configured key.
+        """
+        client, _ = deps_fn()
+        return await site_manager.get_api_key_access(client, key_label=key_label)
+
     return {
         "list_hosts": list_hosts,
         "get_host": get_host,
@@ -528,6 +543,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         "compare_site_performance": compare_site_performance,
         "search_across_sites": search_across_sites,
         "get_site_inventory": get_site_inventory,
+        "get_api_key_access": get_api_key_access,
     }
 
 

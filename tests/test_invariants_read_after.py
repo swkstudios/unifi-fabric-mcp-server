@@ -138,6 +138,8 @@ PROTECT_PRIVATE_CLASSIFICATION = {
     "list_ptz_patrols": "read",
     "list_ptz_presets": "read",
     "export_camera_video": "read",
+    "list_camera_detection_zones": "read",
+    "rename_camera_detection_zone": "verified",
     "update_camera_private": "verified",
     "update_nvr": "verified",
     "update_sensor_private": "verified",
@@ -179,6 +181,12 @@ SECURITY_VERIFIED = [
     "update_ssl_inspection_settings",
     "update_system_log_settings",
 ]
+#: IPS suppression writes verify against the stored suppression list predicate rather than
+#: arbitrary requested leaves; the dedicated matrix is ``test_ips_suppression_read_after_matrix``.
+IPS_SUPPRESSION_VERIFIED = {
+    "network_security_diagnostics.create_ips_suppression",
+    "network_security_diagnostics.delete_ips_suppression",
+}
 NC_VERIFIED = ["update_nat_rule", "update_qos_rule", "update_content_filter"]
 #: The DNS handlers live in the vpn family layout (families/vpn/handlers.py).
 DNS_VERIFIED = ["update_static_dns_record"]
@@ -261,7 +269,12 @@ def test_read_after_catalog_is_complete():
         | {"network_proav_sandbox.update_digital_twin_layout"}
         | {f"network_controller_admin.{n}" for n in ADMIN_VERIFIED}
         | {"innerspace_internal.update_innerspace_plan"}
-        | {"protect_device_lifecycle.update_protect_device_settings"}
+        | {
+            "protect_device_lifecycle.update_protect_device_settings",
+            "protect_device_lifecycle.update_protect_ai_policy",
+            "network_vpn_dns.update_teleport_settings",
+        }
+        | IPS_SUPPRESSION_VERIFIED
         | NO_VERDICT
         | ARM_ACTIONS
         | BATCH_DELETES
@@ -754,6 +767,47 @@ class VpnDnsCase(Case):
         return {k: v for k, v in result.items() if not k.startswith("_")}
 
 
+class TeleportSettingsCase(Case):
+    """Classic singleton PUT for Teleport settings: requested-leaf verification and no-op."""
+
+    def __init__(self) -> None:
+        super().__init__("network_vpn_dns", "update_teleport_settings")
+        self.requested = {"enabled": True, "subnet_cidr": "192.0.2.0/24"}
+        self.bool_field = "enabled"
+
+    async def run(self, monkeypatch, before, after, *, dry_run=False, write=None):
+        client = _client(dry_run)
+        client.audit_refusal = MagicMock()
+        client.put.return_value = PREVIEW if dry_run else (write or dict(WRITE_RESPONSE))
+        pre = {"meta": {"rc": "ok"}, "data": [{"key": "teleport", **before}]}
+        if isinstance(after, dict):
+            post: Any = {"meta": {"rc": "ok"}, "data": [{"key": "teleport", **after}]}
+        else:
+            post = after
+        client.get.side_effect = [pre, post]
+        result = await network_vpn_dns.update_teleport_settings(
+            client,
+            _registry(),
+            "h",
+            "default",
+            enabled=self.requested["enabled"],
+            subnet_cidr=self.requested["subnet_cidr"],
+        )
+        return result, client.put
+
+    def verdict(self, result):
+        return result["_verified"]
+
+    def error(self, result):
+        return result.get("_readAfterError")
+
+    def is_noop(self, result):
+        return result.get("_note") == "no change needed"
+
+    def response(self, result):
+        return {k: v for k, v in result.items() if not k.startswith("_")}
+
+
 class SettingCase(Case):
     def __init__(self) -> None:
         super().__init__("network_services_proxy", "update_setting")
@@ -1049,6 +1103,33 @@ class LifecycleCase(Case):
         return result, writer
 
 
+class AiPolicyCase(Case):
+    """update_protect_ai_policy: PATCH verified against GET /ai-policies list."""
+
+    def __init__(self) -> None:
+        super().__init__("protect_device_lifecycle", "update_protect_ai_policy")
+        self.requested = copy.deepcopy(ProtectCase.requested_wanted)
+        self.bool_field = "settings.enabled"
+
+    async def run(self, monkeypatch, before, after, *, dry_run=False, write=None):
+        from unifi_fabric.families.protect import protect_device_lifecycle as pdl
+
+        client = _client(dry_run)
+        resolved = AsyncMock(return_value=(None, "synthetic-host"))
+        monkeypatch.setattr(pdl, "_resolve", resolved)
+        client.patch.return_value = PREVIEW if dry_run else (write or WRITE_RESPONSE)
+        pre = [{"id": SID, **before}]
+        if isinstance(after, dict):
+            post: Any = [{"id": SID, **after}]
+        else:
+            post = after
+        client.get.side_effect = [pre, post]
+        result = await pdl.update_protect_ai_policy(
+            client, None, "h", SID, copy.deepcopy(self.requested)
+        )
+        return result, client.patch
+
+
 class RoutingTopologyCase(Case):
     HEX_ID = "0000000000000000000000a1"
 
@@ -1287,6 +1368,7 @@ CASES: list[Case] = [
     *(ProtectCase(n) for n in PROTECT_VERIFIED),
     LifecycleCase("official"),
     LifecycleCase("private"),
+    AiPolicyCase(),
     *(MobilityCase(n) for n in MOBILITY_VERIFIED),
     *(CarrierCase(n) for n in CARRIER_VERIFIED),
     *(ClassicRecordCase(n) for n in NETWORK_CLIENTS_GUESTS_VERIFIED),
@@ -1294,6 +1376,7 @@ CASES: list[Case] = [
     *(SecurityCase(n) for n in SECURITY_VERIFIED),
     *(NcCase(n) for n in NC_VERIFIED),
     *(VpnDnsCase(n) for n in VPN_DNS_VERIFIED),
+    TeleportSettingsCase(),
     DigitalTwinLayoutCase(),
     *(PtzDoorbellCase(n) for n in PTZ_DOORBELL_VERIFIED),
     *(RoutingTopologyCase(n) for n in ROUTING_TOPOLOGY_VERIFIED),
@@ -1312,8 +1395,10 @@ def _stale(case: Case) -> dict[str, Any]:
         return {"name": "synthetic old", "settings": {"enabled": False, "level": 1}}
     if isinstance(case, ProtectCase) and case.name != "update_arm_profile_settings":
         return {"name": "old", "settings": {"enabled": False, "level": 1}}
-    if isinstance(case, LifecycleCase):
+    if isinstance(case, LifecycleCase | AiPolicyCase):
         return {"name": "synthetic old", "settings": {"enabled": False, "level": 1}}
+    if isinstance(case, TeleportSettingsCase):
+        return {"enabled": False, "subnet_cidr": "198.51.100.0/24"}
     if isinstance(case, ProtectCase):
         return {"armProfileId": PID}
     if isinstance(case, MobilityCase):
@@ -1871,3 +1956,76 @@ async def test_device_twin_noop_ignores_live_and_nested_siblings():
 async def test_device_twin_bool_over_int_is_a_change():
     result = await _device([_twin(flag=1), _Resp(200, {}), _twin(flag=True)], {"flag": True})
     assert result["noOp"] is False
+
+
+@pytest.mark.parametrize("name", ["create_ips_suppression", "delete_ips_suppression"])
+@pytest.mark.parametrize(
+    "outcome", ["verified", "unapplied", "transport", "unexpected", "shape", "dry-run"]
+)
+async def test_ips_suppression_read_after_matrix(name, outcome):
+    client = _client(dry_run=outcome == "dry-run")
+    client.audit_refusal = MagicMock()
+    client.put.return_value = PREVIEW if outcome == "dry-run" else dict(WRITE_RESPONSE)
+    entry = {"gid": 1, "id": 2001, "type": "all"}
+    before_alerts = [] if name == "create_ips_suppression" else [entry]
+    expected_alerts = [entry] if name == "create_ips_suppression" else []
+    stale_alerts = list(before_alerts)
+    before_body = {
+        "meta": {"rc": "ok"},
+        "data": [{"key": "ips", "suppression": {"alerts": before_alerts}}],
+    }
+    after_body: Any = {
+        "verified": {
+            "meta": {"rc": "ok"},
+            "data": [{"key": "ips", "suppression": {"alerts": expected_alerts}}],
+        },
+        "unapplied": {
+            "meta": {"rc": "ok"},
+            "data": [{"key": "ips", "suppression": {"alerts": stale_alerts}}],
+        },
+        "transport": UniFiConnectionError("synthetic read-after failure"),
+        "unexpected": RuntimeError("synthetic unexpected error"),
+        "shape": "synthetic invalid shape",
+        "dry-run": AssertionError("dry-run must not read after"),
+    }[outcome]
+    client.get.side_effect = [before_body, after_body]
+    result = await getattr(network_security_diagnostics, name)(
+        client, _registry(), "h", "default", 2001
+    )
+    client.put.assert_awaited_once()
+    if outcome == "dry-run":
+        assert result["status"] == "dry_run"
+        assert "_verified" not in result
+        return
+    expected_verdict = {
+        "verified": True,
+        "unapplied": False,
+        "transport": None,
+        "unexpected": None,
+        "shape": None,
+    }[outcome]
+    assert result["_verified"] is expected_verdict
+    if outcome in {"transport", "unexpected", "shape"}:
+        assert result.get("_readAfterError")
+    elif outcome == "unapplied":
+        assert result.get("_verificationNote")
+        assert "_readAfterError" not in result
+    else:
+        assert "_readAfterError" not in result
+
+
+async def test_create_ips_suppression_noop_skips_write():
+    client = _client()
+    client.audit_refusal = MagicMock()
+    entry = {"gid": 1, "id": 2001, "type": "all"}
+    before_body = {
+        "meta": {"rc": "ok"},
+        "data": [{"key": "ips", "suppression": {"alerts": [entry]}}],
+    }
+    client.get.side_effect = [before_body, AssertionError("no read-after on noop")]
+    result = await network_security_diagnostics.create_ips_suppression(
+        client, _registry(), "h", "default", 2001
+    )
+    assert result.get("_note") == "no change needed"
+    assert result.get("_verified") is True
+    client.put.assert_not_awaited()

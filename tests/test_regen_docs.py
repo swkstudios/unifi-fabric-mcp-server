@@ -334,3 +334,18 @@ def test_check_fails_with_a_diff_on_a_stale_block_and_the_command_fixes_it(
     assert regen.main([]) == 0
     assert doc.read_text() == current
     assert regen.main(["--check"]) == 0
+
+
+def test_the_manifest_check_is_a_check_only_generator_with_a_remedy() -> None:
+    script = "scripts/generated_manifest.py"
+    assert script in regen.GENERATORS
+    assert script in regen.CHECK_ONLY
+    assert script in regen.REMEDIES
+
+
+def test_build_flags_are_validated(capsys: pytest.CaptureFixture[str]) -> None:
+    for argv in (["--runtime-only"], ["--build", "--check"]):
+        with pytest.raises(SystemExit) as raised:
+            regen.main(argv)
+        assert raised.value.code == 2
+    assert "--build" in capsys.readouterr().err

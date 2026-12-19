@@ -17,6 +17,7 @@ from ...registry import Registry, _assert_uuid
 from ...shared_shapes._classic_objects import (
     addressed_body,
     classic_rest,
+    native_legacy_id,
     purpose_hint,
     resolve_networkconf_record,
     with_purpose,
@@ -547,7 +548,9 @@ async def update_wan_interface(
         client.put(
             classic_rest(host_id, site_slug, f"/networkconf/{classic_id}"),
             key=key,
-            json=addressed_body(body, classic_id, record.get("external_id")),
+            json=addressed_body(
+                native_legacy_id(body, record), classic_id, record.get("external_id")
+            ),
         ),
         purpose_hint("update_wan_interface", wan, "wan"),
     )

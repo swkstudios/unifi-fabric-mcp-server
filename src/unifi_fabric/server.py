@@ -81,7 +81,7 @@ from .redaction import (
     mask_error_text,
     write_redaction_enabled,
 )
-from .refusal_audit import RefusedWriteAuditMiddleware, call_credential_values
+from .refusal_audit import RefusedWriteAuditMiddleware, call_credential_values, unwrap_dispatch
 from .registry import Registry
 from .secret_scrub import (
     configured_secrets,
@@ -629,6 +629,15 @@ class FabricMCP(FastMCP):
         # via uvicorn.error before the ASGI HTTP boundary can see them.
         config["ws"] = "none"
         kwargs["uvicorn_config"] = config
+        # On a loopback bind FastMCP turns an unset allowlist into [host] before it calls
+        # http_app, which reads as an explicit list there and refuses proxy Host values. Apply
+        # this server's policy first; every other outcome is left for FastMCP to resolve.
+        options = http_app_options(
+            _transport_settings(),
+            {k: kwargs.get(k) for k in ("host_origin_protection", "allowed_hosts")},
+        )
+        if options.get("allowed_hosts") == ["*"]:
+            kwargs["allowed_hosts"] = ["*"]
         await super().run_http_async(*args, **kwargs)
 
     async def run_async(self, *args: Any, **kwargs: Any) -> None:
@@ -762,9 +771,13 @@ class SecretScrubMiddleware(Middleware):
         # password, token or key field, at any depth) join them.
         arguments = getattr(context.message, "arguments", None) or {}
         tool = getattr(context.message, "name", None)
+        # A discovery call_read_tool / call_write_tool is bound as the tool it names; a
+        # malformed wrapper is read as the outer call.
+        inner = unwrap_dispatch(tool, arguments)
+        route_tool, route_args = inner if inner is not None else (tool, arguments)
         values = (
-            route_secrets.tool_call_secrets(tool, arguments)
-            if isinstance(tool, str) and isinstance(arguments, dict)
+            route_secrets.tool_call_secrets(route_tool, route_args)
+            if isinstance(route_tool, str) and isinstance(route_args, dict)
             else ()
         )
         with secret_scope((*values, *call_credential_values(tool, arguments))):

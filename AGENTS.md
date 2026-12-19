@@ -15,7 +15,7 @@ is [llms.txt](llms.txt); the tool-change recipe is [docs/AI-CHANGES.md](docs/AI-
 - Before a push, run ruff on the files you changed and the tests that cover the change, by name; the full suite runs in CI ([local gate](#priority-and-workflow-rules)).
 - Never print or commit a credential value.
 
-Official-only catalog: with `UNIFI_EXCLUDE=unofficial,source:relay` 208 tools remain and 613 are excluded. `unofficial` removes every tool whose primary API source is private; `source:relay` removes the generic `fabric_connector_*` relays, which `unofficial` alone keeps and which can reach private routes ([official-only catalog](docs/CONFIGURATION.md#official-only-catalog)).
+Official-only catalog: with `UNIFI_EXCLUDE=unofficial,source:relay` 209 tools remain and 629 are excluded. `unofficial` removes every tool whose primary API source is private; `source:relay` removes the generic `fabric_connector_*` relays, which `unofficial` alone keeps and which can reach private routes ([official-only catalog](docs/CONFIGURATION.md#official-only-catalog)).
 
 Tools using console-internal paths depend on routes Ubiquiti can restrict without notice. `UNIFI_EXCLUDE=unofficial` alone excludes those tools but retains generic relays; use `UNIFI_EXCLUDE=unofficial,source:relay` for the official-only API profile.
 
@@ -29,6 +29,7 @@ One canonical setup, the same hash-locked install CI uses (CONTRIBUTING.md names
 python3.12 -m venv .venv
 .venv/bin/python -m pip install --require-hashes -r requirements.lock
 .venv/bin/python -m pip install --no-deps -e .
+.venv/bin/python scripts/regen_docs.py --build
 ```
 
 Do not use `pip install -e ".[dev]"`: it resolves unlocked versions and can differ from CI.

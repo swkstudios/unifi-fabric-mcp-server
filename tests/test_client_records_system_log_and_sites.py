@@ -20,6 +20,7 @@ from unifi_fabric.families.clients.client_records import (
     _forget_client,
     _list_guests,
     _put_user,
+    _set_client_fixed_ap,
     _set_client_fixed_ip,
 )
 from unifi_fabric.families.network.site_admin import _create_site, _delete_site, _rename_site
@@ -209,6 +210,35 @@ async def test_put_user_blank_selector_sends_nothing(client, registry):
     with pytest.raises(ValueError, match="'client'"):
         await _put_user(client, registry, "h", "Default", " ", {"note": "x"})
     client.get.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "enabled,ap_mac,body",
+    [
+        (
+            True,
+            "02-00-5E-00-00-A1",
+            {"fixed_ap_enabled": True, "fixed_ap_mac": "02:00:5e:00:00:a1"},
+        ),
+        (False, None, {"fixed_ap_enabled": False}),
+    ],
+)
+async def test_fixed_ap_locks_and_releases(client, registry, enabled, ap_mac, body):
+    client.get.side_effect = _routes({"/rest/user": USERS})
+    await _set_client_fixed_ap(client, registry, "h", "Default", MAC, enabled, ap_mac)
+    client.put.assert_awaited_once_with(
+        f"{BASE}/rest/user/6523f0c1e4b0a1b2c3d4e5f6", key=None, json=body
+    )
+
+
+@pytest.mark.parametrize(
+    "enabled,ap_mac", [(True, None), (True, "ap-1"), (False, "02:00:5e:00:00:a1")]
+)
+async def test_fixed_ap_invalid_arguments_send_nothing(client, registry, enabled, ap_mac):
+    with pytest.raises(ValueError, match="set_client_fixed_ap"):
+        await _set_client_fixed_ap(client, registry, "h", "Default", MAC, enabled, ap_mac)
+    client.get.assert_not_awaited()
+    client.put.assert_not_awaited()
 
 
 async def test_fixed_ip_resolves_the_network_by_name_or_integration_id(client, registry):

@@ -28,9 +28,15 @@ Running without ``--check`` regenerates everything, each generator in its own pr
 write files the next one reads, so no in-process cache may outlive a write). A lint has no
 write mode and is skipped there.
 
+``--build`` creates every standalone generated file (untracked and gitignored, see
+scripts/generated_manifest.py) from source in dependency order, so a fresh checkout with all of
+them deleted builds cleanly; ``--build --runtime-only`` builds only those under
+src/unifi_fabric/.
+
 Usage:
     python3 scripts/regen_docs.py          # rewrite every generated figure, pin, block and baseline
     python3 scripts/regen_docs.py --check  # exit 1 if anything generated is stale (CI)
+    python3 scripts/regen_docs.py --build  # build the untracked generated files first
 """
 
 from __future__ import annotations
@@ -69,6 +75,7 @@ GENERATORS: tuple[str, ...] = (
     "scripts/gen_route_manifest.py",
     "scripts/gen_deferred_catalog.py",
     "scripts/gen_discovery_queries.py",
+    "scripts/generated_manifest.py",
 )
 #: The checks that run beside the default lane, by lane name. Generators that share an import or
 #: the tool capture belong in one lane; anything not named runs in the default lane.
@@ -96,12 +103,18 @@ CHECK_ONLY: frozenset[str] = frozenset(
         "scripts/docs_claim_ledger.py",
         "scripts/gen_loaders.py",  # the committed map is the source since it was generated once
         "scripts/gen_membership.py",  # the explicit inventory is authored, never generated
+        "scripts/generated_manifest.py",  # manifest, .gitignore and untracked-file contract
     }
 )
 #: What to do when a check-only script fails. Writing regenerates nothing for these, so the
 #: command that fixes a generated file is the wrong advice; each script has printed its own
 #: findings above the line this text ends.
 REMEDIES: dict[str, str] = {
+    "scripts/generated_manifest.py": (
+        "every generator must declare GENERATED_OUTPUTS, .gitignore must match "
+        "the output of its --sync-gitignore mode, and standalone generated "
+        "files must remain untracked"
+    ),
     "scripts/check_retired_settings.py": (
         "a retired setting name stands outside the changelog (printed above); "
         "remove or reword it in that file by hand"
@@ -242,6 +255,45 @@ def _check_in_lanes(groups: dict[str, list[str]]) -> bool:
     return passed
 
 
+def _bootstrap_build(*, runtime_only: bool = False) -> int:
+    """Build the untracked generated files in dependency order, from source alone.
+
+    The steps are ``generated_manifest.build_steps``: each generator writes only its own
+    untracked output (``--standalone`` for the ones that also own tracked prose), so a fresh
+    checkout with every generated file deleted builds cleanly and a second run changes nothing.
+    """
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import generated_manifest
+
+    steps = generated_manifest.build_steps(ROOT, runtime_only=runtime_only)
+    env = {
+        **os.environ,
+        "PYTHONPATH": os.pathsep.join([str(ROOT / "src"), str(ROOT), str(ROOT / "scripts")]),
+    }
+    started = time.monotonic()
+    for script, step_args in steps:
+        print(
+            f"regen_docs: build {script} {' '.join(step_args)}".rstrip(),
+            file=sys.stderr,
+            flush=True,
+        )
+        code = subprocess.run(  # noqa: S603
+            [sys.executable, script, *step_args], cwd=ROOT, env=env, check=False
+        ).returncode
+        if code != 0:
+            print(
+                f"regen_docs: {script} failed during --build; fix the errors above and retry",
+                file=sys.stderr,
+            )
+            return 1
+    kind = "runtime generated files" if runtime_only else "generated files"
+    print(
+        f"regen_docs: built {kind} ({len(steps)} generators, {time.monotonic() - started:.1f}s)",
+        file=sys.stderr,
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -249,9 +301,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--check", action="store_true", help="write nothing; exit 1 if anything is stale"
     )
+    parser.add_argument(
+        "--build",
+        action="store_true",
+        help="build every untracked generated file from source, in topological order",
+    )
+    parser.add_argument(
+        "--runtime-only",
+        action="store_true",
+        help="with --build, build only the runtime artifacts under src/unifi_fabric/",
+    )
     # How --check starts one of its lanes.
     parser.add_argument("--only", nargs="+", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.build:
+        if args.check or args.only:
+            parser.error("--build does not combine with --check")
+        return _bootstrap_build(runtime_only=args.runtime_only)
+    if args.runtime_only:
+        parser.error("--runtime-only is for --build")
     if args.only:
         if not args.check:
             parser.error("--only is for --check")

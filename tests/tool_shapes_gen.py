@@ -34,10 +34,18 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from tests import spec_limits_gen as limits
-from tests import test_spec_conformance as sc
-
 ROOT = Path(__file__).resolve().parents[1]
+GENERATED_OUTPUTS: tuple[str, ...] = ("src/unifi_fabric/generated_api_facts/_tool_shapes_table.py",)
+for _p in (str(ROOT / "src"), str(ROOT / "scripts"), str(ROOT)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+from generated_manifest import ensure_bootstrap_stubs  # noqa: E402
+
+ensure_bootstrap_stubs(ROOT)
+
+from tests import spec_limits_gen as limits  # noqa: E402
+from tests import test_spec_conformance as sc  # noqa: E402
+
 OUTPUT = ROOT / "src/unifi_fabric/generated_api_facts/_tool_shapes_table.py"
 # Real JSON-schema ``properties`` stop at this depth (body = 0); deeper is an outline.
 PROPERTY_DEPTH = 1

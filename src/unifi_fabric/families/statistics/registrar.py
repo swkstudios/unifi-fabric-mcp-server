@@ -299,8 +299,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         each interval and scope, with or without attrs/start/end — with
         {"meta": {"rc": "ok"}, "data": []}, while sibling stat routes such as /stat/session
         still return rows. On those releases the dashboard history is served by the v2
-        aggregated dashboard; read it with fabric_connector_get, path
-        "network/v2/api/site/{site}/aggregated-dashboard".
+        aggregated dashboard: read it with get_site_dashboard (history_seconds), or get_controller_stats for Network 11 stats series.
 
         Required arguments: host, site, interval, scope, start, end (see each parameter's
         description).

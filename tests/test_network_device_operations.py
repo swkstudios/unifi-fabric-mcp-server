@@ -83,7 +83,11 @@ WRITE_TOOLS = {
     "set_device_tag_assignments",
     "bulk_update_objects",
 }
-READ_TOOLS = {"get_device_adoption_info", "get_device_replacement_options"}
+READ_TOOLS = {
+    "get_device_adoption_info",
+    "get_device_replacement_options",
+    "list_remote_user_vpn_sessions",
+}
 LIVE_ACCEPTANCE_PENDING = {
     "replace_device",
     "unpair_building_bridge",
@@ -334,6 +338,23 @@ async def test_disconnect_remote_vpn_user_sends_params_as_given():
     params = {"user_id": "0000000000000000000000b1"}
     assert await run(up, ndo.disconnect_remote_vpn_user, params) == OK
     assert body_of(up.seen[0]) == {"cmd": "terminate-remote-user-vpn", **params}
+
+
+VPN_SESSIONS = f"{CLASSIC_S}/stat/remoteuservpn"
+
+
+@pytest.mark.parametrize("data", [[{"user": "lab", "extra": 1}], []])
+async def test_list_remote_user_vpn_sessions_returns_the_body_verbatim(data):
+    body = {"meta": {"rc": "ok"}, "data": data}
+    up = Upstream({("GET", VPN_SESSIONS): body})
+    assert await run(up, ndo.list_remote_user_vpn_sessions) == body
+    assert [(r.method, r.url.path) for r in up.seen] == [("GET", VPN_SESSIONS)]
+
+
+async def test_list_remote_user_vpn_sessions_raises_the_upstream_error():
+    up = Upstream({("GET", VPN_SESSIONS): RC_ERROR})
+    with pytest.raises(ClassicApiError, match="api.err.ProbeN03"):
+        await run(up, ndo.list_remote_user_vpn_sessions)
 
 
 # --------------------------------------------------------------- device resolution
@@ -690,9 +711,9 @@ def _registered() -> dict[str, Any]:
     return {t.name: t for t in tools}
 
 
-def test_register_adds_exactly_the_twenty_one_tools():
+def test_register_adds_exactly_the_twenty_two_tools():
     assert set(_registered()) == WRITE_TOOLS | READ_TOOLS
-    assert len(WRITE_TOOLS | READ_TOOLS) == 21
+    assert len(WRITE_TOOLS | READ_TOOLS) == 22
     assert set(ndo.ROUTE_CHOICES) == WRITE_TOOLS | READ_TOOLS
     assert LIVE_ACCEPTANCE_PENDING <= WRITE_TOOLS
 

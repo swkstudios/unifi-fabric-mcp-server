@@ -1,4 +1,4 @@
-"""Typed AP radio configuration via Classic device statistics and full-table updates.
+"""Typed device configuration (AP radios, outdoor mode, management IP) via Classic REST.
 
 There is no pinned Integration write schema for radio_table. Capabilities come from
 stat/device, not a guessed model list. Never PUT a partial radio_table: controllers
@@ -8,6 +8,7 @@ can reorder its radios and reprovision the AP when presented with partial tables
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import dataclass
 from typing import Any
 
 from ...client import (
@@ -32,6 +33,7 @@ from ..connector.connector import CONNECTOR_WRITE_ENV, connector_write_refusal
 from ..statistics.statistics import _classic_stat, _select_one_record, _stat_records
 from ._device_config import require_classic_success, update_device_config
 from .schemas import (  # the family's shapes (family-owned layout)
+    DeviceNetworkConfig,
     RadioChanges,
 )
 
@@ -167,18 +169,20 @@ def _validated_changes(band: str, row: dict[str, Any], change: RadioChanges) -> 
     return fields
 
 
+def _field_diff(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
+    return {
+        field: {"before": left.get(field), "after": right.get(field)}
+        for field in dict.fromkeys([*left, *right])
+        if (field in left) != (field in right) or not leaf_equal(left.get(field), right.get(field))
+    }
+
+
 def _diff(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> dict[str, Any]:
     old = _radios_by_band(before)
     new = _radios_by_band(after)
     changed: dict[str, Any] = {}
     for band in dict.fromkeys([*old, *new]):
-        left, right = old.get(band, {}), new.get(band, {})
-        fields = {
-            field: {"before": left.get(field), "after": right.get(field)}
-            for field in dict.fromkeys([*left, *right])
-            if (field in left) != (field in right)
-            or not leaf_equal(left.get(field), right.get(field))
-        }
+        fields = _field_diff(old.get(band, {}), new.get(band, {}))
         if fields:
             changed[band] = fields
     return changed
@@ -215,6 +219,82 @@ async def _get_device_radios(
     )
 
 
+def _guard_device_write(client: UniFiClient, tool: str) -> None:
+    """The operator write switches, checked before any argument or request."""
+    try:
+        guard_action("PUT")
+    except ReadOnlyModeError:
+        client.audit_refusal(tool=tool, reason="UNIFI_WRITE_POLICY")
+        raise
+    if not connector_writes_enabled():
+        client.audit_refusal(tool=tool, reason=CONNECTOR_WRITE_ENV)
+        raise mark_write_denied(PermissionError(connector_write_refusal(tool)))
+
+
+@dataclass(frozen=True)
+class _WritableDevice:
+    """A device resolved for a rest/device write, with the reads that resolved it."""
+
+    client: UniFiClient
+    key: APIKeyConfig | None
+    host_id: str
+    site_slug: str
+    mac: str
+    classic_id: str
+    record: dict[str, Any]
+    lookup: Any
+    before_response: Any
+
+    @property
+    def path(self) -> str:
+        return classic_rest(self.host_id, self.site_slug, f"/device/{self.classic_id}")
+
+    async def read_after(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        response, record = await _read_device(
+            self.client, self.host_id, self.site_slug, self.mac, self.key
+        )
+        if record.get("_id") != self.classic_id:
+            raise UniFiConnectionError(
+                "Device identity changed on read-after; read back before retrying"
+            )
+        return response, record
+
+    def with_reads(self, result: dict[str, Any]) -> dict[str, Any]:
+        return with_context(
+            result, {"_readBeforeResponse": self.before_response, "_lookupResponse": self.lookup}
+        )
+
+
+async def _writable_device(
+    client: UniFiClient, registry: Registry, host: str, site: str, device: str
+) -> _WritableDevice:
+    key, host_id, site_slug = await resolve_site_slug(registry, host, site)
+    lookup = await client.get(_classic_stat(host_id, site_slug, "/device"), key=key)
+    require_classic_success(lookup, "/stat/device")
+    resolved = _select_one_record(
+        _stat_records(lookup, "/stat/device"), device, "device", "/stat/device"
+    )
+    mac, classic_id = resolved.get("mac"), resolved.get("_id")
+    if not isinstance(mac, str) or not is_mac(mac) or not isinstance(classic_id, str):
+        raise UniFiConnectionError(
+            f"Unexpected /stat/device: a device write needs mac and Classic _id, got "
+            f"{upstream_error_text(resolved, client)}"
+        )
+    # Even when selecting a Classic id, capture the full current record from the MAC
+    # item route immediately before constructing the write (rest/device has no GET).
+    validate_id(classic_id, "Classic device _id")
+    before_response, record = await _read_device(client, host_id, site_slug, mac, key)
+    if record.get("_id") != classic_id:
+        raise ValueError(
+            f"Device identity changed during resolution; read back before retrying "
+            f"({upstream_error_value(classic_id, client)!r} -> "
+            f"{upstream_error_text(record.get('_id'), client)})"
+        )
+    return _WritableDevice(
+        client, key, host_id, site_slug, mac, classic_id, record, lookup, before_response
+    )
+
+
 async def _update_device_radio(
     client: UniFiClient,
     registry: Registry,
@@ -226,14 +306,7 @@ async def _update_device_radio(
     *,
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    try:
-        guard_action("PUT")
-    except ReadOnlyModeError:
-        client.audit_refusal(tool="update_device_radio", reason="UNIFI_WRITE_POLICY")
-        raise
-    if not connector_writes_enabled():
-        client.audit_refusal(tool="update_device_radio", reason=CONNECTOR_WRITE_ENV)
-        raise mark_write_denied(PermissionError(connector_write_refusal("update_device_radio")))
+    _guard_device_write(client, "update_device_radio")
     validate_selector(device, "device")
     if not radios:
         raise ValueError("No fields provided in radios: supply at least one radio field to update")
@@ -247,30 +320,8 @@ async def _update_device_radio(
         _validate_channel(band, change.model_dump(exclude_unset=True))
     if not any(change.model_fields_set for change in parsed.values()):
         raise ValueError("No fields provided in radios: supply at least one radio field to update")
-    key, host_id, site_slug = await resolve_site_slug(registry, host, site)
-    lookup = await client.get(_classic_stat(host_id, site_slug, "/device"), key=key)
-    require_classic_success(lookup, "/stat/device")
-    resolved = _select_one_record(
-        _stat_records(lookup, "/stat/device"), device, "device", "/stat/device"
-    )
-    before_response = lookup
-    mac, classic_id = resolved.get("mac"), resolved.get("_id")
-    if not isinstance(mac, str) or not is_mac(mac) or not isinstance(classic_id, str):
-        raise UniFiConnectionError(
-            f"Unexpected /stat/device: a radio write needs mac and Classic _id, got "
-            f"{upstream_error_text(resolved, client)}"
-        )
-    # Even when selecting a Classic id, capture the full current table from the MAC
-    # item route immediately before constructing the write (rest/device has no GET).
-    validate_id(classic_id, "Classic device _id")
-    before_response, resolved = await _read_device(client, host_id, site_slug, mac, key)
-    if resolved.get("_id") != classic_id:
-        raise ValueError(
-            f"Device identity changed during resolution; read back before retrying "
-            f"({upstream_error_value(classic_id, client)!r} -> "
-            f"{upstream_error_text(resolved.get('_id'), client)})"
-        )
-    before = _radio_rows(resolved, "radio_table")
+    target = await _writable_device(client, registry, host, site, device)
+    before = _radio_rows(target.record, "radio_table")
     bands = _radios_by_band(before)
     desired = deepcopy(before)
     desired_bands = _radios_by_band(desired)
@@ -282,14 +333,9 @@ async def _update_device_radio(
             )
         desired_bands[band].update(_validated_changes(band, bands[band], change))
     body = {"radio_table": desired}
-    path = classic_rest(host_id, site_slug, f"/device/{classic_id}")
 
     async def read_after() -> tuple[dict[str, Any], Any, dict[str, Any]]:
-        response, record = await _read_device(client, host_id, site_slug, mac, key)
-        if record.get("_id") != classic_id:
-            raise UniFiConnectionError(
-                "Device identity changed on read-after; read back before retrying"
-            )
+        response, record = await target.read_after()
         return (
             response,
             _radio_rows(record, "radio_table"),
@@ -297,6 +343,106 @@ async def _update_device_radio(
         )
 
     result = await update_device_config(
-        client, path, before, desired, body, read_after, _diff, key=key, dry_run=dry_run
+        client,
+        target.path,
+        before,
+        desired,
+        body,
+        read_after,
+        _diff,
+        key=target.key,
+        dry_run=dry_run,
     )
-    return with_context(result, {"_readBeforeResponse": before_response, "_lookupResponse": lookup})
+    return target.with_reads(result)
+
+
+def _outdoor_view(record: dict[str, Any]) -> dict[str, Any]:
+    field = "outdoor_mode_override"
+    return {field: record[field]} if field in record else {}
+
+
+async def _set_ap_outdoor_mode(
+    client: UniFiClient,
+    registry: Registry,
+    host: str,
+    site: str,
+    device: str,
+    outdoor_mode_override: str,
+    /,
+    *,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    _guard_device_write(client, "set_ap_outdoor_mode")
+    validate_selector(device, "device")
+    if not outdoor_mode_override.strip():
+        raise ValueError('outdoor_mode_override is blank; pass a controller value such as "off"')
+    target = await _writable_device(client, registry, host, site, device)
+    body = {"outdoor_mode_override": outdoor_mode_override}
+
+    async def read_after() -> tuple[dict[str, Any], Any, dict[str, Any]]:
+        response, record = await target.read_after()
+        return response, _outdoor_view(record), {}
+
+    result = await update_device_config(
+        client,
+        target.path,
+        _outdoor_view(target.record),
+        dict(body),
+        body,
+        read_after,
+        _field_diff,
+        key=target.key,
+        dry_run=dry_run,
+    )
+    return target.with_reads(result)
+
+
+def _network_config(record: dict[str, Any]) -> dict[str, Any]:
+    config = record.get("config_network")
+    if not isinstance(config, dict):
+        raise UniFiConnectionError(
+            f"Unexpected /stat/device: missing config_network object in device "
+            f"{upstream_error_text(record.get('_id'))}"
+        )
+    return config
+
+
+async def _update_device_ip_settings(
+    client: UniFiClient,
+    registry: Registry,
+    host: str,
+    site: str,
+    device: str,
+    config_network: DeviceNetworkConfig | dict[str, Any],
+    /,
+    *,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    _guard_device_write(client, "update_device_ip_settings")
+    validate_selector(device, "device")
+    change = (
+        config_network
+        if isinstance(config_network, DeviceNetworkConfig)
+        else DeviceNetworkConfig.model_validate(config_network)
+    )
+    target = await _writable_device(client, registry, host, site, device)
+    before = _network_config(target.record)
+    # config_network is replaced whole by the controller: send every stored key.
+    desired = {**deepcopy(before), **change.model_dump(exclude_unset=True)}
+
+    async def read_after() -> tuple[dict[str, Any], Any, dict[str, Any]]:
+        response, record = await target.read_after()
+        return response, _network_config(record), {}
+
+    result = await update_device_config(
+        client,
+        target.path,
+        before,
+        desired,
+        {"config_network": desired},
+        read_after,
+        _field_diff,
+        key=target.key,
+        dry_run=dry_run,
+    )
+    return target.with_reads(result)

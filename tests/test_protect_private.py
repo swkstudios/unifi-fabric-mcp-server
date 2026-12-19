@@ -787,10 +787,19 @@ def _settings_call(fn, requested):
     return lambda c, r: getattr(pp, fn)(c, r, "example", *selector, requested)
 
 
-@pytest.mark.parametrize("fn", ["update_camera_private", "update_nvr", "update_sensor_private"])
+@pytest.mark.parametrize(
+    "fn",
+    [
+        "update_camera_private",
+        "update_nvr",
+        "update_sensor_private",
+        "rename_camera_detection_zone",
+    ],
+)
 async def test_unrequested_sibling_change_does_not_break_requested_leaf_noop(rig, fn):
     """No-op compares only the requested leaves, never their siblings."""
     c, r, state, calls = rig
+    state["motionZones"] = _zones()
     original = c.request.side_effect
 
     async def controller_moves_sibling(method, path, **kwargs):
@@ -801,7 +810,12 @@ async def test_unrequested_sibling_change_does_not_break_requested_leaf_noop(rig
         return response
 
     c.request.side_effect = controller_moves_sibling
-    result = await _settings_call(fn, {"recordingSettings": {"mode": "always"}})(c, r)
+    if fn == "rename_camera_detection_zone":
+        result = await pp.rename_camera_detection_zone(
+            c, r, "example", ID, "motionZones", 1, "Porch"
+        )
+    else:
+        result = await _settings_call(fn, {"recordingSettings": {"mode": "always"}})(c, r)
     assert result["_verified"] is True
     assert result["_noOp"] is True
     assert result["noOp"] is True
@@ -998,3 +1012,144 @@ async def test_adopt_resolution_error_retains_opt_in_credential_masking(rig):
     assert "upstream rejected adoption" in str(exc.value)
     assert "***REDACTED***" in str(exc.value)
     assert [method for method, _path, _kwargs in calls] == ["GET"]
+
+
+ZONE_TYPES = ["smartDetectZones", "smartDetectLines", "smartDetectLoiterZones", "motionZones"]
+
+
+def _zones():
+    return [
+        {
+            "id": 1,
+            "name": "Porch",
+            "points": [[0.1, 0.2], [0.3, 0.4]],
+            "objectTypes": ["person"],
+            "sensitivity": 50,
+            "futureField": {"kept": [1, None]},
+        },
+        {"id": 2, "name": "1", "points": [[0.5, 0.5]]},
+        {"id": 3, "name": "Twin"},
+        {"id": 4, "name": "Twin"},
+    ]
+
+
+def _patches(calls):
+    return [entry for entry in calls if entry[0] == "PATCH"]
+
+
+async def test_zone_list_returns_the_reported_arrays_verbatim(rig):
+    c, r, state, calls = rig
+    state.update({kind: _zones() for kind in ZONE_TYPES[:3]})
+    result = await pp.list_camera_detection_zones(c, r, "example", ID)
+    assert result == {kind: _zones() for kind in ZONE_TYPES[:3]}
+
+
+async def test_zone_list_rejects_a_camera_without_zone_arrays(rig):
+    c, r, _, _ = rig
+    with pytest.raises(UniFiConnectionError, match="zone or line array"):
+        await pp.list_camera_detection_zones(c, r, "example", ID)
+
+
+async def test_zone_list_reports_a_failed_read_as_a_failure(rig):
+    c, r, _, _ = rig
+
+    async def refuse(method, path, **kwargs):
+        return httpx.Response(403, json={"error": "denied"})
+
+    c.request.side_effect = refuse
+    result = await pp.list_camera_detection_zones(c, r, "example", ID)
+    assert result["status"] == 403
+    assert not set(ZONE_TYPES) & set(result)
+    renamed = await pp.rename_camera_detection_zone(c, r, "example", ID, "motionZones", 1, "New")
+    assert renamed["status"] == 403
+    assert renamed["_writeNotSent"] is True
+    assert [call.args[0] for call in c.request.call_args_list] == ["GET", "GET"]
+
+
+@pytest.mark.parametrize("zone_type", ZONE_TYPES)
+@pytest.mark.parametrize("selector,index", [(1, 0), ("Porch", 0), ("1", 0), (2, 1)])
+async def test_zone_rename_changes_only_the_matched_name(rig, zone_type, selector, index):
+    c, r, state, calls = rig
+    state.update({kind: _zones() for kind in ZONE_TYPES})
+    result = await pp.rename_camera_detection_zone(
+        c, r, "example", ID, zone_type, selector, "Driveway"
+    )
+    expected = _zones()
+    expected[index]["name"] = "Driveway"
+    [write] = _patches(calls)
+    assert write[2]["json"] == {zone_type: expected}
+    assert result["_verified"] is True
+    assert result["changed"] is True
+
+
+async def test_zone_rename_reads_the_camera_once_before_the_write(rig):
+    c, r, state, calls = rig
+    state["motionZones"] = _zones()
+    result = await pp.rename_camera_detection_zone(c, r, "example", ID, "motionZones", 1, "New")
+    methods = [call.args[0] for call in c.request.call_args_list]
+    # resolve + one read-before + PATCH + read-after verification; no second read-before.
+    assert methods.count("GET") == 3
+    assert methods.count("PATCH") == 1
+    assert methods.index("PATCH") == 2
+    assert result["_verified"] is True
+
+
+@pytest.mark.parametrize("selector", [9, "Nowhere", "Twin", True, ""])
+async def test_zone_rename_refuses_unknown_or_ambiguous_without_patch(rig, selector):
+    c, r, state, calls = rig
+    state["smartDetectZones"] = _zones()
+    with pytest.raises(ValueError, match="camera zone .*valid choices"):
+        await pp.rename_camera_detection_zone(
+            c, r, "example", ID, "smartDetectZones", selector, "New"
+        )
+    assert not _patches(calls)
+
+
+@pytest.mark.parametrize("zone_type,name", [("smartDetectZones", "  "), ("privacyZones", "New")])
+async def test_zone_rename_bad_arguments_send_nothing(rig, zone_type, name):
+    c, r, _, calls = rig
+    with pytest.raises(ValueError):
+        await pp.rename_camera_detection_zone(c, r, "example", ID, zone_type, 1, name)
+    assert calls == []
+
+
+async def test_zone_rename_dry_run_previews_the_full_array(rig):
+    c, r, state, calls = rig
+    state["smartDetectLines"] = _zones()
+    c.dry_run = True
+
+    async def preview(method, path, **kwargs):
+        if method == "GET":
+            return httpx.Response(200, json=copy.deepcopy(state))
+        calls.append((method, path, kwargs))
+        return httpx.Response(
+            200,
+            json={"dryRun": True, "message": DRY_RUN_MESSAGE, "preview": {"method": method}},
+        )
+
+    c.request.side_effect = preview
+    result = await pp.rename_camera_detection_zone(
+        c, r, "example", ID, "smartDetectLines", 1, "Driveway"
+    )
+    assert result["_verified"] is None
+    expected = _zones()
+    expected[0]["name"] = "Driveway"
+    assert _patches(calls)[-1][2]["json"] == {"smartDetectLines": expected}
+    assert state["smartDetectLines"] == _zones()
+
+
+@pytest.mark.parametrize(
+    "env,value",
+    [
+        ("UNIFI_WRITE_POLICY", "deny"),
+        ("UNIFI_WRITE_EXCEPTIONS", "family:connector=deny"),
+        ("UNIFI_WRITE_EXCEPTIONS", "family:protect=deny"),
+    ],
+)
+async def test_zone_rename_optouts_send_nothing(rig, monkeypatch, env, value):
+    c, r, _, calls = rig
+    monkeypatch.setenv(env, value)
+    with pytest.raises(Exception, match=env):
+        await pp.rename_camera_detection_zone(c, r, "example", ID, "motionZones", 1, "New")
+    assert calls == []
+    r.resolve_host_id.assert_not_awaited()

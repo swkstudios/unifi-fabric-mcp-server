@@ -1,7 +1,7 @@
 {
-  "hits": 1627,
-  "queries": 1684,
-  "recall_at_5": 0.9661520190023754,
+  "hits": 1661,
+  "queries": 1718,
+  "recall_at_5": 0.9668218859138533,
   "metric": "single-target Recall@5 over committed rank-independent natural-language fixture",
-  "query_fixture_sha256": "9913d6b7da4c0ca3d0da1372921c727564037f71d85c6fa6de72bb581ab6e1fc"
+  "query_fixture_sha256": "e4baec580c11ed936efdd84eaff5b0c48780714892fdf75a12eb0909766db959"
 }

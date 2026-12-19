@@ -106,6 +106,51 @@ HOST_MACS = (
 #: {(file relative to src/unifi_fabric, function qualname, kind, normalized source): reason}
 ALLOWED: dict[tuple[str, str, str, str], str] = {
     (
+        "families/network/network_security_diagnostics.py",
+        "_ips_alerts",
+        "ifexp-empty",
+        "alerts if isinstance(alerts, list) else []",
+    ): (
+        "an absent suppression or alerts key is the documented-empty "
+        "setting; writes keep every stored entry"
+    ),
+    (
+        "families/network/network_security_diagnostics.py",
+        "_suppression_summary",
+        "ifexp-empty",
+        "a.get('tracking') if isinstance(a.get('tracking'), list) else []",
+    ): ADDITIVE,
+    (
+        "families/network/network_security_diagnostics.py",
+        "_suppression_summary",
+        "comprehension-filter",
+        "isinstance(a, dict)",
+    ): ADDITIVE,
+    (
+        "families/network/network_security_diagnostics.py",
+        "list_ips_suppressions",
+        "ifexp-empty",
+        "next((r for r in data if isinstance(r, dict)), {}) if isinstance(data, list) else {}",
+    ): ADDITIVE,
+    (
+        "families/network/network_security_diagnostics.py",
+        "list_ips_suppressions",
+        "comprehension-filter",
+        "isinstance(r, dict)",
+    ): ADDITIVE,
+    (
+        "families/protect/_protect_device_types.py",
+        "require_listed_policy",
+        "comprehension-filter",
+        "isinstance(record, dict)",
+    ): LOOKUP,
+    (
+        "families/protect/protect_private.py",
+        "_match_zone",
+        "comprehension-filter",
+        "isinstance(v, dict)",
+    ): LOOKUP,
+    (
         "shared_shapes/_collection_completeness.py",
         "connected_page_envelope",
         "ifexp-empty",

@@ -370,6 +370,9 @@ def test_bq_update_tool_set_is_derived_and_complete():
         # Optional ports / remove_ports lists; neither given fails before any request
         # (switch_port_overrides._validate_request).
         "update_switch_port_overrides",
+        # Optional enabled / subnet_cidr; neither given fails before any request
+        # (network_vpn_dns.update_teleport_settings).
+        "update_teleport_settings",
     }, scalar
 
 
@@ -744,6 +747,9 @@ def _with_probe_flag(name: str, args: dict[str, Any]) -> dict[str, Any]:
     )
     if name == "update_device_radio":
         out["radios"].setdefault("na", {})["min_rssi_enabled"] = True
+    elif name == "update_device_ip_settings":
+        # config_network is a closed shape: flip one of its own booleans, not an added key.
+        out[arg]["bonding_enabled"] = True
     elif arg is not None and isinstance(out.get(arg), dict):
         out[arg]["probeFlag"] = True
     elif name == "update_carrier_subscriber":
@@ -799,6 +805,9 @@ _NO_OP_SEEN: dict[str, bool] = {}
 
 
 _DELETED_REPEAT_ERRORS = {
+    "delete_ips_suppression": (
+        r"IPS suppression for .* not found: no such suppression exists\. No write was sent\."
+    ),
     "delete_protect_backup": r"Unknown backup .*valid choices: \[\]\. No write was sent\.",
     "delete_bgp_config": r"BGP config .* not found; valid: \(none\)\. No write was sent\.",
     "delete_ospf_router": r"OSPF router .* not found; valid: \(none\)\. No write was sent\.",
@@ -997,6 +1006,10 @@ def _counts(obj: Any) -> list[Any]:
 
 @tool_batches("name", lambda: cti._multi_key_candidates(), member=cti._is_aggregation)
 async def test_bs_object_seen_by_two_keys_is_returned_once(monkeypatch, name):
+    if name == "get_api_key_access":
+        # /v1/whoami answers once per key, so each key's record under byKey[<label>] is a
+        # different record (tests/test_site_manager_whoami.py), not one object seen twice.
+        return
     single = uh.result_payload(
         await _call(
             monkeypatch,

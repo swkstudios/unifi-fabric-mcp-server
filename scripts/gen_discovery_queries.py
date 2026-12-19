@@ -3,26 +3,29 @@
 
 The two deterministic prompts per tool use its documented purpose. Handwritten
 confusable-operation queries supplement them.
-Changing this fixture is reviewable; generating it updates the corpus hash while
-preserving the reviewed accuracy floor.
+Changing this fixture is reviewable; generating it rewrites the corpus and leaves the
+reviewed accuracy baseline untouched.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
-import hashlib
 import json
 import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+ROOT = Path(__file__).resolve().parents[1]
+GENERATED_OUTPUTS: tuple[str, ...] = ("tests/fixtures/discovery_queries.json",)
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / "src")]
 from gen_tools_doc import complete_catalog_env  # noqa: E402
+from generated_manifest import ensure_bootstrap_stubs  # noqa: E402
 
+ensure_bootstrap_stubs(ROOT)
 from unifi_fabric.families import build_family_index  # noqa: E402
 
-TARGET = Path(__file__).resolve().parents[1] / "tests/fixtures/discovery_queries.json"
+TARGET = ROOT / "tests/fixtures/discovery_queries.json"
 CONFUSABLE = [
     (
         "get_firewall_policy_ordering",
@@ -171,23 +174,23 @@ async def generate():
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument(
+        "--standalone",
+        action="store_true",
+        help="write only the untracked query corpus; leave the reviewed baseline pin alone",
+    )
     args = parser.parse_args(argv)
     rendered = json.dumps(asyncio.run(generate()), indent=2) + "\n"
-    baseline = TARGET.with_name("discovery_accuracy_baseline.json")
-    data = json.loads(baseline.read_text())
-    digest = hashlib.sha256(rendered.encode()).hexdigest()
     if args.check:
+        # Byte equality between the committed fixture and the generator output.
         if not TARGET.exists() or TARGET.read_text() != rendered:
-            print("discovery queries stale; run python3 scripts/regen_docs.py", file=sys.stderr)
-            return 1
-        if data.get("query_fixture_sha256") != digest:
-            print("discovery corpus hash stale; run python3 scripts/regen_docs.py", file=sys.stderr)
+            print(
+                "discovery queries stale; run python3 scripts/regen_docs.py --build",
+                file=sys.stderr,
+            )
             return 1
     else:
         TARGET.write_text(rendered)
-        # Update only the corpus identity, preserving the reviewed accuracy floor.
-        data["query_fixture_sha256"] = digest
-        baseline.write_text(json.dumps(data, indent=2) + "\n")
     return 0
 
 

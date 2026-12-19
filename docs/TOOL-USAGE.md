@@ -380,6 +380,16 @@ Examples by scope; the `required` list in each tool schema is authoritative.
   `/sites` endpoint. Always pass site **names** — the server resolves the correct ID for
   each API subsystem automatically.
 
+## Pre-Network 11 ids
+
+Network 11 gives network and site records new 24-hex `_id` values and keeps the earlier one
+as `legacy_id`. Tools that look a network or site up still accept the earlier id, after `_id`
+and `external_id`, and writes are addressed with the current `_id`. Port profiles that still
+reference a network by its earlier id are reported against that network. A site id of this kind
+is looked up in the console's Classic `self/sites` list, one extra read made only when nothing
+else matches. That read is skipped, and the site is reported as not found, when `UNIFI_EXCLUDE` or
+`X-UniFi-Exclude` excludes `unofficial` or `network/private.classic` reads. Ids that a tool passes straight to the controller are not rewritten.
+
 ## Port profiles and VLAN auto-exclusion
 
 Switch port profiles reference networks by their internal `networkconf` id.
@@ -456,6 +466,37 @@ Compute `precondition.network_digest` from the Classic `networkconf` record as t
 
 For example, for a Classic LAN with `purpose: "corporate"`, `ip_subnet: "192.168.1.1/24"`, `dhcpd_enabled: true`, `dhcpd_start: "192.168.1.6"`, `dhcpd_stop: "192.168.1.254"`, the exact UTF-8 JSON string hashed is `["corporate", "192.168.1.1/24", true, "192.168.1.6", "192.168.1.254"]`, giving `network_digest` `69cf891724cd957c30b2acf5365db86ef5f068b87ac499905d230454d9f2734a`.
 
+## Packet captures, VPN sessions and traffic flows
+
+`list_remote_user_vpn_sessions(host, site)` returns the connected remote-access VPN sessions as
+the console sends them (`{meta, data}`); an empty `data` list means nobody is connected.
+
+`get_traffic_flow(host, site, flow_id)` returns one flow record, verbatim. Take the id from
+`query_traffic_flows`.
+
+`download_packet_capture(host, site, capture_id)` returns `{contentType, sizeBytes, bodyBase64}`
+with the capture file's exact bytes (`.pcap` or `.pcap.gz`). For this tool,
+`get_packet_capture_status` and `control_packet_capture` with `action="stop"`, `capture_id` is
+the adopted gateway's MAC address, lowercase and colon-separated. The server applies no size cap;
+the Fabric connector's 10 MB wire limit bounds the download.
+
+## IPS signature suppressions
+
+`list_ips_suppressions(host, site)` returns the Classic `/rest/setting/ips` envelope (`{meta, data}`)
+as the console sends it, plus an additive `_suppressions` summary of `{signature_id, gid, type,
+tracking}`. `type: "all"` silences the signature everywhere; `type: "track"` only for its
+`tracking` items `{direction, mode, value}`.
+
+`create_ips_suppression(host, site, signature_id, gid, ip_or_cidr, direction)` and
+`delete_ips_suppression(...)` change one alert entry and PUT only `{suppression}`; the alerts,
+whitelist and other IPS settings stay as they were. Leave `ip_or_cidr` out for a global
+suppression. With it, the suppression is scoped to that IPv4, IPv6 or CIDR network (`mode` is
+derived: `ip` or `subnet`) and `direction` (`both`, `src` or `dest`). Creating a suppression that
+already exists sends nothing; deleting one that does not exist is refused with no write sent;
+deleting the last tracking item removes the signature's entry. The console answers 200 even when
+it drops a value, so each result carries `_verified` from a read-after of the setting.
+Both tools ship ungated: `UNIFI_WRITE_POLICY` and `UNIFI_WRITE_EXCEPTIONS` apply as for any write.
+
 ## System log readers
 
 `get_system_log`, `list_network_events` and `list_ips_events` read the Network system log with
@@ -479,7 +520,13 @@ what you name and keeps the rest.
 - It reads the switch (`stat/device`), merges each requested field into that port's existing
   entry by `port_idx` (a port with no override gets a new entry), drops only the ports listed
   in remove_ports, PUTs the complete array once to `rest/device`, and reads it back.
-  Unmentioned ports, and unmentioned fields of a mentioned port, are sent exactly as read.
+  Unmentioned ports, and unmentioned fields of a mentioned port, are sent exactly as read,
+  except when you apply a different port profile (next item).
+- Applying a `portconf_id` that differs from the port's current one drops the port's custom
+  settings, which the controller clears. Only `port_idx`, `name`, `poe_mode`,
+  `setting_preference` and the fields you pass are sent. A port in port monitoring or
+  aggregation also keeps `op_mode` and its companion fields, unless you change `op_mode`.
+  Use dry_run to see what will be removed.
 - Fields are the controller's own `port_overrides` fields and pass through unchanged: a port
   profile is `portconf_id` (from `list_port_profiles`; checked to exist before the write),
   port monitoring (SPAN) is the controller's monitoring `op_mode` value on the analyzer port plus
@@ -633,6 +680,11 @@ values (for example the basic data rates) are also checked locally before any re
   The full upstream error body is retained with this hint. Field names must be camelCase
   to match the UniFi Integration API.
 
+Network 11.2 early access (spec 11.2.48, not yet the pinned 11.1.61):
+basicDataRateKbpsByFrequencyGHz also accepts the key "6" for 6 GHz, with values 6000, 7300,
+12000, 14600, 21900, 24000, 29300, 43900, 58500, 65800 or 73100. The tool does not check
+this locally; the body is sent unchanged. Consoles on 11.1 may refuse the key.
+
 Request body (Network 11.1.61, POST /v1/sites/{siteId}/wifi/broadcasts (createWifiBroadcast);
 schema "Wifi broadcast create or update") is passed in `broadcast`. Required keys —
 channel2gLockedTo6, clientIsolationEnabled, dtimPeriod2gLockedTo3, enabled, hideName,
@@ -705,6 +757,11 @@ preview: {method, path, params (query parameters), body}} instead).
 
 For an OPEN broadcast retain the explicit ``network`` reference in the replacement object: the
 live controller requires it.
+
+Network 11.2 early access (spec 11.2.48, not yet the pinned 11.1.61):
+basicDataRateKbpsByFrequencyGHz also accepts the key "6" for 6 GHz, with values 6000, 7300,
+12000, 14600, 21900, 24000, 29300, 43900, 58500, 65800 or 73100. The tool does not check
+this locally; the body is sent unchanged. Consoles on 11.1 may refuse the key.
 
 Request body (Network 11.1.61, PUT /v1/sites/{siteId}/wifi/broadcasts/{wifiBroadcastId}
 (updateWifiBroadcast); schema "Wifi broadcast create or update") is passed in `broadcast`.
@@ -802,6 +859,10 @@ address and port matching use type IP_ADDRESS with ipAddressFilter and portFilte
   from list_traffic_matching_lists. The spec also defines further trafficFilter types
   (listed under the request body below); list_firewall_policies only reveals the types
   already in use on a site, so an unlisted type is not evidence it is unsupported.
+Network 11.2 early access (spec 11.2.48, not yet the pinned 11.1.61): a source
+trafficFilter may have type TAILSCALE, with an optional portFilter, and only in the VPN
+zone. The tool does not check this locally; the body is sent unchanged and the controller
+decides.
 PORT-FILTER PLACEMENT FOOTGUN: a portFilter under source.trafficFilter filters
 SOURCE ports, which for outbound flows are ephemeral (random high ports) -> the rule
 silently matches nothing. A destination-port rule MUST use destination.trafficFilter
@@ -912,6 +973,10 @@ address and port matching use type IP_ADDRESS with ipAddressFilter and portFilte
   from list_traffic_matching_lists. The spec also defines further trafficFilter types
   (listed under the request body below); list_firewall_policies only reveals the types
   already in use on a site, so an unlisted type is not evidence it is unsupported.
+Network 11.2 early access (spec 11.2.48, not yet the pinned 11.1.61): a source
+trafficFilter may have type TAILSCALE, with an optional portFilter, and only in the VPN
+zone. The tool does not check this locally; the body is sent unchanged and the controller
+decides.
 PORT-FILTER PLACEMENT FOOTGUN: a portFilter under source.trafficFilter filters
 SOURCE ports, which for outbound flows are ephemeral (random high ports) -> the rule
 silently matches nothing. A destination-port rule MUST use destination.trafficFilter
@@ -1100,7 +1165,7 @@ family:protect=deny or UNIFI_WRITE_POLICY=deny refuses the call before any reque
 Under dry-run policy nothing is sent: {status: "dry_run", before (the body read first), response
 (the preview)}; there is no read-after.
 
-Request body (Protect 7.4.114, PATCH /v1/cameras/{id}; schema "inline requestBody schema") is
+Request body (Protect 7.4.119, PATCH /v1/cameras/{id}; schema "inline requestBody schema") is
 passed in `settings`. No key is required; send only the keys to change.
 - name: string
 - osdSettings: object {isNameEnabled: boolean, isDateEnabled: boolean, isLogoEnabled:
@@ -1132,7 +1197,7 @@ Args:
         (MAC:numericId composite). One console serves both Network and Protect.
     camera_id: Protect camera id. Get it from list_cameras (id). Protect id (24-hex) — not a
         Network device UUID.
-    settings: Partial update (PATCH; only listed keys change); spec Protect 7.4.114 PATCH
+    settings: Partial update (PATCH; only listed keys change); spec Protect 7.4.119 PATCH
         /v1/cameras/{id} body. Keys: name, osdSettings, ledSettings, lcdMessage, micVolume
         (number 1-100), videoMode, hdrType, smartDetectSettings (nested keys above).
 
@@ -1498,6 +1563,21 @@ successful `fabric_connector_get` calls for individual private Protect users,
 sensors, and cameras. The metadata identifies the route independently of the
 upstream record.
 
+## Protect AI policies and camera zones
+
+`list_protect_ai_policies` and `list_ai_ports` return the console's records unchanged.
+`update_protect_ai_policy` sends only the fields you give, then reads the policy list back.
+
+`list_camera_detection_zones` returns a camera's detection, line, loiter and motion zone
+arrays. `rename_camera_detection_zone` picks one entry by id or exact name and changes only
+its name. The whole array is written back, so avoid editing the same camera's zones at the
+same time.
+
+Under dry-run policy, `rename_camera_detection_zone` and `update_protect_ai_policy` send
+nothing and return `status: "dry_run"`. The `preview` object in the response carries a `body`
+field: the request body a live write would send. For a rename, that is the whole zone array
+with the one new name.
+
 ## Protect MCP resources
 
 Clients that support MCP resources can browse Protect events and camera snapshots with
@@ -1541,6 +1621,17 @@ A resource is listed only while its read tool is exposed: with `UNIFI_FAMILY_ALL
 `UNIFI_EXCLUDE` (or a request policy header) removing the Protect family, the templates
 disappear and a read is refused as `tool_not_exposed`. URIs hold only a console, a camera
 id and the options above, never a key or token.
+
+## get_api_key_access
+
+Show what a configured API key is and what it can reach (`whoami`, `GET /v1/whoami`), before
+calling a surface that may answer 403.
+
+With one configured key, or `key_label`, the result is the upstream body unchanged: `data.key`
+(`id` is a display ID, never the secret), `data.principal`, `data.grants` (v1 keys),
+`data.keyGrants` (v2 keys) and `data.reach` (per surface: `allowed`, `reason`, `writes`). With
+several keys, `key_label` adds `_key_labels`. Without `key_label`, several keys return
+`byKey[<label>]` bodies and `_key_labels`; a failed key is listed under `errors`.
 
 ## Server diagnostics
 
@@ -1647,6 +1738,10 @@ A 4xx/5xx from the relay is returned as `status` (not raised), so an invalid-ID 
 1. *InnerSpace save route.* `PATCH innerspace/api/shapes/00000000-0000-0000-0000-000000000000` with an empty/invalid body. Expect a 4xx (`400/404/405/422` = route/method reachability evidence). **A 200/204 is an immediate stop condition** — do not use a real shape ID and do not issue a collection create/delete. Only after the route + schema are confirmed: one low-stakes reversible shape update, read back, restore the exact original shape, verify persistence on a fresh read. A 401/403 on the legacy namespace is auth/namespace gating, not a write path.
 2. *Per-device STP/PoE config.* Read the target switch via `network/api/s/{site}/rest/device/{id}` (scope `device`), probe with the exact current value first (a same-value write → `noOp: true`), then change only that switch's STP priority (or a harmless empty-port field), read back via `/stat/device` (the controller has no GET on `/rest/device`; the relay's own read-before/read-after use `stat/device` for this route), then restore the original value and verify. Global `global_switch.stp_version` is site-wide — the scope guard refuses it for a `device`-scoped request; keep it to a separately named site-wide path.
 
+### Undeclared gzip responses
+
+The connector can return a gzip body without `Content-Encoding`. The server inflates it when the content type is `text/*`, JSON (`application/json`, `*+json`), `application/x-ndjson` or `application/csv`, up to 32 MiB; a larger body fails the call, and a write's outcome is then unknown. An invalid stream is passed through unchanged. Typed binary downloads keep a successful body's exact bytes.
+
 ## Fabric connector limits
 
 What the relay and the typed console tools do when the connector answers with a limit or a failure. Every line below is the behaviour of the server code; the connector's own published limits are not restated here.
@@ -1681,7 +1776,7 @@ opt-in audit stream is configured (`UNIFI_AUDIT_LOG` or `UNIFI_AUDIT_SINK`), rec
 (never the API key value).
 
 Request body: free-form. Generic relay: the body is forwarded verbatim; its shape is whatever
-the target route's own spec defines (Network 11.1.61 / Protect 7.4.114 for integration routes;
+the target route's own spec defines (Network 11.1.61 / Protect 7.4.119 for integration routes;
 classic network/api and network/v2 routes have no published spec). POST has no GET twin; no
 read-before/after. Note: a PUT to an Integration ordering route needs its query params:
 pass them in params (the typed tool is set_firewall_policy_ordering).
@@ -1770,7 +1865,7 @@ and rollback are proven live.
 See fabric_connector_get for host/path/site/scope semantics. body: the JSON request body.
 
 Request body: free-form. Generic relay: the body is forwarded verbatim; its shape is whatever
-the target route's own spec defines (Network 11.1.61 / Protect 7.4.114 for integration routes;
+the target route's own spec defines (Network 11.1.61 / Protect 7.4.119 for integration routes;
 classic network/api and network/v2 routes have no published spec). PUT/PATCH/DELETE read the
 same path before and after (Classic rest/device/{id}: stat/device, see fabric_connector_put)
 and return readBefore/readAfter/noOp. Note: a PUT to an Integration
@@ -1870,7 +1965,7 @@ is a stop condition, not a success. EXPERIMENTAL until persistence/rollback are 
 See fabric_connector_get for host/path/site/scope semantics. body: the JSON request body.
 
 Request body: free-form. Generic relay: the body is forwarded verbatim; its shape is whatever
-the target route's own spec defines (Network 11.1.61 / Protect 7.4.114 for integration routes;
+the target route's own spec defines (Network 11.1.61 / Protect 7.4.119 for integration routes;
 classic network/api and network/v2 routes have no published spec). PUT/PATCH/DELETE read the
 same path before and after (Classic rest/device/{id}: stat/device, see fabric_connector_put)
 and return readBefore/readAfter/noOp. Note: a PUT to an Integration
@@ -1970,7 +2065,7 @@ exact resource path before calling.
 See fabric_connector_get for host/path/site/scope semantics. body: optional JSON body.
 
 Request body: free-form. Generic relay: the body is forwarded verbatim; its shape is whatever
-the target route's own spec defines (Network 11.1.61 / Protect 7.4.114 for integration routes;
+the target route's own spec defines (Network 11.1.61 / Protect 7.4.119 for integration routes;
 classic network/api and network/v2 routes have no published spec). PUT/PATCH/DELETE read the
 same path before and after (a DELETE always reads its own path)
 and return readBefore/readAfter/noOp. Note: a PUT to an Integration
@@ -2205,7 +2300,14 @@ import json
 import re
 
 GATEWAY_PREFIX = "unifi-fabric-"
-DISCOVERY_RAW = {"search_tools", "describe_tool", "call_read_tool", "call_write_tool", "list_tool_families"}
+DISCOVERY_RAW = {
+    "search_tools",
+    "describe_tool",
+    "call_read_tool",
+    "call_write_tool",
+    "list_tool_families",
+}
+
 
 def _check_errors(value):
     if isinstance(value, dict):
@@ -2216,6 +2318,7 @@ def _check_errors(value):
     elif isinstance(value, list):
         for nested in value:
             _check_errors(nested)
+
 
 def _payload(response, required=True):
     _check_errors(response)
@@ -2239,12 +2342,14 @@ def _payload(response, required=True):
         raise RuntimeError("Missing discovery payload")
     return payload
 
+
 def _native(name, prefix):
     if name.startswith(prefix):
-        native = name[len(prefix):].replace("-", "_")
+        native = name[len(prefix) :].replace("-", "_")
         if name == prefix + native.replace("_", "-"):
             return native
     return name
+
 
 def _fabric_catalog(tools, target, prefix):
     # A federated catalog uses the gateway's prefix for this server. Select that
@@ -2257,15 +2362,21 @@ def _fabric_catalog(tools, target, prefix):
     # tools (including a native get_memory) are not this server's.
     return [tool for tool in tools if tool["name"] in DISCOVERY_RAW | {target}]
 
+
 def _read_schema(schema, target):
-    if (not isinstance(schema, dict) or schema.get("name") != target
-            or not isinstance(schema.get("inputSchema"), dict)
-            or not isinstance(schema.get("annotations"), dict)):
+    if (
+        not isinstance(schema, dict)
+        or schema.get("name") != target
+        or not isinstance(schema.get("inputSchema"), dict)
+        or not isinstance(schema.get("annotations"), dict)
+    ):
         raise RuntimeError("Expected exact read-only Tool schema")
     if schema["annotations"].get("readOnlyHint") is not True:
         raise RuntimeError(
             f"Expected read-only Tool schema for {target}: write or unverified target; "
-            "use call_write_tool only with explicit write authorization")
+            "use call_write_tool only with explicit write authorization"
+        )
+
 
 def navigate_read(client, target, arguments=None, prefix=GATEWAY_PREFIX):
     if not re.fullmatch(r"[a-z][a-z0-9_]*", target):
@@ -2280,14 +2391,17 @@ def navigate_read(client, target, arguments=None, prefix=GATEWAY_PREFIX):
             raise RuntimeError("Expected exactly five discovery meta-tools")
         names = {_native(name, prefix): name for name in advertised}
         matches = _payload(client.call_tool(names["search_tools"], {"query": "", "limit": None}))
-        if (not isinstance(matches, list) or not all(isinstance(m, dict) and
-                isinstance(m.get("name"), str) for m in matches)):
+        if not isinstance(matches, list) or not all(
+            isinstance(m, dict) and isinstance(m.get("name"), str) for m in matches
+        ):
             raise RuntimeError("Expected search match list")
         if target not in {match["name"] for match in matches}:
             raise RuntimeError("Target absent from discovery inventory")
         schema = _payload(client.call_tool(names["describe_tool"], {"name": target}))
         _read_schema(schema, target)
-        result = client.call_tool(names["call_read_tool"], {"name": target, "arguments": arguments or {}})
+        result = client.call_tool(
+            names["call_read_tool"], {"name": target, "arguments": arguments or {}}
+        )
     else:
         actual = target if target in advertised else prefix + target.replace("_", "-")
         if actual not in advertised:
@@ -2753,7 +2867,7 @@ hotspot guest records is masked like every other `*_password` field.
 
 ## alarm_hub_trigger_output
 
-Request body (Protect 7.4.114, POST /v1/alarm-hubs/{id}/outputs/{outputId}/trigger; schema
+Request body (Protect 7.4.119, POST /v1/alarm-hubs/{id}/outputs/{outputId}/trigger; schema
 "inline requestBody schema") is built from scalar parameters. No key is required; send only the
 keys to change.
 - enable: boolean
@@ -2762,7 +2876,7 @@ keys to change.
 
 ## create_arm_profile
 
-Request body (Protect 7.4.114, POST /v1/arm-profiles; schema "inline requestBody schema") is
+Request body (Protect 7.4.119, POST /v1/arm-profiles; schema "inline requestBody schema") is
 passed in `name` + settings (merged; settings must NOT contain name). Required keys — name,
 automations, schedules, recordEverything, activationDelay.
 - name: string 1-255
@@ -2813,7 +2927,7 @@ timeLimitMinutes.
 
 ## create_liveview
 
-Request body (Protect 7.4.114, POST /v1/liveviews; schema "inline requestBody schema") is passed
+Request body (Protect 7.4.119, POST /v1/liveviews; schema "inline requestBody schema") is passed
 in `name` + `settings` (`name` is a separate required argument merged into the body; `settings`
 must NOT contain `name`). Required keys — id, modelKey, name, isDefault, isGlobal, owner, layout, slots.
 - id: string
@@ -2861,7 +2975,7 @@ get_acl_rule_ordering first.
 
 ## update_arm_profile
 
-Request body (Protect 7.4.114, PATCH /v1/arm-profiles/{id}; schema "inline requestBody schema")
+Request body (Protect 7.4.119, PATCH /v1/arm-profiles/{id}; schema "inline requestBody schema")
 is passed in `settings`. No key is required; send only the keys to change.
 - name: string
 - automations: array of string
@@ -2888,7 +3002,7 @@ explicit `null` or list a field in `clear_fields` (`name`, `email`, `notes`,
 
 ## update_chime
 
-Request body (Protect 7.4.114, PATCH /v1/chimes/{id}; schema "inline requestBody schema") is
+Request body (Protect 7.4.119, PATCH /v1/chimes/{id}; schema "inline requestBody schema") is
 passed in `settings`. No key is required; send only the keys to change.
 - name: string
 - cameraIds: array of string
@@ -2911,7 +3025,7 @@ requires domain, enabled, text, type.
 
 ## update_light
 
-Request body (Protect 7.4.114, PATCH /v1/lights/{id}; schema "inline requestBody schema") is
+Request body (Protect 7.4.119, PATCH /v1/lights/{id}; schema "inline requestBody schema") is
 passed in `settings`. No key is required; send only the keys to change.
 - name: string
 - isLightForceEnabled: boolean
@@ -2940,7 +3054,7 @@ vlanId, management; UNMANAGED requires enabled, name, vlanId, management.
 
 ## update_sensor
 
-Request body (Protect 7.4.114, PATCH /v1/sensors/{id}; inline schema) is `settings`.
+Request body (Protect 7.4.119, PATCH /v1/sensors/{id}; inline schema) is `settings`.
 No required key; send only changed keys.
 - name: string
 - lightSettings: object {isEnabled: boolean, margin: number, lowThreshold: number or
@@ -2960,7 +3074,7 @@ No required key; send only changed keys.
 
 ## update_siren
 
-Request body (Protect 7.4.114, PATCH /v1/sirens/{id}; schema "inline requestBody schema") is
+Request body (Protect 7.4.119, PATCH /v1/sirens/{id}; schema "inline requestBody schema") is
 passed in `settings`. No key is required; send only the keys to change.
 - name: string
 - volume: integer (1-100)
@@ -2968,7 +3082,7 @@ passed in `settings`. No key is required; send only the keys to change.
 
 ## update_speaker
 
-Request body (Protect 7.4.114, PATCH /v1/speakers/{id}; schema "inline requestBody schema") is
+Request body (Protect 7.4.119, PATCH /v1/speakers/{id}; schema "inline requestBody schema") is
 passed in `settings`. No key is required; send only the keys to change.
 - name: string
 - volume: integer (0-100)
@@ -3136,3 +3250,10 @@ Example call (update_wan_interface):
 
 Take `wan_id` from `list_wan_interfaces`. Send only the fields to change: the Classic PUT merges
 them into the stored record.
+
+## Client AP lock, device IP, outdoor mode and Teleport settings
+
+- `set_client_fixed_ap` locks a known client to one AP (`enabled: true` with `ap_mac`) or releases it (`enabled: false`). A locked client cannot roam.
+- `update_device_ip_settings` merges the keys you give into the device's `config_network`. A wrong static address can strand the device, so preview with `dry_run: true`.
+- `set_ap_outdoor_mode` sets `outdoor_mode_override`; `update_device_radio` accepts `antenna_gain` and `antenna_id` per band.
+- `get_teleport_settings` and `update_teleport_settings` read and change the Teleport setting. The `subnet_cidr` field name is not confirmed against a controller, so check `_verified`.

@@ -29,26 +29,6 @@ def sections(text: str) -> list[tuple[str, str, str]]:
     return out
 
 
-_NUMBERED = re.compile(r"^## \[\d+\.\d+\.\d+\].*$", re.M)
-_DATED = re.compile(r"^(## \[\d+\.\d+\.\d+\]) - \d{4}-\d{2}-\d{2}$")
-
-
-def undated_in_flight(text: str) -> str:
-    """``text`` with the first numbered heading's release date removed.
-
-    Tests that exercise folding into the in-flight section call this so they run against an
-    undated section whether or not the tree has been dated for release: the fragment fold
-    refuses to fold into a dated section, so without it they pass only until the dating commit
-    and then fail the release itself. On an undated tree the
-    first numbered heading has no date, so this returns ``text`` unchanged: only that heading
-    is ever looked at, never an older released one further down.
-    """
-    first = _NUMBERED.search(text)
-    if first is None or not (dated := _DATED.match(first.group(0))):
-        return text
-    return text[: first.start()] + dated.group(1) + text[first.end() :]
-
-
 def _in_flight(text: str) -> tuple[str, str]:
     for name, _heading, body in sections(text):
         if name.lower() != "unreleased":
@@ -67,8 +47,8 @@ def folded_changelog() -> str:
     """CHANGELOG.md with every pending changelog.d fragment folded into the in-flight section.
 
     The fold is the release tooling's own, including its fragment validation; with no
-    fragment pending the file is returned unchanged. A fold that would land in a released
-    (older) section is refused by the tooling itself. A tree without that tooling (the
+    fragment pending the file is returned unchanged. A fold that would land in an older
+    section is refused by the tooling itself. A tree without that tooling (the
     published one) folds nothing and returns the file as it is.
     """
     text = (ROOT / "CHANGELOG.md").read_text()
@@ -85,9 +65,8 @@ def folded_changelog() -> str:
     # fold then opens ``## [<version>]`` under ``[Unreleased]``, and the release checks
     # must read that section, not silently fall back to the previous release.
     version = regenerate_changelog.current_version()
-    # The fold refuses a dated section, and the chained redating change that folds a pending
-    # fragment lands after the tree is dated, so project the fold onto the undated heading.
-    folded = regenerate_changelog.render(undated_in_flight(text), version)
+    # A projection, not the real fold: shipped=False needs no git history.
+    folded = regenerate_changelog.render(text, version, shipped=False)
     # Release folding is followed by catalog-figure generation. Check that projected
     # result without modifying the committed, already-folded changelog.
     from scripts import gen_catalog_figures

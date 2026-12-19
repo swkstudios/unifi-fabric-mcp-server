@@ -569,3 +569,57 @@ def test_description_status_contracts_survive_shortening():
         if set(statuses) - set(cti._STATUS_RE.findall(catalog[name].description or ""))
     }
     assert not lost, lost
+
+
+@pytest.mark.parametrize("field", ["catalog_sha256", "tasks_sha256", "model", "degraded"])
+def test_sensitivity_rejects_different_identity(monkeypatch, field):
+    selection = {"tasks_sha256": "tasks", "catalog_tools": 0, "tools": {}, "rows": []}
+    digest = ev.catalog_digest(selection)
+    answers = {
+        "model": "fixture",
+        "protocol_sha256": ev.protocol_sha256(),
+        "catalog_sha256": digest,
+        "tasks_sha256": "tasks",
+        "modes": {"search": {"runs": []}, "full": {"runs": []}},
+        "tokens_total": 0,
+        "tokens_by_mode": {"search": 0, "full": 0},
+        "token_budget": 1,
+    }
+    degraded = dict(answers, degraded=True)
+    degraded[field] = False if field == "degraded" else "wrong"
+    monkeypatch.setattr(ev, "load_tasks", lambda: [])
+    monkeypatch.setattr(ev, "tasks_sha256", lambda: "tasks")
+    monkeypatch.setattr(ev, "selection_numbers", lambda *args: {})
+    monkeypatch.setattr(ev, "_mode_report", lambda *args: {})
+    with pytest.raises(SystemExit, match="sensitivity"):
+        ev.build_report(selection, answers, degraded)
+
+
+def test_normal_measurement_rejects_degraded_answers(monkeypatch):
+    selection = {"tasks_sha256": "tasks", "catalog_tools": 0, "tools": {}, "rows": []}
+    answers = {
+        "model": "fixture",
+        "protocol_sha256": ev.protocol_sha256(),
+        "catalog_sha256": ev.catalog_digest(selection),
+        "tasks_sha256": "tasks",
+        "degraded": True,
+        "modes": {"search": {"runs": []}, "full": {"runs": []}},
+        "tokens_total": 0,
+        "tokens_by_mode": {"search": 0, "full": 0},
+        "token_budget": 1,
+    }
+    monkeypatch.setattr(ev, "load_tasks", lambda: [])
+    monkeypatch.setattr(ev, "tasks_sha256", lambda: "tasks")
+    monkeypatch.setattr(ev, "selection_numbers", lambda *args: {})
+    monkeypatch.setattr(ev, "_mode_report", lambda *args: {})
+    with pytest.raises(SystemExit, match="normal"):
+        ev.build_report(selection, answers)
+
+
+def test_refreshed_report_labels_historical_control_protocol():
+    fixture = Path(__file__).parent / "fixtures/description_eval"
+    report = json.loads((fixture / "baseline.json").read_text())
+    control = json.loads((fixture / "beta19_degraded_after_answers.json").read_text())
+    assert report["protocol_sha256"] == ev.protocol_sha256()
+    assert report["historical_degraded_protocol_sha256"] == control["protocol_sha256"]
+    assert "different protocol" in report["sensitivity_degraded_descriptions"]["what"]

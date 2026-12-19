@@ -81,6 +81,7 @@
     "create_hotspot_vouchers",
     "create_innerspace_plan",
     "create_innerspace_support_dump",
+    "create_ips_suppression",
     "create_liveview",
     "create_nat_rule",
     "create_network",
@@ -147,6 +148,7 @@
     "delete_hotspot_package",
     "delete_hotspot_voucher",
     "delete_innerspace_plan",
+    "delete_ips_suppression",
     "delete_liveview",
     "delete_nat_rule",
     "delete_network",
@@ -200,6 +202,7 @@
     "disarm_external_arm_profile",
     "disconnect_cloud_archive_provider",
     "disconnect_remote_vpn_user",
+    "download_packet_capture",
     "enable_arm",
     "enable_camera_share_link",
     "end_hotspot_guest_access",
@@ -233,6 +236,7 @@
     "get_acl_rule_ordering",
     "get_alarm_hub",
     "get_ap_group",
+    "get_api_key_access",
     "get_arm_profile",
     "get_bgp_status",
     "get_bridge",
@@ -390,8 +394,10 @@
     "get_system_info",
     "get_system_log",
     "get_system_log_settings",
+    "get_teleport_settings",
     "get_thumbnail",
     "get_topology_snapshot",
+    "get_traffic_flow",
     "get_traffic_matching_list",
     "get_traffic_route",
     "get_traffic_stats",
@@ -430,6 +436,7 @@
     "list_acl_rules",
     "list_active_clients",
     "list_active_clients_stats",
+    "list_ai_ports",
     "list_alarm_hubs",
     "list_all_clients",
     "list_all_devices",
@@ -439,6 +446,7 @@
     "list_available_wifi_channels",
     "list_backups",
     "list_bridges",
+    "list_camera_detection_zones",
     "list_cameras",
     "list_carrier_service_plans",
     "list_carrier_subscribers",
@@ -493,6 +501,7 @@
     "list_integration_device_tags",
     "list_ips_categories",
     "list_ips_events",
+    "list_ips_suppressions",
     "list_known_clients",
     "list_lags",
     "list_lights",
@@ -518,6 +527,7 @@
     "list_port_forwards",
     "list_port_profiles",
     "list_power_supervisors",
+    "list_protect_ai_policies",
     "list_protect_automations",
     "list_protect_backups",
     "list_protect_case_assets",
@@ -534,6 +544,7 @@
     "list_recognition_detections",
     "list_recognition_groups",
     "list_relays",
+    "list_remote_user_vpn_sessions",
     "list_rogue_aps",
     "list_routing_entries",
     "list_scheduled_tasks",
@@ -626,6 +637,7 @@
     "remove_matter_node",
     "remove_protect_case_asset",
     "remove_teleport_client",
+    "rename_camera_detection_zone",
     "rename_matter_node",
     "rename_site",
     "reorder_innerspace_plans",
@@ -659,11 +671,13 @@
     "send_test_email",
     "set_acl_rule_ordering",
     "set_ai_port_pairing",
+    "set_ap_outdoor_mode",
     "set_camera_control_enabled",
     "set_camera_door_lock",
     "set_camera_resolution_scale",
     "set_camera_video_codec",
     "set_client_fingerprint_override",
+    "set_client_fixed_ap",
     "set_client_fixed_ip",
     "set_client_icon",
     "set_client_name",
@@ -728,6 +742,7 @@
     "update_chime",
     "update_content_filter",
     "update_device_battery_settings",
+    "update_device_ip_settings",
     "update_device_radio",
     "update_device_tag",
     "update_dhcp_option",
@@ -771,6 +786,7 @@
     "update_power_supervisor_link",
     "update_predefined_firewall_policy",
     "update_proav_group",
+    "update_protect_ai_policy",
     "update_protect_automation",
     "update_protect_case",
     "update_protect_case_asset",
@@ -800,6 +816,7 @@
     "update_switch_port_overrides",
     "update_switch_stack",
     "update_system_log_settings",
+    "update_teleport_settings",
     "update_traffic_matching_list",
     "update_traffic_route",
     "update_user",
@@ -1625,6 +1642,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to suppress one IPS signature, globally or for one IP or CIDR network",
+      "expected": "create_ips_suppression",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me suppress one IPS signature, globally or for one IP or CIDR network",
+      "expected": "create_ips_suppression",
+      "kind": "operation"
+    },
+    {
       "query": "I need to create a liveview on a Protect console",
       "expected": "create_liveview",
       "kind": "purpose"
@@ -2285,6 +2312,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to remove one IPS signature suppression",
+      "expected": "delete_ips_suppression",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me remove one IPS signature suppression",
+      "expected": "delete_ips_suppression",
+      "kind": "operation"
+    },
+    {
       "query": "I need to delete a liveview. Consequence: its layout is permanently removed",
       "expected": "delete_liveview",
       "kind": "purpose"
@@ -2815,6 +2852,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to download a gateway's packet capture file",
+      "expected": "download_packet_capture",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me download a gateway's packet capture file",
+      "expected": "download_packet_capture",
+      "kind": "operation"
+    },
+    {
       "query": "I need to arm the local Alarm Manager with its selected profile (POST /v1/arm-profiles/enable). Physical side effect: sensors in that profile can trigger alarms. The route may return empty",
       "expected": "enable_arm",
       "kind": "purpose"
@@ -3142,6 +3189,16 @@
     {
       "query": "Help me get one AP group by _id or external_id from the v2 apgroups collection",
       "expected": "get_ap_group",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to retrieve api key access (whoami, GET /v1/whoami): what each configured API key is and can reach, to check before calling a surface that may answer 403",
+      "expected": "get_api_key_access",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me retrieve api key access (whoami, GET /v1/whoami): what each configured API key is and can reach, to check before calling a surface that may answer 403",
+      "expected": "get_api_key_access",
       "kind": "operation"
     },
     {
@@ -4715,6 +4772,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to read a site's Teleport VPN setting. Classic GET network/api/s/{site}/rest/setting/teleport",
+      "expected": "get_teleport_settings",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me read a site's Teleport VPN setting. Classic GET network/api/s/{site}/rest/setting/teleport",
+      "expected": "get_teleport_settings",
+      "kind": "operation"
+    },
+    {
       "query": "I need to get a detection thumbnail crop. Returns MCP ImageContent plus image metadata",
       "expected": "get_thumbnail",
       "kind": "purpose"
@@ -4732,6 +4799,16 @@
     {
       "query": "Help me read the site's network topology snapshot or its history (Network v2 routes)",
       "expected": "get_topology_snapshot",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to read one v2 traffic flow's detail record",
+      "expected": "get_traffic_flow",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me read one v2 traffic flow's detail record",
+      "expected": "get_traffic_flow",
       "kind": "operation"
     },
     {
@@ -5115,6 +5192,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to list the AI Ports of a Protect console",
+      "expected": "list_ai_ports",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me list the AI Ports of a Protect console",
+      "expected": "list_ai_ports",
+      "kind": "operation"
+    },
+    {
       "query": "I need to enumerate alarm hubs on a Protect console (GET /v1/alarm-hubs via Fabric proxy)",
       "expected": "list_alarm_hubs",
       "kind": "purpose"
@@ -5202,6 +5289,16 @@
     {
       "query": "Help me enumerate bridges on a Protect console (GET /v1/bridges via Fabric proxy)",
       "expected": "list_bridges",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to list a camera's detection zones and crossing lines from its private settings",
+      "expected": "list_camera_detection_zones",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me list a camera's detection zones and crossing lines from its private settings",
+      "expected": "list_camera_detection_zones",
       "kind": "operation"
     },
     {
@@ -5745,6 +5842,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to list the IPS (intrusion prevention) signature suppressions of a site",
+      "expected": "list_ips_suppressions",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me list the IPS (intrusion prevention) signature suppressions of a site",
+      "expected": "list_ips_suppressions",
+      "kind": "operation"
+    },
+    {
       "query": "I need to list the full per-site client roster including offline history (Classic REST /stat/alluser). Unlike list_active_clients_stats (connected only) it includes clients seen",
       "expected": "list_known_clients",
       "kind": "purpose"
@@ -5995,6 +6102,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to list the Protect AI policies on a console",
+      "expected": "list_protect_ai_policies",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me list the Protect AI policies on a console",
+      "expected": "list_protect_ai_policies",
+      "kind": "operation"
+    },
+    {
       "query": "I need to list the Protect automations on a console",
       "expected": "list_protect_automations",
       "kind": "purpose"
@@ -6152,6 +6269,16 @@
     {
       "query": "Help me enumerate relays on a Protect console (GET /v1/relays via Fabric proxy)",
       "expected": "list_relays",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to list connected remote-access VPN user sessions",
+      "expected": "list_remote_user_vpn_sessions",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me list connected remote-access VPN user sessions",
+      "expected": "list_remote_user_vpn_sessions",
       "kind": "operation"
     },
     {
@@ -7075,6 +7202,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to rename one camera detection zone or crossing line, keeping its geometry",
+      "expected": "rename_camera_detection_zone",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me rename one camera detection zone or crossing line, keeping its geometry",
+      "expected": "rename_camera_detection_zone",
+      "kind": "operation"
+    },
+    {
       "query": "I need to rename a commissioned Matter node through the cloud connector",
       "expected": "rename_matter_node",
       "kind": "purpose"
@@ -7405,6 +7542,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to set an AP's outdoor_mode_override. Read stat/device by MAC, PUT only this field to rest/device, then read back. The AP may reprovision and drop clients, and the allowed channels",
+      "expected": "set_ap_outdoor_mode",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me set an AP's outdoor_mode_override. Read stat/device by MAC, PUT only this field to rest/device, then read back. The AP may reprovision and drop clients, and the allowed channels",
+      "expected": "set_ap_outdoor_mode",
+      "kind": "operation"
+    },
+    {
       "query": "I need to enable or disable control of a Protect camera",
       "expected": "set_camera_control_enabled",
       "kind": "purpose"
@@ -7452,6 +7599,16 @@
     {
       "query": "Help me override or restore a client's detected type through the Network v2 route. With override, PUT station/{mac}/fingerprint_override using required dev_id_override, mac (always set to",
       "expected": "set_client_fingerprint_override",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to lock a known client to one access point, or release that lock. A locked client cannot roam: it loses Wi-Fi while out of that AP's range or while the AP is down",
+      "expected": "set_client_fixed_ap",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me lock a known client to one access point, or release that lock. A locked client cannot roam: it loses Wi-Fi while out of that AP's range or while the AP is down",
+      "expected": "set_client_fixed_ap",
       "kind": "operation"
     },
     {
@@ -8095,6 +8252,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to set a device's management IP settings (DHCP or static). WARNING: a wrong static address, mask or gateway can strand the device off the network until it is factory reset; preview",
+      "expected": "update_device_ip_settings",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me set a device's management IP settings (DHCP or static). WARNING: a wrong static address, mask or gateway can strand the device off the network until it is factory reset; preview",
+      "expected": "update_device_ip_settings",
+      "kind": "operation"
+    },
+    {
       "query": "I need to update selected AP radio fields, preserving the full radio_table and order. Read stat/device by MAC, validate device radio capabilities, PUT the whole table to rest/device, then",
       "expected": "update_device_radio",
       "kind": "purpose"
@@ -8525,6 +8692,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to change fields of one Protect AI policy",
+      "expected": "update_protect_ai_policy",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me change fields of one Protect AI policy",
+      "expected": "update_protect_ai_policy",
+      "kind": "operation"
+    },
+    {
       "query": "I need to change fields of one Protect automation (read, merge, write, then verify)",
       "expected": "update_protect_automation",
       "kind": "purpose"
@@ -8812,6 +8989,16 @@
     {
       "query": "Help me update the system-log setting by read-merge-write, verified by a read-back",
       "expected": "update_system_log_settings",
+      "kind": "operation"
+    },
+    {
+      "query": "I need to turn Teleport VPN on or off, or set its subnet. Disabling it disconnects Teleport users. Read the setting, PUT only the given fields to Classic rest/setting/teleport, then read",
+      "expected": "update_teleport_settings",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me turn Teleport VPN on or off, or set its subnet. Disabling it disconnects Teleport users. Read the setting, PUT only the given fields to Classic rest/setting/teleport, then read",
+      "expected": "update_teleport_settings",
       "kind": "operation"
     },
     {

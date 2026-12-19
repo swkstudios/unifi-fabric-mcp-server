@@ -943,6 +943,102 @@
    }
   },
   {
+   "name": "get_teleport_settings",
+   "description": "Read a site's Teleport VPN setting. Classic GET network/api/s/{site}/rest/setting/teleport.\n\nReturns the upstream body verbatim: {meta: {rc}, data: [the setting record]}. The record\nholds _id, key, site_id and enabled; subnet_cidr may be absent.\n\nRequired arguments: host, site.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Network site name or UUID from list_local_sites, e.g. \"Default\"."
+     }
+    },
+    "required": [
+     "host",
+     "site"
+    ]
+   },
+   "outputSchema": null,
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true
+   },
+   "title": "Get Teleport Settings",
+   "_meta": {
+    "unifi/apiSource": "network/private.classic/read",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
+   "name": "update_teleport_settings",
+   "description": "Turn Teleport VPN on or off, or set its subnet. Disabling it disconnects Teleport users. Read the setting, PUT only the given fields to Classic rest/setting/teleport, then read back. If the values already match, nothing is written and the read body is returned with _note. Returns the PUT body verbatim plus _verified and _readAfter; _verified is false when the controller dropped a field, and null with _readAfterError when the read-back failed. The subnet_cidr field name is not confirmed against a controller, so check _verified.\n\nUnder dry-run policy nothing is sent; returns {status: \"dry_run\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\n\nRequired arguments: host, site.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Network site name or UUID from list_local_sites, e.g. \"Default\"."
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "true turns Teleport on, false off; omit to leave it unchanged."
+     },
+     "subnet_cidr": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "IPv4 CIDR for Teleport clients, e.g. \"192.168.2.0/24\"; omit to leave\nit unchanged."
+     }
+    },
+    "required": [
+     "host",
+     "site"
+    ]
+   },
+   "outputSchema": null,
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true
+   },
+   "title": "Update Teleport Settings",
+   "_meta": {
+    "unifi/apiSource": "network/private.classic/write",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
    "name": "get_ipsec_settings",
    "description": "Get the site's IPsec settings (v2 settings/ipsec).\n\nRequired: host and site. Route: v2 GET settings/ipsec (no published route).\nReturns the upstream object verbatim; a pre-shared key in it is masked only under\nUNIFI_REDACT_SECRETS. Change it with update_ipsec_settings.\n\nExample call (get_ipsec_settings):\n    {\"host\": \"my-console\", \"site\": \"Default\"}",
    "inputSchema": {
@@ -3256,6 +3352,118 @@
     },
     "_meta": {
      "unifi/apiSource": "network/private.v2/read",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
+  "get_teleport_settings": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"get_teleport_settings\",\"title\":\"Get Teleport Settings\",\"description\":\"Read a site's Teleport VPN setting. Classic GET network/api/s/{site}/rest/setting/teleport.\\n\\nReturns the upstream body verbatim: {meta: {rc}, data: [the setting record]}. The record\\nholds _id, key, site_id and enabled; subnet_cidr may be absent.\\n\\nRequired arguments: host, site.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID from list_local_sites, e.g. \\\"Default\\\".\"}},\"required\":[\"host\",\"site\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/read\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "get_teleport_settings",
+    "title": "Get Teleport Settings",
+    "description": "Read a site's Teleport VPN setting. Classic GET network/api/s/{site}/rest/setting/teleport.\n\nReturns the upstream body verbatim: {meta: {rc}, data: [the setting record]}. The record\nholds _id, key, site_id and enabled; subnet_cidr may be absent.\n\nRequired arguments: host, site.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+      },
+      "site": {
+       "type": "string",
+       "description": "Network site name or UUID from list_local_sites, e.g. \"Default\"."
+      }
+     },
+     "required": [
+      "host",
+      "site"
+     ],
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "destructiveHint": false,
+     "idempotentHint": true,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "network/private.classic/read",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
+  "update_teleport_settings": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"update_teleport_settings\",\"title\":\"Update Teleport Settings\",\"description\":\"Turn Teleport VPN on or off, or set its subnet. Disabling it disconnects Teleport users. Read the setting, PUT only the given fields to Classic rest/setting/teleport, then read back. If the values already match, nothing is written and the read body is returned with _note. Returns the PUT body verbatim plus _verified and _readAfter; _verified is false when the controller dropped a field, and null with _readAfterError when the read-back failed. The subnet_cidr field name is not confirmed against a controller, so check _verified.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\\n\\nRequired arguments: host, site.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \\\"my-console\\\") or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID from list_local_sites, e.g. \\\"Default\\\".\"},\"enabled\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"true turns Teleport on, false off; omit to leave it unchanged.\"},\"subnet_cidr\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"IPv4 CIDR for Teleport clients, e.g. \\\"192.168.2.0/24\\\"; omit to leave\\nit unchanged.\"}},\"required\":[\"host\",\"site\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "update_teleport_settings",
+    "title": "Update Teleport Settings",
+    "description": "Turn Teleport VPN on or off, or set its subnet. Disabling it disconnects Teleport users. Read the setting, PUT only the given fields to Classic rest/setting/teleport, then read back. If the values already match, nothing is written and the read body is returned with _note. Returns the PUT body verbatim plus _verified and _readAfter; _verified is false when the controller dropped a field, and null with _readAfterError when the read-back failed. The subnet_cidr field name is not confirmed against a controller, so check _verified.\n\nUnder dry-run policy nothing is sent; returns {status: \"dry_run\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\n\nRequired arguments: host, site.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+      },
+      "site": {
+       "type": "string",
+       "description": "Network site name or UUID from list_local_sites, e.g. \"Default\"."
+      },
+      "enabled": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "true turns Teleport on, false off; omit to leave it unchanged."
+      },
+      "subnet_cidr": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "IPv4 CIDR for Teleport clients, e.g. \"192.168.2.0/24\"; omit to leave\nit unchanged."
+      }
+     },
+     "required": [
+      "host",
+      "site"
+     ],
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "destructiveHint": true,
+     "idempotentHint": true,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "network/private.classic/write",
      "fastmcp": {
       "tags": []
      }

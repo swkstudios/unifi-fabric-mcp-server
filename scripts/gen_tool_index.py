@@ -19,7 +19,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+GENERATED_OUTPUTS: tuple[str, ...] = ("src/unifi_fabric/_generated/tool_index.py",)
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
+from generated_manifest import ensure_bootstrap_stubs  # noqa: E402
+
+ensure_bootstrap_stubs(ROOT)
 
 TARGET = ROOT / "src" / "unifi_fabric" / "_generated" / "tool_index.py"
 
@@ -58,6 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     generated = render()
     if args.write:
+        TARGET.parent.mkdir(parents=True, exist_ok=True)
         TARGET.write_text(generated, encoding="utf-8")
         return 0
     current = TARGET.read_text(encoding="utf-8") if TARGET.exists() else ""

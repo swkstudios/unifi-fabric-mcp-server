@@ -128,12 +128,13 @@ def of_purpose(records: list[dict[str, Any]], purpose: str) -> list[dict[str, An
 def select_classic_record(
     records: list[dict[str, Any]], wanted: str, kind: str, list_tool: str
 ) -> dict[str, Any]:
-    """The record whose ``_id`` or ``external_id`` (the Integration id) is ``wanted``.
+    """The record whose ``_id``, ``external_id`` (the Integration id) or ``legacy_id`` (the
+    pre-Network 11 id), in that order, is ``wanted``.
 
     An unknown id fails listing every record of this kind with both ids, never a silent
     first match.
     """
-    match = find_by_id(records, wanted, "_id", "external_id")
+    match = find_by_id(records, wanted, "_id", "external_id", "legacy_id")
     if match is not None:
         return match
     valid = (
@@ -399,6 +400,14 @@ def addressed_body(body: dict[str, Any], *upstream_ids: object) -> dict[str, Any
     return with_upstream_id(body, "_id", *upstream_ids)
 
 
+def native_legacy_id(body: dict[str, Any], record: dict[str, Any]) -> dict[str, Any]:
+    """``body`` with an ``_id`` holding the matched ``record``'s pre-Network 11
+    ``legacy_id`` re-spelt as the record's ``_id``; any other body is returned as is."""
+    if same_id(body.get("_id"), record.get("legacy_id")):
+        return {**body, "_id": record["_id"]}
+    return body
+
+
 def _record_label(record: dict[str, Any], fields: tuple[str, ...]) -> Any:
     """The first non-empty of ``fields`` in ``record`` (shown verbatim), else None."""
     for name in fields:
@@ -419,7 +428,8 @@ async def require_listed_record(
     label_fields: tuple[str, ...] = ("name",),
     read_after: bool = False,
 ) -> dict[str, Any]:
-    """The record whose ``_id`` is ``wanted`` in the collection at ``list_path``.
+    """The record whose ``_id`` (else pre-Network 11 ``legacy_id``) is ``wanted`` in the
+    collection at ``list_path``.
 
     The write-target check of every update and delete on a Classic REST or v2
     collection. The controller answers a DELETE on an unknown id with HTTP 200, so a
@@ -444,7 +454,7 @@ async def require_listed_record(
             f"'data' array or a JSON array, got {describe_shape(body)}"
         )
     records = _object_rows(items, list_path)
-    record = find_by_id(records, wanted, "_id")
+    record = find_by_id(records, wanted, "_id", "legacy_id")
     if record is not None:
         listed_record_id(record, "_id")
         return record

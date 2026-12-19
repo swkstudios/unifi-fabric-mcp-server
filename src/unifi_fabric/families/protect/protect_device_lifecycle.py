@@ -55,8 +55,10 @@ from ._protect_device_types import (
     parse_device_type,
     protect_private_path,
     require_camera_ids,
+    require_listed_policy,
 )
 from .protect import (
+    _as_list,
     _dry_run_result,
     _fields_to_send,
     _list_body,
@@ -395,6 +397,84 @@ async def analyze_footage_with_ai(
     return with_warnings(result, epoch_warnings(timestamp=timestamp))
 
 
+# --- AI policies and AI Ports list ----------------------------------------------------
+
+
+async def list_protect_ai_policies(
+    client: UniFiClient, registry: Registry, host: str
+) -> dict[str, Any]:
+    """List the Protect AI policies (``GET /ai-policies``)."""
+    key, host_id = await _resolve(registry, host)
+    body = await client.get(_private(host_id, "/ai-policies"), key=key)
+    return _list_body(body, "AI policies")
+
+
+async def list_ai_ports(client: UniFiClient, registry: Registry, host: str) -> dict[str, Any]:
+    """List the AI Ports (``GET /aiports``)."""
+    key, host_id = await _resolve(registry, host)
+    body = await client.get(_private(host_id, "/aiports"), key=key)
+    return _list_body(body, "AI Ports")
+
+
+async def update_protect_ai_policy(
+    client: UniFiClient,
+    registry: Registry,
+    host: str,
+    policy_id: str,
+    settings: dict[str, Any],
+) -> dict[str, Any]:
+    """PATCH one AI policy, verified against the policy list (no GET-by-id is sourced).
+
+    Only the caller's fields are sent. An id the list does not hold is refused before the
+    PATCH.
+    """
+    path_segment(policy_id, "policy_id")
+    _require_mutations()
+    fields = _fields_to_send(settings, "protect AI policy")
+    guard_action("PATCH")
+    key, host_id = await _resolve(registry, host)
+    list_path = _private(host_id, "/ai-policies")
+
+    async def _records() -> list[Any]:
+        return _as_list(await client.get(list_path, key=key), "AI policies")
+
+    before = require_listed_policy(await _records(), policy_id)
+    native = str(before["id"])
+    fields = with_upstream_id(fields, "id", native)
+    if short_circuit_no_op(client, requested_leaves_match(fields, before)):
+        return {
+            "status": "noop",
+            "reason": "all requested fields already match the current values; no write sent",
+            "resource": before,
+        }
+    item_path = f"{list_path}/{path_segment(native, 'policy_id')}"
+    response = await client.patch(item_path, key=key, json=fields)
+    if is_dry_run_preview(response):
+        return _dry_run_result(before, response)
+
+    async def _read() -> dict[str, Any] | None:
+        for record in await _records():
+            if isinstance(record, dict) and str(record.get("id")) == native:
+                return record
+        return None
+
+    after, error = await safe_read_after(_read)
+    if error is None and after is None:
+        error = (
+            f"AI policy {native} is not in GET /ai-policies; the write was sent but could "
+            "not be verified"
+        )
+    verified, error = requested_leaves_verdict(fields, after, error)
+    result = {
+        "status": "updated",
+        "verified": verified,
+        "before": before,
+        "after": after,
+        "response": response,
+    }
+    return with_read_after_error(result, error)
+
+
 # --- Firmware and metrics -------------------------------------------------------------
 
 
@@ -610,6 +690,9 @@ _locate_protect_device = locate_protect_device
 _update_protect_device_settings = update_protect_device_settings
 _set_ai_port_pairing = set_ai_port_pairing
 _control_retroactive_ai_processing = control_retroactive_ai_processing
+_list_protect_ai_policies = list_protect_ai_policies
+_list_ai_ports = list_ai_ports
+_update_protect_ai_policy = update_protect_ai_policy
 _analyze_footage_with_ai = analyze_footage_with_ai
 _check_protect_firmware_updates = check_protect_firmware_updates
 _upgrade_all_protect_devices = upgrade_all_protect_devices

@@ -25,7 +25,7 @@ ChatGPT connects only to remote servers over HTTPS and authenticates with **OAut
 
 1. **Run the server with OAuth on HTTP.** Use the Docker image or `uvx` with these variables (the `/mcp` path matters: the advertised resource is `MCP_OAUTH_BASE_URL` plus `/mcp`):
 
-<!-- doc-provenance: source=file:src/unifi_fabric/server.py@sha256:135e6f375f3c21346950a605dc920c0ec4bec20cdb0400fa31e8d7694d94df07 citation=file:src/unifi_fabric/server.py@sha256:135e6f375f3c21346950a605dc920c0ec4bec20cdb0400fa31e8d7694d94df07 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/server.py@sha256:b96e1d5e7827edbcf0b2ac01efd40b363ff7bf0556d31104ba93443eef56f3c6 citation=file:src/unifi_fabric/server.py@sha256:b96e1d5e7827edbcf0b2ac01efd40b363ff7bf0556d31104ba93443eef56f3c6 -->
 <!-- install-case: docs-chatgpt-1 mode=non-executable reason=remote-deployment-requires-user-host -->
    <!-- BEGIN GENERATED: install-pins-1 -->
    ```bash
@@ -38,7 +38,7 @@ ChatGPT connects only to remote servers over HTTPS and authenticates with **OAut
    export MCP_OAUTH_JWKS_URI="https://idp.example.com/.well-known/jwks.json"
    export MCP_ALLOWED_HOSTS="unifi-mcp.example.com"                  # the Host header your proxy forwards
    export MCP_OAUTH_REQUIRED_SCOPES="fabric:read"                    # optional; advertised to ChatGPT
-   uvx --from unifi-fabric-mcp-server==0.7.4 unifi-fabric-mcp
+   uvx --from unifi-fabric-mcp-server==0.7.5 unifi-fabric-mcp
    ```
    <!-- END GENERATED -->
 
@@ -48,7 +48,7 @@ ChatGPT connects only to remote servers over HTTPS and authenticates with **OAut
 
 2. **Check discovery from outside.** Both must work over HTTPS:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/server.py@sha256:135e6f375f3c21346950a605dc920c0ec4bec20cdb0400fa31e8d7694d94df07 citation=file:src/unifi_fabric/server.py@sha256:135e6f375f3c21346950a605dc920c0ec4bec20cdb0400fa31e8d7694d94df07 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/server.py@sha256:b96e1d5e7827edbcf0b2ac01efd40b363ff7bf0556d31104ba93443eef56f3c6 citation=file:src/unifi_fabric/server.py@sha256:b96e1d5e7827edbcf0b2ac01efd40b363ff7bf0556d31104ba93443eef56f3c6 -->
 <!-- install-case: docs-chatgpt-2 mode=non-executable reason=remote-deployment-requires-user-host -->
    ```bash
    curl -s https://unifi-mcp.example.com/.well-known/oauth-protected-resource/mcp

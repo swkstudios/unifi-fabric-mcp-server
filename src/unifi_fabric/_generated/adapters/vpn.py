@@ -34,6 +34,7 @@ __all__ = [
     "get_ipsec_settings",
     "get_openvpn_client_config",
     "get_radius_profile",
+    "get_teleport_settings",
     "get_vpn_server",
     "list_doh_servers",
     "list_magic_site_vpn",
@@ -54,6 +55,7 @@ __all__ = [
     "update_radius_profile",
     "update_site_to_site_tunnel",
     "update_static_dns_record",
+    "update_teleport_settings",
     "update_vpn_client",
     "update_vpn_server",
     "update_wireguard_users",
@@ -229,6 +231,15 @@ async def get_radius_profile(
 ) -> Any:
     """Adapter of ``get_radius_profile``."""
     return await registered_wrapper("get_radius_profile")(**validated_arguments)
+
+
+async def get_teleport_settings(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``get_teleport_settings``."""
+    return await registered_wrapper("get_teleport_settings")(**validated_arguments)
 
 
 async def get_vpn_server(
@@ -409,6 +420,15 @@ async def update_static_dns_record(
 ) -> Any:
     """Adapter of ``update_static_dns_record``."""
     return await registered_wrapper("update_static_dns_record")(**validated_arguments)
+
+
+async def update_teleport_settings(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``update_teleport_settings``."""
+    return await registered_wrapper("update_teleport_settings")(**validated_arguments)
 
 
 async def update_vpn_client(

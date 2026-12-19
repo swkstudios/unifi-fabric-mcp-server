@@ -17,6 +17,7 @@ from fastmcp import Client
 from tests import upstream_harness as uh
 from tests._tool_catalog import tools_by_name
 from unifi_fabric import policy, server
+from unifi_fabric.catalog import membership
 from unifi_fabric.config import Settings
 from unifi_fabric.families.statistics.statistics import SESSION_TYPES
 
@@ -127,3 +128,26 @@ def test_coverage_innerspace_and_key_label_statements_match_the_catalog() -> Non
         if name == "key_label":
             continue
         assert "key_label" not in catalog[name].parameters["properties"], name
+
+
+RELAY_HEADING = "### Family selection is not a route restriction"
+
+
+def _relay_caveat() -> str:
+    configuration = _doc("docs/CONFIGURATION.md")
+    assert configuration.index("## Fork profiles") < configuration.index(RELAY_HEADING)
+    rest = configuration[configuration.index(RELAY_HEADING) + len(RELAY_HEADING) :]
+    end = re.search(r"^#{1,3} ", rest, re.MULTILINE)
+    return rest[: end.start()] if end else rest
+
+
+def test_the_relay_caveat_names_every_registered_relay_tool_and_no_other() -> None:
+    named = set(re.findall(r"`(fabric_connector_\w+)`", _relay_caveat()))
+    assert named
+    assert named == {m.name for m in membership.MEMBERS if m.name.startswith("fabric_connector_")}
+
+
+def test_the_relay_caveat_says_selection_is_not_a_route_boundary() -> None:
+    text = _flat(_relay_caveat())
+    assert "does not restrict which upstream API routes the server can reach" in text
+    assert "`connector`" in text

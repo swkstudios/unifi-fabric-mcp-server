@@ -35,12 +35,14 @@ from ...client import (
     validate_id,
 )
 from ...config import APIKeyConfig
+from ...matching import find_by_id
 from ...redaction import drop_and_note_masked_fields
 from ...registry import Registry
 from ...selector_args import check_selector
 from ...shared_shapes._classic_objects import (
     addressed_body,
     classic_rest,
+    native_legacy_id,
     resolve_site_slug,
     v2_site,
 )
@@ -164,7 +166,12 @@ async def _listed_record(
     """
     rows = _rows(await client.get(path, key=key), path)
     wanted = identifier.lower()
-    for row in rows:
+    candidates = rows
+    if "legacy_id" in fields:
+        # Field order is priority here: an alias never outranks another record's _id.
+        match = find_by_id(rows, identifier, *fields)
+        candidates = [] if match is None else [match]
+    for row in candidates:
         if any(isinstance(row.get(f), str) and row[f].lower() == wanted for f in fields):
             resolved = _record_id(row, fields)
             if resolved is not None:
@@ -323,18 +330,26 @@ async def _post(
     return await client.post(v2_site(host_id, slug, suffix), key=key, json=body)
 
 
-async def _network_id(
+async def _network_record(
     client: UniFiClient, key: APIKeyConfig | None, host_id: str, slug: str, network_id: str
-) -> str:
-    """The Classic ``_id`` of the network ``network_id`` names (``_id`` or Integration id)."""
-    _record, resolved = await _listed_record(
+) -> tuple[dict[str, Any], str]:
+    """``(record, _id)`` of the network ``network_id`` names (``_id``, Integration id or
+    pre-Network 11 ``legacy_id``)."""
+    return await _listed_record(
         client,
         classic_rest(host_id, slug, "/networkconf"),
         key,
         network_id,
         "network",
-        ("_id", "external_id"),
+        ("_id", "external_id", "legacy_id"),
     )
+
+
+async def _network_id(
+    client: UniFiClient, key: APIKeyConfig | None, host_id: str, slug: str, network_id: str
+) -> str:
+    """The Classic ``_id`` of the network ``network_id`` names."""
+    _record, resolved = await _network_record(client, key, host_id, slug, network_id)
     return resolved
 
 
@@ -508,8 +523,12 @@ async def migrate_network_to_layer3(
     """Resolve the network, then POST ``request`` verbatim to its migrate-to-layer3 route."""
     validate_id(network_id, "network_id")
     key, host_id, slug = await _site(registry, host, site)
-    resolved = await _network_id(client, key, host_id, slug, network_id)
-    body = addressed_body(request, resolved) if isinstance(request, dict) else request
+    record, resolved = await _network_record(client, key, host_id, slug, network_id)
+    body = (
+        addressed_body(native_legacy_id(request, record), resolved)
+        if isinstance(request, dict)
+        else request
+    )
     return await client.post(
         v2_site(host_id, slug, f"/lan/migrate-to-layer3/{resolved}"), key=key, json=body
     )

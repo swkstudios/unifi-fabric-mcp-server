@@ -40,6 +40,112 @@
    }
   },
   {
+   "name": "list_camera_detection_zones",
+   "description": "List a camera's detection zones and crossing lines from its private settings.\n\nReturns the arrays the camera reports among smartDetectZones, smartDetectLines,\nsmartDetectLoiterZones and motionZones, each entry verbatim; an array it does not\nreport is omitted, and a camera reporting none is an error. A failed read returns\nthe relay result with its upstream status and body instead.\n\nExample call (list_camera_detection_zones):\n    {\"host\": \"my-console\", \"camera_id\": \"00000000000000000000010b\"}",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\"."
+     },
+     "camera_id": {
+      "type": "string",
+      "description": "Protect camera id (24-hex) from list_cameras, or an unambiguous\ncamera name; for example \"00000000000000000000010b\"."
+     }
+    },
+    "required": [
+     "host",
+     "camera_id"
+    ]
+   },
+   "outputSchema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true
+   },
+   "title": "List Camera Detection Zones",
+   "_meta": {
+    "unifi/apiSource": "protect/private/read",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
+   "name": "rename_camera_detection_zone",
+   "description": "Rename one camera detection zone or crossing line, keeping its geometry.\n\nConsequence: the camera's whole zone_type array is read and written back with only\nthat entry's name changed, so an edit made to that array in between is overwritten.\nRename it back to reverse.\n\nReturns the relay envelope {method, routeClass, scope, path, resolvedPath, status,\ncontentType, body, writeEnabled, readBefore, readAfter, noOp, changed, _noOp and\n_verified}. Under dry-run policy nothing is sent: status \"dry_run\" and body is the\npreview {status, dryRun, sent, message, preview: {method, path, params, body}}, whose\nbody is the full array. An unknown or ambiguous zone is refused with the valid choices.\n\nExample call (rename_camera_detection_zone):\n    {\"host\": \"my-console\", \"camera_id\": \"00000000000000000000010b\",\n     \"zone_type\": \"smartDetectLines\", \"zone\": 1, \"new_name\": \"Driveway\"}\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\"."
+     },
+     "camera_id": {
+      "type": "string",
+      "description": "Protect camera id (24-hex) from list_cameras, or an unambiguous\ncamera name; for example \"00000000000000000000010b\"."
+     },
+     "zone_type": {
+      "enum": [
+       "smartDetectZones",
+       "smartDetectLines",
+       "smartDetectLoiterZones",
+       "motionZones"
+      ],
+      "type": "string",
+      "description": "Which array holds the entry; for example \"smartDetectZones\"."
+     },
+     "zone": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "description": "The entry's id, or its exact name (ids are tried first); for example 1."
+     },
+     "new_name": {
+      "type": "string",
+      "description": "The new display name, not blank; for example \"Driveway\"."
+     }
+    },
+    "required": [
+     "host",
+     "camera_id",
+     "zone_type",
+     "zone",
+     "new_name"
+    ]
+   },
+   "outputSchema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true
+   },
+   "title": "Rename Camera Detection Zone",
+   "_meta": {
+    "unifi/apiSource": "protect/private/write",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
    "name": "list_ptz_presets",
    "description": "List PTZ presets, including native id, name, slot and pan/tilt/zoom. Non-PTZ cameras\nreject this route: the console answers HTTP 500 (a console-side limit), and the upstream\nstatus and body are returned unchanged, with an additive _hint about PTZ capability.\n\nReturns method, routeClass, scope, path, resolvedPath, status, contentType and\nbody; binary responses use bodyBase64 and sizeBytes.\n\nResult status is the upstream HTTP number.\n\nExample call (list_ptz_presets):\n    {\"host\": \"my-console\", \"camera_id\": \"00000000000000000000010b\"}",
    "inputSchema": {
@@ -804,7 +910,7 @@
              }
             ],
             "default": null,
-            "description": "Smart audio detection types reported by the camera. Shape: string[]"
+            "description": "Smart audio detection types reported by the camera. A camera can report the legacy smoke_cmonx; PATCH /v1/cameras/{id} rejects it with HTTP 400, so send alrmSmoke and alrmCmonx instead. Shape: string[]"
            },
            "autoTrackingObjectTypes": {
             "anyOf": [
@@ -829,7 +935,7 @@
          }
         ],
         "default": null,
-        "description": "Motion object/audio detection and person tracking. Shape: {objectTypes?:string[],audioTypes?:string[],autoTrackingObjectTypes?:string[]}"
+        "description": "Motion object/audio detection and person tracking. Legacy smoke_cmonx in audioTypes gets HTTP 400 from PATCH; use alrmSmoke and alrmCmonx. Shape: {objectTypes?:string[],audioTypes?:string[],autoTrackingObjectTypes?:string[]}"
        },
        "ledSettings": {
         "anyOf": [
@@ -2369,7 +2475,7 @@
      "settings": {
       "additionalProperties": true,
       "type": "object",
-      "description": "Partial update (PATCH; only listed keys change); spec Protect 7.3.74 PATCH\n/v1/cameras/{id} body. Keys: name, osdSettings, ledSettings, lcdMessage, micVolume\n(number 1-100), videoMode, hdrType, smartDetectSettings (nested keys in the\nparameter schema and\ndocs/TOOL-USAGE.md#update_camera).\nAdvisory spec fields; any JSON passes.",
+      "description": "Partial update (PATCH; only listed keys change); spec Protect 7.3.74 PATCH\n/v1/cameras/{id} body. Keys: name, osdSettings, ledSettings, lcdMessage, micVolume\n(number 1-100), videoMode, hdrType, smartDetectSettings (nested keys in the\nparameter schema and\ndocs/TOOL-USAGE.md#update_camera). A camera can report the legacy value smoke_cmonx in\nsmartDetectSettings.audioTypes; PATCH /v1/cameras/{id} rejects it with HTTP 400, so send\nalrmSmoke and alrmCmonx instead.\nAdvisory spec fields; any JSON passes.",
       "properties": {
        "hdrType": {
         "anyOf": [
@@ -2792,7 +2898,7 @@
   },
   {
    "name": "start_talkback_session",
-   "description": "Start a talkback audio session on a Protect camera.\n\nConsequence: audio sent to the session plays aloud from the camera's speaker.\n\nReturns {status: \"sent\", response}: response is the upstream body verbatim (decoded JSON,\nthe text of a non-JSON body, or null when the body is empty). Protect 7.4.114 answers\nHTTP 409 when another talkback session is already in progress on the camera; that error\nis returned as received.\nUnder dry-run policy nothing is sent: {status: \"dry_run\", response (the preview)}.\n\nExample call (start_talkback_session):\n    {\"host\": \"my-console\", \"camera_id\": \"00000000000000000000010b\"}\n\nThe dry-run preview contains method, path, params (query parameters), and body.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "description": "Start a talkback audio session on a Protect camera.\n\nConsequence: audio sent to the session plays aloud from the camera's speaker.\n\nReturns {status: \"sent\", response}: response is the upstream body verbatim (decoded JSON,\nthe text of a non-JSON body, or null when the body is empty). Protect 7.4.119 answers\nHTTP 409 when another talkback session is already in progress on the camera; that error\nis returned as received.\nUnder dry-run policy nothing is sent: {status: \"dry_run\", response (the preview)}.\n\nExample call (start_talkback_session):\n    {\"host\": \"my-console\", \"camera_id\": \"00000000000000000000010b\"}\n\nThe dry-run preview contains method, path, params (query parameters), and body.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -5331,7 +5437,7 @@
   },
   {
    "name": "create_external_arm_profile",
-   "description": "Create an external arm profile (POST /v1/external/arm-profiles). Requires external Alarm Manager and Protect 7.4.96+; 7.3.74 answers HTTP 404. Sent once without automatic retry. Returns {status:\"created\", response} with upstream body; dry-run sends nothing.\n\nRequest body (Protect 7.4.114, POST /v1/external/arm-profiles; schema \"externalArmProfileRequest\") merges required title (nonempty) with settings; a repeated title must match. Optional activation_delay/deactivation_delay: seconds, integer 0-3600; alarm_ids: string[]; pin_codes: up to 50 {title 1-100 chars, code 4 digits}, both unique (title ignoring case), or null; deprecated pin_code: one 4-6 digit PIN, never with pin_codes. PINs are write-only, masked under UNIFI_REDACT_SECRETS. schedule days sun-sat: {type:\"all_day\"} or {type:\"intervals\", entries:[{start,end}]} (nonempty; hour 0-23, minute 0-59; end of day 24:00 or 23:59).\n\nExample call (create_external_arm_profile):\n    {\"host\":\"my-console\",\"title\":\"Night\",\"settings\":{\"activation_delay\":30}}\n\nUnder dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body).\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "description": "Create an external arm profile (POST /v1/external/arm-profiles). Requires external Alarm Manager and Protect 7.4.96+; 7.3.74 answers HTTP 404. Sent once without automatic retry. Returns {status:\"created\", response} with upstream body; dry-run sends nothing.\n\nRequest body (Protect 7.4.119, POST /v1/external/arm-profiles; schema \"externalArmProfileRequest\") merges required title (nonempty) with settings; a repeated title must match. Optional activation_delay/deactivation_delay: seconds, integer 0-3600; alarm_ids: string[]; pin_codes: up to 50 {title 1-100 chars, code 4 digits}, both unique (title ignoring case), or null; deprecated pin_code: one 4-6 digit PIN, never with pin_codes. PINs are write-only, masked under UNIFI_REDACT_SECRETS. schedule days sun-sat: {type:\"all_day\"} or {type:\"intervals\", entries:[{start,end}]} (nonempty; hour 0-23, minute 0-59; end of day 24:00 or 23:59).\n\nExample call (create_external_arm_profile):\n    {\"host\":\"my-console\",\"title\":\"Night\",\"settings\":{\"activation_delay\":30}}\n\nUnder dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body).\n\nSet UNIFI_WRITE_POLICY=dry-run.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -5426,7 +5532,7 @@
        }
       ],
       "default": null,
-      "description": "Optional rest of the body (Protect 7.4.114 POST /v1/external/arm-profiles).\nShape: {activation_delay?: integer, deactivation_delay?: integer,\nschedule?: object, alarm_ids?: string[], pin_codes?: {title: string, code: string}[]|null,\npin_code?: string|null}. Leave title out; it comes from the title argument.\nAdvisory spec fields; any JSON passes. externalArmProfileRequest Required: title."
+      "description": "Optional rest of the body (Protect 7.4.119 POST /v1/external/arm-profiles).\nShape: {activation_delay?: integer, deactivation_delay?: integer,\nschedule?: object, alarm_ids?: string[], pin_codes?: {title: string, code: string}[]|null,\npin_code?: string|null}. Leave title out; it comes from the title argument.\nAdvisory spec fields; any JSON passes. externalArmProfileRequest Required: title."
      }
     },
     "required": [
@@ -5470,7 +5576,7 @@
      "settings": {
       "additionalProperties": true,
       "type": "object",
-      "description": "Partial update (PATCH; only listed keys change); spec Protect 7.4.114 PATCH\n/v1/external/arm-profiles/{id} body. Keys: title, activation_delay,\ndeactivation_delay, schedule, alarm_ids, pin_codes, pin_code.\nAdvisory spec fields; any JSON passes. externalArmProfilePatch",
+      "description": "Partial update (PATCH; only listed keys change); spec Protect 7.4.119 PATCH\n/v1/external/arm-profiles/{id} body. Keys: title, activation_delay,\ndeactivation_delay, schedule, alarm_ids, pin_codes, pin_code.\nAdvisory spec fields; any JSON passes. externalArmProfilePatch",
       "properties": {
        "activation_delay": {
         "anyOf": [
@@ -8582,7 +8688,7 @@
   },
   {
    "name": "list_protect_device_tags",
-   "description": "List Protect device tags. host is a console from list_hosts, for example \"Home NVR\".\n\nGET protect/api/device-tags. Returns: the upstream body unchanged (an array arrives as {result: [...]}).",
+   "description": "List Protect device tags. host is a console from list_hosts, for example \"Home NVR\".\n\nGET protect/api/device-tags, to enumerate protect device tags. Returns: the upstream body\nunchanged (an array arrives as {result: [...]}).",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -12469,6 +12575,124 @@
    }
   },
   {
+   "name": "list_protect_ai_policies",
+   "description": "List the Protect AI policies on a console.\n\nReads GET /ai-policies on the private Protect API. Returns {result, _count} with\neach policy verbatim.\n\nExample call (list_protect_ai_policies):\n    {\"host\": \"my-console\"}",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\"."
+     }
+    },
+    "required": [
+     "host"
+    ]
+   },
+   "outputSchema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true
+   },
+   "title": "List Protect AI Policies",
+   "_meta": {
+    "unifi/apiSource": "protect/private/read",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
+   "name": "list_ai_ports",
+   "description": "List the AI Ports of a Protect console.\n\nReads GET /aiports on the private Protect API. Returns {result, _count} with each\nAI Port verbatim.\n\nExample call (list_ai_ports):\n    {\"host\": \"my-console\"}",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\"."
+     }
+    },
+    "required": [
+     "host"
+    ]
+   },
+   "outputSchema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true
+   },
+   "title": "List AI Ports",
+   "_meta": {
+    "unifi/apiSource": "protect/private/read",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
+   "name": "update_protect_ai_policy",
+   "description": "Change fields of one Protect AI policy.\n\nConsequence: the policy change persists and alters AI processing; restore the\nreturned before values to reverse it.\n\nSends only the given fields to PATCH /ai-policies/{policy_id} on the private\nProtect API, after finding the policy in GET /ai-policies (an unknown id is refused\nwith the valid ids). Returns {status: \"updated\", verified, before, after, response},\nor {status: \"noop\", reason, resource} when every field already matches. With\ndry-run policy, returns {status: \"dry_run\", before, response: PREVIEW} and sends\nno write. PREVIEW is {status: \"dry_run\", dryRun, sent, message, preview: {method,\npath, params, body}}; its body holds the fields to send.\n\nRequired arguments: host, policy_id, settings.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\"."
+     },
+     "policy_id": {
+      "type": "string",
+      "description": "Policy id from list_protect_ai_policies; for example\n\"00000000000000000000010d\"."
+     },
+     "settings": {
+      "additionalProperties": true,
+      "type": "object",
+      "description": "Fields to change (free-form), sent as given; for example\n{\"name\": \"Lobby policy\"}."
+     },
+     "confirm": {
+      "default": false,
+      "type": "boolean",
+      "description": "Accepted and ignored for compatibility; for example false."
+     }
+    },
+    "required": [
+     "host",
+     "policy_id",
+     "settings"
+    ]
+   },
+   "outputSchema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true
+   },
+   "title": "Update Protect AI Policy",
+   "_meta": {
+    "unifi/apiSource": "protect/private/write",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
    "name": "analyze_footage_with_ai",
    "description": "Ask the console's AI processor to describe a camera's footage in words.\n\nConsequence: runs a vision-language analysis on the console's AI processor\n(compute load); nothing is changed on the camera.\n\nSends {cameraId, channel?, eventId?, timestamp?} to POST /aiprocessors/vlm/analyze\non the private Protect API (no official route); only the arguments you pass are\nsent. timestamp is epoch SECONDS and is sent as milliseconds. A POST, so it counts\nas a write (read-only mode refuses it). Returns {status: \"sent\", response} with the\nanalysis verbatim. With dry-run policy, returns {status: \"dry_run\", response:\nPREVIEW}. Dry-run response previews include body and params.\n\nRequired arguments: host, camera_id (see each parameter's description).\n\nSet UNIFI_WRITE_POLICY=dry-run.",
    "inputSchema": {
@@ -13317,6 +13541,130 @@
     }
    }
   },
+  "list_camera_detection_zones": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"list_camera_detection_zones\",\"title\":\"List Camera Detection Zones\",\"description\":\"List a camera's detection zones and crossing lines from its private settings.\\n\\nReturns the arrays the camera reports among smartDetectZones, smartDetectLines,\\nsmartDetectLoiterZones and motionZones, each entry verbatim; an array it does not\\nreport is omitted, and a camera reporting none is an error. A failed read returns\\nthe relay result with its upstream status and body instead.\\n\\nExample call (list_camera_detection_zones):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"camera_id\\\": \\\"00000000000000000000010b\\\"}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name or id from list_hosts (reportedState.hostname or name,\\ncase-insensitive, or the long data[].id); for example \\\"my-console\\\".\"},\"camera_id\":{\"type\":\"string\",\"description\":\"Protect camera id (24-hex) from list_cameras, or an unambiguous\\ncamera name; for example \\\"00000000000000000000010b\\\".\"}},\"required\":[\"host\",\"camera_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/private/read\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "list_camera_detection_zones",
+    "title": "List Camera Detection Zones",
+    "description": "List a camera's detection zones and crossing lines from its private settings.\n\nReturns the arrays the camera reports among smartDetectZones, smartDetectLines,\nsmartDetectLoiterZones and motionZones, each entry verbatim; an array it does not\nreport is omitted, and a camera reporting none is an error. A failed read returns\nthe relay result with its upstream status and body instead.\n\nExample call (list_camera_detection_zones):\n    {\"host\": \"my-console\", \"camera_id\": \"00000000000000000000010b\"}",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\"."
+      },
+      "camera_id": {
+       "type": "string",
+       "description": "Protect camera id (24-hex) from list_cameras, or an unambiguous\ncamera name; for example \"00000000000000000000010b\"."
+      }
+     },
+     "required": [
+      "host",
+      "camera_id"
+     ],
+     "type": "object"
+    },
+    "outputSchema": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "destructiveHint": false,
+     "idempotentHint": true,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "protect/private/read",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
+  "rename_camera_detection_zone": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"rename_camera_detection_zone\",\"title\":\"Rename Camera Detection Zone\",\"description\":\"Rename one camera detection zone or crossing line, keeping its geometry.\\n\\nConsequence: the camera's whole zone_type array is read and written back with only\\nthat entry's name changed, so an edit made to that array in between is overwritten.\\nRename it back to reverse.\\n\\nReturns the relay envelope {method, routeClass, scope, path, resolvedPath, status,\\ncontentType, body, writeEnabled, readBefore, readAfter, noOp, changed, _noOp and\\n_verified}. Under dry-run policy nothing is sent: status \\\"dry_run\\\" and body is the\\npreview {status, dryRun, sent, message, preview: {method, path, params, body}}, whose\\nbody is the full array. An unknown or ambiguous zone is refused with the valid choices.\\n\\nExample call (rename_camera_detection_zone):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"camera_id\\\": \\\"00000000000000000000010b\\\",\\n     \\\"zone_type\\\": \\\"smartDetectLines\\\", \\\"zone\\\": 1, \\\"new_name\\\": \\\"Driveway\\\"}\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name or id from list_hosts (reportedState.hostname or name,\\ncase-insensitive, or the long data[].id); for example \\\"my-console\\\".\"},\"camera_id\":{\"type\":\"string\",\"description\":\"Protect camera id (24-hex) from list_cameras, or an unambiguous\\ncamera name; for example \\\"00000000000000000000010b\\\".\"},\"zone_type\":{\"enum\":[\"smartDetectZones\",\"smartDetectLines\",\"smartDetectLoiterZones\",\"motionZones\"],\"type\":\"string\",\"description\":\"Which array holds the entry; for example \\\"smartDetectZones\\\".\"},\"zone\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"string\"}],\"description\":\"The entry's id, or its exact name (ids are tried first); for example 1.\"},\"new_name\":{\"type\":\"string\",\"description\":\"The new display name, not blank; for example \\\"Driveway\\\".\"}},\"required\":[\"host\",\"camera_id\",\"zone_type\",\"zone\",\"new_name\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "rename_camera_detection_zone",
+    "title": "Rename Camera Detection Zone",
+    "description": "Rename one camera detection zone or crossing line, keeping its geometry.\n\nConsequence: the camera's whole zone_type array is read and written back with only\nthat entry's name changed, so an edit made to that array in between is overwritten.\nRename it back to reverse.\n\nReturns the relay envelope {method, routeClass, scope, path, resolvedPath, status,\ncontentType, body, writeEnabled, readBefore, readAfter, noOp, changed, _noOp and\n_verified}. Under dry-run policy nothing is sent: status \"dry_run\" and body is the\npreview {status, dryRun, sent, message, preview: {method, path, params, body}}, whose\nbody is the full array. An unknown or ambiguous zone is refused with the valid choices.\n\nExample call (rename_camera_detection_zone):\n    {\"host\": \"my-console\", \"camera_id\": \"00000000000000000000010b\",\n     \"zone_type\": \"smartDetectLines\", \"zone\": 1, \"new_name\": \"Driveway\"}\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\"."
+      },
+      "camera_id": {
+       "type": "string",
+       "description": "Protect camera id (24-hex) from list_cameras, or an unambiguous\ncamera name; for example \"00000000000000000000010b\"."
+      },
+      "zone_type": {
+       "enum": [
+        "smartDetectZones",
+        "smartDetectLines",
+        "smartDetectLoiterZones",
+        "motionZones"
+       ],
+       "type": "string",
+       "description": "Which array holds the entry; for example \"smartDetectZones\"."
+      },
+      "zone": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "string"
+        }
+       ],
+       "description": "The entry's id, or its exact name (ids are tried first); for example 1."
+      },
+      "new_name": {
+       "type": "string",
+       "description": "The new display name, not blank; for example \"Driveway\"."
+      }
+     },
+     "required": [
+      "host",
+      "camera_id",
+      "zone_type",
+      "zone",
+      "new_name"
+     ],
+     "type": "object"
+    },
+    "outputSchema": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "destructiveHint": true,
+     "idempotentHint": false,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "protect/private/write",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
   "list_ptz_presets": {
    "isError": false,
    "content": [
@@ -13552,7 +13900,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_camera_private\",\"title\":\"Update Camera Private\",\"description\":\"Change camera recording, zones, image, IR, lux index, audio, motion detection and tracking by read-merge-PATCH. Nested siblings remain; zone arrays replace in full, so include every wanted zone. Consequence: settings persist; restore readBefore to reverse them, but footage gaps and privacy-masked imagery cannot be recovered. Disabling motion detection loses footage in motion/detection recording modes; mode=\\\"always\\\" still records.\\n\\nReturns the relay envelope with numeric HTTP status plus writeEnabled, readBefore/readAfter, noOp, changed (type-strict leaf comparison) and _verified for requested fields. Missing fields in both reads give noOpReason; failed read-back leaves _verified/_noOp null with readAfterError and _verificationWarning. Dry-run sends nothing and returns the merged preview with _verified null.\\n\\nUnder dry-run policy no write is sent; the dry-run preview carries status:\\\"dry_run\\\", dryRun, sent, message and preview (method, path, params, body).\\n\\nResult metadata includes contentType.\\n\\nResult metadata includes resolvedPath.\\n\\nResult metadata includes routeClass.\\n\\nResult metadata includes scope.\\n\\nRequired arguments: host, camera_id, settings.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console short name from list_hosts (reportedState.hostname/name,\\ncase-insensitive) or data[].id (MAC:numericId); serves Network and Protect.\"},\"camera_id\":{\"type\":\"string\",\"description\":\"Protect 24-hex id from list_cameras or an unambiguous camera name.\"},\"settings\":{\"additionalProperties\":true,\"properties\":{\"recordingSettings\":{\"anyOf\":[{\"additionalProperties\":true,\"properties\":{\"mode\":{\"anyOf\":[{\"enum\":[\"adaptive\",\"always\",\"never\",\"schedule\",\"detections\"],\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Recording mode; always records continuously, never disables recording.\"},\"enableMotionDetection\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Enable camera motion detection.\"}},\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Recording mode and motion detection settings. Shape: {mode?:'adaptive'|'always'|'never'|'schedule'|'detections',enableMotionDetection?:boolean}\"},\"privacyZones\":{\"anyOf\":[{\"items\":{\"additionalProperties\":true,\"properties\":{\"id\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone identifier from the camera.\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone display name.\"},\"color\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone colour, e.g. #85BCEC.\"},\"points\":{\"anyOf\":[{\"items\":{\"items\":{\"type\":\"number\"},\"type\":\"array\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Polygon coordinate pairs in the camera's 0 to 1 coordinate space. Shape: number[][]\"},\"sensitivity\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Motion sensitivity in percent when this zone supports it.\"},\"objectTypes\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Smart object types detected in this zone. Shape: string[]\"}},\"type\":\"object\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Complete desired privacy zone array; include every zone to retain. Shape: {id?:integer,name?:string,color?:string,points?:number[][],sensitivity?:integer,objectTypes?:string[]}[]\"},\"motionZones\":{\"anyOf\":[{\"items\":{\"additionalProperties\":true,\"properties\":{\"id\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone identifier from the camera.\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone display name.\"},\"color\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone colour, e.g. #85BCEC.\"},\"points\":{\"anyOf\":[{\"items\":{\"items\":{\"type\":\"number\"},\"type\":\"array\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Polygon coordinate pairs in the camera's 0 to 1 coordinate space. Shape: number[][]\"},\"sensitivity\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Motion sensitivity in percent when this zone supports it.\"},\"objectTypes\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Smart object types detected in this zone. Shape: string[]\"}},\"type\":\"object\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Complete desired motion zone array; include every zone to retain. Shape: {id?:integer,name?:string,color?:string,points?:number[][],sensitivity?:integer,objectTypes?:string[]}[]\"},\"smartDetectZones\":{\"anyOf\":[{\"items\":{\"additionalProperties\":true,\"properties\":{\"id\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone identifier from the camera.\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone display name.\"},\"color\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone colour, e.g. #85BCEC.\"},\"points\":{\"anyOf\":[{\"items\":{\"items\":{\"type\":\"number\"},\"type\":\"array\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Polygon coordinate pairs in the camera's 0 to 1 coordinate space. Shape: number[][]\"},\"sensitivity\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Motion sensitivity in percent when this zone supports it.\"},\"objectTypes\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Smart object types detected in this zone. Shape: string[]\"}},\"type\":\"object\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Complete desired smart detection zone array; include every zone to retain. Shape: {id?:integer,name?:string,color?:string,points?:number[][],sensitivity?:integer,objectTypes?:string[]}[]\"},\"ispSettings\":{\"anyOf\":[{\"additionalProperties\":true,\"properties\":{\"irLedMode\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"IR mode: auto, on, autoFilterOnly, off, manual, custom, customFilterOnly.\"},\"icrCustomValue\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Controller lux-threshold index 0 through 10; use the camera's reported value.\"},\"isColorNightVisionEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Enable colour night vision on supported cameras.\"},\"wdr\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Wide dynamic range level, reported by the camera (normally 0 through 4).\"},\"zoomPosition\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optical zoom position in percent on supported cameras.\"},\"brightness\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Camera image brightness.\"}},\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Image, IR, lux index, colour night vision, WDR and optical zoom. Shape: {irLedMode?:string,icrCustomValue?:integer,isColorNightVisionEnabled?:boolean,wdr?:integer,zoomPosition?:integer,brightness?:integer}\"},\"speakerSettings\":{\"anyOf\":[{\"additionalProperties\":true,\"properties\":{\"isEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Enable speaker output.\"},\"areSystemSoundsEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Enable camera system sounds.\"},\"volume\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Speaker volume in percent.\"},\"speakerVolume\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Camera speaker output volume in percent.\"},\"ringVolume\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Doorbell ring volume in percent.\"},\"ringtoneId\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Doorbell ringtone identifier from the camera.\"},\"repeatTimes\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Ringtone repetition count.\"}},\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Speaker, ring and system sound configuration. Shape: {isEnabled?:boolean,areSystemSoundsEnabled?:boolean,volume?:integer,speakerVolume?:integer,ringVolume?:integer,ringtoneId?:string,repeatTimes?:integer}\"},\"smartDetectSettings\":{\"anyOf\":[{\"additionalProperties\":true,\"properties\":{\"objectTypes\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Detected types such as person, vehicle, animal, package, face, licensePlate. Shape: string[]\"},\"audioTypes\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Smart audio detection types reported by the camera. Shape: string[]\"},\"autoTrackingObjectTypes\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Tracking types; person enables person tracking and an empty list disables it. Shape: string[]\"}},\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Motion object/audio detection and person tracking. Shape: {objectTypes?:string[],audioTypes?:string[],autoTrackingObjectTypes?:string[]}\"},\"ledSettings\":{\"anyOf\":[{\"additionalProperties\":true,\"properties\":{\"isEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Enable the device status light.\"}},\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Camera status light configuration. Shape: {isEnabled?:boolean}\"},\"chimeDuration\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"External chime duration in milliseconds: 0 none, 300 mechanical, 1000 digital.\"},\"micVolume\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Microphone volume in percent.\"},\"isMicEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Enable the microphone when the hardware supports it.\"}},\"type\":\"object\",\"description\":\"Typed partial private settings; additional controller fields pass through.\"}},\"required\":[\"host\",\"camera_id\",\"settings\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_camera_private\",\"title\":\"Update Camera Private\",\"description\":\"Change camera recording, zones, image, IR, lux index, audio, motion detection and tracking by read-merge-PATCH. Nested siblings remain; zone arrays replace in full, so include every wanted zone. Consequence: settings persist; restore readBefore to reverse them, but footage gaps and privacy-masked imagery cannot be recovered. Disabling motion detection loses footage in motion/detection recording modes; mode=\\\"always\\\" still records.\\n\\nReturns the relay envelope with numeric HTTP status plus writeEnabled, readBefore/readAfter, noOp, changed (type-strict leaf comparison) and _verified for requested fields. Missing fields in both reads give noOpReason; failed read-back leaves _verified/_noOp null with readAfterError and _verificationWarning. Dry-run sends nothing and returns the merged preview with _verified null.\\n\\nUnder dry-run policy no write is sent; the dry-run preview carries status:\\\"dry_run\\\", dryRun, sent, message and preview (method, path, params, body).\\n\\nResult metadata includes contentType.\\n\\nResult metadata includes resolvedPath.\\n\\nResult metadata includes routeClass.\\n\\nResult metadata includes scope.\\n\\nRequired arguments: host, camera_id, settings.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console short name from list_hosts (reportedState.hostname/name,\\ncase-insensitive) or data[].id (MAC:numericId); serves Network and Protect.\"},\"camera_id\":{\"type\":\"string\",\"description\":\"Protect 24-hex id from list_cameras or an unambiguous camera name.\"},\"settings\":{\"additionalProperties\":true,\"properties\":{\"recordingSettings\":{\"anyOf\":[{\"additionalProperties\":true,\"properties\":{\"mode\":{\"anyOf\":[{\"enum\":[\"adaptive\",\"always\",\"never\",\"schedule\",\"detections\"],\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Recording mode; always records continuously, never disables recording.\"},\"enableMotionDetection\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Enable camera motion detection.\"}},\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Recording mode and motion detection settings. Shape: {mode?:'adaptive'|'always'|'never'|'schedule'|'detections',enableMotionDetection?:boolean}\"},\"privacyZones\":{\"anyOf\":[{\"items\":{\"additionalProperties\":true,\"properties\":{\"id\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone identifier from the camera.\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone display name.\"},\"color\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone colour, e.g. #85BCEC.\"},\"points\":{\"anyOf\":[{\"items\":{\"items\":{\"type\":\"number\"},\"type\":\"array\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Polygon coordinate pairs in the camera's 0 to 1 coordinate space. Shape: number[][]\"},\"sensitivity\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Motion sensitivity in percent when this zone supports it.\"},\"objectTypes\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Smart object types detected in this zone. Shape: string[]\"}},\"type\":\"object\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Complete desired privacy zone array; include every zone to retain. Shape: {id?:integer,name?:string,color?:string,points?:number[][],sensitivity?:integer,objectTypes?:string[]}[]\"},\"motionZones\":{\"anyOf\":[{\"items\":{\"additionalProperties\":true,\"properties\":{\"id\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone identifier from the camera.\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone display name.\"},\"color\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone colour, e.g. #85BCEC.\"},\"points\":{\"anyOf\":[{\"items\":{\"items\":{\"type\":\"number\"},\"type\":\"array\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Polygon coordinate pairs in the camera's 0 to 1 coordinate space. Shape: number[][]\"},\"sensitivity\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Motion sensitivity in percent when this zone supports it.\"},\"objectTypes\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Smart object types detected in this zone. Shape: string[]\"}},\"type\":\"object\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Complete desired motion zone array; include every zone to retain. Shape: {id?:integer,name?:string,color?:string,points?:number[][],sensitivity?:integer,objectTypes?:string[]}[]\"},\"smartDetectZones\":{\"anyOf\":[{\"items\":{\"additionalProperties\":true,\"properties\":{\"id\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone identifier from the camera.\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone display name.\"},\"color\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zone colour, e.g. #85BCEC.\"},\"points\":{\"anyOf\":[{\"items\":{\"items\":{\"type\":\"number\"},\"type\":\"array\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Polygon coordinate pairs in the camera's 0 to 1 coordinate space. Shape: number[][]\"},\"sensitivity\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Motion sensitivity in percent when this zone supports it.\"},\"objectTypes\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Smart object types detected in this zone. Shape: string[]\"}},\"type\":\"object\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Complete desired smart detection zone array; include every zone to retain. Shape: {id?:integer,name?:string,color?:string,points?:number[][],sensitivity?:integer,objectTypes?:string[]}[]\"},\"ispSettings\":{\"anyOf\":[{\"additionalProperties\":true,\"properties\":{\"irLedMode\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"IR mode: auto, on, autoFilterOnly, off, manual, custom, customFilterOnly.\"},\"icrCustomValue\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Controller lux-threshold index 0 through 10; use the camera's reported value.\"},\"isColorNightVisionEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Enable colour night vision on supported cameras.\"},\"wdr\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Wide dynamic range level, reported by the camera (normally 0 through 4).\"},\"zoomPosition\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optical zoom position in percent on supported cameras.\"},\"brightness\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Camera image brightness.\"}},\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Image, IR, lux index, colour night vision, WDR and optical zoom. Shape: {irLedMode?:string,icrCustomValue?:integer,isColorNightVisionEnabled?:boolean,wdr?:integer,zoomPosition?:integer,brightness?:integer}\"},\"speakerSettings\":{\"anyOf\":[{\"additionalProperties\":true,\"properties\":{\"isEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Enable speaker output.\"},\"areSystemSoundsEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Enable camera system sounds.\"},\"volume\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Speaker volume in percent.\"},\"speakerVolume\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Camera speaker output volume in percent.\"},\"ringVolume\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Doorbell ring volume in percent.\"},\"ringtoneId\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Doorbell ringtone identifier from the camera.\"},\"repeatTimes\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Ringtone repetition count.\"}},\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Speaker, ring and system sound configuration. Shape: {isEnabled?:boolean,areSystemSoundsEnabled?:boolean,volume?:integer,speakerVolume?:integer,ringVolume?:integer,ringtoneId?:string,repeatTimes?:integer}\"},\"smartDetectSettings\":{\"anyOf\":[{\"additionalProperties\":true,\"properties\":{\"objectTypes\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Detected types such as person, vehicle, animal, package, face, licensePlate. Shape: string[]\"},\"audioTypes\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Smart audio detection types reported by the camera. A camera can report the legacy smoke_cmonx; PATCH /v1/cameras/{id} rejects it with HTTP 400, so send alrmSmoke and alrmCmonx instead. Shape: string[]\"},\"autoTrackingObjectTypes\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Tracking types; person enables person tracking and an empty list disables it. Shape: string[]\"}},\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Motion object/audio detection and person tracking. Legacy smoke_cmonx in audioTypes gets HTTP 400 from PATCH; use alrmSmoke and alrmCmonx. Shape: {objectTypes?:string[],audioTypes?:string[],autoTrackingObjectTypes?:string[]}\"},\"ledSettings\":{\"anyOf\":[{\"additionalProperties\":true,\"properties\":{\"isEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Enable the device status light.\"}},\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Camera status light configuration. Shape: {isEnabled?:boolean}\"},\"chimeDuration\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"External chime duration in milliseconds: 0 none, 300 mechanical, 1000 digital.\"},\"micVolume\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Microphone volume in percent.\"},\"isMicEnabled\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Enable the microphone when the hardware supports it.\"}},\"type\":\"object\",\"description\":\"Typed partial private settings; additional controller fields pass through.\"}},\"required\":[\"host\",\"camera_id\",\"settings\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -14135,7 +14483,7 @@
               }
              ],
              "default": null,
-             "description": "Smart audio detection types reported by the camera. Shape: string[]"
+             "description": "Smart audio detection types reported by the camera. A camera can report the legacy smoke_cmonx; PATCH /v1/cameras/{id} rejects it with HTTP 400, so send alrmSmoke and alrmCmonx instead. Shape: string[]"
             },
             "autoTrackingObjectTypes": {
              "anyOf": [
@@ -14160,7 +14508,7 @@
           }
          ],
          "default": null,
-         "description": "Motion object/audio detection and person tracking. Shape: {objectTypes?:string[],audioTypes?:string[],autoTrackingObjectTypes?:string[]}"
+         "description": "Motion object/audio detection and person tracking. Legacy smoke_cmonx in audioTypes gets HTTP 400 from PATCH; use alrmSmoke and alrmCmonx. Shape: {objectTypes?:string[],audioTypes?:string[],autoTrackingObjectTypes?:string[]}"
         },
         "ledSettings": {
          "anyOf": [
@@ -15917,7 +16265,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_camera\",\"title\":\"Update Camera\",\"description\":\"Update settings for a Protect camera (name, OSD, LED, LCD message, mic volume, video mode, HDR, smart detection).\\n\\nRead-before, no-op check, PATCH, read-after. Returns {status: \\\"updated\\\", verified, before, after, response (the PATCH body verbatim)}, or {status: \\\"noop\\\", reason, resource} when every sent leaf already matches (nothing sent; nested objects compare leaf by leaf). verified is null, with readAfterError, when the read-after fails or cannot be matched. Under dry-run policy nothing is sent: {status: \\\"dry_run\\\", before, response (the preview {method, path, params, body})}; no read-after.\\n\\nDetails: docs/TOOL-USAGE.md#update_camera.\\n\\nRequired arguments: host, camera_id, settings (see parameter descriptions for identifiers).\\n\\nThe dry-run preview contains method, path, params (query parameters), and body.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"camera_id\":{\"type\":\"string\",\"description\":\"Protect camera id. Get it from list_cameras (id). Protect id (24-hex) — not a\\nNetwork device UUID.\"},\"settings\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Partial update (PATCH; only listed keys change); spec Protect 7.3.74 PATCH\\n/v1/cameras/{id} body. Keys: name, osdSettings, ledSettings, lcdMessage, micVolume\\n(number 1-100), videoMode, hdrType, smartDetectSettings (nested keys in the\\nparameter schema and\\ndocs/TOOL-USAGE.md#update_camera).\\nAdvisory spec fields; any JSON passes.\",\"properties\":{\"hdrType\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"High Dynamic Range (HDR) mode setting. One of: 'auto', 'on', 'off'.\"},\"lcdMessage\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Message that's set on the LCD screen (for doorbells and/or other devices with LCD screens). Shape: {resetAt?:null|number,type:'DO_NOT_DISTURB'}|{resetAt?:null|number,type:'LEAVE_PACKAGE_AT_DOOR'}|{resetAt?:null|number,text:string,type:'CUSTOM_MESSAGE'}|{resetAt?:null|number,text:string,type:'IMAGE'}\"},\"ledSettings\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"LED settings. Shape: {floodLed?:boolean,isEnabled?:boolean,welcomeLed?:boolean}\"},\"micVolume\":{\"anyOf\":[{\"type\":\"number\"},{}],\"description\":\"Mic volume: a number from 0-100. This route narrows it: minimum 1.\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"The name of the device.\"},\"osdSettings\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"On Screen Display settings. Shape: {isDateEnabled?:boolean,isDebugEnabled?:boolean,isLogoEnabled?:boolean,isNameEnabled?:boolean,overlayLocation?:'topLeft'|'topMiddle'|'topRight'|'bottomLeft'|'bottomMiddle'|'bottomRight'}\"},\"smartDetectSettings\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Smart detection settings for the camera. Shape: {audioTypes?:('alrmSmoke'|'alrmCmonx'|'alrmSiren'|'alrmBabyCry'|'alrmSpeak'|'alrmBark'|'alrmBurglar'|'alrmCarHorn'|'alrmGlassBreak')[],objectTypes?:('person'|'vehicle'|'package'|'licensePlate'|'face'|'animal')[]}\"},\"videoMode\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"Current video mode of the camera One of: 'default', 'highFps', 'sport', 'slowShutter', 'lprReflex', 'lprNoneReflex', 'antiFlicker'.\"}}}},\"required\":[\"host\",\"camera_id\",\"settings\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/official/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_camera\",\"title\":\"Update Camera\",\"description\":\"Update settings for a Protect camera (name, OSD, LED, LCD message, mic volume, video mode, HDR, smart detection).\\n\\nRead-before, no-op check, PATCH, read-after. Returns {status: \\\"updated\\\", verified, before, after, response (the PATCH body verbatim)}, or {status: \\\"noop\\\", reason, resource} when every sent leaf already matches (nothing sent; nested objects compare leaf by leaf). verified is null, with readAfterError, when the read-after fails or cannot be matched. Under dry-run policy nothing is sent: {status: \\\"dry_run\\\", before, response (the preview {method, path, params, body})}; no read-after.\\n\\nDetails: docs/TOOL-USAGE.md#update_camera.\\n\\nRequired arguments: host, camera_id, settings (see parameter descriptions for identifiers).\\n\\nThe dry-run preview contains method, path, params (query parameters), and body.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"camera_id\":{\"type\":\"string\",\"description\":\"Protect camera id. Get it from list_cameras (id). Protect id (24-hex) — not a\\nNetwork device UUID.\"},\"settings\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Partial update (PATCH; only listed keys change); spec Protect 7.3.74 PATCH\\n/v1/cameras/{id} body. Keys: name, osdSettings, ledSettings, lcdMessage, micVolume\\n(number 1-100), videoMode, hdrType, smartDetectSettings (nested keys in the\\nparameter schema and\\ndocs/TOOL-USAGE.md#update_camera). A camera can report the legacy value smoke_cmonx in\\nsmartDetectSettings.audioTypes; PATCH /v1/cameras/{id} rejects it with HTTP 400, so send\\nalrmSmoke and alrmCmonx instead.\\nAdvisory spec fields; any JSON passes.\",\"properties\":{\"hdrType\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"High Dynamic Range (HDR) mode setting. One of: 'auto', 'on', 'off'.\"},\"lcdMessage\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Message that's set on the LCD screen (for doorbells and/or other devices with LCD screens). Shape: {resetAt?:null|number,type:'DO_NOT_DISTURB'}|{resetAt?:null|number,type:'LEAVE_PACKAGE_AT_DOOR'}|{resetAt?:null|number,text:string,type:'CUSTOM_MESSAGE'}|{resetAt?:null|number,text:string,type:'IMAGE'}\"},\"ledSettings\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"LED settings. Shape: {floodLed?:boolean,isEnabled?:boolean,welcomeLed?:boolean}\"},\"micVolume\":{\"anyOf\":[{\"type\":\"number\"},{}],\"description\":\"Mic volume: a number from 0-100. This route narrows it: minimum 1.\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"The name of the device.\"},\"osdSettings\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"On Screen Display settings. Shape: {isDateEnabled?:boolean,isDebugEnabled?:boolean,isLogoEnabled?:boolean,isNameEnabled?:boolean,overlayLocation?:'topLeft'|'topMiddle'|'topRight'|'bottomLeft'|'bottomMiddle'|'bottomRight'}\"},\"smartDetectSettings\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Smart detection settings for the camera. Shape: {audioTypes?:('alrmSmoke'|'alrmCmonx'|'alrmSiren'|'alrmBabyCry'|'alrmSpeak'|'alrmBark'|'alrmBurglar'|'alrmCarHorn'|'alrmGlassBreak')[],objectTypes?:('person'|'vehicle'|'package'|'licensePlate'|'face'|'animal')[]}\"},\"videoMode\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"Current video mode of the camera One of: 'default', 'highFps', 'sport', 'slowShutter', 'lprReflex', 'lprNoneReflex', 'antiFlicker'.\"}}}},\"required\":[\"host\",\"camera_id\",\"settings\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/official/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -15938,7 +16286,7 @@
       "settings": {
        "additionalProperties": true,
        "type": "object",
-       "description": "Partial update (PATCH; only listed keys change); spec Protect 7.3.74 PATCH\n/v1/cameras/{id} body. Keys: name, osdSettings, ledSettings, lcdMessage, micVolume\n(number 1-100), videoMode, hdrType, smartDetectSettings (nested keys in the\nparameter schema and\ndocs/TOOL-USAGE.md#update_camera).\nAdvisory spec fields; any JSON passes.",
+       "description": "Partial update (PATCH; only listed keys change); spec Protect 7.3.74 PATCH\n/v1/cameras/{id} body. Keys: name, osdSettings, ledSettings, lcdMessage, micVolume\n(number 1-100), videoMode, hdrType, smartDetectSettings (nested keys in the\nparameter schema and\ndocs/TOOL-USAGE.md#update_camera). A camera can report the legacy value smoke_cmonx in\nsmartDetectSettings.audioTypes; PATCH /v1/cameras/{id} rejects it with HTTP 400, so send\nalrmSmoke and alrmCmonx instead.\nAdvisory spec fields; any JSON passes.",
        "properties": {
         "hdrType": {
          "anyOf": [
@@ -16424,13 +16772,13 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"start_talkback_session\",\"title\":\"Start Talkback Session\",\"description\":\"Start a talkback audio session on a Protect camera.\\n\\nConsequence: audio sent to the session plays aloud from the camera's speaker.\\n\\nReturns {status: \\\"sent\\\", response}: response is the upstream body verbatim (decoded JSON,\\nthe text of a non-JSON body, or null when the body is empty). Protect 7.4.114 answers\\nHTTP 409 when another talkback session is already in progress on the camera; that error\\nis returned as received.\\nUnder dry-run policy nothing is sent: {status: \\\"dry_run\\\", response (the preview)}.\\n\\nExample call (start_talkback_session):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"camera_id\\\": \\\"00000000000000000000010b\\\"}\\n\\nThe dry-run preview contains method, path, params (query parameters), and body.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"camera_id\":{\"type\":\"string\",\"description\":\"Protect camera id. Get it from list_cameras (id). Protect id (24-hex) — not a\\nNetwork device UUID.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Ignored. The call runs when made; there is no confirmation step.\"}},\"required\":[\"host\",\"camera_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/official/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"start_talkback_session\",\"title\":\"Start Talkback Session\",\"description\":\"Start a talkback audio session on a Protect camera.\\n\\nConsequence: audio sent to the session plays aloud from the camera's speaker.\\n\\nReturns {status: \\\"sent\\\", response}: response is the upstream body verbatim (decoded JSON,\\nthe text of a non-JSON body, or null when the body is empty). Protect 7.4.119 answers\\nHTTP 409 when another talkback session is already in progress on the camera; that error\\nis returned as received.\\nUnder dry-run policy nothing is sent: {status: \\\"dry_run\\\", response (the preview)}.\\n\\nExample call (start_talkback_session):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"camera_id\\\": \\\"00000000000000000000010b\\\"}\\n\\nThe dry-run preview contains method, path, params (query parameters), and body.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"camera_id\":{\"type\":\"string\",\"description\":\"Protect camera id. Get it from list_cameras (id). Protect id (24-hex) — not a\\nNetwork device UUID.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Ignored. The call runs when made; there is no confirmation step.\"}},\"required\":[\"host\",\"camera_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/official/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
     "name": "start_talkback_session",
     "title": "Start Talkback Session",
-    "description": "Start a talkback audio session on a Protect camera.\n\nConsequence: audio sent to the session plays aloud from the camera's speaker.\n\nReturns {status: \"sent\", response}: response is the upstream body verbatim (decoded JSON,\nthe text of a non-JSON body, or null when the body is empty). Protect 7.4.114 answers\nHTTP 409 when another talkback session is already in progress on the camera; that error\nis returned as received.\nUnder dry-run policy nothing is sent: {status: \"dry_run\", response (the preview)}.\n\nExample call (start_talkback_session):\n    {\"host\": \"my-console\", \"camera_id\": \"00000000000000000000010b\"}\n\nThe dry-run preview contains method, path, params (query parameters), and body.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+    "description": "Start a talkback audio session on a Protect camera.\n\nConsequence: audio sent to the session plays aloud from the camera's speaker.\n\nReturns {status: \"sent\", response}: response is the upstream body verbatim (decoded JSON,\nthe text of a non-JSON body, or null when the body is empty). Protect 7.4.119 answers\nHTTP 409 when another talkback session is already in progress on the camera; that error\nis returned as received.\nUnder dry-run policy nothing is sent: {status: \"dry_run\", response (the preview)}.\n\nExample call (start_talkback_session):\n    {\"host\": \"my-console\", \"camera_id\": \"00000000000000000000010b\"}\n\nThe dry-run preview contains method, path, params (query parameters), and body.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
     "inputSchema": {
      "additionalProperties": false,
      "properties": {
@@ -19348,13 +19696,13 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"create_external_arm_profile\",\"title\":\"Create External Arm Profile\",\"description\":\"Create an external arm profile (POST /v1/external/arm-profiles). Requires external Alarm Manager and Protect 7.4.96+; 7.3.74 answers HTTP 404. Sent once without automatic retry. Returns {status:\\\"created\\\", response} with upstream body; dry-run sends nothing.\\n\\nRequest body (Protect 7.4.114, POST /v1/external/arm-profiles; schema \\\"externalArmProfileRequest\\\") merges required title (nonempty) with settings; a repeated title must match. Optional activation_delay/deactivation_delay: seconds, integer 0-3600; alarm_ids: string[]; pin_codes: up to 50 {title 1-100 chars, code 4 digits}, both unique (title ignoring case), or null; deprecated pin_code: one 4-6 digit PIN, never with pin_codes. PINs are write-only, masked under UNIFI_REDACT_SECRETS. schedule days sun-sat: {type:\\\"all_day\\\"} or {type:\\\"intervals\\\", entries:[{start,end}]} (nonempty; hour 0-23, minute 0-59; end of day 24:00 or 23:59).\\n\\nExample call (create_external_arm_profile):\\n    {\\\"host\\\":\\\"my-console\\\",\\\"title\\\":\\\"Night\\\",\\\"settings\\\":{\\\"activation_delay\\\":30}}\\n\\nUnder dry-run policy no write is sent; the dry-run preview carries status:\\\"dry_run\\\", dryRun, sent, message and preview (method, path, params, body).\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"title\":{\"type\":\"string\",\"description\":\"REQUIRED profile title, sent as the body field title.\"},\"settings\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\",\"properties\":{\"activation_delay\":{\"anyOf\":[{\"type\":\"integer\"},{}],\"description\":\"Delay in seconds.\"},\"alarm_ids\":{\"anyOf\":[{\"type\":\"array\"},{}],\"description\":\"Shape: string[]\"},\"deactivation_delay\":{\"anyOf\":[{\"type\":\"integer\"},{}],\"description\":\"Delay in seconds.\"},\"pin_code\":{\"anyOf\":[{\"type\":[\"null\",\"string\"]},{}],\"description\":\"Deprecated: use `pin_codes`. Shape: string|null\"},\"pin_codes\":{\"anyOf\":[{\"type\":[\"array\",\"null\"]},{}],\"description\":\"Any of these PINs arms and disarms the profile. Shape: {code:string,title:string}[]|null\"},\"schedule\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {fri?:T1|T2,mon?:T1|T2,sat?:T1|T2,sun?:T1|T2,thu?:T1|T2,tue?:T1|T2,wed?:T1|T2} where T1={entries:({end:T3|{hour:24,minute:0},start:T3})[],type:'intervals'};T2={type:'all_day'};T3={hour:integer,minute:integer}\"},\"title\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"Title of the external arm profile.\"}}},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional rest of the body (Protect 7.4.114 POST /v1/external/arm-profiles).\\nShape: {activation_delay?: integer, deactivation_delay?: integer,\\nschedule?: object, alarm_ids?: string[], pin_codes?: {title: string, code: string}[]|null,\\npin_code?: string|null}. Leave title out; it comes from the title argument.\\nAdvisory spec fields; any JSON passes. externalArmProfileRequest Required: title.\"}},\"required\":[\"host\",\"title\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/official/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"create_external_arm_profile\",\"title\":\"Create External Arm Profile\",\"description\":\"Create an external arm profile (POST /v1/external/arm-profiles). Requires external Alarm Manager and Protect 7.4.96+; 7.3.74 answers HTTP 404. Sent once without automatic retry. Returns {status:\\\"created\\\", response} with upstream body; dry-run sends nothing.\\n\\nRequest body (Protect 7.4.119, POST /v1/external/arm-profiles; schema \\\"externalArmProfileRequest\\\") merges required title (nonempty) with settings; a repeated title must match. Optional activation_delay/deactivation_delay: seconds, integer 0-3600; alarm_ids: string[]; pin_codes: up to 50 {title 1-100 chars, code 4 digits}, both unique (title ignoring case), or null; deprecated pin_code: one 4-6 digit PIN, never with pin_codes. PINs are write-only, masked under UNIFI_REDACT_SECRETS. schedule days sun-sat: {type:\\\"all_day\\\"} or {type:\\\"intervals\\\", entries:[{start,end}]} (nonempty; hour 0-23, minute 0-59; end of day 24:00 or 23:59).\\n\\nExample call (create_external_arm_profile):\\n    {\\\"host\\\":\\\"my-console\\\",\\\"title\\\":\\\"Night\\\",\\\"settings\\\":{\\\"activation_delay\\\":30}}\\n\\nUnder dry-run policy no write is sent; the dry-run preview carries status:\\\"dry_run\\\", dryRun, sent, message and preview (method, path, params, body).\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"title\":{\"type\":\"string\",\"description\":\"REQUIRED profile title, sent as the body field title.\"},\"settings\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\",\"properties\":{\"activation_delay\":{\"anyOf\":[{\"type\":\"integer\"},{}],\"description\":\"Delay in seconds.\"},\"alarm_ids\":{\"anyOf\":[{\"type\":\"array\"},{}],\"description\":\"Shape: string[]\"},\"deactivation_delay\":{\"anyOf\":[{\"type\":\"integer\"},{}],\"description\":\"Delay in seconds.\"},\"pin_code\":{\"anyOf\":[{\"type\":[\"null\",\"string\"]},{}],\"description\":\"Deprecated: use `pin_codes`. Shape: string|null\"},\"pin_codes\":{\"anyOf\":[{\"type\":[\"array\",\"null\"]},{}],\"description\":\"Any of these PINs arms and disarms the profile. Shape: {code:string,title:string}[]|null\"},\"schedule\":{\"anyOf\":[{\"type\":\"object\"},{}],\"description\":\"Shape: {fri?:T1|T2,mon?:T1|T2,sat?:T1|T2,sun?:T1|T2,thu?:T1|T2,tue?:T1|T2,wed?:T1|T2} where T1={entries:({end:T3|{hour:24,minute:0},start:T3})[],type:'intervals'};T2={type:'all_day'};T3={hour:integer,minute:integer}\"},\"title\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"Title of the external arm profile.\"}}},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional rest of the body (Protect 7.4.119 POST /v1/external/arm-profiles).\\nShape: {activation_delay?: integer, deactivation_delay?: integer,\\nschedule?: object, alarm_ids?: string[], pin_codes?: {title: string, code: string}[]|null,\\npin_code?: string|null}. Leave title out; it comes from the title argument.\\nAdvisory spec fields; any JSON passes. externalArmProfileRequest Required: title.\"}},\"required\":[\"host\",\"title\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/official/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
     "name": "create_external_arm_profile",
     "title": "Create External Arm Profile",
-    "description": "Create an external arm profile (POST /v1/external/arm-profiles). Requires external Alarm Manager and Protect 7.4.96+; 7.3.74 answers HTTP 404. Sent once without automatic retry. Returns {status:\"created\", response} with upstream body; dry-run sends nothing.\n\nRequest body (Protect 7.4.114, POST /v1/external/arm-profiles; schema \"externalArmProfileRequest\") merges required title (nonempty) with settings; a repeated title must match. Optional activation_delay/deactivation_delay: seconds, integer 0-3600; alarm_ids: string[]; pin_codes: up to 50 {title 1-100 chars, code 4 digits}, both unique (title ignoring case), or null; deprecated pin_code: one 4-6 digit PIN, never with pin_codes. PINs are write-only, masked under UNIFI_REDACT_SECRETS. schedule days sun-sat: {type:\"all_day\"} or {type:\"intervals\", entries:[{start,end}]} (nonempty; hour 0-23, minute 0-59; end of day 24:00 or 23:59).\n\nExample call (create_external_arm_profile):\n    {\"host\":\"my-console\",\"title\":\"Night\",\"settings\":{\"activation_delay\":30}}\n\nUnder dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body).\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+    "description": "Create an external arm profile (POST /v1/external/arm-profiles). Requires external Alarm Manager and Protect 7.4.96+; 7.3.74 answers HTTP 404. Sent once without automatic retry. Returns {status:\"created\", response} with upstream body; dry-run sends nothing.\n\nRequest body (Protect 7.4.119, POST /v1/external/arm-profiles; schema \"externalArmProfileRequest\") merges required title (nonempty) with settings; a repeated title must match. Optional activation_delay/deactivation_delay: seconds, integer 0-3600; alarm_ids: string[]; pin_codes: up to 50 {title 1-100 chars, code 4 digits}, both unique (title ignoring case), or null; deprecated pin_code: one 4-6 digit PIN, never with pin_codes. PINs are write-only, masked under UNIFI_REDACT_SECRETS. schedule days sun-sat: {type:\"all_day\"} or {type:\"intervals\", entries:[{start,end}]} (nonempty; hour 0-23, minute 0-59; end of day 24:00 or 23:59).\n\nExample call (create_external_arm_profile):\n    {\"host\":\"my-console\",\"title\":\"Night\",\"settings\":{\"activation_delay\":30}}\n\nUnder dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body).\n\nSet UNIFI_WRITE_POLICY=dry-run.",
     "inputSchema": {
      "additionalProperties": false,
      "properties": {
@@ -19448,7 +19796,7 @@
         }
        ],
        "default": null,
-       "description": "Optional rest of the body (Protect 7.4.114 POST /v1/external/arm-profiles).\nShape: {activation_delay?: integer, deactivation_delay?: integer,\nschedule?: object, alarm_ids?: string[], pin_codes?: {title: string, code: string}[]|null,\npin_code?: string|null}. Leave title out; it comes from the title argument.\nAdvisory spec fields; any JSON passes. externalArmProfileRequest Required: title."
+       "description": "Optional rest of the body (Protect 7.4.119 POST /v1/external/arm-profiles).\nShape: {activation_delay?: integer, deactivation_delay?: integer,\nschedule?: object, alarm_ids?: string[], pin_codes?: {title: string, code: string}[]|null,\npin_code?: string|null}. Leave title out; it comes from the title argument.\nAdvisory spec fields; any JSON passes. externalArmProfileRequest Required: title."
       }
      },
      "required": [
@@ -19480,7 +19828,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_external_arm_profile\",\"title\":\"Update External Arm Profile\",\"description\":\"PATCH /v1/external/arm-profiles/{id} for external mode on Protect 7.4.96+; 7.3.74 answers 404. Empty settings fail; omitted keys remain. Returns status:\\\"updated\\\", verified, before, after, response; equal leaves yield status:\\\"noop\\\". Failed read-back sets verified=null/readAfterError. PINs never trigger a no-op; a pin_code or non-empty pin_codes is verified by has_pin reading true; pin_code null (clears the PIN) by has_pin reading false, as is pin_codes null/[]: presence, not its digits. Editable: nonempty title; activation_delay/deactivation_delay 0-3600 seconds or null; alarm_ids string[]; pin_codes <=50 {title, code (4 digits)} replacing all, or null/[]; deprecated pin_code string|null, not with pin_codes. schedule days sun-sat: all_day or nonempty intervals of start/end, hour 0-23/minute 0-59, end 24:00 or 23:59. Consequence: changes the profile. Under dry-run policy no write is sent; the dry-run preview carries status:\\\"dry_run\\\", dryRun, sent, message and preview (method, path, params, body).\\n\\nExample call (update_external_arm_profile):\\n    {\\\"host\\\":\\\"my-console\\\",\\\"arm_profile_id\\\":\\\"00000000000000000000010b\\\",\\\"settings\\\":{\\\"title\\\":\\\"Night\\\"}}\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"arm_profile_id\":{\"type\":\"string\",\"description\":\"External arm profile id from list_external_arm_profiles (id).\"},\"settings\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Partial update (PATCH; only listed keys change); spec Protect 7.4.114 PATCH\\n/v1/external/arm-profiles/{id} body. Keys: title, activation_delay,\\ndeactivation_delay, schedule, alarm_ids, pin_codes, pin_code.\\nAdvisory spec fields; any JSON passes. externalArmProfilePatch\",\"properties\":{\"activation_delay\":{\"anyOf\":[{\"type\":[\"integer\",\"null\"]},{}],\"description\":\"Delay in seconds. Shape: integer|null\"},\"alarm_ids\":{\"anyOf\":[{\"type\":[\"array\",\"null\"]},{}],\"description\":\"Omit to retain the existing associations; use null or an empty array to clear them. Shape: string[]|null\"},\"deactivation_delay\":{\"anyOf\":[{\"type\":[\"integer\",\"null\"]},{}],\"description\":\"Delay in seconds. Shape: integer|null\"},\"pin_code\":{\"anyOf\":[{\"type\":[\"null\",\"string\"]},{}],\"description\":\"Deprecated: use `pin_codes`. Shape: string|null\"},\"pin_codes\":{\"anyOf\":[{\"type\":[\"array\",\"null\"]},{}],\"description\":\"Replaces every PIN of the profile, in order. Shape: {code:string,title:string}[]|null\"},\"schedule\":{\"anyOf\":[{\"type\":[\"null\",\"object\"]},{}],\"description\":\"Omit to retain the existing schedule; use null to clear it. Shape: {fri?:T1|T2,mon?:T1|T2,sat?:T1|T2,sun?:T1|T2,thu?:T1|T2,tue?:T1|T2,wed?:T1|T2}|null where T1={entries:({end:T3|{hour:24,minute:0},start:T3})[],type:'intervals'};T2={type:'all_day'};T3={hour:integer,minute:integer}\"},\"title\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"Omit to retain the existing title.\"}}}},\"required\":[\"host\",\"arm_profile_id\",\"settings\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/official/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_external_arm_profile\",\"title\":\"Update External Arm Profile\",\"description\":\"PATCH /v1/external/arm-profiles/{id} for external mode on Protect 7.4.96+; 7.3.74 answers 404. Empty settings fail; omitted keys remain. Returns status:\\\"updated\\\", verified, before, after, response; equal leaves yield status:\\\"noop\\\". Failed read-back sets verified=null/readAfterError. PINs never trigger a no-op; a pin_code or non-empty pin_codes is verified by has_pin reading true; pin_code null (clears the PIN) by has_pin reading false, as is pin_codes null/[]: presence, not its digits. Editable: nonempty title; activation_delay/deactivation_delay 0-3600 seconds or null; alarm_ids string[]; pin_codes <=50 {title, code (4 digits)} replacing all, or null/[]; deprecated pin_code string|null, not with pin_codes. schedule days sun-sat: all_day or nonempty intervals of start/end, hour 0-23/minute 0-59, end 24:00 or 23:59. Consequence: changes the profile. Under dry-run policy no write is sent; the dry-run preview carries status:\\\"dry_run\\\", dryRun, sent, message and preview (method, path, params, body).\\n\\nExample call (update_external_arm_profile):\\n    {\\\"host\\\":\\\"my-console\\\",\\\"arm_profile_id\\\":\\\"00000000000000000000010b\\\",\\\"settings\\\":{\\\"title\\\":\\\"Night\\\"}}\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"arm_profile_id\":{\"type\":\"string\",\"description\":\"External arm profile id from list_external_arm_profiles (id).\"},\"settings\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Partial update (PATCH; only listed keys change); spec Protect 7.4.119 PATCH\\n/v1/external/arm-profiles/{id} body. Keys: title, activation_delay,\\ndeactivation_delay, schedule, alarm_ids, pin_codes, pin_code.\\nAdvisory spec fields; any JSON passes. externalArmProfilePatch\",\"properties\":{\"activation_delay\":{\"anyOf\":[{\"type\":[\"integer\",\"null\"]},{}],\"description\":\"Delay in seconds. Shape: integer|null\"},\"alarm_ids\":{\"anyOf\":[{\"type\":[\"array\",\"null\"]},{}],\"description\":\"Omit to retain the existing associations; use null or an empty array to clear them. Shape: string[]|null\"},\"deactivation_delay\":{\"anyOf\":[{\"type\":[\"integer\",\"null\"]},{}],\"description\":\"Delay in seconds. Shape: integer|null\"},\"pin_code\":{\"anyOf\":[{\"type\":[\"null\",\"string\"]},{}],\"description\":\"Deprecated: use `pin_codes`. Shape: string|null\"},\"pin_codes\":{\"anyOf\":[{\"type\":[\"array\",\"null\"]},{}],\"description\":\"Replaces every PIN of the profile, in order. Shape: {code:string,title:string}[]|null\"},\"schedule\":{\"anyOf\":[{\"type\":[\"null\",\"object\"]},{}],\"description\":\"Omit to retain the existing schedule; use null to clear it. Shape: {fri?:T1|T2,mon?:T1|T2,sat?:T1|T2,sun?:T1|T2,thu?:T1|T2,tue?:T1|T2,wed?:T1|T2}|null where T1={entries:({end:T3|{hour:24,minute:0},start:T3})[],type:'intervals'};T2={type:'all_day'};T3={hour:integer,minute:integer}\"},\"title\":{\"anyOf\":[{\"type\":\"string\"},{}],\"description\":\"Omit to retain the existing title.\"}}}},\"required\":[\"host\",\"arm_profile_id\",\"settings\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/official/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -19501,7 +19849,7 @@
       "settings": {
        "additionalProperties": true,
        "type": "object",
-       "description": "Partial update (PATCH; only listed keys change); spec Protect 7.4.114 PATCH\n/v1/external/arm-profiles/{id} body. Keys: title, activation_delay,\ndeactivation_delay, schedule, alarm_ids, pin_codes, pin_code.\nAdvisory spec fields; any JSON passes. externalArmProfilePatch",
+       "description": "Partial update (PATCH; only listed keys change); spec Protect 7.4.119 PATCH\n/v1/external/arm-profiles/{id} body. Keys: title, activation_delay,\ndeactivation_delay, schedule, alarm_ids, pin_codes, pin_code.\nAdvisory spec fields; any JSON passes. externalArmProfilePatch",
        "properties": {
         "activation_delay": {
          "anyOf": [
@@ -23081,13 +23429,13 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"list_protect_device_tags\",\"title\":\"List Protect Device Tags\",\"description\":\"List Protect device tags. host is a console from list_hosts, for example \\\"Home NVR\\\".\\n\\nGET protect/api/device-tags. Returns: the upstream body unchanged (an array arrives as {result: [...]}).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (for example \\\"Home NVR\\\") or data[].id.\"}},\"required\":[\"host\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/private/read\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"list_protect_device_tags\",\"title\":\"List Protect Device Tags\",\"description\":\"List Protect device tags. host is a console from list_hosts, for example \\\"Home NVR\\\".\\n\\nGET protect/api/device-tags, to enumerate protect device tags. Returns: the upstream body\\nunchanged (an array arrives as {result: [...]}).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name (for example \\\"Home NVR\\\") or data[].id.\"}},\"required\":[\"host\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/private/read\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
     "name": "list_protect_device_tags",
     "title": "List Protect Device Tags",
-    "description": "List Protect device tags. host is a console from list_hosts, for example \"Home NVR\".\n\nGET protect/api/device-tags. Returns: the upstream body unchanged (an array arrives as {result: [...]}).",
+    "description": "List Protect device tags. host is a console from list_hosts, for example \"Home NVR\".\n\nGET protect/api/device-tags, to enumerate protect device tags. Returns: the upstream body\nunchanged (an array arrives as {result: [...]}).",
     "inputSchema": {
      "additionalProperties": false,
      "properties": {
@@ -27598,6 +27946,151 @@
      "required": [
       "host",
       "action"
+     ],
+     "type": "object"
+    },
+    "outputSchema": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "destructiveHint": true,
+     "idempotentHint": false,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "protect/private/write",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
+  "list_protect_ai_policies": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"list_protect_ai_policies\",\"title\":\"List Protect AI Policies\",\"description\":\"List the Protect AI policies on a console.\\n\\nReads GET /ai-policies on the private Protect API. Returns {result, _count} with\\neach policy verbatim.\\n\\nExample call (list_protect_ai_policies):\\n    {\\\"host\\\": \\\"my-console\\\"}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name or id from list_hosts (reportedState.hostname or name,\\ncase-insensitive, or the long data[].id); for example \\\"my-console\\\".\"}},\"required\":[\"host\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/private/read\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "list_protect_ai_policies",
+    "title": "List Protect AI Policies",
+    "description": "List the Protect AI policies on a console.\n\nReads GET /ai-policies on the private Protect API. Returns {result, _count} with\neach policy verbatim.\n\nExample call (list_protect_ai_policies):\n    {\"host\": \"my-console\"}",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\"."
+      }
+     },
+     "required": [
+      "host"
+     ],
+     "type": "object"
+    },
+    "outputSchema": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "destructiveHint": false,
+     "idempotentHint": true,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "protect/private/read",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
+  "list_ai_ports": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"list_ai_ports\",\"title\":\"List AI Ports\",\"description\":\"List the AI Ports of a Protect console.\\n\\nReads GET /aiports on the private Protect API. Returns {result, _count} with each\\nAI Port verbatim.\\n\\nExample call (list_ai_ports):\\n    {\\\"host\\\": \\\"my-console\\\"}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name or id from list_hosts (reportedState.hostname or name,\\ncase-insensitive, or the long data[].id); for example \\\"my-console\\\".\"}},\"required\":[\"host\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/private/read\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "list_ai_ports",
+    "title": "List AI Ports",
+    "description": "List the AI Ports of a Protect console.\n\nReads GET /aiports on the private Protect API. Returns {result, _count} with each\nAI Port verbatim.\n\nExample call (list_ai_ports):\n    {\"host\": \"my-console\"}",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\"."
+      }
+     },
+     "required": [
+      "host"
+     ],
+     "type": "object"
+    },
+    "outputSchema": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "destructiveHint": false,
+     "idempotentHint": true,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "protect/private/read",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
+  "update_protect_ai_policy": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"update_protect_ai_policy\",\"title\":\"Update Protect AI Policy\",\"description\":\"Change fields of one Protect AI policy.\\n\\nConsequence: the policy change persists and alters AI processing; restore the\\nreturned before values to reverse it.\\n\\nSends only the given fields to PATCH /ai-policies/{policy_id} on the private\\nProtect API, after finding the policy in GET /ai-policies (an unknown id is refused\\nwith the valid ids). Returns {status: \\\"updated\\\", verified, before, after, response},\\nor {status: \\\"noop\\\", reason, resource} when every field already matches. With\\ndry-run policy, returns {status: \\\"dry_run\\\", before, response: PREVIEW} and sends\\nno write. PREVIEW is {status: \\\"dry_run\\\", dryRun, sent, message, preview: {method,\\npath, params, body}}; its body holds the fields to send.\\n\\nRequired arguments: host, policy_id, settings.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name or id from list_hosts (reportedState.hostname or name,\\ncase-insensitive, or the long data[].id); for example \\\"my-console\\\".\"},\"policy_id\":{\"type\":\"string\",\"description\":\"Policy id from list_protect_ai_policies; for example\\n\\\"00000000000000000000010d\\\".\"},\"settings\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Fields to change (free-form), sent as given; for example\\n{\\\"name\\\": \\\"Lobby policy\\\"}.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored for compatibility; for example false.\"}},\"required\":[\"host\",\"policy_id\",\"settings\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"protect/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "update_protect_ai_policy",
+    "title": "Update Protect AI Policy",
+    "description": "Change fields of one Protect AI policy.\n\nConsequence: the policy change persists and alters AI processing; restore the\nreturned before values to reverse it.\n\nSends only the given fields to PATCH /ai-policies/{policy_id} on the private\nProtect API, after finding the policy in GET /ai-policies (an unknown id is refused\nwith the valid ids). Returns {status: \"updated\", verified, before, after, response},\nor {status: \"noop\", reason, resource} when every field already matches. With\ndry-run policy, returns {status: \"dry_run\", before, response: PREVIEW} and sends\nno write. PREVIEW is {status: \"dry_run\", dryRun, sent, message, preview: {method,\npath, params, body}}; its body holds the fields to send.\n\nRequired arguments: host, policy_id, settings.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\"."
+      },
+      "policy_id": {
+       "type": "string",
+       "description": "Policy id from list_protect_ai_policies; for example\n\"00000000000000000000010d\"."
+      },
+      "settings": {
+       "additionalProperties": true,
+       "type": "object",
+       "description": "Fields to change (free-form), sent as given; for example\n{\"name\": \"Lobby policy\"}."
+      },
+      "confirm": {
+       "default": false,
+       "type": "boolean",
+       "description": "Accepted and ignored for compatibility; for example false."
+      }
+     },
+     "required": [
+      "host",
+      "policy_id",
+      "settings"
      ],
      "type": "object"
     },

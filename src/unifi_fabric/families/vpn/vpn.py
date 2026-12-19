@@ -17,6 +17,7 @@ from ...shared_shapes._classic_objects import (
     _object_rows,
     addressed_body,
     classic_rest,
+    native_legacy_id,
     purpose_hint,
     resolve_networkconf,
     resolve_networkconf_record,
@@ -108,7 +109,9 @@ async def _update_site_to_site_tunnel(
         client.put(
             classic_rest(host_id, site_slug, f"/networkconf/{classic_id}"),
             key=key,
-            json=addressed_body(body, classic_id, record.get("external_id")),
+            json=addressed_body(
+                native_legacy_id(body, record), classic_id, record.get("external_id")
+            ),
         ),
         purpose_hint("update_site_to_site_tunnel", tunnel, _S2S),
     )
@@ -270,7 +273,9 @@ async def _update_vpn_server(
         client.put(
             classic_rest(host_id, site_slug, f"/networkconf/{classic_id}"),
             key=key,
-            json=addressed_body(body, classic_id, record.get("external_id")),
+            json=addressed_body(
+                native_legacy_id(body, record), classic_id, record.get("external_id")
+            ),
         ),
         purpose_hint("update_vpn_server", fields, _VPN_SERVER),
     )

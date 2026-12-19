@@ -20,6 +20,7 @@ HANDLER_MODULES: tuple[str, ...] = (
 #: (``registrar:<register>.<wrapper>`` when the wrapper is the handler itself).
 HANDLERS: dict[str, str] = {
     "compare_site_performance": "site_manager:compare_site_performance",
+    "get_api_key_access": "site_manager:get_api_key_access",
     "get_fleet_summary": "aggregation:_fleet_summary",
     "get_host": "site_manager:get_host",
     "get_isp_metrics": "site_manager:get_isp_metrics",

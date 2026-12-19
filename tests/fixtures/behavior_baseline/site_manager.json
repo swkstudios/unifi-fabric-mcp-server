@@ -862,6 +862,45 @@
    }
   },
   {
+   "name": "get_api_key_access",
+   "description": "Get API key access (whoami, GET /v1/whoami): what each configured API key is and can reach, to check before calling a surface that may answer 403.\n\nReturns, for one key or key_label, the upstream body unchanged, {data: {key, principal, grants, keyGrants, reach}, httpStatusCode, traceId}; data.key.id is a display ID, not the secret. With several keys, key_label also adds _key_labels. Several keys without key_label: {data: [each key's data plus _keyLabel], byKey: {label: upstream body}, _key_labels}, with a failed key under errors.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "key_label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Configured API-key label from list_configured_api_keys, for example\nproduction. Omit to cover every configured key."
+     }
+    }
+   },
+   "outputSchema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true
+   },
+   "title": "Get API Key Access",
+   "_meta": {
+    "unifi/apiSource": "site_manager/official/read",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
    "name": "list_configured_api_keys",
    "description": "List all configured API keys with their labels and types.\n\nResult: {keys, count}: one entry per configured key, and how many.\n\nShows which API keys are available for MSP multi-console queries.\nReturns labels and org-key status without exposing actual key values.",
    "inputSchema": {
@@ -2535,6 +2574,54 @@
     },
     "_meta": {
      "unifi/apiSource": "network/official/read",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
+  "get_api_key_access": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"get_api_key_access\",\"title\":\"Get API Key Access\",\"description\":\"Get API key access (whoami, GET /v1/whoami): what each configured API key is and can reach, to check before calling a surface that may answer 403.\\n\\nReturns, for one key or key_label, the upstream body unchanged, {data: {key, principal, grants, keyGrants, reach}, httpStatusCode, traceId}; data.key.id is a display ID, not the secret. With several keys, key_label also adds _key_labels. Several keys without key_label: {data: [each key's data plus _keyLabel], byKey: {label: upstream body}, _key_labels}, with a failed key under errors.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Configured API-key label from list_configured_api_keys, for example\\nproduction. Omit to cover every configured key.\"}},\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"site_manager/official/read\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "get_api_key_access",
+    "title": "Get API Key Access",
+    "description": "Get API key access (whoami, GET /v1/whoami): what each configured API key is and can reach, to check before calling a surface that may answer 403.\n\nReturns, for one key or key_label, the upstream body unchanged, {data: {key, principal, grants, keyGrants, reach}, httpStatusCode, traceId}; data.key.id is a display ID, not the secret. With several keys, key_label also adds _key_labels. Several keys without key_label: {data: [each key's data plus _keyLabel], byKey: {label: upstream body}, _key_labels}, with a failed key under errors.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "key_label": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Configured API-key label from list_configured_api_keys, for example\nproduction. Omit to cover every configured key."
+      }
+     },
+     "type": "object"
+    },
+    "outputSchema": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": true,
+     "destructiveHint": false,
+     "idempotentHint": true,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "site_manager/official/read",
      "fastmcp": {
       "tags": []
      }

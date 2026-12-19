@@ -70,6 +70,7 @@ _WHERE = {
     "radio_activity_ap_mac": "an AP MAC address",
     "test_config_id": "a load-balancing test configuration id",
     "event_id": "an event id from list_protect_events",
+    "capture_id": "a capture id (adopted gateway MAC address, no surrounding whitespace)",
 }
 
 #: Selectors embedded in a list (or in the objects of a list) argument, checked with the

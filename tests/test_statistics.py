@@ -940,7 +940,9 @@ class TestClassicSelectorIdentifiers:
 
         desc = (await server.mcp.get_tool("get_historical_stats")).description or ""
         assert "An empty data array means the controller has no report rows" in desc
-        assert "aggregated-dashboard" in desc
+        assert "aggregated dashboard" in desc
+        assert "get_site_dashboard" in desc
+        assert "get_controller_stats" in desc
 
 
 # --- list_known_clients: v2 client-history source (additive; Classic stays the default) ---

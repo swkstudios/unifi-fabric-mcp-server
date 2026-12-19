@@ -111,6 +111,8 @@ QUERY_SYNONYMS = {
     "modify": "update",
     "add": "create",
     "recording": "video",
+    # The Link Aggregation Group tools are named by the acronym (get_lag, list_lags).
+    "aggregation": "lag",
 }
 _STOPWORDS = frozenset(
     "a an the of to for and or with on in my me please show can i how do is are".split()

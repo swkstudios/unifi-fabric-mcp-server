@@ -93,6 +93,24 @@ def test_committed_catalog_is_fresh() -> None:
     )
 
 
+def test_version_ledger_records_the_built_catalog(committed: cat.Catalog) -> None:
+    from unifi_fabric.catalog_build import VERSIONS_PATH, render_versions
+
+    assert VERSIONS_PATH.read_text(encoding="utf-8") == render_versions(committed), (
+        "version ledger is stale; run scripts/gen_tool_catalog.py --write"
+    )
+
+
+def test_recorded_version_moves_only_with_the_schema_pair() -> None:
+    from unifi_fabric.catalog_build import _bump, schema_digest
+
+    spec = {"input_schema": {"a": 1, "b": 2}, "output_schema": None}
+    recorded = ("1.4.0", schema_digest({"b": 2, "a": 1}, None))
+    assert _bump(None, spec) == "1.0.0"
+    assert _bump(recorded, spec) == "1.4.0"
+    assert _bump(recorded, {**spec, "output_schema": {}}) == "1.5.0"
+
+
 @pytest.mark.parametrize("name", ["get_camera_playback_history", "update_camera"])
 def test_protect_tool_version_preserves_dev_contract(committed: cat.Catalog, name: str) -> None:
     from unifi_fabric.catalog_build import build_catalog
@@ -878,3 +896,20 @@ def test_c_checks_refuse_malformed_fields(changes, reason, committed: cat.Catalo
     with pytest.raises(RegistrationError) as err:
         validate_registration(specs, fixture_root=ROOT)
     assert reason in str(err.value) or "invalid_spec" in str(err.value)
+
+
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "export_edge_recording",
+        "export_protect_case",
+        "export_traffic_flows",
+        "get_sites_overview",
+        "query_teleport_invitations",
+    ],
+)
+def test_post_backed_export_and_query_tools_are_writes(tool: str) -> None:
+    path = ROOT / "src" / "unifi_fabric" / "_generated" / "catalog.json"
+    tools = json.loads(path.read_text(encoding="utf-8"))["tools"]
+    hints = {t["name"]: t["annotations"]["readOnlyHint"] for t in tools}
+    assert hints[tool] is False

@@ -14,6 +14,7 @@ from pathlib import Path
 import yaml
 
 from tests._ci_actions import expanded_steps, local_action
+from tests.workflow_yaml import load_workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -38,7 +39,7 @@ def _workflows():
 
 
 def _ci_jobs():
-    return yaml.safe_load((WORKFLOWS / "ci.yml").read_text())["jobs"]
+    return load_workflow("ci.yml")["jobs"]
 
 
 def _uses_dev_venv(step):

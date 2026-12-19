@@ -57,7 +57,7 @@ Run the server as a container. The MCP client connects over HTTP to the `/mcp` e
 export MCP_BEARER_TOKEN="$(openssl rand -hex 32)"
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
 docker run -e UNIFI_API_KEY -e MCP_AUTH_MODE=bearer -e MCP_BEARER_TOKEN \
-  -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.4
+  -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5
 ```
 <!-- END GENERATED -->
 
@@ -109,7 +109,7 @@ Without `MCP_AUTH_MODE` and `MCP_BEARER_TOKEN` the server accepts every request:
 <!-- BEGIN GENERATED: install-pins-2 -->
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
-docker run -e UNIFI_API_KEY -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.4
+docker run -e UNIFI_API_KEY -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5
 ```
 <!-- END GENERATED -->
 
@@ -122,14 +122,14 @@ The client entry is the one above without `headers`, and the `curl` check withou
 The release image does not include the OpenTelemetry packages, because the feature serves only operators who run a collector. Build a derived image that adds the `otel` extra (HTTP/protobuf, no `grpcio`) in a build stage and copies it next to the server's packages:
 
 <!-- install-case: docker-otel-image mode=non-executable reason=deployment-or-client-interaction -->
-<!-- doc-provenance: source=file:Dockerfile@sha256:b45a3154f75d941518f335e51ac3e504d128ad03146859f9fbb97a782cded9e2 citation=file:Dockerfile@sha256:b45a3154f75d941518f335e51ac3e504d128ad03146859f9fbb97a782cded9e2 -->
+<!-- doc-provenance: source=file:Dockerfile@sha256:563d6f481160ca4e2116223ae3c07d5d81ec1d2f89b1fff0ea371b0daed158d8 citation=file:Dockerfile@sha256:563d6f481160ca4e2116223ae3c07d5d81ec1d2f89b1fff0ea371b0daed158d8 -->
 <!-- BEGIN GENERATED: install-pins-3 -->
 ```dockerfile
 FROM python:3.12-slim-bookworm AS otel
 RUN pip install --no-cache-dir --target /otel \
     "opentelemetry-sdk>=1.30" "opentelemetry-exporter-otlp-proto-http>=1.30"
 
-FROM ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.4
+FROM ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5
 COPY --from=otel /otel /venv/lib/python3.12/site-packages
 ```
 <!-- END GENERATED -->
@@ -138,6 +138,6 @@ Use the Python version the release image was built with for the `FROM` line and 
 
 ### Reverse proxies and sidecars
 
-With bearer or OAuth authentication enabled, the server accepts the proxy Host header by default, including when FASTMCP_HOST=127.0.0.1 behind a sidecar. The HTTP Host describes the client-facing endpoint, not the loopback socket. Keep authentication enabled and forward the client Authorization header. Browser Origin validation stays on; configure `MCP_ALLOWED_ORIGINS` for a browser client.
+FastMCP 4.2.10 rejects a non-loopback Host with `421` on an unauthenticated loopback server. With bearer or OAuth authentication, or native mTLS requiring a client certificate (`MCP_TLS_MODE=mtls`, `MCP_TLS_CERT_REQS` unset or `required`), the server accepts the proxy Host header by default, including when FASTMCP_HOST=127.0.0.1 behind a sidecar. The HTTP Host describes the client-facing endpoint, not the loopback socket. Keep authentication enabled and forward the client Authorization header. Browser Origin validation stays on; configure `MCP_ALLOWED_ORIGINS` for a browser client.
 
-For an explicit Host restriction, set `MCP_ALLOWED_HOSTS` to the host name the proxy actually forwards, such as `mcp.example.com` or `mcp-proxy`. Only the host name is compared: a `:port` in the entry or in the forwarded `Host` is ignored, so `MCP_ALLOWED_HOSTS` does not restrict the port. An unauthenticated loopback server still requires a loopback Host unless you set this allowlist. These rules apply to both stateless and stateful streamable HTTP. See [Host and Origin validation](AUTH-TLS.md#host-and-origin-validation).
+For an explicit Host restriction, set `MCP_ALLOWED_HOSTS` to the host name the proxy actually forwards, such as `mcp.example.com` or `mcp-proxy`. Only the host name is compared: a `:port` in the entry or in the forwarded `Host` is ignored, so `MCP_ALLOWED_HOSTS` does not restrict the port. An unauthenticated loopback server, including one behind an external mTLS sidecar such as Ghostunnel (the server never sees the client certificate), still requires a loopback Host unless you set this allowlist: for example `MCP_ALLOWED_HOSTS=mcp.example.com` when the sidecar forwards `Host: mcp.example.com`. These rules apply to both stateless and stateful streamable HTTP. See [Host and Origin validation](AUTH-TLS.md#host-and-origin-validation).

@@ -44,6 +44,7 @@ TOOL_NAMES = {
     "get_traffic_stats",
     "get_latest_traffic_flow_stats",
     "query_traffic_flows",
+    "get_traffic_flow",
     "export_traffic_flows",
     "query_app_traffic_rates",
     "get_poe_info",
@@ -735,6 +736,56 @@ async def test_non_first_key_owned_host_routes_to_that_key(
     assert served and all(s.api_key == "k-beta" for s in served)
     assert any(s.method == "PUT" and "/v2/api/site/" in s.path for s in served)
     await multikey_client.close()
+
+
+async def test_get_traffic_flow_reads_one_flow_verbatim_on_the_owning_key(
+    monkeypatch: pytest.MonkeyPatch, multikey_client: Any, multikey_registry: Any
+) -> None:
+    up = uh.FakeUpstream(hosts_by_key={"k-alpha": [], "k-beta": [copy.deepcopy(uh.HOST_RECORD)]})
+    flow = {"id": IDENTIFIER, "action": "blocked", "extra": {"kept": True}}
+    seen: list[tuple[str, str, str]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith(f"/traffic-flows/{IDENTIFIER}"):
+            seen.append((request.method, request.url.path, request.headers["X-API-KEY"]))
+            return httpx.Response(200, json=flow)
+        return up(request)
+
+    async def http_session(key: Any) -> httpx.AsyncClient:
+        if key.label not in multikey_client._clients:
+            multikey_client._clients[key.label] = httpx.AsyncClient(
+                base_url=multikey_client._settings.api_base_url,
+                headers={"X-API-KEY": key.key},
+                transport=httpx.MockTransport(answer),
+            )
+        return multikey_client._clients[key.label]
+
+    monkeypatch.setattr(multikey_client, "_get_client", http_session)
+    result = await nc.get_traffic_flow(
+        multikey_client, multikey_registry, uh.HOST, uh.SITE, IDENTIFIER
+    )
+    assert result == flow
+    ((method, path, key),) = seen
+    assert (method, key) == ("GET", "k-beta")
+    assert path.endswith(f"/proxy/network/v2/api/site/default/traffic-flows/{IDENTIFIER}")
+    await multikey_client.close()
+
+
+async def test_get_traffic_flow_raises_the_upstream_error() -> None:
+    class Failing(Client):
+        async def get(self, path: str, **kwargs: Any) -> Any:
+            raise UniFiConnectionError("api.err.ProbeFlow")
+
+    with pytest.raises(UniFiConnectionError, match="ProbeFlow"):
+        await nc.get_traffic_flow(Failing(), Registry(), HOST, SITE, IDENTIFIER)
+
+
+@pytest.mark.parametrize("flow_id", ["", ".."])
+async def test_get_traffic_flow_bad_id_sends_nothing(flow_id: str) -> None:
+    registry = Registry()
+    with pytest.raises(ValueError, match="flow_id"):
+        await nc.get_traffic_flow(Client(), registry, HOST, SITE, flow_id)
+    assert registry.calls == 0
 
 
 def test_traffic_flow_body_without_body_or_selectors_sends_no_body() -> None:

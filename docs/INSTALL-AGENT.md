@@ -35,7 +35,7 @@ The smoke job substitutes a synthetic key and repins the package to its local wh
 <!-- BEGIN GENERATED: install-pins-1 -->
 ```bash
 export UNIFI_API_KEY="your-api-key-here"
-uvx --from unifi-fabric-mcp-server==0.7.4 unifi-fabric-mcp
+uvx --from unifi-fabric-mcp-server==0.7.5 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
@@ -52,7 +52,7 @@ The smoke job parses this JSON and launches its declared command over stdio.
   "mcpServers": {
     "unifi-fabric": {
       "command": "/absolute/path/to/uvx",
-      "args": ["--from", "unifi-fabric-mcp-server==0.7.4", "unifi-fabric-mcp"],
+      "args": ["--from", "unifi-fabric-mcp-server==0.7.5", "unifi-fabric-mcp"],
       "env": { "UNIFI_API_KEY": "your-api-key-here" }
     }
   }

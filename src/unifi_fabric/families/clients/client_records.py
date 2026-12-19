@@ -214,6 +214,32 @@ async def _put_user(
     )
 
 
+async def _set_client_fixed_ap(
+    client: UniFiClient,
+    registry: Registry,
+    host: str,
+    site: str,
+    ref: str,
+    enabled: bool,
+    ap_mac: str | None = None,
+    /,
+) -> Any:
+    """Lock the client to one AP, or release it; the arguments are checked before any request."""
+    body: dict[str, Any] = {"fixed_ap_enabled": enabled}
+    if enabled:
+        if ap_mac is None or not is_mac(ap_mac):
+            raise ValueError(
+                f"set_client_fixed_ap: enabled=true needs ap_mac, the MAC of the AP to lock to "
+                f"(got {ap_mac!r}); get it from list_site_devices"
+            )
+        body["fixed_ap_mac"] = colon_mac(ap_mac)
+    elif ap_mac is not None:
+        raise ValueError(
+            "set_client_fixed_ap: ap_mac applies only with enabled=true; omit it to release the lock"
+        )
+    return await _put_user(client, registry, host, site, ref, body)
+
+
 async def _resolve_network_id(
     client: UniFiClient,
     host_id: str,
@@ -223,7 +249,7 @@ async def _resolve_network_id(
     key: APIKeyConfig | None,
 ) -> str:
     """The networkconf ``_id`` of ``network``: its ``_id``, Integration id
-    (``external_id``) or name. An unknown or ambiguous value fails listing every network."""
+    (``external_id``), pre-Network 11 ``legacy_id`` or name. An unknown or ambiguous value fails listing every network."""
     validate_selector(network, "network")
     path = classic_rest(host_id, site_slug, "/networkconf")
     records = _classic_data(await client.get(path, key=key), path)
@@ -237,7 +263,7 @@ async def _resolve_network_id(
         )
         or "(none)"
     )
-    match = find_by_id(records, network, "_id", "external_id")
+    match = find_by_id(records, network, "_id", "external_id", "legacy_id")
     if match is None:
         named = name_matches(records, network, lambda r: r.get("name"))
         if len({id(r) for r in named}) > 1:

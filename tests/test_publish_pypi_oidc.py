@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import yaml
+from tests.workflow_yaml import load_workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "publish-pypi.yml"
@@ -13,7 +13,7 @@ PUBLIC_REPO = "swkstudios/unifi-fabric-mcp-server"
 
 
 def _workflow() -> dict[str, Any]:
-    data = yaml.safe_load(WORKFLOW.read_text())
+    data = load_workflow("publish-pypi.yml")
     # YAML 1.1 reads the bare key `on` as True.
     data["on"] = data.pop(True, data.get("on"))
     return data
