@@ -1992,7 +1992,7 @@
             }
           ],
           "default": null,
-          "description": "Capture id for stop, from the start result, e.g. \"capture-0001\"."
+          "description": "Capture id for stop: the adopted gateway's MAC address (lowercase,\ncolon-separated), e.g. \"02:00:5e:00:53:01\"."
         },
         "host": {
           "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
@@ -3160,7 +3160,7 @@
             }
           ],
           "default": null,
-          "description": "Optional rest of the body (Protect 7.4.114 POST /v1/external/arm-profiles).\nShape: {activation_delay?: integer, deactivation_delay?: integer,\nschedule?: object, alarm_ids?: string[], pin_codes?: {title: string, code: string}[]|null,\npin_code?: string|null}. Leave title out; it comes from the title argument.\nAdvisory spec fields; any JSON passes. externalArmProfileRequest Required: title."
+          "description": "Optional rest of the body (Protect 7.4.119 POST /v1/external/arm-profiles).\nShape: {activation_delay?: integer, deactivation_delay?: integer,\nschedule?: object, alarm_ids?: string[], pin_codes?: {title: string, code: string}[]|null,\npin_code?: string|null}. Leave title out; it comes from the title argument.\nAdvisory spec fields; any JSON passes. externalArmProfileRequest Required: title."
         },
         "title": {
           "description": "REQUIRED profile title, sent as the body field title.",
@@ -3582,6 +3582,56 @@
       "required": [
         "host",
         "directory"
+      ],
+      "type": "object"
+    },
+    "create_ips_suppression": {
+      "additionalProperties": false,
+      "properties": {
+        "direction": {
+          "default": "both",
+          "description": "Optional match direction of the scoped suppression: \"both\" (default), \"src\" or \"dest\". Only valid together with ip_or_cidr; \"src\" or \"dest\" without ip_or_cidr is refused.",
+          "enum": [
+            "both",
+            "src",
+            "dest"
+          ],
+          "type": "string"
+        },
+        "gid": {
+          "default": 1,
+          "description": "Optional positive signature generator id, default 1.",
+          "type": "integer"
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "ip_or_cidr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional IPv4, IPv6 or CIDR network to scope the suppression to, e.g. \"192.0.2.10\" or \"192.0.2.0/24\". Omit for a global suppression."
+        },
+        "signature_id": {
+          "description": "Required positive Suricata signature id, e.g. 2210054.",
+          "type": "integer"
+        },
+        "site": {
+          "description": "Required Network site name, id or slug from list_local_sites, e.g. \"default\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "signature_id"
       ],
       "type": "object"
     },
@@ -5906,6 +5956,56 @@
       ],
       "type": "object"
     },
+    "delete_ips_suppression": {
+      "additionalProperties": false,
+      "properties": {
+        "direction": {
+          "default": "both",
+          "description": "Optional direction of the scoped suppression to remove: \"both\" (default), \"src\" or \"dest\". Only valid together with ip_or_cidr; \"src\" or \"dest\" without ip_or_cidr is refused.",
+          "enum": [
+            "both",
+            "src",
+            "dest"
+          ],
+          "type": "string"
+        },
+        "gid": {
+          "default": 1,
+          "description": "Optional positive signature generator id, default 1.",
+          "type": "integer"
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "ip_or_cidr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional IPv4, IPv6 or CIDR network of the scoped suppression to remove. Omit to remove the global suppression."
+        },
+        "signature_id": {
+          "description": "Required positive Suricata signature id, e.g. 2210054.",
+          "type": "integer"
+        },
+        "site": {
+          "description": "Required Network site name, id or slug from list_local_sites, e.g. \"default\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "signature_id"
+      ],
+      "type": "object"
+    },
     "delete_liveview": {
       "additionalProperties": false,
       "properties": {
@@ -7275,6 +7375,29 @@
         "host",
         "site",
         "params"
+      ],
+      "type": "object"
+    },
+    "download_packet_capture": {
+      "additionalProperties": false,
+      "properties": {
+        "capture_id": {
+          "description": "Required capture id: the adopted gateway's MAC address (lowercase,\ncolon-separated), e.g. \"02:00:5e:00:53:01\".",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Required Network site name, id or slug from list_local_sites, e.g. \"default\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "capture_id"
       ],
       "type": "object"
     },
@@ -8662,6 +8785,24 @@
         "site",
         "group_id"
       ],
+      "type": "object"
+    },
+    "get_api_key_access": {
+      "additionalProperties": false,
+      "properties": {
+        "key_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Configured API-key label from list_configured_api_keys, for example\nproduction. Omit to cover every configured key."
+        }
+      },
       "type": "object"
     },
     "get_arm_profile": {
@@ -11354,7 +11495,7 @@
       "additionalProperties": false,
       "properties": {
         "capture_id": {
-          "description": "Required capture id from control_packet_capture, e.g. \"capture-0001\".",
+          "description": "Required capture id: the adopted gateway's MAC address (lowercase,\ncolon-separated), e.g. \"02:00:5e:00:53:01\".",
           "type": "string"
         },
         "host": {
@@ -13163,6 +13304,24 @@
       ],
       "type": "object"
     },
+    "get_teleport_settings": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID from list_local_sites, e.g. \"Default\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site"
+      ],
+      "type": "object"
+    },
     "get_thumbnail": {
       "additionalProperties": false,
       "properties": {
@@ -13243,6 +13402,29 @@
       "required": [
         "host",
         "site"
+      ],
+      "type": "object"
+    },
+    "get_traffic_flow": {
+      "additionalProperties": false,
+      "properties": {
+        "flow_id": {
+          "description": "Required flow id from query_traffic_flows,\ne.g. \"000000000000000000000101\".",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Required Network site name or UUID from list_local_sites, e.g. \"Default\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "flow_id"
       ],
       "type": "object"
     },
@@ -14335,6 +14517,19 @@
       ],
       "type": "object"
     },
+    "list_ai_ports": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
     "list_alarm_hubs": {
       "additionalProperties": false,
       "properties": {
@@ -14517,6 +14712,24 @@
       },
       "required": [
         "host"
+      ],
+      "type": "object"
+    },
+    "list_camera_detection_zones": {
+      "additionalProperties": false,
+      "properties": {
+        "camera_id": {
+          "description": "Protect camera id (24-hex) from list_cameras, or an unambiguous\ncamera name; for example \"00000000000000000000010b\".",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "camera_id"
       ],
       "type": "object"
     },
@@ -16195,6 +16408,24 @@
       ],
       "type": "object"
     },
+    "list_ips_suppressions": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Required Network site name, id or slug from list_local_sites, e.g. \"default\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site"
+      ],
+      "type": "object"
+    },
     "list_known_clients": {
       "additionalProperties": false,
       "properties": {
@@ -17042,6 +17273,19 @@
       ],
       "type": "object"
     },
+    "list_protect_ai_policies": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
     "list_protect_automations": {
       "additionalProperties": false,
       "properties": {
@@ -17566,6 +17810,24 @@
       },
       "required": [
         "host"
+      ],
+      "type": "object"
+    },
+    "list_remote_user_vpn_sessions": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (for example \"Home UDM\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or id from list_local_sites; for example \"Default\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site"
       ],
       "type": "object"
     },
@@ -20696,6 +20958,52 @@
       ],
       "type": "object"
     },
+    "rename_camera_detection_zone": {
+      "additionalProperties": false,
+      "properties": {
+        "camera_id": {
+          "description": "Protect camera id (24-hex) from list_cameras, or an unambiguous\ncamera name; for example \"00000000000000000000010b\".",
+          "type": "string"
+        },
+        "host": {
+          "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\".",
+          "type": "string"
+        },
+        "new_name": {
+          "description": "The new display name, not blank; for example \"Driveway\".",
+          "type": "string"
+        },
+        "zone": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The entry's id, or its exact name (ids are tried first); for example 1."
+        },
+        "zone_type": {
+          "description": "Which array holds the entry; for example \"smartDetectZones\".",
+          "enum": [
+            "smartDetectZones",
+            "smartDetectLines",
+            "smartDetectLoiterZones",
+            "motionZones"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "camera_id",
+        "zone_type",
+        "zone",
+        "new_name"
+      ],
+      "type": "object"
+    },
     "rename_matter_node": {
       "additionalProperties": false,
       "properties": {
@@ -21972,6 +22280,39 @@
       ],
       "type": "object"
     },
+    "set_ap_outdoor_mode": {
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "AP MAC, e.g. \"02:00:5e:00:00:a1\", or Classic _id from list_device_stats.\nUnknown or ambiguous devices fail listing choices; Integration ids differ.",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview the PUT body and diff without writing, e.g. true.",
+          "type": "boolean"
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "outdoor_mode_override": {
+          "description": "Controller value, sent as given, e.g. \"off\". Read the\ncurrent one with get_device_radios (_device.outdoor_mode_override). No\nclosed list of values is published.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID from list_local_sites, e.g. \"Default\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "device",
+        "outdoor_mode_override"
+      ],
+      "type": "object"
+    },
     "set_camera_control_enabled": {
       "additionalProperties": false,
       "properties": {
@@ -22122,6 +22463,46 @@
         "host",
         "site",
         "client"
+      ],
+      "type": "object"
+    },
+    "set_client_fixed_ap": {
+      "additionalProperties": false,
+      "properties": {
+        "ap_mac": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The access point's MAC (any separator style), e.g. \"02:00:5e:00:00:a1\".\nRequired when enabled is true; omit it when enabled is false."
+        },
+        "client": {
+          "description": "The client's MAC (any separator style) or its known-client record _id from\nlist_users (_id), e.g. \"aa:bb:cc:dd:ee:ff\". Not the list_clients UUID.",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "true locks the client to ap_mac; false releases the lock.",
+          "type": "boolean"
+        },
+        "host": {
+          "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "client",
+        "enabled"
       ],
       "type": "object"
     },
@@ -24368,7 +24749,7 @@
         },
         "settings": {
           "additionalProperties": true,
-          "description": "Partial update (PATCH; only listed keys change); spec Protect 7.3.74 PATCH\n/v1/cameras/{id} body. Keys: name, osdSettings, ledSettings, lcdMessage, micVolume\n(number 1-100), videoMode, hdrType, smartDetectSettings (nested keys in the\nparameter schema and\ndocs/TOOL-USAGE.md#update_camera).\nAdvisory spec fields; any JSON passes.",
+          "description": "Partial update (PATCH; only listed keys change); spec Protect 7.3.74 PATCH\n/v1/cameras/{id} body. Keys: name, osdSettings, ledSettings, lcdMessage, micVolume\n(number 1-100), videoMode, hdrType, smartDetectSettings (nested keys in the\nparameter schema and\ndocs/TOOL-USAGE.md#update_camera). A camera can report the legacy value smoke_cmonx in\nsmartDetectSettings.audioTypes; PATCH /v1/cameras/{id} rejects it with HTTP 400, so send\nalrmSmoke and alrmCmonx instead.\nAdvisory spec fields; any JSON passes.",
           "properties": {
             "hdrType": {
               "anyOf": [
@@ -24880,7 +25261,7 @@
                         }
                       ],
                       "default": null,
-                      "description": "Smart audio detection types reported by the camera. Shape: string[]"
+                      "description": "Smart audio detection types reported by the camera. A camera can report the legacy smoke_cmonx; PATCH /v1/cameras/{id} rejects it with HTTP 400, so send alrmSmoke and alrmCmonx instead. Shape: string[]"
                     },
                     "autoTrackingObjectTypes": {
                       "anyOf": [
@@ -24920,7 +25301,7 @@
                 }
               ],
               "default": null,
-              "description": "Motion object/audio detection and person tracking. Shape: {objectTypes?:string[],audioTypes?:string[],autoTrackingObjectTypes?:string[]}"
+              "description": "Motion object/audio detection and person tracking. Legacy smoke_cmonx in audioTypes gets HTTP 400 from PATCH; use alrmSmoke and alrmCmonx. Shape: {objectTypes?:string[],audioTypes?:string[],autoTrackingObjectTypes?:string[]}"
             },
             "smartDetectZones": {
               "anyOf": [
@@ -25412,6 +25793,88 @@
       ],
       "type": "object"
     },
+    "update_device_ip_settings": {
+      "additionalProperties": false,
+      "properties": {
+        "config_network": {
+          "additionalProperties": false,
+          "description": "Settings to apply, e.g. {\"type\": \"static\", \"ip\": \"192.0.2.10\",\n\"netmask\": \"255.255.255.0\", \"gateway\": \"192.0.2.1\", \"dns1\": \"192.0.2.53\"} or\n{\"type\": \"dhcp\"}. static requires ip, netmask and gateway.\nShape: {type:'dhcp'|'static',ip?:string,netmask?:string,gateway?:string,\ndns1?:string,dns2?:string,dnssuffix?:string,bonding_enabled?:boolean}",
+          "properties": {
+            "bonding_enabled": {
+              "default": null,
+              "description": "Enable link aggregation on the management uplink.",
+              "type": "boolean"
+            },
+            "dns1": {
+              "default": null,
+              "description": "Primary DNS IPv4 address, or \"\" for none, e.g. 192.0.2.53.",
+              "type": "string"
+            },
+            "dns2": {
+              "default": null,
+              "description": "Secondary DNS IPv4 address, or \"\" for none, e.g. 192.0.2.54.",
+              "type": "string"
+            },
+            "dnssuffix": {
+              "default": null,
+              "description": "DNS search suffix, e.g. \"example.com\".",
+              "type": "string"
+            },
+            "gateway": {
+              "default": null,
+              "description": "IPv4 default gateway; required with static, e.g. 192.0.2.1.",
+              "type": "string"
+            },
+            "ip": {
+              "default": null,
+              "description": "Static IPv4 address; required with static, e.g. 192.0.2.10.",
+              "type": "string"
+            },
+            "netmask": {
+              "default": null,
+              "description": "IPv4 subnet mask; required with static, e.g. 255.255.255.0.",
+              "type": "string"
+            },
+            "type": {
+              "description": "Addressing mode, \"dhcp\" or \"static\".",
+              "enum": [
+                "dhcp",
+                "static"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        "device": {
+          "description": "Device MAC, e.g. \"02:00:5e:00:00:a1\", or Classic _id from\nlist_device_stats. Unknown or ambiguous devices fail listing choices.",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview the merged object, PUT body and diff without writing, e.g. true.",
+          "type": "boolean"
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID from list_local_sites, e.g. \"Default\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "device",
+        "config_network"
+      ],
+      "type": "object"
+    },
     "update_device_radio": {
       "additionalProperties": false,
       "properties": {
@@ -25433,6 +25896,16 @@
             "additionalProperties": false,
             "description": "Only explicitly supplied fields are merged into the selected radio.",
             "properties": {
+              "antenna_gain": {
+                "default": null,
+                "description": "Antenna gain in dBi as stored in radio_table, e.g. 4.",
+                "type": "integer"
+              },
+              "antenna_id": {
+                "default": null,
+                "description": "Antenna selection as stored in radio_table (see antenna_table), e.g. 4.",
+                "type": "integer"
+              },
               "channel": {
                 "anyOf": [
                   {
@@ -25481,7 +25954,7 @@
             },
             "type": "object"
           },
-          "description": "Changes keyed by band ng, na or 6e, e.g. {\"na\": {\"channel\": 44, \"ht\": 40},\n\"ng\": {\"tx_power_mode\": \"medium\"}}. Set only fields to change: channel (auto\nor a primary channel number), ht (MHz, device capabilities), tx_power_mode,\ntx_power (dBm, reported min/max), min_rssi_enabled or min_rssi (dBm).\nShape: {ng?:RADIO,na?:RADIO,'6e'?:RADIO}; RADIO keys the server reads:\n{channel?:integer|'auto',ht?:integer,\ntx_power_mode?:'auto'|'low'|'medium'|'high'|'custom',tx_power?:integer,\nmin_rssi_enabled?:boolean,min_rssi?:integer}",
+          "description": "Changes keyed by band ng, na or 6e, e.g. {\"na\": {\"channel\": 44, \"ht\": 40},\n\"ng\": {\"tx_power_mode\": \"medium\"}}. Set only fields to change: channel (auto\nor a primary channel number), ht (MHz, device capabilities), tx_power_mode,\ntx_power (dBm, reported min/max), min_rssi_enabled, min_rssi (dBm),\nantenna_gain (dBi) or antenna_id.\nShape: {ng?:RADIO,na?:RADIO,'6e'?:RADIO}; RADIO keys the server reads:\n{channel?:integer|'auto',ht?:integer,\ntx_power_mode?:'auto'|'low'|'medium'|'high'|'custom',tx_power?:integer,\nmin_rssi_enabled?:boolean,min_rssi?:integer,antenna_gain?:integer,antenna_id?:integer}",
           "propertyNames": {
             "enum": [
               "ng",
@@ -25866,7 +26339,7 @@
         },
         "settings": {
           "additionalProperties": true,
-          "description": "Partial update (PATCH; only listed keys change); spec Protect 7.4.114 PATCH\n/v1/external/arm-profiles/{id} body. Keys: title, activation_delay,\ndeactivation_delay, schedule, alarm_ids, pin_codes, pin_code.\nAdvisory spec fields; any JSON passes. externalArmProfilePatch",
+          "description": "Partial update (PATCH; only listed keys change); spec Protect 7.4.119 PATCH\n/v1/external/arm-profiles/{id} body. Keys: title, activation_delay,\ndeactivation_delay, schedule, alarm_ids, pin_codes, pin_code.\nAdvisory spec fields; any JSON passes. externalArmProfilePatch",
           "properties": {
             "activation_delay": {
               "anyOf": [
@@ -27558,6 +28031,35 @@
       ],
       "type": "object"
     },
+    "update_protect_ai_policy": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "default": false,
+          "description": "Accepted and ignored for compatibility; for example false.",
+          "type": "boolean"
+        },
+        "host": {
+          "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\".",
+          "type": "string"
+        },
+        "policy_id": {
+          "description": "Policy id from list_protect_ai_policies; for example\n\"00000000000000000000010d\".",
+          "type": "string"
+        },
+        "settings": {
+          "additionalProperties": true,
+          "description": "Fields to change (free-form), sent as given; for example\n{\"name\": \"Lobby policy\"}.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "host",
+        "policy_id",
+        "settings"
+      ],
+      "type": "object"
+    },
     "update_protect_automation": {
       "additionalProperties": false,
       "properties": {
@@ -28695,7 +29197,7 @@
             {
               "items": {
                 "additionalProperties": true,
-                "description": "One port's requested override fields; any native port_overrides field is accepted.",
+                "description": "One port's requested override fields; any native port_overrides field is accepted.\n\nThe controller ignores tagged_networkconf_ids on port_overrides; restrict tagged VLANs with\nexcluded_networkconf_ids and tagged_vlan_mgmt \"custom\" instead.",
                 "properties": {
                   "port_idx": {
                     "description": "Switch port number (1-based) whose override to change, e.g. 5.",
@@ -28715,7 +29217,7 @@
             }
           ],
           "default": null,
-          "description": "Ports to change, one entry per port, e.g. [{\"port_idx\": 5,\n\"portconf_id\": \"000000000000000000000001\"}, {\"port_idx\": 1, \"op_mode\": \"aggregate\",\n\"aggregate_num_ports\": 2}]. Each needs port_idx (integer, 1-based) and at\nleast one native port_overrides field to set; null values are refused (omit a\nfield to keep it). native_networkconf_id or voice_networkconf_id \"\" clears that\nnetwork, as the controller stores it. Free-form native fields; no published\nschema."
+          "description": "Ports to change, one entry per port, e.g. [{\"port_idx\": 5,\n\"portconf_id\": \"000000000000000000000001\"}, {\"port_idx\": 1, \"op_mode\": \"aggregate\",\n\"aggregate_num_ports\": 2}]. Each needs port_idx (integer, 1-based) and at\nleast one native port_overrides field to set; null values are refused (omit a\nfield to keep it). native_networkconf_id or voice_networkconf_id \"\" clears that\nnetwork, as the controller stores it. The controller ignores tagged_networkconf_ids on port_overrides; to restrict tagged VLANs on a port, use excluded_networkconf_ids with tagged_vlan_mgmt \"custom\". Free-form native fields; no published\nschema."
         },
         "precondition": {
           "anyOf": [
@@ -28866,6 +29368,48 @@
         "host",
         "site",
         "changes"
+      ],
+      "type": "object"
+    },
+    "update_teleport_settings": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "true turns Teleport on, false off; omit to leave it unchanged."
+        },
+        "host": {
+          "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id.",
+          "type": "string"
+        },
+        "site": {
+          "description": "Network site name or UUID from list_local_sites, e.g. \"Default\".",
+          "type": "string"
+        },
+        "subnet_cidr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "IPv4 CIDR for Teleport clients, e.g. \"192.168.2.0/24\"; omit to leave\nit unchanged."
+        }
+      },
+      "required": [
+        "host",
+        "site"
       ],
       "type": "object"
     },
@@ -29887,5 +30431,5 @@
       "type": "object"
     }
   },
-  "tool_count": 821
+  "tool_count": 838
 }

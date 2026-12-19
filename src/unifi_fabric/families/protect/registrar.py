@@ -13,6 +13,7 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 from fastmcp import FastMCP
+from pydantic import StrictInt
 
 from ..._read_only_audit import write_verbs_for
 from ...client import validate_id
@@ -38,6 +39,7 @@ from .schemas import (
     DEVICE_TYPES,
     AnalyticsKind,
     CameraSettings,
+    CameraZoneType,
     ChimeOutput,
     CredentialType,
     DoorLockRequest,
@@ -84,6 +86,65 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         """
         client, registry = deps_fn()
         return await protect_private._get_camera_private(client, registry, host, camera_id)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def list_camera_detection_zones(host: str, camera_id: str) -> dict[str, Any]:
+        """List a camera's detection zones and crossing lines from its private settings.
+
+        Returns the arrays the camera reports among smartDetectZones, smartDetectLines,
+        smartDetectLoiterZones and motionZones, each entry verbatim; an array it does not
+        report is omitted, and a camera reporting none is an error. A failed read returns
+        the relay result with its upstream status and body instead.
+
+        Example call (list_camera_detection_zones):
+            {"host": "my-console", "camera_id": "00000000000000000000010b"}
+
+        Args:
+            host: Console name or id from list_hosts (reportedState.hostname or name,
+                case-insensitive, or the long data[].id); for example "my-console".
+            camera_id: Protect camera id (24-hex) from list_cameras, or an unambiguous
+                camera name; for example "00000000000000000000010b".
+        """
+        client, registry = deps_fn()
+        return await protect_private._list_camera_detection_zones(client, registry, host, camera_id)
+
+    @mcp.tool(annotations=WRITE)
+    async def rename_camera_detection_zone(
+        host: str,
+        camera_id: str,
+        zone_type: CameraZoneType,
+        zone: StrictInt | str,
+        new_name: str,
+    ) -> dict[str, Any]:
+        """Rename one camera detection zone or crossing line, keeping its geometry.
+
+        Consequence: the camera's whole zone_type array is read and written back with only
+        that entry's name changed, so an edit made to that array in between is overwritten.
+        Rename it back to reverse.
+
+        Returns the relay envelope {method, routeClass, scope, path, resolvedPath, status,
+        contentType, body, writeEnabled, readBefore, readAfter, noOp, changed, _noOp and
+        _verified}. Under dry-run policy nothing is sent: status "dry_run" and body is the
+        preview {status, dryRun, sent, message, preview: {method, path, params, body}}, whose
+        body is the full array. An unknown or ambiguous zone is refused with the valid choices.
+
+        Example call (rename_camera_detection_zone):
+            {"host": "my-console", "camera_id": "00000000000000000000010b",
+             "zone_type": "smartDetectLines", "zone": 1, "new_name": "Driveway"}
+
+        Args:
+            host: Console name or id from list_hosts (reportedState.hostname or name,
+                case-insensitive, or the long data[].id); for example "my-console".
+            camera_id: Protect camera id (24-hex) from list_cameras, or an unambiguous
+                camera name; for example "00000000000000000000010b".
+            zone_type: Which array holds the entry; for example "smartDetectZones".
+            zone: The entry's id, or its exact name (ids are tried first); for example 1.
+            new_name: The new display name, not blank; for example "Driveway".
+        """
+        client, registry = deps_fn()
+        return await protect_private._rename_camera_detection_zone(
+            client, registry, host, camera_id, zone_type, zone, new_name
+        )
 
     @mcp.tool(annotations=READ_ONLY)
     async def list_ptz_presets(host: str, camera_id: str) -> dict[str, Any]:
@@ -1018,7 +1079,9 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 /v1/cameras/{id} body. Keys: name, osdSettings, ledSettings, lcdMessage, micVolume
                 (number 1-100), videoMode, hdrType, smartDetectSettings (nested keys in the
                 parameter schema and
-                docs/TOOL-USAGE.md#update_camera).
+                docs/TOOL-USAGE.md#update_camera). A camera can report the legacy value smoke_cmonx in
+                smartDetectSettings.audioTypes; PATCH /v1/cameras/{id} rejects it with HTTP 400, so send
+                alrmSmoke and alrmCmonx instead.
         """
         client, registry = deps_fn()
         return await protect.update_camera(client, registry, host, camera_id, **settings)
@@ -1211,7 +1274,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
         Consequence: audio sent to the session plays aloud from the camera's speaker.
 
         Returns {status: "sent", response}: response is the upstream body verbatim (decoded JSON,
-        the text of a non-JSON body, or null when the body is empty). Protect 7.4.114 answers
+        the text of a non-JSON body, or null when the body is empty). Protect 7.4.119 answers
         HTTP 409 when another talkback session is already in progress on the camera; that error
         is returned as received.
         Under dry-run policy nothing is sent: {status: "dry_run", response (the preview)}.
@@ -2544,7 +2607,7 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
     ) -> dict[str, Any]:
         """Create an external arm profile (POST /v1/external/arm-profiles). Requires external Alarm Manager and Protect 7.4.96+; 7.3.74 answers HTTP 404. Sent once without automatic retry. Returns {status:"created", response} with upstream body; dry-run sends nothing.
 
-        Request body (Protect 7.4.114, POST /v1/external/arm-profiles; schema "externalArmProfileRequest") merges required title (nonempty) with settings; a repeated title must match. Optional activation_delay/deactivation_delay: seconds, integer 0-3600; alarm_ids: string[]; pin_codes: up to 50 {title 1-100 chars, code 4 digits}, both unique (title ignoring case), or null; deprecated pin_code: one 4-6 digit PIN, never with pin_codes. PINs are write-only, masked under UNIFI_REDACT_SECRETS. schedule days sun-sat: {type:"all_day"} or {type:"intervals", entries:[{start,end}]} (nonempty; hour 0-23, minute 0-59; end of day 24:00 or 23:59).
+        Request body (Protect 7.4.119, POST /v1/external/arm-profiles; schema "externalArmProfileRequest") merges required title (nonempty) with settings; a repeated title must match. Optional activation_delay/deactivation_delay: seconds, integer 0-3600; alarm_ids: string[]; pin_codes: up to 50 {title 1-100 chars, code 4 digits}, both unique (title ignoring case), or null; deprecated pin_code: one 4-6 digit PIN, never with pin_codes. PINs are write-only, masked under UNIFI_REDACT_SECRETS. schedule days sun-sat: {type:"all_day"} or {type:"intervals", entries:[{start,end}]} (nonempty; hour 0-23, minute 0-59; end of day 24:00 or 23:59).
 
         Example call (create_external_arm_profile):
             {"host":"my-console","title":"Night","settings":{"activation_delay":30}}
@@ -2556,7 +2619,7 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 reportedState.name, case-insensitive, e.g. "my-console") or the long data[].id
                 (MAC:numericId composite). One console serves both Network and Protect.
             title: REQUIRED profile title, sent as the body field title.
-            settings: Optional rest of the body (Protect 7.4.114 POST /v1/external/arm-profiles).
+            settings: Optional rest of the body (Protect 7.4.119 POST /v1/external/arm-profiles).
                 Shape: {activation_delay?: integer, deactivation_delay?: integer,
                 schedule?: object, alarm_ids?: string[], pin_codes?: {title: string, code: string}[]|null,
                 pin_code?: string|null}. Leave title out; it comes from the title argument.
@@ -2582,7 +2645,7 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 reportedState.name, case-insensitive, e.g. "my-console") or the long data[].id
                 (MAC:numericId composite). One console serves both Network and Protect.
             arm_profile_id: External arm profile id from list_external_arm_profiles (id).
-            settings: Partial update (PATCH; only listed keys change); spec Protect 7.4.114 PATCH
+            settings: Partial update (PATCH; only listed keys change); spec Protect 7.4.119 PATCH
                 /v1/external/arm-profiles/{id} body. Keys: title, activation_delay,
                 deactivation_delay, schedule, alarm_ids, pin_codes, pin_code.
         """
@@ -4232,7 +4295,8 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
     async def list_protect_device_tags(host: str) -> Any:
         """List Protect device tags. host is a console from list_hosts, for example "Home NVR".
 
-        GET protect/api/device-tags. Returns: the upstream body unchanged (an array arrives as {result: [...]}).
+        GET protect/api/device-tags, to enumerate protect device tags. Returns: the upstream body
+        unchanged (an array arrives as {result: [...]}).
 
         Args:
             host: Required console selector from list_hosts, for example "Home NVR".
@@ -6407,6 +6471,71 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         client, registry = deps_fn()
         return await protect_device_lifecycle._control_retroactive_ai_processing(
             client, registry, host, action, options=options
+        )
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def list_protect_ai_policies(host: str) -> dict[str, Any]:
+        """List the Protect AI policies on a console.
+
+        Reads GET /ai-policies on the private Protect API. Returns {result, _count} with
+        each policy verbatim.
+
+        Example call (list_protect_ai_policies):
+            {"host": "my-console"}
+
+        Args:
+            host: Console name or id from list_hosts (reportedState.hostname or name,
+                case-insensitive, or the long data[].id); for example "my-console".
+        """
+        client, registry = deps_fn()
+        return await protect_device_lifecycle._list_protect_ai_policies(client, registry, host)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def list_ai_ports(host: str) -> dict[str, Any]:
+        """List the AI Ports of a Protect console.
+
+        Reads GET /aiports on the private Protect API. Returns {result, _count} with each
+        AI Port verbatim.
+
+        Example call (list_ai_ports):
+            {"host": "my-console"}
+
+        Args:
+            host: Console name or id from list_hosts (reportedState.hostname or name,
+                case-insensitive, or the long data[].id); for example "my-console".
+        """
+        client, registry = deps_fn()
+        return await protect_device_lifecycle._list_ai_ports(client, registry, host)
+
+    @mcp.tool(annotations=WRITE)
+    async def update_protect_ai_policy(
+        host: str, policy_id: str, settings: dict[str, Any], confirm: bool = False
+    ) -> dict[str, Any]:
+        """Change fields of one Protect AI policy.
+
+        Consequence: the policy change persists and alters AI processing; restore the
+        returned before values to reverse it.
+
+        Sends only the given fields to PATCH /ai-policies/{policy_id} on the private
+        Protect API, after finding the policy in GET /ai-policies (an unknown id is refused
+        with the valid ids). Returns {status: "updated", verified, before, after, response},
+        or {status: "noop", reason, resource} when every field already matches. With
+        dry-run policy, returns {status: "dry_run", before, response: PREVIEW} and sends
+        no write. PREVIEW is {status: "dry_run", dryRun, sent, message, preview: {method,
+        path, params, body}}; its body holds the fields to send.
+
+        Args:
+            host: Console name or id from list_hosts (reportedState.hostname or name,
+                case-insensitive, or the long data[].id); for example "my-console".
+            policy_id: Policy id from list_protect_ai_policies; for example
+                "00000000000000000000010d".
+            settings: Fields to change (free-form), sent as given; for example
+                {"name": "Lobby policy"}.
+            confirm: Accepted and ignored for compatibility; for example false.
+        """
+        client, registry = deps_fn()
+        return await protect_device_lifecycle._update_protect_ai_policy(
+            client, registry, host, policy_id, settings
         )
 
     @mcp.tool(annotations=WRITE)

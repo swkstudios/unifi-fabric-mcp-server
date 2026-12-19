@@ -258,6 +258,7 @@ def test_every_fanout_site_has_a_catalog_property():
         ("site_manager", "search_across_sites"),
         ("aggregation", "_fleet_devices"),  # exercised through both public consumers
         ("aggregation", "register"),  # wrappers delegate to the tested handlers
+        ("site_manager", "get_api_key_access"),  # per-key object; test_site_manager_whoami.py
     }
     assert discovered == covered, (
         f"Fanout catalog changed; add properties for {discovered ^ covered}"

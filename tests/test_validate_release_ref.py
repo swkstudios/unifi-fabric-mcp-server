@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
+
+from tests.workflow_yaml import load_workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 BASH = shutil.which("bash") or "/bin/bash"
@@ -31,7 +32,7 @@ EXPECTED_ENV = {
 
 
 def _steps(job: str) -> list[dict[str, Any]]:
-    return yaml.safe_load(PUBLISH.read_text())["jobs"][job]["steps"]
+    return load_workflow("publish.yml")["jobs"][job]["steps"]
 
 
 def _tagged_repository(path: Path, tag: str) -> str:

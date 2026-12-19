@@ -184,6 +184,136 @@ async def test_unknown_monitored_port_fails_without_write(monkeypatch):
     await c.close()
 
 
+# ------------------------------------------------------------ applying a different profile
+
+CUSTOM = {
+    "port_idx": 5,
+    "name": "camera",
+    "poe_mode": "auto",
+    "setting_preference": "manual",
+    "native_networkconf_id": "probe-net-b",
+    "tagged_vlan_mgmt": "custom",
+    "forward": "customize",
+    "stormctrl_bcast_enabled": True,
+    "stormctrl_bcast_rate": 100,
+    "op_mode": "switch",
+}
+PROFILE_KEPT = {"port_idx", "name", "poe_mode", "setting_preference"}
+
+
+class ProfileClearingUpstream(uh.FakeUpstream):
+    """A controller that stores only the basic fields beside a newly applied profile."""
+
+    dropped: tuple[str, ...] = ()
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        before = by_port(self.overlay["port_overrides"])
+        response = super().__call__(req)
+        if req.method == "PUT":
+            for row in self.overlay["port_overrides"]:
+                profile = row.get("portconf_id")
+                if profile and profile != before.get(row["port_idx"], {}).get("portconf_id"):
+                    for name in set(row) - PROFILE_KEPT - {"portconf_id", "op_mode"}:
+                        if name in CUSTOM or name in ("autoneg", "excluded_networkconf_ids"):
+                            del row[name]
+                    for name in self.dropped:
+                        row.pop(name, None)
+        return response
+
+
+def profile_upstream(*rows: dict[str, Any]) -> ProfileClearingUpstream:
+    up = ProfileClearingUpstream(replay_recordings=False)
+    up.overlay.update(
+        {"port_table": copy.deepcopy(PORT_TABLE), "port_overrides": copy.deepcopy(list(rows))}
+    )
+    return up
+
+
+async def test_new_profile_on_a_custom_port_drops_custom_fields_and_verifies(monkeypatch):
+    up = profile_upstream(OVERRIDES[0], OVERRIDES[1], CUSTOM)
+    c, r = install(monkeypatch, up)
+    change = [{"port_idx": 5, "portconf_id": uh.ARG_HEX}]
+    preview = await update(c, r, ports=change, dry_run=True)
+    out = await update(c, r, ports=change)
+    [put] = puts(up)
+    expected = {k: v for k, v in CUSTOM.items() if k in PROFILE_KEPT}
+    expected["portconf_id"] = uh.ARG_HEX
+    assert put.sent_json["port_overrides"] == [OVERRIDES[0], OVERRIDES[1], expected]
+    assert preview["preview"]["body"] == put.sent_json
+    assert preview["diff"]["5"]["forward"] == {"before": "customize", "after": None}
+    assert out["_outcome"] == "verified"
+    assert out["_mismatches"] == []
+    assert out["changed"]["5"]["stormctrl_bcast_rate"] == {"before": 100, "after": None}
+    await c.close()
+
+
+async def test_switching_profiles_keeps_name_and_poe_mode(monkeypatch):
+    up = profile_upstream(*OVERRIDES)
+    c, r = install(monkeypatch, up)
+    out = await update(c, r, ports=[{"port_idx": 1, "portconf_id": uh.ARG_HEX}])
+    [put] = puts(up)
+    assert by_port(put.sent_json["port_overrides"])[1] == {
+        "port_idx": 1,
+        "name": "uplink",
+        "poe_mode": "auto",
+        "portconf_id": uh.ARG_HEX,
+    }
+    assert out["_outcome"] == "verified"
+    await c.close()
+
+
+@pytest.mark.parametrize("change", [{"portconf_id": uh.ARG_HEX, "name": "cam2"}, {"name": "cam2"}])
+async def test_unchanged_profile_keeps_every_field(monkeypatch, change):
+    row = {**CUSTOM, "portconf_id": uh.ARG_HEX}
+    up = profile_upstream(row)
+    c, r = install(monkeypatch, up)
+    out = await update(c, r, ports=[{"port_idx": 5, **change}])
+    [put] = puts(up)
+    assert put.sent_json == {"port_overrides": [{**row, "name": "cam2"}]}
+    assert out["_outcome"] == "verified"
+    await c.close()
+
+
+async def test_field_requested_with_a_profile_and_dropped_is_still_a_mismatch(monkeypatch):
+    up = profile_upstream(CUSTOM)
+    up.dropped = ("stp_port_mode",)
+    c, r = install(monkeypatch, up)
+    out = await update(
+        c, r, ports=[{"port_idx": 5, "portconf_id": uh.ARG_HEX, "stp_port_mode": False}]
+    )
+    assert out["_outcome"] == "mismatch"
+    assert [m["field"] for m in out["_mismatches"]] == ["stp_port_mode"]
+    await c.close()
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        {"op_mode": SPAN, SPAN_PORT: 8},
+        {"op_mode": "aggregate", "aggregate_num_ports": 2, "aggregate_members": [5, 6]},
+    ],
+)
+async def test_new_profile_keeps_monitoring_and_aggregation(monkeypatch, mode):
+    up = profile_upstream({"port_idx": 5, "stormctrl_bcast_rate": 100, **mode})
+    c, r = install(monkeypatch, up)
+    out = await update(c, r, ports=[{"port_idx": 5, "portconf_id": uh.ARG_HEX}])
+    [put] = puts(up)
+    assert put.sent_json == {"port_overrides": [{"port_idx": 5, **mode, "portconf_id": uh.ARG_HEX}]}
+    assert out["_outcome"] == "verified"
+    await c.close()
+
+
+async def test_new_profile_with_a_new_op_mode_drops_the_old_companions(monkeypatch):
+    up = profile_upstream({"port_idx": 5, "op_mode": "aggregate", "aggregate_num_ports": 2})
+    c, r = install(monkeypatch, up)
+    await update(c, r, ports=[{"port_idx": 5, "portconf_id": uh.ARG_HEX, "op_mode": "switch"}])
+    [put] = puts(up)
+    assert put.sent_json == {
+        "port_overrides": [{"port_idx": 5, "op_mode": "switch", "portconf_id": uh.ARG_HEX}]
+    }
+    await c.close()
+
+
 # ------------------------------------------------------------ invalid / ambiguous selections
 
 

@@ -31,7 +31,7 @@ def _check(tmp_path: Path, text: str, name: str = "doc.md") -> list[str]:
 
 def test_every_tracked_markdown_file_renders_cleanly():
     files = lint.tracked_markdown()
-    assert ROOT / "README.md" in files and ROOT / "docs" / "TOOLS.md" in files
+    assert ROOT / "README.md" in files and ROOT / "docs" / "AI-CHANGES.md" in files
     assert lint.check(files) == []
 
 

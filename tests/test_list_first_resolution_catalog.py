@@ -39,7 +39,11 @@ def _target(name: str) -> str | None:
     params = TOOLS[name].parameters or {}
     req = params.get("required", [])
     ids = [p for p in params.get("properties", {}) if p.endswith("_id") and p in req]
-    ids = [p for p in ids if p not in _SCOPE_IDS]
+    # An integer id (the IPS signature_id) is a catalogue number, not a record id the
+    # probe's unknown UUID can stand in for.
+    ids = [
+        p for p in ids if p not in _SCOPE_IDS and params["properties"][p].get("type") != "integer"
+    ]
     return ids[-1] if ids else None
 
 

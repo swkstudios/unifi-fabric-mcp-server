@@ -339,6 +339,11 @@ def test_not_found_listing_scalars_render_as_before():
 
 # Input command names are caller data, not upstream bodies.
 REPR_ALLOWLIST = {
+    # IPS-suppression caller arguments: positive integers and a parsed IP or CIDR.
+    ("families/network/network_security_diagnostics.py", "group"),
+    ("families/network/network_security_diagnostics.py", "sid"),
+    ("families/network/network_security_diagnostics.py", "item['value']"),
+    ("families/protect/protect_private.py", "str(native)"),  # validate_id() checked first.
     # Pydantic model field names are defined by the server, never supplied upstream.
     ("config.py", "', '.join((repr(k) for k in APIKeyConfig.model_fields))"),
     # These are caller ids validated by validate_id before any request or readback.

@@ -28,6 +28,7 @@ HANDLERS: dict[str, str] = {
     "list_guests": "client_records:_list_guests",
     "reconnect_client": "clients:_reconnect_client",
     "remove_client_fixed_ip": "client_records:_remove_client_fixed_ip",
+    "set_client_fixed_ap": "client_records:_set_client_fixed_ap",
     "set_client_fixed_ip": "client_records:_set_client_fixed_ip",
     "set_client_name": "client_records:_put_user",
     "set_client_note": "client_records:_put_user",

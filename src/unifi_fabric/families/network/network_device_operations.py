@@ -136,6 +136,11 @@ ROUTE_CHOICES: dict[str, tuple[str, str, str]] = {
         "POST api/s/{site}/cmd/devmgr terminate-remote-user-vpn",
         "no official or v2 route; body built at run time",
     ),
+    "list_remote_user_vpn_sessions": (
+        "classic",
+        "GET api/s/{site}/stat/remoteuservpn",
+        "no official or v2 route",
+    ),
     "locate_switch_port": (
         "classic",
         "POST api/s/{site}/cmd/devmgr/port-locate set-port-locate | unset-port-locate",
@@ -588,6 +593,14 @@ async def disconnect_remote_vpn_user(
     )
 
 
+async def list_remote_user_vpn_sessions(
+    client: UniFiClient, registry: Registry, host: str, site: str
+) -> Any:
+    """Classic ``stat/remoteuservpn``: the connected remote-access VPN sessions, verbatim."""
+    key, host_id, slug = await _site(registry, host, site)
+    return await client.get(_classic_path(host_id, slug, "/stat/remoteuservpn"), key=key)
+
+
 async def locate_switch_port(
     client: UniFiClient,
     registry: Registry,
@@ -947,6 +960,7 @@ _impl_alignment = set_device_alignment_mode
 _impl_priority = set_priority_uplink
 _impl_rearrange = set_device_rearrange_mode
 _impl_vpn = disconnect_remote_vpn_user
+_impl_vpn_sessions = list_remote_user_vpn_sessions
 _impl_locate = locate_switch_port
 _impl_ubb = unpair_building_bridge
 _impl_reset_port = reset_switch_port

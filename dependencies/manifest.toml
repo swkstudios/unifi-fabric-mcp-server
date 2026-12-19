@@ -45,14 +45,15 @@ cooldown_days = 3
 exclude_newer = "2026-11-01T01:00:00Z"
 # Reviewed exceptions to the cooldown, each with a fixed cutoff so --check stays
 # deterministic: FastMCP is the release target (the newest FastMCP at release time), and
-# its 4.1.6 compatibility was reviewed before the refresh. authlib and dnspython take the
+# its 4.2.10 compatibility is reviewed with the refresh (uncalled-for is the floor it needs). authlib and dnspython take the
 # security releases their advisory floors below require, published inside the cooldown.
 [resolution.exclude_newer_package]
 authlib = "2026-11-04T10:00:00Z"
 dnspython = "2026-11-04T01:00:00Z"
-fastmcp = "2026-11-03T03:00:00Z"
-fastmcp-slim = "2026-11-03T03:00:00Z"
+fastmcp = "2026-12-16T00:00:00Z"
+fastmcp-slim = "2026-12-16T00:00:00Z"
 filelock = "2026-11-22T03:00:00Z"
+uncalled-for = "2026-12-14T00:00:00Z"
 
 # Advisory floors: the first fixed release of a package with a published advisory, which
 # pip-audit (PyPI/OSV data) may not report yet, for example a GitHub repository advisory.

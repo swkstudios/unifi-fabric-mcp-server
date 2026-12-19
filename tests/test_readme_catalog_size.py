@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.changelog_section import current_release, undated_in_flight
+from tests.changelog_section import current_release
 
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
@@ -252,7 +252,8 @@ def test_generator_rewrites_every_documented_figure(tmp_path, monkeypatch) -> No
     # IN-FLIGHT section, so exercise it undated whether or not the tree has been dated yet.
     # Without this the test passes only until the release is dated and then fails the
     # release itself: the 0.7.1 dating commit hit exactly that.
-    changelog = undated_in_flight(changelog)
+    heading = re.search(r"(?m)^## \[\d.*$", changelog)[0]
+    changelog = changelog.replace(heading, heading.split(" - ")[0], 1)
     catalog = CATALOG.read_text()
     families = gen.listed_families(catalog)
     fig = gen.Figures(

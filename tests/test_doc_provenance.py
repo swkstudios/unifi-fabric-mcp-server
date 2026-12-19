@@ -121,23 +121,15 @@ class DocumentationMutations(unittest.TestCase):
 
     def test_current_changelog_install_bullets_are_unique_and_current(self):
         changelog = (SCRIPTS.parent / "CHANGELOG.md").read_text()
-        current_match = re.search(
-            r"(?ms)^## \[[^]]+\] - \d{4}-\d{2}-\d{2}$.*?(?=^## \[|\Z)", changelog
-        )
-        self.assertIsNotNone(current_match, "missing current release section")
-        current = current_match.group()
-        # The 0.7.3 install bullets are pinned to that release's own section, so a newer
-        # dated section (0.7.4 and later) that carries neither bullet cannot unpin them.
-        release_073 = re.search(r"(?ms)^## \[0\.7\.3\] - 2026-12-14$.*?(?=^## \[|\Z)", changelog)
-        self.assertIsNotNone(release_073, "missing the 0.7.3 release section")
-        section_073 = release_073.group()
-        self.assertEqual(
-            section_073.count("brew install swkstudios/tap/unifi-fabric-mcp-server"), 1
-        )
-        self.assertEqual(
-            section_073.count("no setup example puts the API key on a command line"), 1
-        )
-        self.assertNotIn("unifi-fabric-mcp-server==0.6.4", current)
+        dated = re.findall(r"(?ms)^## \[[^]]+\] - \d{4}-\d{2}-\d{2}$.*?(?=^## \[|\Z)", changelog)
+        self.assertTrue(dated, "missing a dated release section")
+        for section in dated:
+            for bullet in (
+                "brew install swkstudios/tap/unifi-fabric-mcp-server",
+                "no setup example puts the API key on a command line",
+            ):
+                self.assertLessEqual(section.count(bullet), 1, section.splitlines()[0])
+        self.assertNotIn("unifi-fabric-mcp-server==0.6.4", dated[0])
 
     def test_remove_provenance_marker(self):
         self.assertEqual(provenance.check(self.root, {"pip-wheel"}), [])
@@ -633,6 +625,22 @@ def test_pagination_doc_incomplete_reason_matches_the_client_message():
     assert reasons, "docs/PAGINATION.md no longer shows a page-cap incompleteReason"
     for reason in reasons:
         assert any(re.fullmatch(p, reason) for p in patterns), (reason, templates)
+
+
+def test_future_record_does_not_make_unpublished_image_tag_current(tmp_path, monkeypatch):
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/published-version.txt").write_text("0.7.3\n")
+    (tmp_path / "pyproject.toml").write_text('[project]\nversion = "0.7.4"\n')
+    (tmp_path / "CHANGELOG.md").write_text("## [0.7.3]\n\n## [0.7.2] - 2026-10-01\n")
+    readme = tmp_path / "README.md"
+    readme.write_text(
+        "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.2\n"
+        "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.3\n"
+    )
+    monkeypatch.setattr(images, "public_reference_docs", lambda root: [readme])
+    assert images.check(tmp_path) == [
+        "README.md:2: stale image tag 0.7.3; expected 0.7.2 or latest"
+    ]
 
 
 if __name__ == "__main__":

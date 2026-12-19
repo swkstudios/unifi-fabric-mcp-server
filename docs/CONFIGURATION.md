@@ -161,18 +161,18 @@ setting. Counts in this release (written by `scripts/gen_catalog_figures.py`):
 | Family | Tools | Write tools | Covers |
 |---|---:|---:|---|
 | `carrier` | 11 | 7 | Carrier / ISP Fabric subscribers and service plans |
-| `clients` | 16 | 13 | Connected and known clients, client actions and records |
+| `clients` | 17 | 14 | Connected and known clients, client actions and records |
 | `connector` | 5 | 5 | The generic Fabric connector relay |
-| `devices` | 40 | 27 | Device adoption, actions, radios, tags and scheduled tasks |
+| `devices` | 42 | 29 | Device adoption, actions, radios, tags and scheduled tasks |
 | `firewall` | 33 | 19 | Firewall policies and zones, ACL rules, classic firewall rules and groups, app blocks |
 | `hotspot` | 4 | 3 | Hotspot operators (the voucher, package and hotspot settings tools are in `network`) |
 | `innerspace` | 32 | 18 | InnerSpace projects, floor plans and placement snapshots |
 | `mobility` | 8 | 3 | Mobility workspaces, devices and clients |
-| `network` | 358 | 201 | Networks, Wi-Fi, switching, routing, DNS, DHCP, RADIUS, port profiles and settings |
-| `protect` | 233 | 146 | Protect cameras, NVRs, sensors, events, PTZ, recognition and search |
-| `site_manager` | 20 | 0 | Site Manager hosts, sites, fleet summaries and cross-site health |
+| `network` | 364 | 203 | Networks, Wi-Fi, switching, routing, DNS, DHCP, RADIUS, port profiles and settings |
+| `protect` | 238 | 148 | Protect cameras, NVRs, sensors, events, PTZ, recognition and search |
+| `site_manager` | 21 | 0 | Site Manager hosts, sites, fleet summaries and cross-site health |
 | `statistics` | 19 | 0 | Statistics, history, events and system logs (the ISP metrics tools, `get_isp_metrics` and `query_isp_metrics`, are in `site_manager`) |
-| `vpn` | 42 | 27 | VPN servers, clients and site-to-site tunnels, RADIUS profiles |
+| `vpn` | 44 | 28 | VPN servers, clients and site-to-site tunnels, RADIUS profiles |
 
 ## Fork profiles
 
@@ -236,7 +236,7 @@ For example, with Claude Code:
 <!-- BEGIN GENERATED: install-pins-1 -->
 ```bash
 export UNIFI_API_KEY="your-api-key-here"
-claude mcp add unifi-fabric -e 'UNIFI_API_KEY=${UNIFI_API_KEY}' -e UNIFI_WRITE_POLICY=deny -- uvx --from unifi-fabric-mcp-server==0.7.4 unifi-fabric-mcp
+claude mcp add unifi-fabric -e 'UNIFI_API_KEY=${UNIFI_API_KEY}' -e UNIFI_WRITE_POLICY=deny -- uvx --from unifi-fabric-mcp-server==0.7.5 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
@@ -298,7 +298,7 @@ Every per-area opt-out is one entry of `UNIFI_WRITE_EXCEPTIONS`, a semicolon-sep
 
 Values are case-sensitive; a blank value, an unknown family or tool, a duplicate target or an `allow` entry fails startup naming the setting. With one of the six area `deny` entries, the write tools it governs are hidden from `tools/list` and discovery at startup (any other `family:<id>=deny` and every `tool:<name>=deny` entry keeps its tools listed); a mutating call by name is refused (`write_denied`) before the console is touched and audited, and the refusal message names the entry and points to [Enabling / disabling connector writes](#enabling--disabling-connector-writes) on this page.
 
-**Scope of `family:connector=deny`.** It governs the four generic connector relay mutation tools (`fabric_connector_post`, `fabric_connector_put`, `fabric_connector_patch`, `fabric_connector_delete`), a `fabric_connector_get` call to a known state-changing GET route (see `fabric_connector_get` for all four registered action GETs), and these typed tools: `update_device_radio` and `update_switch_port_overrides`; the Wi-Fi radio tools `preview_radio_ai_optimization`, `apply_radio_ai_optimization`, `control_wifi_doctor_optimization`, `start_wifi_quick_scan`, `start_spectrum_scan` and `configure_wifi_wan`; and the Protect private-API writes `update_camera_private`, `update_nvr`, `update_sensor_private`, `reboot_protect_device`, `adopt_protect_device`, `unadopt_protect_device` and `clear_sensor_tamper` (each also follows its own area's entry). All are enabled by default and are refused when `family:connector=deny` is set or `UNIFI_WRITE_POLICY=deny`. The InnerSpace typed write tools are not governed by this entry; they follow `family:innerspace=deny` (and `UNIFI_WRITE_POLICY`). An InnerSpace write path reached through the generic relay (the `innerspace/integration/v1` and `innerspace/api` namespaces map to InnerSpace route classes) is a relay mutation like any other and follows both `family:connector=deny` and `family:innerspace=deny`.
+**Scope of `family:connector=deny`.** It governs the four generic connector relay mutation tools (`fabric_connector_post`, `fabric_connector_put`, `fabric_connector_patch`, `fabric_connector_delete`), a `fabric_connector_get` call to a known state-changing GET route (see `fabric_connector_get` for all four registered action GETs), and these typed tools: `update_device_radio`, `update_switch_port_overrides`, `update_device_ip_settings` and `set_ap_outdoor_mode`; the Wi-Fi radio tools `preview_radio_ai_optimization`, `apply_radio_ai_optimization`, `control_wifi_doctor_optimization`, `start_wifi_quick_scan`, `start_spectrum_scan` and `configure_wifi_wan`; and the Protect private-API writes `update_camera_private`, `rename_camera_detection_zone`, `update_nvr`, `update_sensor_private`, `reboot_protect_device`, `adopt_protect_device`, `unadopt_protect_device` and `clear_sensor_tamper` (each also follows its own area's entry). All are enabled by default and are refused when `family:connector=deny` is set or `UNIFI_WRITE_POLICY=deny`. The InnerSpace typed write tools are not governed by this entry; they follow `family:innerspace=deny` (and `UNIFI_WRITE_POLICY`). An InnerSpace write path reached through the generic relay (the `innerspace/integration/v1` and `innerspace/api` namespaces map to InnerSpace route classes) is a relay mutation like any other and follows both `family:connector=deny` and `family:innerspace=deny`.
 
 **Catalog visibility.** `UNIFI_WRITE_POLICY`, the six area `deny` entries of `UNIFI_WRITE_EXCEPTIONS`,
 `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` decide at startup which tools `tools/list` and
@@ -323,16 +323,16 @@ The six area entries hide the write tools they cover: `family:network=deny` keep
 
 | Setting | Write tools hidden | Tools listed |
 |---|---:|---:|
-| none (default) | 0 | 821 |
-| `UNIFI_WRITE_EXCEPTIONS=family:network=deny` | 290 | 531 |
-| `UNIFI_WRITE_EXCEPTIONS=family:protect=deny` | 146 | 675 |
-| `UNIFI_WRITE_EXCEPTIONS=family:mobility=deny` | 3 | 818 |
-| `UNIFI_WRITE_EXCEPTIONS=family:carrier=deny` | 7 | 814 |
-| `UNIFI_WRITE_EXCEPTIONS=family:innerspace=deny` | 18 | 803 |
-| `UNIFI_WRITE_EXCEPTIONS=family:connector=deny` | 19 | 802 |
-| `UNIFI_WRITE_POLICY=deny` | 468 | 353 |
+| none (default) | 0 | 838 |
+| `UNIFI_WRITE_EXCEPTIONS=family:network=deny` | 296 | 542 |
+| `UNIFI_WRITE_EXCEPTIONS=family:protect=deny` | 148 | 690 |
+| `UNIFI_WRITE_EXCEPTIONS=family:mobility=deny` | 3 | 835 |
+| `UNIFI_WRITE_EXCEPTIONS=family:carrier=deny` | 7 | 831 |
+| `UNIFI_WRITE_EXCEPTIONS=family:innerspace=deny` | 18 | 820 |
+| `UNIFI_WRITE_EXCEPTIONS=family:connector=deny` | 22 | 816 |
+| `UNIFI_WRITE_POLICY=deny` | 476 | 362 |
 
-Under `UNIFI_WRITE_POLICY=deny`, 468 of the 469 write-annotated tools are hidden. The one left, `fabric_connector_get`, stays listed because most of its calls are reads; it is refused per call for its state-changing routes (see `fabric_connector_get` for all four registered action GETs).
+Under `UNIFI_WRITE_POLICY=deny`, 476 of the 477 write-annotated tools are hidden. The one left, `fabric_connector_get`, stays listed because most of its calls are reads; it is refused per call for its state-changing routes (see `fabric_connector_get` for all four registered action GETs).
 
 ## Credential redaction
 
@@ -491,7 +491,7 @@ Off by default. With `MCP_HEALTH_ROUTE=on`, the `streamable-http` and `sse` tran
 ### Reverse proxies and loopback sidecars
 
 A proxy may forward its public or internal service hostname while connecting to
-`FASTMCP_HOST=127.0.0.1`. With bearer or OAuth authentication, this works without
+`FASTMCP_HOST=127.0.0.1`. With bearer, OAuth or native required mTLS, this works without
 a Host override in either stateless or stateful streamable HTTP. Authentication
 still validates every MCP request and browser Origin checks remain enabled.
 An explicit `MCP_ALLOWED_HOSTS` restricts accepted hosts for every authentication
@@ -510,7 +510,7 @@ To use a different transport, override the environment variable at runtime:
 <!-- BEGIN GENERATED: install-pins-2 -->
 ```bash
 # SSE transport (UNIFI_API_KEY exported; -e with no value passes it from your shell)
-docker run -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=sse -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.4
+docker run -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=sse -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5
 ```
 <!-- END GENERATED -->
 
@@ -546,7 +546,7 @@ after inspecting the response.
 <!-- BEGIN GENERATED: install-pins-3 -->
 ```bash
 # Stdio transport (UNIFI_API_KEY exported; -e with no value passes it from your shell)
-docker run --no-healthcheck --rm -i -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=stdio ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.4
+docker run --no-healthcheck --rm -i -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=stdio ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5
 ```
 <!-- END GENERATED -->
 
@@ -563,7 +563,7 @@ With stdio transport the MCP client must **spawn** the container as a subprocess
       "args": ["run", "--no-healthcheck", "--rm", "-i",
                "-e", "UNIFI_API_KEY",
                "-e", "FASTMCP_TRANSPORT=stdio",
-               "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.4"],
+               "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5"],
       "env": { "UNIFI_API_KEY": "your-api-key-here" }
     }
   }
@@ -581,7 +581,7 @@ With stdio transport the MCP client must **spawn** the container as a subprocess
 ```yaml
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.4
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5
     environment:
       UNIFI_API_KEY: your-api-key-here
       FASTMCP_TRANSPORT: sse  # or stdio
@@ -617,7 +617,7 @@ To restore per-client sessions, override the variable:
 <!-- BEGIN GENERATED: install-pins-6 -->
 ```bash
 # UNIFI_API_KEY exported; -e with no value passes it from your shell
-docker run -e UNIFI_API_KEY -e FASTMCP_STATELESS_HTTP=false -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.4
+docker run -e UNIFI_API_KEY -e FASTMCP_STATELESS_HTTP=false -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5
 ```
 <!-- END GENERATED -->
 
@@ -801,7 +801,7 @@ Under `unofficial` the 5 generic relays (`fabric_connector_*`) stay: their API s
 To keep only the tools that call published Ubiquiti APIs, exclude both the unofficial tools
 and the generic relays with `UNIFI_EXCLUDE=unofficial,source:relay`.
 
-In full mode 208 tools remain and 613 are excluded, and 117 tools remain and 704 are excluded
+In full mode 209 tools remain and 629 are excluded, and 118 tools remain and 720 are excluded
 under `UNIFI_WRITE_POLICY=deny`. Every tool left calls an official API source, except
 `list_configured_api_keys` (source `server/local`) and the discovery meta-tools, which make
 no upstream request and reach only the tools that remain.
@@ -935,7 +935,7 @@ the step, what triggered it, the outcome, the tool count and the duration. This 
 every value: with `all` or `family:<id>`, a family that fails to load is recorded, refuses its
 calls, and the server still starts with every other family.
 
-The snapshot is generated for one environment: Python 3.12, fastmcp 4.1.6 and pydantic 2.14.2
+The snapshot is generated for one environment: Python 3.12, fastmcp 4.2.10 and pydantic 2.14.2
 (the versions `requirements.lock` and the container image pin), without `python -O`. Under
 another Python minor version, fastmcp or pydantic version (an `uvx` or `pip` install that
 resolves newer packages, for example) the server starts the same way: families still load on

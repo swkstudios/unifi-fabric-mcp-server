@@ -20098,8 +20098,8 @@
       "info_version": "11.1.61"
     },
     "protect": {
-      "version": "7.4.114",
-      "spec_url": "https://developer.ui.com/protect/v7.4.114/openapi.json",
+      "version": "7.4.119",
+      "spec_url": "https://developer.ui.com/protect/v7.4.119/openapi.json",
       "endpoints": {
         "DELETE /v1/arm-profiles/{id}": "sha256:fedd2aa854a96c44eb87103e5a4f48b69432c7de0f42391ab5b99e8903321703",
         "DELETE /v1/cameras/{id}/rtsps-stream": "sha256:adb48a757749fd337881fe90a6e698541a9234aec614a593e906b7a64ade2d04",
@@ -82841,10 +82841,11 @@
         "GET /v1/hosts": "sha256:d19e0801300e0993d5783c1d057b7490d532c057fc0a01a3b46d70f556794221",
         "GET /v1/hosts/{id}": "sha256:b03ac822d2a56b7be91cee8d61981f75efb76bc5d3a662ce07862bf7c171a708",
         "GET /v1/isp-metrics/{type}": "sha256:6833caa353471127b6c95b6a66176054f7009583d76137eae0fb67a75737dfd1",
-        "GET /v1/sd-wan-configs": "sha256:dd2a0811b3a75a4d883cfc5db65cb7a4ea4151d439602289c282a29a95522a9b",
-        "GET /v1/sd-wan-configs/{id}": "sha256:14db29d5326da5bcd11ce9792589f2d1530616722eb532fc215b869040758211",
-        "GET /v1/sd-wan-configs/{id}/status": "sha256:28647f49e65dfc2fb879b9ac5bb7d69d4b884e9d81e18f36e830dd3afd5b651d",
+        "GET /v1/sd-wan-configs": "sha256:e1e43442e6e5be89d7a4b3fc819d7e1d8ba12efc3523357447ee657d21cb287a",
+        "GET /v1/sd-wan-configs/{id}": "sha256:e7e87879bc12a0dfceac109e9e0bdecbde6fe07e65b11ed20d71a0889da27b7d",
+        "GET /v1/sd-wan-configs/{id}/status": "sha256:c8efdf5eefead7174188f8d94bf325e646881a3681860a786ac1dbdd59473f76",
         "GET /v1/sites": "sha256:1f166f0efbe4d0485fbcb9972fcbb6f81b4efb7f2d4f0460a94ba53aceef4645",
+        "GET /v1/whoami": "sha256:d5bca45524e5384091f8e25b47b6b65eb1a7a5c373866e789636fab7131fd6f2",
         "PATCH /v1/connector/consoles/{id}/*path": "sha256:09f808a29902c7b0203337dbf8387c51e89aaf78a87df91f86f32fcfc9b4de0c",
         "POST /v1/connector/consoles/{id}/*path": "sha256:15ba786a9d5437069f6b3b484c6e80d53c102501b5f47d8427cbbb6d7ea5193e",
         "POST /v1/isp-metrics/{type}/query": "sha256:de865734d8edfb689155ce59886a822caa5ce8cc3d95f087abbde2ee57039ad7",
@@ -83996,9 +83997,7 @@
                         },
                         "type": {
                           "enum": [
-                            [
-                              "sdwan-hbsp"
-                            ]
+                            "sdwan-hbsp"
                           ],
                           "type": "string"
                         }
@@ -84126,19 +84125,15 @@
                       },
                       "type": {
                         "enum": [
-                          [
-                            "sdwan-hbsp"
-                          ]
+                          "sdwan-hbsp"
                         ],
                         "type": "string"
                       },
                       "variant": {
                         "enum": [
-                          [
-                            "distributed",
-                            "failover",
-                            "single"
-                          ]
+                          "distributed",
+                          "failover",
+                          "single"
                         ],
                         "type": "string"
                       },
@@ -84152,11 +84147,9 @@
                           },
                           "spokeToHubTunnelsMode": {
                             "enum": [
-                              [
-                                "maxResiliency",
-                                "redundant",
-                                "scalable"
-                              ]
+                              "maxResiliency",
+                              "redundant",
+                              "scalable"
                             ],
                             "type": "string"
                           },
@@ -84197,10 +84190,8 @@
                           },
                           "spokeToHubRouting": {
                             "enum": [
-                              [
-                                "custom",
-                                "geo"
-                              ]
+                              "custom",
+                              "geo"
                             ],
                             "type": [
                               "null",
@@ -84567,15 +84558,13 @@
                             },
                             "applyStatus": {
                               "enum": [
-                                [
-                                  "ok",
-                                  "creating",
-                                  "updating",
-                                  "removing",
-                                  "createFailed",
-                                  "updateFailed",
-                                  "removeFailed"
-                                ]
+                                "createFailed",
+                                "creating",
+                                "ok",
+                                "removeFailed",
+                                "removing",
+                                "updateFailed",
+                                "updating"
                               ],
                               "type": "string"
                             }
@@ -84736,11 +84725,9 @@
                                         },
                                         "status": {
                                           "enum": [
-                                            [
-                                              "connected",
-                                              "disconnected",
-                                              "pending"
-                                            ]
+                                            "connected",
+                                            "disconnected",
+                                            "pending"
                                           ],
                                           "type": "string"
                                         }
@@ -84756,15 +84743,13 @@
                             },
                             "applyStatus": {
                               "enum": [
-                                [
-                                  "ok",
-                                  "creating",
-                                  "updating",
-                                  "removing",
-                                  "createFailed",
-                                  "updateFailed",
-                                  "removeFailed"
-                                ]
+                                "createFailed",
+                                "creating",
+                                "ok",
+                                "removeFailed",
+                                "removing",
+                                "updateFailed",
+                                "updating"
                               ],
                               "type": "string"
                             }
@@ -84779,11 +84764,9 @@
                       },
                       "generateStatus": {
                         "enum": [
-                          [
-                            "OK",
-                            "GENERATING",
-                            "GENERATE_FAILED"
-                          ]
+                          "GENERATE_FAILED",
+                          "GENERATING",
+                          "OK"
                         ],
                         "type": "string"
                       },
@@ -85054,6 +85037,263 @@
                   }
                 },
                 "type": "object"
+              }
+            }
+          }
+        },
+        "GET /v1/whoami": {
+          "operationId": "whoami",
+          "parameters": {},
+          "requestBody": {
+            "present": false,
+            "required": false,
+            "schemas": {}
+          },
+          "responses": {
+            "200": {
+              "application/json": {
+                "properties": {
+                  "data": {
+                    "properties": {
+                      "key": {
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "enum": [
+                              "ISP",
+                              "MOBILITY",
+                              "ORG",
+                              "SITE_MANAGER"
+                            ],
+                            "type": "string"
+                          },
+                          "expiresAt": {
+                            "format": "date-time",
+                            "type": [
+                              "null",
+                              "string"
+                            ]
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "principal": {
+                        "properties": {
+                          "orgId": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
+                          },
+                          "userId": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "grants": {
+                        "properties": {
+                          "appScope": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "hosts": {
+                            "properties": {
+                              "wildcard": {
+                                "type": "boolean"
+                              },
+                              "count": {
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "scope": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "subscriberGroups": {
+                            "properties": {
+                              "wildcard": {
+                                "type": "boolean"
+                              },
+                              "count": {
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "keyGrants": {
+                        "items": {
+                          "properties": {
+                            "surface": {
+                              "enum": [
+                                "carrier",
+                                "connector",
+                                "mobility",
+                                "site-manager"
+                              ],
+                              "type": "string"
+                            },
+                            "access": {
+                              "enum": [
+                                "full",
+                                "read"
+                              ],
+                              "type": "string"
+                            },
+                            "apps": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "hosts": {
+                              "properties": {
+                                "wildcard": {
+                                  "type": "boolean"
+                                },
+                                "count": {
+                                  "type": "integer"
+                                }
+                              },
+                              "type": [
+                                "null",
+                                "object"
+                              ]
+                            },
+                            "scope": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "subscriberGroups": {
+                              "properties": {
+                                "wildcard": {
+                                  "type": "boolean"
+                                },
+                                "count": {
+                                  "type": "integer"
+                                }
+                              },
+                              "type": [
+                                "null",
+                                "object"
+                              ]
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "reach": {
+                        "items": {
+                          "properties": {
+                            "surface": {
+                              "enum": [
+                                "carrier",
+                                "connector",
+                                "mobility",
+                                "site-manager"
+                              ],
+                              "type": "string"
+                            },
+                            "allowed": {
+                              "type": "boolean"
+                            },
+                            "reason": {
+                              "type": "string"
+                            },
+                            "applications": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "verbs": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "writes": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "httpStatusCode": {
+                    "type": "integer"
+                  },
+                  "traceId": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "401": {
+              "application/json": {
+                "properties": {
+                  "code": {},
+                  "httpStatusCode": {
+                    "type": "integer"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "traceId": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "429": {
+              "application/json": {
+                "properties": {
+                  "code": {},
+                  "httpStatusCode": {
+                    "type": "integer"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "traceId": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "headers": {
+                "retry-after": {
+                  "content": {},
+                  "schema": {
+                    "type": "string"
+                  },
+                  "required": false
+                }
               }
             }
           }

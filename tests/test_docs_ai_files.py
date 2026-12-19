@@ -211,9 +211,23 @@ def _referenced_paths(text: str) -> set[str]:
     return found
 
 
+def _is_declared_generated_path(rel: str) -> bool:
+    from scripts import generated_manifest
+
+    norm = rel.rstrip("/")
+    for pattern in generated_manifest.standalone_outputs(ROOT):
+        if pattern == norm or pattern.startswith(norm + "/"):
+            return True
+    return False
+
+
 def test_ai_changes_commands_exist_and_names_three_invariants():
     text = _text("docs/AI-CHANGES.md")
-    missing = [p for p in sorted(_referenced_paths(text)) if not (ROOT / p).exists()]
+    missing = [
+        p
+        for p in sorted(_referenced_paths(text))
+        if not (ROOT / p).exists() and not _is_declared_generated_path(p)
+    ]
     assert not missing, f"AI-CHANGES names paths that do not exist: {missing}"
     for command in _COMMAND.findall(text):
         for token in re.findall(r"(?:scripts|tests)/[\w./-]+\.py", command):

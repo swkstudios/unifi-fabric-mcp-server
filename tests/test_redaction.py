@@ -17,25 +17,45 @@ masked and when off the output is byte-identical. Covers:
 from __future__ import annotations
 
 import ast
+import base64
+import hashlib
 import json
 from pathlib import Path
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 from fastmcp.tools.function_tool import FunctionTool
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
+from tests.test_network_vpn_dns import HOST, NETWORKCONF, SERVER, SITE, V2, Registry
 from unifi_fabric import redaction, server
+from unifi_fabric.client import (
+    UPSTREAM_ERROR_EXTENSION,
+    UniFiClient,
+    UpstreamErrorBodyError,
+    decode_body,
+)
 from unifi_fabric.config import Settings
+from unifi_fabric.families.connector.connector import connector_get
+from unifi_fabric.families.vpn import network_vpn_dns as vd
 from unifi_fabric.redaction import (
     CREDENTIAL_FIELDS,
     CREDENTIAL_SUFFIXES,
     REDACTION_MASK,
     X_FIELD_CREDENTIAL_ENDINGS,
+    holds_private_key_block,
     install_response_redaction,
     is_credential_field,
     mask_error_text,
+    mask_private_key_blocks,
+    mask_private_key_blocks_in,
     redact_credentials,
+    split_key_block_items,
 )
+from unifi_fabric.route_secrets import mask_response_body
 
 SEEDED_WLAN = {
     "data": [
@@ -1384,3 +1404,985 @@ def test_json_string_with_json_boolean_keeps_safe_fields():
     assert "synthetic-secret" not in result
     assert "bad_input" in result
     assert "ok" in result
+
+
+# ---- Folded from tests/test_r073_private_key_block_redaction.py: Under UNIFI_REDACT_SECRETS
+#   every private-key block is masked wherever a response
+# carries it; with the opt-in off every body passes through byte for byte.
+#
+# Field masking matches key names, so a PEM private key or an OpenVPN static key under an
+# unlisted key, or in a plain-text body, used to leave unmasked. With the opt-in on, each
+# such block in a text body or a JSON string value is now replaced by ``***REDACTED***``
+# and the text around it is kept. On a whole-body credential route (``response_body``) a
+# string value holding a block is masked whole, whatever its key. A certificate is public
+# and is never masked.
+_SENTINEL = "SYNTHETICKEYMATERIALSENTINEL"
+_CERT_BODY = "SYNTHETICPUBLICCERTIFICATEBODY"
+
+#: Every key-block label masked under the opt-in.
+KEY_LABELS = [
+    "PRIVATE KEY",
+    "ENCRYPTED PRIVATE KEY",
+    "RSA PRIVATE KEY",
+    "EC PRIVATE KEY",
+    "DSA PRIVATE KEY",
+    "OPENSSH PRIVATE KEY",
+    "PGP PRIVATE KEY BLOCK",
+    "X9.42 DH PRIVATE KEY",
+    "OpenVPN Static key V1",
+    "OpenVPN tls-crypt-v2 client key",
+    "OpenVPN tls-crypt-v2 server key",
+]
+#: Public blocks: never masked.
+PUBLIC_LABELS = [
+    "CERTIFICATE",
+    "TRUSTED CERTIFICATE",
+    "X509 CRL",
+    "PUBLIC KEY",
+    "RSA PUBLIC KEY",
+    "CERTIFICATE REQUEST",
+    "PGP PUBLIC KEY BLOCK",
+]
+NEWLINES = ["\n", "\r\n", "\\n", "\\r\\n"]
+
+
+def _block(label: str, newline: str = "\n", body: str = _SENTINEL) -> str:
+    return f"-----BEGIN {label}-----{newline}{body}{newline}-----END {label}-----"
+
+
+_CERT = _block("CERTIFICATE", body=_CERT_BODY)
+_PEM_KEY = _block("PRIVATE KEY")
+_OVPN = (
+    "client\ndev tun\nremote vpn.example.com 1194\n"
+    f"<ca>\n{_CERT}\n</ca>\n<key>\n{_block('RSA PRIVATE KEY')}\n</key>\n"
+    f"<tls-auth>\n{_block('OpenVPN Static key V1')}\n</tls-auth>\nverb 3\n"
+)
+_OVPN_MASKED = (
+    "client\ndev tun\nremote vpn.example.com 1194\n"
+    f"<ca>\n{_CERT}\n</ca>\n<key>\n{REDACTION_MASK}\n</key>\n"
+    f"<tls-auth>\n{REDACTION_MASK}\n</tls-auth>\nverb 3\n"
+)
+
+
+# --------------------------------------------------------------------------- masker
+
+
+@pytest.mark.parametrize("newline", NEWLINES)
+@pytest.mark.parametrize("label", KEY_LABELS)
+def test_every_key_block_variant_is_masked_in_place(label: str, newline: str) -> None:
+    text = f"before {newline}{_block(label, newline)}{newline} after"
+    assert holds_private_key_block(text)
+    assert mask_private_key_blocks(text) == f"before {newline}{REDACTION_MASK}{newline} after"
+
+
+@pytest.mark.parametrize("label", KEY_LABELS)
+def test_key_block_labels_match_whatever_their_case(label: str) -> None:
+    assert mask_private_key_blocks(_block(label.lower())) == REDACTION_MASK
+
+
+@pytest.mark.parametrize("label", PUBLIC_LABELS)
+def test_public_blocks_are_never_masked(label: str) -> None:
+    text = f"x\n{_block(label)}\ny"
+    assert not holds_private_key_block(text)
+    assert mask_private_key_blocks(text) is text
+
+
+def test_block_without_its_end_line_is_masked_to_the_end_of_the_text() -> None:
+    assert mask_private_key_blocks(f"a {_PEM_KEY[:-30]}") == f"a {REDACTION_MASK}"
+    mismatched = "-----BEGIN RSA PRIVATE KEY-----\nX\n-----END PRIVATE KEY-----\ntail"
+    assert mask_private_key_blocks(f"a {mismatched}") == f"a {REDACTION_MASK}"
+
+
+def test_openvpn_profile_keeps_its_directives_and_certificate() -> None:
+    assert mask_private_key_blocks(_OVPN) == _OVPN_MASKED
+
+
+def test_ordinary_text_is_returned_as_the_same_object() -> None:
+    for text in ("", "plain", "-----", "PRIVATE KEY", "BEGIN PRIVATE KEY", "---- BEGIN x"):
+        assert mask_private_key_blocks(text) is text
+    record = {"name": "office", "list": [1, "two", ("t",)], "cert": _CERT}
+    assert mask_private_key_blocks_in(record) is record
+
+
+_FILLER = st.text(
+    alphabet=st.characters(blacklist_categories=("Cs",), blacklist_characters="-"), max_size=40
+)
+_BASE64 = st.text(alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=\n")
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    before=_FILLER,
+    after=_FILLER,
+    label=st.sampled_from(KEY_LABELS),
+    newline=st.sampled_from(NEWLINES),
+    body=_BASE64,
+)
+def test_property_any_key_block_is_masked_and_its_surroundings_kept(
+    before: str, after: str, label: str, newline: str, body: str
+) -> None:
+    secret = _SENTINEL + body
+    text = before + _block(label, newline, secret) + after
+    masked = mask_private_key_blocks(text)
+    assert masked == before + REDACTION_MASK + after
+    assert _SENTINEL not in masked
+    # In a JSON string value, decoded or still encoded, and idempotent.
+    assert redact_credentials({"anything": text}) == {"anything": masked}
+    assert _SENTINEL not in mask_private_key_blocks(json.dumps({"v": text}))
+    assert mask_private_key_blocks(masked) == masked
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    before=_FILLER,
+    after=_FILLER,
+    label=st.sampled_from(PUBLIC_LABELS),
+    body=_BASE64,
+)
+def test_property_public_blocks_and_ordinary_text_are_untouched(
+    before: str, after: str, label: str, body: str
+) -> None:
+    text = before + _block(label, body=body) + after
+    assert mask_private_key_blocks(text) is text
+    assert mask_private_key_blocks(before + after) == before + after
+
+
+def test_no_recorded_upstream_shape_is_altered() -> None:
+    """No over-masking: every recorded fixture passes the key-block pass as the same object."""
+    root = Path(__file__).parent / "fixtures" / "recorded"
+    files = sorted(root.rglob("*.json"))
+    assert files
+    for path in files:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert mask_private_key_blocks_in(data) is data, path
+
+
+def test_error_text_masks_a_key_block() -> None:
+    text = f"upstream 500: could not import {_PEM_KEY} (bad padding)"
+    masked = mask_error_text(text)
+    assert _SENTINEL not in masked
+    assert masked == f"upstream 500: could not import {REDACTION_MASK} (bad padding)"
+
+
+# --------------------------------------------------------------------------- route rules
+
+_VPN_ROUTE = f"network/v2/api/site/default/vpn/openvpn/{SERVER}/configuration"
+_SSL_ROUTE = "network/v2/api/site/default/ssl-inspection/certificates"
+_PLAIN_ROUTE = "network/v2/api/site/default/settings"
+
+
+def test_whole_body_route_masks_any_value_holding_a_key_block_whatever_its_key() -> None:
+    body = {"ovpn_profile": _OVPN, "name": "office", "ca": _CERT, "list": [_PEM_KEY, "x"]}
+    assert mask_response_body("GET", _VPN_ROUTE, body, redact_secrets=True) == {
+        "ovpn_profile": REDACTION_MASK,
+        "name": "office",
+        "ca": _CERT,
+        "list": [REDACTION_MASK, "x"],
+    }
+
+
+@pytest.mark.parametrize("route", [_SSL_ROUTE, _PLAIN_ROUTE])
+def test_other_routes_mask_the_block_in_place(route: str) -> None:
+    text = f"{_CERT}\n{_PEM_KEY}\n"
+    assert mask_response_body("GET", route, text, redact_secrets=True) == (
+        f"{_CERT}\n{REDACTION_MASK}\n"
+    )
+    body = {"bundle": text, "name": "office"}
+    assert mask_response_body("GET", route, body, redact_secrets=True) == {
+        "bundle": f"{_CERT}\n{REDACTION_MASK}\n",
+        "name": "office",
+    }
+
+
+@pytest.mark.parametrize("route", [_VPN_ROUTE, _SSL_ROUTE, _PLAIN_ROUTE])
+def test_opt_in_off_returns_the_body_itself(route: str) -> None:
+    for body in (_OVPN, {"ovpn_profile": _OVPN, "key": _PEM_KEY}):
+        assert mask_response_body("GET", route, body, redact_secrets=False) is body
+
+
+# --------------------------------------------------------------------------- real tool path
+
+_JSON_UNLISTED = json.dumps(
+    {"data": [{"name": "inspect-ca", "cert_bundle": f"{_CERT}\n{_PEM_KEY}\n", "id": "c1"}]}
+).encode()
+_TEXT_KEY = f"{_CERT}\n{_PEM_KEY}\n".encode()
+_CERT_ONLY_JSON = json.dumps({"data": [{"name": "inspect-ca", "cert_bundle": _CERT}]}).encode()
+_CERT_ONLY_TEXT = f"{_CERT}\n".encode()
+_OVPN_JSON_UNLISTED = json.dumps({"ovpn_profile": _OVPN, "name": "office"}).encode()
+
+#: (relay route, upstream body, content type)
+RELAY_CASES = {
+    "ssl-json-unlisted-key": (_SSL_ROUTE, _JSON_UNLISTED, "application/json"),
+    "ssl-text-bare-pem": (_SSL_ROUTE, _TEXT_KEY, "text/plain"),
+    "plain-route-json-unlisted-key": (_PLAIN_ROUTE, _JSON_UNLISTED, "application/json"),
+    "plain-route-text": (_PLAIN_ROUTE, _TEXT_KEY, "text/plain; charset=utf-8"),
+    "ovpn-utf8-json-unlisted-key": (_VPN_ROUTE, _OVPN_JSON_UNLISTED, "application/json"),
+    "ssl-cert-only-json": (_SSL_ROUTE, _CERT_ONLY_JSON, "application/json"),
+    "ssl-cert-only-text": (_SSL_ROUTE, _CERT_ONLY_TEXT, "text/plain"),
+    "plain-route-cert-only-json": (_PLAIN_ROUTE, _CERT_ONLY_JSON, "application/json"),
+}
+
+
+async def _relay_private_key_block_redaction(
+    monkeypatch: pytest.MonkeyPatch, route: str, body: bytes, content_type: str, *, redact: bool
+) -> dict[str, Any]:
+    from unifi_fabric.client import UniFiClient
+
+    seen: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        return httpx.Response(200, content=body, headers={"content-type": content_type})
+
+    client = UniFiClient(Settings(api_key="k" * 24, redact_secrets=redact))
+    http = httpx.AsyncClient(
+        base_url=client._settings.api_base_url, transport=httpx.MockTransport(handle)
+    )
+
+    async def get_client(_key: Any) -> httpx.AsyncClient:
+        return http
+
+    monkeypatch.setattr(client, "_get_client", get_client)
+    try:
+        relay_path = route.replace("site/default/", "site/{site}/")
+        return await connector_get(client, Registry(), HOST, relay_path, site=SITE)
+    finally:
+        await http.aclose()
+        assert len(seen) == 1 and seen[0].endswith(route)
+
+
+def _rendered(body: Any) -> bytes:
+    return body.encode() if isinstance(body, str) else json.dumps(body).encode()
+
+
+@pytest.mark.parametrize("case", sorted(RELAY_CASES))
+async def test_relay_masks_every_key_block_under_redaction(
+    monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    route, raw, content_type = RELAY_CASES[case]
+    result = await _relay_private_key_block_redaction(
+        monkeypatch, route, raw, content_type, redact=True
+    )
+    rendered = json.dumps(result)
+    assert _SENTINEL not in rendered, result
+    if "cert-only" in case:
+        # A certificate is public: the body is returned as received.
+        assert (
+            hashlib.sha256(_rendered(result["body"])).hexdigest()
+            == hashlib.sha256(
+                _rendered(json.loads(raw) if "json" in content_type else raw.decode())
+            ).hexdigest()
+        )
+        return
+    body = result["body"]
+    if case == "ovpn-utf8-json-unlisted-key":
+        # A whole-body credential route masks the whole value that holds the block.
+        assert body == {"ovpn_profile": REDACTION_MASK, "name": "office"}
+        return
+    # Elsewhere only the block is masked: the certificate beside it is kept.
+    assert _CERT_BODY in rendered
+    if isinstance(body, str):
+        assert body == f"{_CERT}\n{REDACTION_MASK}\n"
+    else:
+        assert body == {
+            "data": [
+                {"name": "inspect-ca", "cert_bundle": f"{_CERT}\n{REDACTION_MASK}\n", "id": "c1"}
+            ]
+        }
+
+
+@pytest.mark.parametrize("case", sorted(RELAY_CASES))
+async def test_relay_body_is_byte_identical_without_redaction(
+    monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    route, raw, content_type = RELAY_CASES[case]
+    result = await _relay_private_key_block_redaction(
+        monkeypatch, route, raw, content_type, redact=False
+    )
+    expected = json.loads(raw) if "json" in content_type else raw.decode()
+    assert result["body"] == expected
+    assert (
+        hashlib.sha256(_rendered(result["body"])).hexdigest()
+        == hashlib.sha256(_rendered(expected)).hexdigest()
+    )
+
+
+@pytest.fixture
+def _stub_require_private_key_block_redaction(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(server, "_require", lambda: (MagicMock(), MagicMock()))
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_registered_tool_masks_a_key_block_under_an_unlisted_key(
+    monkeypatch: pytest.MonkeyPatch, _stub_require_private_key_block_redaction: None, enabled: bool
+) -> None:
+    """The server-wide response point: a typed read tool's result, any string value."""
+    payload = {"data": [{"name": "Corp", "eap_bundle": _OVPN, "ca": _CERT, "vlan": 20}]}
+    baseline = json.dumps(payload, sort_keys=True)
+    monkeypatch.setattr(
+        server.network_services_proxy,
+        "get_wlan_config",
+        AsyncMock(return_value=json.loads(baseline)),
+    )
+    monkeypatch.setattr(server, "_settings", Settings(redact_secrets=enabled))
+    tool = await server.mcp.get_tool("get_wlan_config")
+    result = await tool.run({"host": "h", "site": "s", "wlan_id": "w"})
+    rendered = json.dumps(result.structured_content, sort_keys=True)
+    if enabled:
+        assert _SENTINEL not in rendered + "".join(getattr(b, "text", "") for b in result.content)
+        assert result.structured_content == {
+            "data": [{"name": "Corp", "eap_bundle": _OVPN_MASKED, "ca": _CERT, "vlan": 20}]
+        }
+    else:
+        assert (
+            hashlib.sha256(rendered.encode()).hexdigest()
+            == hashlib.sha256(baseline.encode()).hexdigest()
+        )
+
+
+# ---- Folded from tests/test_r073_key_formats_redaction.py: Under UNIFI_REDACT_SECRETS the
+#   private-key masker also covers SSH2 four-dash keys,
+# X9.42 DH keys, PuTTY ``.ppk`` keys and a key split across JSON list items; with the
+# opt-in off every body passes through byte for byte.
+#
+# The single masker (:func:`unifi_fabric.redaction.mask_private_key_blocks`) matched PEM
+# five-dash blocks with a dotless label only, and a key written one line per list item
+# left its body and END line in the items after the BEGIN item. Certificates, public keys
+# and certificate requests stay public and are never masked.
+_MASK = REDACTION_MASK
+
+
+def _armor(edge: str, label: str) -> str:
+    """A PEM armour line built at runtime, as ``_block`` builds whole blocks: no source line
+    holds a literal private-key header for a secret scanner to match."""
+    return f"-----{edge} {label}-----"
+
+
+def _ssh2(label: str = "SSH2 ENCRYPTED PRIVATE KEY", nl: str = "\n", body: str = _SENTINEL) -> str:
+    return (
+        f'---- BEGIN {label} ----{nl}Comment: "rsa-key-20261122"{nl}{body}{nl}---- END {label} ----'
+    )
+
+
+def _ppk(nl: str = "\n", body: str = _SENTINEL, version: int = 3) -> str:
+    return (
+        f"PuTTY-User-Key-File-{version}: ssh-ed25519{nl}Encryption: none{nl}"
+        f"Comment: eddsa-key-20261122{nl}Public-Lines: 2{nl}AAAAC3NzaC1lZDI1NTE5{nl}"
+        f"AAAAIPUBLICHALF{nl}Private-Lines: 1{nl}{body}{nl}Private-MAC: 0f1e2d3c4b5a6978"
+    )
+
+
+#: The new private-key forms: every one masked under the opt-in.
+NEW_KEYS = {
+    "ssh2-encrypted": lambda nl, body: _ssh2(nl=nl, body=body),
+    "ssh2-plain": lambda nl, body: _ssh2("SSH2 PRIVATE KEY", nl, body),
+    "x9.42-dh": lambda nl, body: _block("X9.42 DH PRIVATE KEY", nl, body),
+    "ppk-v2": lambda nl, body: _ppk(nl, body, 2),
+    "ppk-v3": lambda nl, body: _ppk(nl, body, 3),
+}
+
+#: Public forms beside them: never masked.
+PUBLIC_TEXTS = [
+    '---- BEGIN SSH2 PUBLIC KEY ----\nComment: "k"\nAAAAB3NzaC1yc2E\n---- END SSH2 PUBLIC KEY ----',
+    _block("X9.42 DH PARAMETERS", body="MIIBpublicparams"),
+    _block("DH PARAMETERS", body="MIIBpublicparams"),
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPUBLIC user@host",
+    _CERT,
+    _block("CERTIFICATE REQUEST", body="MIICsr"),
+    _block("PUBLIC KEY", body="MIIBpub"),
+]
+
+# --------------------------------------------------------------------------- items 1-3
+
+
+@pytest.mark.parametrize("newline", NEWLINES)
+@pytest.mark.parametrize("kind", sorted(NEW_KEYS))
+def test_new_key_forms_are_masked_in_place(kind: str, newline: str) -> None:
+    key = NEW_KEYS[kind](newline, _SENTINEL)
+    text = f"before {newline}{key}{newline} after"
+    assert holds_private_key_block(text)
+    assert mask_private_key_blocks(text) == f"before {newline}{_MASK}{newline} after"
+    assert redact_credentials({"anything": text}) == {
+        "anything": f"before {newline}{_MASK}{newline} after"
+    }
+    assert _SENTINEL not in mask_error_text(f"upstream 500: {text}")
+
+
+@pytest.mark.parametrize("kind", sorted(NEW_KEYS))
+def test_new_key_forms_without_their_end_are_masked_to_the_end(kind: str) -> None:
+    key = NEW_KEYS[kind]("\n", _SENTINEL)
+    cut = key[: key.index(_SENTINEL) + len(_SENTINEL)]
+    assert mask_private_key_blocks(f"a {cut}\nmore") == f"a {_MASK}"
+
+
+def test_ssh2_and_ppk_match_whatever_their_case() -> None:
+    assert mask_private_key_blocks(_ssh2().lower()) == _MASK
+    assert mask_private_key_blocks(_ppk().replace("PuTTY", "putty")) == _MASK
+
+
+@pytest.mark.parametrize("text", PUBLIC_TEXTS)
+def test_public_forms_are_never_masked(text: str) -> None:
+    wrapped = f"x\n{text}\ny"
+    assert not holds_private_key_block(wrapped)
+    assert mask_private_key_blocks(wrapped) is wrapped
+    record = {"v": wrapped, "l": wrapped.split("\n")}
+    assert mask_private_key_blocks_in(record) is record
+
+
+def test_ppk_mac_ends_the_block_and_the_text_after_it_is_kept() -> None:
+    assert mask_private_key_blocks(f"{_ppk()}\nnext line") == f"{_MASK}\nnext line"
+    escaped = json.dumps({"ppk": _ppk(), "name": "office"})
+    masked = mask_private_key_blocks(escaped)
+    assert _SENTINEL not in masked
+    assert json.loads(masked) == {"ppk": _MASK, "name": "office"}
+
+
+# --------------------------------------------------------------------------- item 4
+
+_PEM_LINES = [
+    _armor("BEGIN", "RSA PRIVATE KEY"),
+    f"MIIE{_SENTINEL}",
+    f"AAAA{_SENTINEL}",
+    _armor("END", "RSA PRIVATE KEY"),
+]
+SPLIT_KEYS = {
+    "pem": _PEM_LINES,
+    "pem-x9.42": _block("X9.42 DH PRIVATE KEY", "\n", f"{_SENTINEL}\nB{_SENTINEL}").split("\n"),
+    "ssh2": _ssh2(body=f"{_SENTINEL}\nB{_SENTINEL}").split("\n"),
+    "ppk": _ppk(body=f"{_SENTINEL}\nB{_SENTINEL}").split("\n"),
+    "openvpn": _block("OpenVPN Static key V1", "\n", f"{_SENTINEL}\nB{_SENTINEL}").split("\n"),
+}
+
+
+@pytest.mark.parametrize("kind", sorted(SPLIT_KEYS))
+def test_key_split_across_list_items_is_masked_through_its_end_item(kind: str) -> None:
+    lines = SPLIT_KEYS[kind]
+    items = ["before", *lines, "after", _CERT]
+    expected = ["before", *([_MASK] * len(lines)), "after", _CERT]
+    assert split_key_block_items(items) == frozenset(range(2, len(lines) + 1))
+    assert mask_private_key_blocks_in(items) == expected
+    assert mask_private_key_blocks_in(tuple(items)) == tuple(expected)
+    assert redact_credentials({"lines": items}) == {"lines": expected}
+    for route in (_PLAIN_ROUTE, _SSL_ROUTE, _VPN_ROUTE):
+        masked = mask_response_body("GET", route, {"lines": items}, redact_secrets=True)
+        assert masked == {"lines": expected}, route
+        assert mask_response_body("GET", route, {"lines": items}, redact_secrets=False) == {
+            "lines": items
+        }
+
+
+def test_split_key_without_an_end_item_runs_to_a_non_string_or_the_list_end() -> None:
+    items = [_armor("BEGIN", "PRIVATE KEY"), _SENTINEL, _SENTINEL]
+    assert mask_private_key_blocks_in(items) == [_MASK] * 3
+    items_stop = [_armor("BEGIN", "PRIVATE KEY"), _SENTINEL, 7, "kept"]
+    assert mask_private_key_blocks_in(items_stop) == [_MASK, _MASK, 7, "kept"]
+    # A mismatched END line does not close the block: the run continues to the real END.
+    mixed = [
+        _armor("BEGIN", "RSA PRIVATE KEY"),
+        _SENTINEL,
+        _armor("END", "PRIVATE KEY"),
+        _SENTINEL,
+        _armor("END", "RSA PRIVATE KEY"),
+        "after",
+    ]
+    assert mask_private_key_blocks_in(mixed) == [_MASK] * 5 + ["after"]
+
+
+def test_an_end_item_that_opens_the_next_key_continues_the_run() -> None:
+    items = [
+        _armor("BEGIN", "EC PRIVATE KEY"),
+        _SENTINEL,
+        f"{_armor('END', 'EC PRIVATE KEY')} {_armor('BEGIN', 'PRIVATE KEY')}",
+        _SENTINEL,
+        _armor("END", "PRIVATE KEY"),
+        "after",
+    ]
+    assert mask_private_key_blocks_in(items) == [_MASK] * 5 + ["after"]
+
+
+def test_closed_blocks_and_public_lists_leave_later_items_alone() -> None:
+    closed = [_block("PRIVATE KEY", body=_SENTINEL), "next", "items"]
+    assert mask_private_key_blocks_in(closed) == [_MASK, "next", "items"]
+    cert_lines = _CERT.split("\n") + ["tail"]
+    assert split_key_block_items(cert_lines) == frozenset()
+    assert mask_private_key_blocks_in(cert_lines) is cert_lines
+    ssh2_pub = PUBLIC_TEXTS[0].split("\n")
+    assert mask_private_key_blocks_in(ssh2_pub) is ssh2_pub
+
+
+# --------------------------------------------------------------------------- properties
+
+_FILLER_key_formats_redaction = st.text(
+    alphabet=st.characters(blacklist_categories=("Cs",), blacklist_characters="-"), max_size=40
+).filter(lambda s: "putty-user-key-file-" not in s.lower())
+_BASE64_key_formats_redaction = st.text(
+    alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
+)
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    before=_FILLER_key_formats_redaction,
+    after=_FILLER_key_formats_redaction,
+    kind=st.sampled_from(sorted(NEW_KEYS)),
+    newline=st.sampled_from(NEWLINES),
+    body=_BASE64_key_formats_redaction,
+)
+def test_property_new_key_forms_are_masked_and_their_surroundings_kept(
+    before: str, after: str, kind: str, newline: str, body: str
+) -> None:
+    text = before + NEW_KEYS[kind](newline, _SENTINEL + body) + newline + after
+    masked = mask_private_key_blocks(text)
+    assert masked == before + _MASK + newline + after
+    assert _SENTINEL not in masked
+    assert redact_credentials({"anything": text}) == {"anything": masked}
+    assert _SENTINEL not in mask_private_key_blocks(json.dumps({"v": text}))
+    assert mask_private_key_blocks(masked) == masked
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    before=st.lists(_FILLER_key_formats_redaction, max_size=4),
+    after=st.lists(_FILLER_key_formats_redaction, max_size=4),
+    kind=st.sampled_from(sorted(SPLIT_KEYS)),
+)
+def test_property_split_key_items_are_masked_and_other_items_kept(
+    before: list[str], after: list[str], kind: str
+) -> None:
+    lines = SPLIT_KEYS[kind]
+    items: list[Any] = [*before, *lines, *after]
+    expected = [*before, *([_MASK] * len(lines)), *after]
+    assert mask_private_key_blocks_in(items) == expected
+    assert redact_credentials(items) == expected
+    assert _SENTINEL not in json.dumps(
+        mask_response_body("GET", _VPN_ROUTE, {"l": items}, redact_secrets=True)
+    )
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    before=_FILLER_key_formats_redaction,
+    after=_FILLER_key_formats_redaction,
+    text=st.sampled_from(PUBLIC_TEXTS),
+)
+def test_property_public_forms_are_untouched(before: str, after: str, text: str) -> None:
+    whole = before + text + after
+    assert mask_private_key_blocks(whole) is whole
+    lines = whole.split("\n")
+    assert mask_private_key_blocks_in(lines) is lines
+
+
+# --------------------------------------------------------------------------- real tool path
+
+_SPLIT_JSON = json.dumps({"data": [{"name": "k", "key_lines": _PEM_LINES, "id": "c1"}]}).encode()
+#: (relay route, upstream body, content type)
+RELAY_CASES_key_formats_redaction = {
+    "ssl-json-split-key": (_SSL_ROUTE, _SPLIT_JSON, "application/json"),
+    "plain-json-split-key": (_PLAIN_ROUTE, _SPLIT_JSON, "application/json"),
+    "plain-text-ssh2": (_PLAIN_ROUTE, f"{_CERT}\n{_ssh2()}\n".encode(), "text/plain"),
+    "plain-text-ppk": (_PLAIN_ROUTE, f"{_CERT}\n{_ppk()}\n".encode(), "text/plain"),
+    "ssl-text-x942": (
+        _SSL_ROUTE,
+        f"{_CERT}\n{_block('X9.42 DH PRIVATE KEY')}\n".encode(),
+        "text/plain",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", sorted(RELAY_CASES_key_formats_redaction))
+async def test_relay_masks_the_new_forms_under_redaction(
+    monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    route, raw, content_type = RELAY_CASES_key_formats_redaction[case]
+    result = await _relay_private_key_block_redaction(
+        monkeypatch, route, raw, content_type, redact=True
+    )
+    assert _SENTINEL not in json.dumps(result), result
+    body = result["body"]
+    if isinstance(body, str):
+        assert body == f"{_CERT}\n{_MASK}\n"
+    else:
+        assert body == {"data": [{"name": "k", "key_lines": [_MASK] * 4, "id": "c1"}]}
+
+
+@pytest.mark.parametrize("case", sorted(RELAY_CASES_key_formats_redaction))
+async def test_relay_body_is_byte_identical_without_redaction_key_formats_redaction(
+    monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    route, raw, content_type = RELAY_CASES_key_formats_redaction[case]
+    result = await _relay_private_key_block_redaction(
+        monkeypatch, route, raw, content_type, redact=False
+    )
+    expected = json.loads(raw) if "json" in content_type else raw.decode()
+    assert (
+        hashlib.sha256(_rendered(result["body"])).hexdigest()
+        == hashlib.sha256(_rendered(expected)).hexdigest()
+    )
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_registered_tool_masks_a_split_key_and_new_forms(
+    monkeypatch: pytest.MonkeyPatch, enabled: bool
+) -> None:
+    monkeypatch.setattr(server, "_require", lambda: (MagicMock(), MagicMock()))
+    payload = {"data": [{"name": "Corp", "lines": _PEM_LINES, "ppk": _ppk(), "ca": _CERT}]}
+    baseline = json.dumps(payload, sort_keys=True)
+    monkeypatch.setattr(
+        server.network_services_proxy,
+        "get_wlan_config",
+        AsyncMock(return_value=json.loads(baseline)),
+    )
+    monkeypatch.setattr(server, "_settings", Settings(redact_secrets=enabled))
+    tool = await server.mcp.get_tool("get_wlan_config")
+    result = await tool.run({"host": "h", "site": "s", "wlan_id": "w"})
+    rendered = json.dumps(result.structured_content, sort_keys=True)
+    if enabled:
+        assert _SENTINEL not in rendered + "".join(getattr(b, "text", "") for b in result.content)
+        assert result.structured_content == {
+            "data": [{"name": "Corp", "lines": [_MASK] * 4, "ppk": _MASK, "ca": _CERT}]
+        }
+    else:
+        assert (
+            hashlib.sha256(rendered.encode()).hexdigest()
+            == hashlib.sha256(baseline.encode()).hexdigest()
+        )
+
+
+# ---- Folded from tests/test_r073_openvpn_binary_redaction.py: Under UNIFI_REDACT_SECRETS no
+#   OpenVPN client configuration leaves the server, in any
+# encoding; with the opt-in off the body is passed through unchanged.
+#
+# The client's success-path masking decided "JSON or text" with ``httpx.Response.json``,
+# which parses raw bytes and so auto-detects UTF-16 and UTF-32. A non-UTF-8 configuration
+# that happened to parse as JSON (an object with an unlisted key, or an array) was masked
+# only at its listed keys, and get_openvpn_client_config then returned it as bodyBase64 (or
+# as replacement-decoded text). On a whole-body credential route a body that is not UTF-8
+# text is now masked whole, and the tool never base64-encodes a body under the opt-in.
+_KEY = "SYNTHETICKEYSENTINEL"
+_TLS = "SYNTHETICTLSAUTHSENTINEL"
+_CONFIG = (
+    "# café profile\nclient\ndev tun\nremote vpn.example.com 1194\n"
+    f"<key>\n-----BEGIN PRIVATE KEY-----\n{_KEY}\n-----END PRIVATE KEY-----\n</key>\n"
+    f"<tls-auth>\n{_TLS}\n</tls-auth>\n"
+)
+
+#: Non-UTF-8 encodings of one configuration that carries a key block.
+BODIES = {
+    "latin1-text": _CONFIG.encode("latin-1"),
+    "utf16-text": _CONFIG.encode("utf-16"),
+    "utf16-json-string": json.dumps(_CONFIG).encode("utf-16"),
+    "utf16-json-object": json.dumps({"ovpn": _CONFIG}).encode("utf-16"),
+    "utf16-json-array": json.dumps([_CONFIG]).encode("utf-16"),
+    "utf16le-json-object": json.dumps({"ovpn": _CONFIG}).encode("utf-16-le"),
+    "utf32-json-object": json.dumps({"ovpn": _CONFIG}).encode("utf-32"),
+}
+CONTENT_TYPES = [
+    "application/octet-stream",
+    "application/x-openvpn-profile",
+    "text/plain",
+    "application/json",
+    None,
+    "application/octet-stream; charset=utf-16",
+]
+_CONFIG_PATH = f"{V2}/vpn/openvpn/{SERVER}/configuration"
+
+
+def _carries_secret(rendered: bytes) -> bool:
+    """True when the sentinel survives in any plausible decoding of ``rendered``."""
+    texts = [rendered.decode(codec, "ignore") for codec in ("utf-8", "utf-16", "utf-32")]
+    texts += [text.replace("\x00", "") for text in texts]
+    return any(_KEY in text or _TLS in text for text in texts)
+
+
+def _leaks(result: Any) -> bool:
+    """True when the sentinel survives in ``result``, its NUL escapes dropped or base64-decoded."""
+    if _carries_secret(json.dumps(result).replace("\\u0000", "").encode("utf-8")):
+        return True
+    if isinstance(result, dict) and isinstance(result.get("bodyBase64"), str):
+        return _carries_secret(base64.b64decode(result["bodyBase64"]))
+    return False
+
+
+def _upstream(body: bytes, content_type: str | None, seen: list[str]) -> httpx.MockTransport:
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        if request.url.path == NETWORKCONF:
+            listed = {"_id": SERVER, "purpose": "remote-user-vpn", "vpn_type": "openvpn-server"}
+            return httpx.Response(200, json={"meta": {"rc": "ok"}, "data": [listed]})
+        assert request.url.path == _CONFIG_PATH
+        headers = {"content-type": content_type} if content_type else {}
+        return httpx.Response(200, content=body, headers=headers)
+
+    return httpx.MockTransport(handle)
+
+
+async def _tool_result(
+    monkeypatch: pytest.MonkeyPatch, body: bytes, content_type: str | None, *, redact: bool
+) -> Any:
+    seen: list[str] = []
+    client = UniFiClient(Settings(api_key="k" * 24, redact_secrets=redact))
+    http = httpx.AsyncClient(
+        base_url=client._settings.api_base_url, transport=_upstream(body, content_type, seen)
+    )
+
+    async def get_client(_key: Any) -> httpx.AsyncClient:
+        return http
+
+    monkeypatch.setattr(client, "_get_client", get_client)
+    try:
+        return await vd.get_openvpn_client_config(client, Registry(), HOST, SITE, SERVER)
+    finally:
+        await http.aclose()
+        assert seen.count(_CONFIG_PATH) == 1
+
+
+@pytest.mark.parametrize("content_type", CONTENT_TYPES)
+@pytest.mark.parametrize("encoding", sorted(BODIES))
+async def test_non_utf8_openvpn_config_is_masked_whole_under_redaction(
+    monkeypatch: pytest.MonkeyPatch, encoding: str, content_type: str | None
+) -> None:
+    result = await _tool_result(monkeypatch, BODIES[encoding], content_type, redact=True)
+    assert not _leaks(result), result
+    assert result == REDACTION_MASK
+
+
+@pytest.mark.parametrize("content_type", CONTENT_TYPES)
+@pytest.mark.parametrize("encoding", sorted(BODIES))
+async def test_non_utf8_openvpn_config_passes_through_unchanged_without_redaction(
+    monkeypatch: pytest.MonkeyPatch, encoding: str, content_type: str | None
+) -> None:
+    body = BODIES[encoding]
+    result = await _tool_result(monkeypatch, body, content_type, redact=False)
+    if isinstance(result, dict) and "bodyBase64" in result:
+        assert base64.b64decode(result["bodyBase64"]) == body
+        assert result["sizeBytes"] == len(body)
+        assert result["contentType"] == content_type
+    else:
+        headers = {"content-type": content_type} if content_type else {}
+        assert result == decode_body(httpx.Response(200, content=body, headers=headers))
+
+
+async def test_utf8_json_openvpn_config_keeps_field_masking(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A UTF-8 JSON body is still masked at its listed keys, not replaced whole."""
+    body = json.dumps({"configuration": _CONFIG, "name": "office"}).encode("utf-8")
+    result = await _tool_result(monkeypatch, body, "application/json", redact=True)
+    assert result == {"configuration": REDACTION_MASK, "name": "office"}
+
+
+async def test_relay_get_of_the_openvpn_route_is_masked_whole_under_redaction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """fabric_connector_get on the same route shares the client's masking."""
+    from unifi_fabric.families.connector.connector import connector_get
+
+    body = BODIES["utf16-json-object"]
+    for redact in (True, False):
+        seen: list[str] = []
+        client = UniFiClient(Settings(api_key="k" * 24, redact_secrets=redact))
+        http = httpx.AsyncClient(
+            base_url=client._settings.api_base_url,
+            transport=_upstream(body, "application/octet-stream", seen),
+        )
+
+        async def get_client(_key: Any, http: httpx.AsyncClient = http) -> httpx.AsyncClient:
+            return http
+
+        monkeypatch.setattr(client, "_get_client", get_client)
+        result = await connector_get(
+            client,
+            Registry(),
+            HOST,
+            f"network/v2/api/site/{{site}}/vpn/openvpn/{SERVER}/configuration",
+            site=SITE,
+        )
+        await http.aclose()
+        if redact:
+            assert not _leaks(result), result
+        else:
+            assert base64.b64decode(result["bodyBase64"]) == body
+
+
+# --------------------------------------------------------------------------- same class
+# Other binary downloads whose whole body carries credentials: a device support archive
+# (get_support_file download=true) and a controller backup fetched through the relay.
+
+_ARCHIVE = b"\x1f\x8b\x08\x00" + b"\x00\xff" + _CONFIG.encode("latin-1") + b"\x00\x00"
+_MAC = "aa:bb:cc:dd:ee:ff"
+
+
+def _binary_upstream(path: str, seen: list[str]) -> httpx.MockTransport:
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        assert request.url.path == path
+        return httpx.Response(200, content=_ARCHIVE, headers={"content-type": "application/gzip"})
+
+    return httpx.MockTransport(handle)
+
+
+@pytest.mark.parametrize("redact", [True, False])
+async def test_support_file_download_is_masked_only_under_redaction(
+    monkeypatch: pytest.MonkeyPatch, redact: bool
+) -> None:
+    from unifi_fabric.families.network import network_controller_admin as admin
+
+    async def no_device_check(*_args: Any) -> None:
+        return None
+
+    monkeypatch.setattr(admin, "_device_mac", no_device_check)
+    seen: list[str] = []
+    path = f"{V2}/support/{_MAC}/download"
+    client = UniFiClient(Settings(api_key="k" * 24, redact_secrets=redact))
+    http = httpx.AsyncClient(
+        base_url=client._settings.api_base_url, transport=_binary_upstream(path, seen)
+    )
+
+    async def get_client(_key: Any) -> httpx.AsyncClient:
+        return http
+
+    monkeypatch.setattr(client, "_get_client", get_client)
+    result = await admin.get_support_file(client, Registry(), HOST, SITE, _MAC, download=True)
+    await http.aclose()
+    assert seen == [path]
+    raw = base64.b64decode(result["content_base64"])
+    if redact:
+        assert not _carries_secret(raw) and raw == REDACTION_MASK.encode()
+    else:
+        assert raw == _ARCHIVE and result["sizeBytes"] == len(_ARCHIVE)
+
+
+@pytest.mark.parametrize("redact", [True, False])
+async def test_relay_controller_backup_download_is_masked_only_under_redaction(
+    monkeypatch: pytest.MonkeyPatch, redact: bool
+) -> None:
+    from unifi_fabric.families.connector.connector import connector_get
+
+    seen: list[str] = []
+    path = "/v1/connector/consoles/host-1/proxy/network/dl/backup/9.0.0.unf"
+    client = UniFiClient(Settings(api_key="k" * 24, redact_secrets=redact))
+    http = httpx.AsyncClient(
+        base_url=client._settings.api_base_url, transport=_binary_upstream(path, seen)
+    )
+
+    async def get_client(_key: Any) -> httpx.AsyncClient:
+        return http
+
+    monkeypatch.setattr(client, "_get_client", get_client)
+    result = await connector_get(client, Registry(), HOST, "network/dl/backup/9.0.0.unf")
+    await http.aclose()
+    assert seen == [path]
+    if redact:
+        assert not _leaks(result), result
+    else:
+        assert base64.b64decode(result["bodyBase64"]) == _ARCHIVE
+
+
+# --------------------------------------------------------------------------- error envelope
+# A whole-body credential route answering HTTP 200 with a Network v2 error envelope in a
+# non-UTF-8 charset: the body is masked whole under the opt-in, so the outcome must be
+# classified from the response as received, before the mask (v0.7.3 x-core #2).
+
+_ENVELOPE = {"error": {"code": "not_ready", "message": "The requested operation is unavailable"}}
+_ENVELOPE_CHARSETS = ["utf-8", "utf-16", "utf-16-le", "utf-32"]
+
+
+def _envelope_upstream(path: str, charset: str, seen: list[str]) -> httpx.MockTransport:
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        assert request.url.path == path
+        return httpx.Response(
+            200,
+            content=json.dumps(_ENVELOPE).encode(charset),
+            headers={"content-type": f"application/json; charset={charset}"},
+        )
+
+    return httpx.MockTransport(handle)
+
+
+def _client_on(
+    monkeypatch: pytest.MonkeyPatch, transport: httpx.MockTransport, redact: bool
+) -> tuple[UniFiClient, httpx.AsyncClient]:
+    client = UniFiClient(Settings(api_key="k" * 24, redact_secrets=redact))
+    http = httpx.AsyncClient(base_url=client._settings.api_base_url, transport=transport)
+
+    async def get_client(_key: Any) -> httpx.AsyncClient:
+        return http
+
+    monkeypatch.setattr(client, "_get_client", get_client)
+    return client, http
+
+
+@pytest.mark.parametrize("charset", _ENVELOPE_CHARSETS)
+@pytest.mark.parametrize("redact", [True, False])
+@pytest.mark.parametrize(
+    "path",
+    [
+        f"/v1/connector/consoles/host-1/proxy/network/v2/api/site/default/support/{_MAC}/download",
+        _CONFIG_PATH,
+    ],
+)
+async def test_whole_body_route_error_envelope_raises_in_any_charset(
+    monkeypatch: pytest.MonkeyPatch, path: str, redact: bool, charset: str
+) -> None:
+    seen: list[str] = []
+    client, http = _client_on(monkeypatch, _envelope_upstream(path, charset, seen), redact)
+    try:
+        with pytest.raises(UpstreamErrorBodyError) as exc:
+            await client.request("GET", path)
+        # The failure keeps its diagnostics (the envelope is not the credential).
+        assert "HTTP 200 with an error object (code not_ready" in str(exc.value)
+        assert "The requested operation is unavailable" in str(exc.value)
+        # A raw reply (the relay) keeps the classification beside its (masked) body.
+        resp = await client.request("GET", path, raise_on_error=False)
+        outcome, reason = resp.extensions[UPSTREAM_ERROR_EXTENSION]
+        assert outcome == "upstream_error_body" and "not_ready" in reason
+        if redact and charset != "utf-8":
+            assert decode_body(resp) == REDACTION_MASK
+    finally:
+        await http.aclose()
+    assert len(seen) == 2
+
+
+@pytest.mark.parametrize("charset", _ENVELOPE_CHARSETS)
+@pytest.mark.parametrize("redact", [True, False])
+async def test_support_file_download_error_envelope_is_a_failure_under_redaction(
+    monkeypatch: pytest.MonkeyPatch, redact: bool, charset: str
+) -> None:
+    from unifi_fabric.families.network import network_controller_admin as admin
+
+    async def no_device_check(*_args: Any) -> None:
+        return None
+
+    monkeypatch.setattr(admin, "_device_mac", no_device_check)
+    seen: list[str] = []
+    path = f"{V2}/support/{_MAC}/download"
+    client, http = _client_on(monkeypatch, _envelope_upstream(path, charset, seen), redact)
+    try:
+        with pytest.raises(UpstreamErrorBodyError, match="not_ready"):
+            await admin.get_support_file(client, Registry(), HOST, SITE, _MAC, download=True)
+    finally:
+        await http.aclose()
+    assert seen == [path]
+
+
+@pytest.mark.parametrize("charset", _ENVELOPE_CHARSETS)
+@pytest.mark.parametrize("redact", [True, False])
+async def test_relay_support_file_error_envelope_keeps_its_marker_under_redaction(
+    monkeypatch: pytest.MonkeyPatch, redact: bool, charset: str
+) -> None:
+    from unifi_fabric.families.connector.connector import UPSTREAM_ERROR_KEY, connector_get
+
+    seen: list[str] = []
+    relay = f"network/v2/api/site/default/support/{_MAC}/download"
+    path = f"/v1/connector/consoles/host-1/proxy/{relay}"
+    client, http = _client_on(monkeypatch, _envelope_upstream(path, charset, seen), redact)
+    try:
+        result = await connector_get(client, Registry(), HOST, relay)
+    finally:
+        await http.aclose()
+    assert seen == [path]
+    assert result["status"] == 200
+    assert "not_ready" in result[UPSTREAM_ERROR_KEY], result
+    if redact and charset != "utf-8":
+        assert result["body"] == REDACTION_MASK, result

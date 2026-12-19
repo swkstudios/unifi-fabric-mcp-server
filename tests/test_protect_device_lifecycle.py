@@ -44,7 +44,7 @@ LOCK = "000000000000000000fa0701"
 AIPORT = "000000000000000000fa0801"
 EVENT = "000000000000000000fa0901"
 MAC = "00:00:5e:00:53:01"
-LIST_ROUTES = ("/locks", "/keyrings")
+LIST_ROUTES = ("/locks", "/keyrings", "/ai-policies", "/aiports")
 T0 = 1_760_000_000
 
 READ_TOOLS = {
@@ -53,8 +53,11 @@ READ_TOOLS = {
     "list_door_locks",
     "get_protect_bootstrap",
     "list_protect_keyrings",
+    "list_protect_ai_policies",
+    "list_ai_ports",
 }
 WRITE_TOOLS = {
+    "update_protect_ai_policy",
     "readopt_protect_device",
     "upgrade_protect_device_firmware",
     "locate_protect_device",
@@ -296,6 +299,24 @@ CALLS: dict[str, tuple[Any, tuple[Any, ...], dict[str, Any], str, str, Any, dict
         {},
         "GET",
         f"{PRIV}/keyrings",
+        None,
+        {},
+    ),
+    "list_protect_ai_policies": (
+        pdl.list_protect_ai_policies,
+        (),
+        {},
+        "GET",
+        f"{PRIV}/ai-policies",
+        None,
+        {},
+    ),
+    "list_ai_ports": (
+        pdl.list_ai_ports,
+        (),
+        {},
+        "GET",
+        f"{PRIV}/aiports",
         None,
         {},
     ),
@@ -685,6 +706,14 @@ def _write_calls() -> list[tuple[str, Any, tuple[Any, ...], dict[str, Any]]]:
     calls = [(n, *CALLS[n][:3]) for n in ACTIONS]
     calls.append(
         (
+            "update_protect_ai_policy",
+            pdl.update_protect_ai_policy,
+            ("policy-1", {"name": "n"}),
+            {},
+        )
+    )
+    calls.append(
+        (
             "update_protect_device_settings",
             pdl.update_protect_device_settings,
             ("camera", {"name": "n"}, CAM),
@@ -709,7 +738,12 @@ WRITE_IDS = [c[0] for c in WRITE_CALLS]
 @pytest.mark.parametrize("name,fn,args,kwargs", WRITE_CALLS, ids=WRITE_IDS)
 async def test_dry_run_previews_every_write_and_sends_none(name, fn, args, kwargs, monkeypatch):
     monkeypatch.setenv("UNIFI_WRITE_POLICY", "dry-run")
-    up = Upstream({("GET", f"{PRIV}/bootstrap"): {"nvr": {"name": "old"}}})
+    up = Upstream(
+        {
+            ("GET", f"{PRIV}/bootstrap"): {"nvr": {"name": "old"}},
+            ("GET", f"{PRIV}/ai-policies"): [{"id": "policy-1"}],
+        }
+    )
     result = await run(up, fn, *args, **kwargs)
     assert up.writes() == [], name
     assert result["status"] == "dry_run", result
@@ -919,8 +953,10 @@ async def test_multikey_requests_ride_the_owning_key(multikey_client, multikey_r
 
     async def capture(path, *a, key=None, **kw):
         seen.append(key.label if key else None)
-        if path.endswith(("/locks", "/keyrings")):
+        if path.endswith(("/locks", "/keyrings", "/aiports")):
             return []
+        if path.endswith("/ai-policies"):
+            return [{"id": "policy-1"}]
         return {}
 
     for method in ("get", "post", "patch"):
@@ -979,10 +1015,10 @@ def _registered() -> dict[str, Any]:
     return {t.name: t for t in tools}
 
 
-def test_register_adds_exactly_the_twenty_tools():
+def test_register_adds_exactly_its_tools():
     tools = _registered()
     assert set(tools) == READ_TOOLS | WRITE_TOOLS
-    assert len(tools) == 20
+    assert len(tools) == 23
     assert "unadopt_protect_device" not in tools
 
 
@@ -1135,3 +1171,105 @@ async def test_device_read_failure_has_context_and_preserves_upstream(function, 
     assert "complete upstream failure" in str(caught.value)
     assert hint in str(caught.value)
     assert caught.value.status == status
+
+
+# ------------------------------------------------------- AI policies and AI Ports list
+
+POLICY = "policy-1"
+POLICIES = f"{PRIV}/ai-policies"
+
+
+def _policy_upstream(*, apply: bool = True) -> Upstream:
+    record = {"id": POLICY, "name": "old", "statistics": {"runs": 1}}
+
+    def listing(req: httpx.Request) -> Any:
+        record["statistics"]["runs"] += 1
+        return [dict(record)]
+
+    def patch(req: httpx.Request) -> Any:
+        if apply:
+            record.update(json.loads(req.content))
+        return {"saved": True}
+
+    return Upstream({("GET", POLICIES): listing, ("PATCH", f"{POLICIES}/{POLICY}"): patch})
+
+
+@pytest.mark.parametrize(
+    "fn,route", [(pdl.list_protect_ai_policies, "ai-policies"), (pdl.list_ai_ports, "aiports")]
+)
+@pytest.mark.parametrize("records", [[], [{"id": "a", "futureField": [None]}]])
+async def test_ai_lists_wrap_the_bare_array(fn, route, records):
+    up = Upstream({("GET", f"{PRIV}/{route}"): records})
+    assert await run(up, fn) == {"result": records, "_count": len(records)}
+    assert len(up.seen) == 1
+
+
+@pytest.mark.parametrize("fn", [pdl.list_protect_ai_policies, pdl.list_ai_ports])
+async def test_ai_lists_ride_the_owning_key(fn):
+    up = Upstream()
+    key = APIKeyConfig(key="test-key", label="beta")
+    reg = registry(key)
+    await fn(client(up), reg, HOST)
+    reg.resolve_host_id.assert_awaited_once_with(HOST, key=key)
+
+
+async def test_ai_policy_update_sends_only_the_given_fields_and_verifies():
+    up = _policy_upstream()
+    result = await run(up, pdl.update_protect_ai_policy, POLICY, {"name": "new"})
+    [write] = up.writes()
+    assert body_of(write) == {"name": "new"}
+    assert result["status"] == "updated"
+    assert result["verified"] is True
+    assert result["response"] == {"saved": True}
+
+
+async def test_ai_policy_update_noop_sends_no_write():
+    up = _policy_upstream()
+    result = await run(up, pdl.update_protect_ai_policy, POLICY, {"name": "old"})
+    assert result["status"] == "noop"
+    assert up.writes() == []
+
+
+async def test_ai_policy_update_reports_a_discarded_write():
+    up = _policy_upstream(apply=False)
+    result = await run(up, pdl.update_protect_ai_policy, POLICY, {"name": "new"})
+    assert result["verified"] is False
+
+
+async def test_ai_policy_update_reports_a_failed_read_after():
+    up = _policy_upstream()
+    listing = up.routes[("GET", POLICIES)]
+    up.routes[("GET", POLICIES)] = lambda req: (
+        httpx.Response(403, json={"error": "denied"}) if up.writes() else listing(req)
+    )
+    result = await run(up, pdl.update_protect_ai_policy, POLICY, {"name": "new"})
+    assert result["verified"] is None
+    assert result["readAfterError"]
+
+
+async def test_ai_policy_update_dry_run_sends_nothing(monkeypatch):
+    monkeypatch.setenv("UNIFI_WRITE_POLICY", "dry-run")
+    up = _policy_upstream()
+    result = await run(up, pdl.update_protect_ai_policy, POLICY, {"name": "new"})
+    assert result["status"] == "dry_run"
+    assert result["response"]["preview"]["body"] == {"name": "new"}
+    assert up.writes() == []
+
+
+async def test_ai_policy_update_unknown_id_is_refused_before_patch():
+    up = _policy_upstream()
+    with pytest.raises(ValueError, match="Unknown Protect AI policy .*valid choices"):
+        await run(up, pdl.update_protect_ai_policy, "nope", {"name": "new"})
+    assert up.writes() == []
+
+
+@pytest.mark.parametrize(
+    "env,value",
+    [("UNIFI_WRITE_POLICY", "deny"), ("UNIFI_WRITE_EXCEPTIONS", "family:protect=deny")],
+)
+async def test_ai_policy_update_optouts_send_nothing(monkeypatch, env, value):
+    monkeypatch.setenv(env, value)
+    up = _policy_upstream()
+    with pytest.raises(Exception, match=env):
+        await run(up, pdl.update_protect_ai_policy, POLICY, {"name": "new"})
+    assert up.seen == []

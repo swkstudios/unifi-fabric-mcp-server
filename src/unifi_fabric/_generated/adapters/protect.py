@@ -132,9 +132,11 @@ __all__ = [
     "hide_face_detection_enhanced_image",
     "import_protect_backup",
     "import_unifi_video_cameras",
+    "list_ai_ports",
     "list_alarm_hubs",
     "list_arm_profiles",
     "list_bridges",
+    "list_camera_detection_zones",
     "list_cameras",
     "list_chimes",
     "list_door_lock_unlock_events",
@@ -144,6 +146,7 @@ __all__ = [
     "list_lights",
     "list_link_stations",
     "list_liveviews",
+    "list_protect_ai_policies",
     "list_protect_automations",
     "list_protect_backups",
     "list_protect_case_assets",
@@ -178,6 +181,7 @@ __all__ = [
     "reformat_edge_storage",
     "relay_activate_output",
     "remove_protect_case_asset",
+    "rename_camera_detection_zone",
     "report_ai_false_positive",
     "reset_camera_image_settings",
     "reset_protect_automations",
@@ -227,6 +231,7 @@ __all__ = [
     "update_link_station",
     "update_liveview",
     "update_nvr",
+    "update_protect_ai_policy",
     "update_protect_automation",
     "update_protect_case",
     "update_protect_case_asset",
@@ -1304,6 +1309,15 @@ async def import_unifi_video_cameras(
     return await registered_wrapper("import_unifi_video_cameras")(**validated_arguments)
 
 
+async def list_ai_ports(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``list_ai_ports``."""
+    return await registered_wrapper("list_ai_ports")(**validated_arguments)
+
+
 async def list_alarm_hubs(
     request_context: RequestContext,
     validated_arguments: Mapping[str, Any],
@@ -1329,6 +1343,15 @@ async def list_bridges(
 ) -> Any:
     """Adapter of ``list_bridges``."""
     return await registered_wrapper("list_bridges")(**validated_arguments)
+
+
+async def list_camera_detection_zones(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``list_camera_detection_zones``."""
+    return await registered_wrapper("list_camera_detection_zones")(**validated_arguments)
 
 
 async def list_cameras(
@@ -1410,6 +1433,15 @@ async def list_liveviews(
 ) -> Any:
     """Adapter of ``list_liveviews``."""
     return await registered_wrapper("list_liveviews")(**validated_arguments)
+
+
+async def list_protect_ai_policies(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``list_protect_ai_policies``."""
+    return await registered_wrapper("list_protect_ai_policies")(**validated_arguments)
 
 
 async def list_protect_automations(
@@ -1716,6 +1748,15 @@ async def remove_protect_case_asset(
 ) -> Any:
     """Adapter of ``remove_protect_case_asset``."""
     return await registered_wrapper("remove_protect_case_asset")(**validated_arguments)
+
+
+async def rename_camera_detection_zone(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``rename_camera_detection_zone``."""
+    return await registered_wrapper("rename_camera_detection_zone")(**validated_arguments)
 
 
 async def report_ai_false_positive(
@@ -2157,6 +2198,15 @@ async def update_nvr(
 ) -> Any:
     """Adapter of ``update_nvr``."""
     return await registered_wrapper("update_nvr")(**validated_arguments)
+
+
+async def update_protect_ai_policy(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``update_protect_ai_policy``."""
+    return await registered_wrapper("update_protect_ai_policy")(**validated_arguments)
 
 
 async def update_protect_automation(

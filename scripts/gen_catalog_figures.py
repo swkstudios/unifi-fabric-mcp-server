@@ -55,6 +55,7 @@ Usage:
 ``python3 scripts/regen_docs.py`` runs this generator together with the other documentation
 generators.
 """
+# ruff: noqa: E501 - CATALOG_TEMPLATE reproduces the published CATALOG.md lines verbatim.
 
 from __future__ import annotations
 
@@ -76,6 +77,43 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+GENERATED_OUTPUTS: tuple[str, ...] = ("docs/CATALOG.md", "docs/site-stats.json")
+#: docs/CATALOG.md is rendered from its own previous text. It is untracked, so a fresh checkout
+#: starts from this copy; every figure and table in it is rewritten from the registry.
+CATALOG_TEMPLATE = (
+    "# Catalog measurements\n"
+    "\n"
+    "## Family sizes\n"
+    "\n"
+    "**Catalog size.** With every family registered, full mode advertises 833 tools and its\n"
+    "`tools/list` response is roughly 1504 KB of JSON; default discovery mode advertises five meta-tools. In full mode every tool carries its full description\n"
+    "and parameter docs; the 42 pinned-spec request bodies add their top-level fields and a\n"
+    "compact outline of the nested ones (71,833 bytes of compact JSON in all). A client that loads\n"
+    "the whole catalog into a model's context pays that cost on every session. Trimming to the families you use shrinks it\n"
+    "proportionally. The measurements below use the UTF-8 JSON-RPC response to `tools/list` (1 KB = 1000 bytes):\n"
+    "\n"
+    "| `UNIFI_FAMILY_ALLOW` | Tools | `tools/list` size |\n"
+    "|---|---|---|\n"
+    "| unset (all families) | 833 | ~1504 KB |\n"
+    "| `network,firewall,site_manager` | 418 | ~741 KB |\n"
+    "| `protect` | 239 | ~417 KB |\n"
+    "| `network,firewall` | 398 | ~697 KB |\n"
+    "| `site_manager,statistics` | 40 | ~84 KB |\n"
+    "\n"
+    "## Mode sizes\n"
+    "\n"
+    "**Measured catalog sizes.** UTF-8 bytes of the compact `tools/list` result object\n"
+    '(`{"tools":[...]}`, `ensure_ascii=False`, comma/colon separators), with all families\n'
+    "enabled at the same head. Every catalog size and tool-count figure in the [README](../README.md) and CHANGELOG is written by\n"
+    "`scripts/gen_catalog_figures.py`; the `docs` CI job runs it with `--check`, and\n"
+    "`tests/test_readme_catalog_size.py` re-measures both mode rows independently. Search and describe\n"
+    "responses are loaded on demand; domain results are never truncated to meet a size target. CI measures search as Recall@5 over a committed query set covering every tool and family (`tests/test_discovery_accuracy.py`); the baseline is a floor.\n"
+    "\n"
+    "| `UNIFI_TOOL_MODE` | Advertised tools | Domain tools available | `tools/list` bytes | Size (1 KB = 1000 bytes) |\n"
+    "|---|---:|---:|---:|---:|\n"
+    "| `full` | 833 | 833 | 1503646 | ~1504 KB |\n"
+    "| `discovery` (default) | 5 | 833 | 6530 | ~7 KB |\n"
+)
 # Installation examples track the published release until the next release ships.
 README = ROOT / "README.md"
 CHANGELOG = ROOT / "CHANGELOG.md"
@@ -1614,6 +1652,11 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--check", action="store_true", help="fail when any figure is stale")
+    parser.add_argument(
+        "--standalone",
+        action="store_true",
+        help="build or check only the untracked docs/CATALOG.md and docs/site-stats.json",
+    )
     args = parser.parse_args()
 
     try:
@@ -1626,14 +1669,17 @@ def main() -> int:
         f"modes {json.dumps(fig.modes)}; shapes {fig.shaped} shaped, {fig.free} free, "
         f"{fig.shape_bytes:,} bytes"
     )
-    stale = [path for path, new in outputs.items() if path.read_text() != new]
+    if args.standalone:
+        outputs = {path: text for path, text in outputs.items() if path in (CATALOG, SITE_STATS)}
+    stale = [path for path, new in outputs.items() if not path.is_file() or path.read_text() != new]
     if args.check:
         if stale:
             for path in stale:
-                for finding in pin_findings(
-                    path.read_text(), _published_version(), path.relative_to(ROOT).as_posix()
-                ):
-                    print(f"stale pin: {finding}", file=sys.stderr)
+                if path.is_file():
+                    for finding in pin_findings(
+                        path.read_text(), _published_version(), path.relative_to(ROOT).as_posix()
+                    ):
+                        print(f"stale pin: {finding}", file=sys.stderr)
                 print_diff(path, outputs[path])
             names = ", ".join(p.relative_to(ROOT).as_posix() for p in stale)
             print(
@@ -1645,6 +1691,7 @@ def main() -> int:
         print(f"Catalog figures are current: {summary}", file=sys.stderr)
         return 0
     for path in stale:
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(outputs[path])
     print(f"Wrote catalog figures ({summary}) to {len(stale)} file(s)", file=sys.stderr)
     return 0
@@ -1675,11 +1722,12 @@ def _release():
 def render_outputs() -> tuple[dict[Path, str], Figures]:
     """Every output file rendered in memory; nothing is written until all of them succeed."""
     readme, changelog = mark_install_pin_regions(README.read_text()), CHANGELOG.read_text()
-    fig = measure(CATALOG.read_text())
+    catalog_source = CATALOG.read_text() if CATALOG.is_file() else CATALOG_TEMPLATE
+    fig = measure(catalog_source)
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     outputs = {
         README: render_readme(readme, fig),
-        CATALOG: render_catalog(CATALOG.read_text(), fig),
+        CATALOG: render_catalog(catalog_source, fig),
         # Pending fragments belong to the next fold; keep the folded release unchanged.
         CHANGELOG: changelog
         if any(

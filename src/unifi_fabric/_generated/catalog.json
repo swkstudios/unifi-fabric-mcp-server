@@ -1690,6 +1690,67 @@
    "handler": "unifi_fabric._generated.adapters.clients:remove_client_fixed_ip"
   },
   {
+   "id": "clients.set_client_fixed_ap",
+   "family": "clients",
+   "family_id": "clients",
+   "name": "set_client_fixed_ap",
+   "api_source_id": "network/private.classic",
+   "api_status": "unofficial",
+   "read_only": false,
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "Lock a known client to one access point, or release that lock. A locked client cannot roam: it loses Wi-Fi while out of that AP's range or while the AP is down.\n\nThe client's known-client record (list_users) is resolved by MAC or _id first; a MAC\nwith no record fails pointing at create_client_reservation and nothing is sent. Then\nClassic REST PUT network/api/s/{site}/rest/user/{_id} with\n{\"fixed_ap_enabled\": true, \"fixed_ap_mac\": MAC}, or {\"fixed_ap_enabled\": false}\n(the stored fixed_ap_mac is not cleared by this request).\n\nReturns the upstream Classic body verbatim: {meta: {rc}, data: [the updated record]}\n(under dry-run policy, the dry-run preview {status: \"dry_run\", dryRun: true, sent: false,\nmessage, preview: {method, path, params (query parameters), body}} instead).\n\nExample call (set_client_fixed_ap):\n    {\n      \"host\": \"my-console\",\n      \"site\": \"Default\",\n      \"client\": \"aa:bb:cc:dd:ee:ff\",\n      \"enabled\": true,\n      \"ap_mac\": \"02:00:5e:00:00:a1\"\n    }\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect."
+     },
+     "site": {
+      "type": "string",
+      "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work."
+     },
+     "client": {
+      "type": "string",
+      "description": "The client's MAC (any separator style) or its known-client record _id from\nlist_users (_id), e.g. \"aa:bb:cc:dd:ee:ff\". Not the list_clients UUID."
+     },
+     "enabled": {
+      "type": "boolean",
+      "description": "true locks the client to ap_mac; false releases the lock."
+     },
+     "ap_mac": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The access point's MAC (any separator style), e.g. \"02:00:5e:00:00:a1\".\nRequired when enabled is true; omit it when enabled is false."
+     }
+    },
+    "required": [
+     "host",
+     "site",
+     "client",
+     "enabled"
+    ]
+   },
+   "output_schema": null,
+   "version": "1.0.0",
+   "fixtures": [],
+   "handler": "unifi_fabric._generated.adapters.clients:set_client_fixed_ap"
+  },
+  {
    "id": "clients.set_client_fixed_ip",
    "family": "clients",
    "family_id": "clients",
@@ -4178,6 +4239,65 @@
    "handler": "unifi_fabric._generated.adapters.devices:run_speedtest"
   },
   {
+   "id": "devices.set_ap_outdoor_mode",
+   "family": "devices",
+   "family_id": "devices",
+   "name": "set_ap_outdoor_mode",
+   "api_source_id": "network/private.classic",
+   "api_status": "unofficial",
+   "read_only": false,
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "Set an AP's outdoor_mode_override. Read stat/device by MAC, PUT only this field to rest/device, then read back. The AP may reprovision and drop clients, and the allowed channels and power can change. Returns readBefore/readAfter, changed, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the field; readAfterError makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried.\n\nUnder dry-run policy nothing is sent; returns {status: \"dry_run\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\n\nDry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.\n\nRaw read-back is included as _readAfterResponse.\n\nRequired arguments: host, site, device, outdoor_mode_override.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Network site name or UUID from list_local_sites, e.g. \"Default\"."
+     },
+     "device": {
+      "type": "string",
+      "description": "AP MAC, e.g. \"02:00:5e:00:00:a1\", or Classic _id from list_device_stats.\nUnknown or ambiguous devices fail listing choices; Integration ids differ."
+     },
+     "outdoor_mode_override": {
+      "type": "string",
+      "description": "Controller value, sent as given, e.g. \"off\". Read the\ncurrent one with get_device_radios (_device.outdoor_mode_override). No\nclosed list of values is published."
+     },
+     "dry_run": {
+      "default": false,
+      "type": "boolean",
+      "description": "Preview the PUT body and diff without writing, e.g. true."
+     }
+    },
+    "required": [
+     "host",
+     "site",
+     "device",
+     "outdoor_mode_override"
+    ]
+   },
+   "output_schema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "version": "1.0.0",
+   "fixtures": [
+    "tests/fixtures/behavior_baseline/devices.json"
+   ],
+   "handler": "unifi_fabric._generated.adapters.devices:set_ap_outdoor_mode"
+  },
+  {
    "id": "devices.start_rolling_upgrade",
    "family": "devices",
    "family_id": "devices",
@@ -4286,6 +4406,114 @@
    "handler": "unifi_fabric._generated.adapters.devices:unadopt_device"
   },
   {
+   "id": "devices.update_device_ip_settings",
+   "family": "devices",
+   "family_id": "devices",
+   "name": "update_device_ip_settings",
+   "api_source_id": "network/private.classic",
+   "api_status": "unofficial",
+   "read_only": false,
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "Set a device's management IP settings (DHCP or static). WARNING: a wrong static address, mask or gateway can strand the device off the network until it is factory reset; preview with dry_run first. Read stat/device by MAC, merge the given keys into config_network, PUT the whole object to rest/device, then read back. Stored keys you do not give are kept. Returns readBefore/readAfter, changed by field, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the whole object; readAfterError (likely if the address moved) makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried; read back after an unknown timeout.\n\nUnder dry-run policy nothing is sent; returns {status: \"dry_run\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\n\nDry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.\n\nRaw read-back is included as _readAfterResponse.\n\nRequired arguments: host, site, device, config_network.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Network site name or UUID from list_local_sites, e.g. \"Default\"."
+     },
+     "device": {
+      "type": "string",
+      "description": "Device MAC, e.g. \"02:00:5e:00:00:a1\", or Classic _id from\nlist_device_stats. Unknown or ambiguous devices fail listing choices."
+     },
+     "config_network": {
+      "additionalProperties": false,
+      "description": "Settings to apply, e.g. {\"type\": \"static\", \"ip\": \"192.0.2.10\",\n\"netmask\": \"255.255.255.0\", \"gateway\": \"192.0.2.1\", \"dns1\": \"192.0.2.53\"} or\n{\"type\": \"dhcp\"}. static requires ip, netmask and gateway.\nShape: {type:'dhcp'|'static',ip?:string,netmask?:string,gateway?:string,\ndns1?:string,dns2?:string,dnssuffix?:string,bonding_enabled?:boolean}",
+      "properties": {
+       "type": {
+        "description": "Addressing mode, \"dhcp\" or \"static\".",
+        "enum": [
+         "dhcp",
+         "static"
+        ],
+        "type": "string"
+       },
+       "ip": {
+        "default": null,
+        "description": "Static IPv4 address; required with static, e.g. 192.0.2.10.",
+        "type": "string"
+       },
+       "netmask": {
+        "default": null,
+        "description": "IPv4 subnet mask; required with static, e.g. 255.255.255.0.",
+        "type": "string"
+       },
+       "gateway": {
+        "default": null,
+        "description": "IPv4 default gateway; required with static, e.g. 192.0.2.1.",
+        "type": "string"
+       },
+       "dns1": {
+        "default": null,
+        "description": "Primary DNS IPv4 address, or \"\" for none, e.g. 192.0.2.53.",
+        "type": "string"
+       },
+       "dns2": {
+        "default": null,
+        "description": "Secondary DNS IPv4 address, or \"\" for none, e.g. 192.0.2.54.",
+        "type": "string"
+       },
+       "dnssuffix": {
+        "default": null,
+        "description": "DNS search suffix, e.g. \"example.com\".",
+        "type": "string"
+       },
+       "bonding_enabled": {
+        "default": null,
+        "description": "Enable link aggregation on the management uplink.",
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "type": "object"
+     },
+     "dry_run": {
+      "default": false,
+      "type": "boolean",
+      "description": "Preview the merged object, PUT body and diff without writing, e.g. true."
+     }
+    },
+    "required": [
+     "host",
+     "site",
+     "device",
+     "config_network"
+    ]
+   },
+   "output_schema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "version": "1.0.0",
+   "fixtures": [
+    "tests/fixtures/behavior_baseline/devices.json"
+   ],
+   "handler": "unifi_fabric._generated.adapters.devices:update_device_ip_settings"
+  },
+  {
    "id": "devices.update_device_radio",
    "family": "devices",
    "family_id": "devices",
@@ -4366,6 +4594,16 @@
          "default": null,
          "description": "Minimum RSSI threshold in dBm, e.g. -78.",
          "type": "integer"
+        },
+        "antenna_gain": {
+         "default": null,
+         "description": "Antenna gain in dBi as stored in radio_table, e.g. 4.",
+         "type": "integer"
+        },
+        "antenna_id": {
+         "default": null,
+         "description": "Antenna selection as stored in radio_table (see antenna_table), e.g. 4.",
+         "type": "integer"
         }
        },
        "type": "object"
@@ -4378,7 +4616,7 @@
        ]
       },
       "type": "object",
-      "description": "Changes keyed by band ng, na or 6e, e.g. {\"na\": {\"channel\": 44, \"ht\": 40},\n\"ng\": {\"tx_power_mode\": \"medium\"}}. Set only fields to change: channel (auto\nor a primary channel number), ht (MHz, device capabilities), tx_power_mode,\ntx_power (dBm, reported min/max), min_rssi_enabled or min_rssi (dBm).\nShape: {ng?:RADIO,na?:RADIO,'6e'?:RADIO}; RADIO keys the server reads:\n{channel?:integer|'auto',ht?:integer,\ntx_power_mode?:'auto'|'low'|'medium'|'high'|'custom',tx_power?:integer,\nmin_rssi_enabled?:boolean,min_rssi?:integer}"
+      "description": "Changes keyed by band ng, na or 6e, e.g. {\"na\": {\"channel\": 44, \"ht\": 40},\n\"ng\": {\"tx_power_mode\": \"medium\"}}. Set only fields to change: channel (auto\nor a primary channel number), ht (MHz, device capabilities), tx_power_mode,\ntx_power (dBm, reported min/max), min_rssi_enabled, min_rssi (dBm),\nantenna_gain (dBi) or antenna_id.\nShape: {ng?:RADIO,na?:RADIO,'6e'?:RADIO}; RADIO keys the server reads:\n{channel?:integer|'auto',ht?:integer,\ntx_power_mode?:'auto'|'low'|'medium'|'high'|'custom',tx_power?:integer,\nmin_rssi_enabled?:boolean,min_rssi?:integer,antenna_gain?:integer,antenna_id?:integer}"
      },
      "dry_run": {
       "default": false,
@@ -4397,7 +4635,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/devices.json"
    ],
@@ -4540,7 +4778,7 @@
        {
         "items": {
          "additionalProperties": true,
-         "description": "One port's requested override fields; any native port_overrides field is accepted.",
+         "description": "One port's requested override fields; any native port_overrides field is accepted.\n\nThe controller ignores tagged_networkconf_ids on port_overrides; restrict tagged VLANs with\nexcluded_networkconf_ids and tagged_vlan_mgmt \"custom\" instead.",
          "properties": {
           "port_idx": {
            "description": "Switch port number (1-based) whose override to change, e.g. 5.",
@@ -4560,7 +4798,7 @@
        }
       ],
       "default": null,
-      "description": "Ports to change, one entry per port, e.g. [{\"port_idx\": 5,\n\"portconf_id\": \"000000000000000000000001\"}, {\"port_idx\": 1, \"op_mode\": \"aggregate\",\n\"aggregate_num_ports\": 2}]. Each needs port_idx (integer, 1-based) and at\nleast one native port_overrides field to set; null values are refused (omit a\nfield to keep it). native_networkconf_id or voice_networkconf_id \"\" clears that\nnetwork, as the controller stores it. Free-form native fields; no published\nschema."
+      "description": "Ports to change, one entry per port, e.g. [{\"port_idx\": 5,\n\"portconf_id\": \"000000000000000000000001\"}, {\"port_idx\": 1, \"op_mode\": \"aggregate\",\n\"aggregate_num_ports\": 2}]. Each needs port_idx (integer, 1-based) and at\nleast one native port_overrides field to set; null values are refused (omit a\nfield to keep it). native_networkconf_id or voice_networkconf_id \"\" clears that\nnetwork, as the controller stores it. The controller ignores tagged_networkconf_ids on port_overrides; to restrict tagged VLANs on a port, use excluded_networkconf_ids with tagged_vlan_mgmt \"custom\". Free-form native fields; no published\nschema."
      },
      "remove_ports": {
       "anyOf": [
@@ -4665,7 +4903,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.6.0",
+   "version": "1.7.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/devices.json"
    ],
@@ -5092,7 +5330,7 @@
     "openWorldHint": true,
     "api_class": "official"
    },
-   "description": "Create a zone-to-zone firewall policy; Returns the created object verbatim or a dry-run preview. policy requires name, enabled, loggingEnabled, action, source, destination and ipProtocolScope, validated locally. action.type is ALLOW (also needs allowReturnTraffic), BLOCK or REJECT. ipProtocolScope.ipVersion is IPV4, IPV6 or IPV4_AND_IPV6. No index field: reorder with set_firewall_policy_ordering. Get zone UUIDs from list_firewall_zones_proxy data[].id. For destination port-only traffic use trafficFilter type PORT; for address plus port use IP_ADDRESS with portFilter. Source DOMAIN trafficFilter uses domainFilter {type: DOMAINS, domains: [...]}. A source portFilter matches ephemeral source ports. Schemas hold the full trafficFilter variants. Dry-run sends nothing and previews method/path/params/body.\n\nUnder dry-run policy nothing is sent; returns {status: \"dry_run\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\n\nDetails: docs/TOOL-USAGE.md#create_firewall_policy.\n\nRequired arguments: host, site, policy.\n\nSet UNIFI_WRITE_POLICY=dry-run. Filter family: zone-to-zone allow/block rules; not ACL rules, traffic rules or content filters.",
+   "description": "Create a zone-to-zone firewall policy; Returns the created object verbatim or a dry-run preview. policy requires name, enabled, loggingEnabled, action, source, destination and ipProtocolScope, validated locally. action.type is ALLOW (also needs allowReturnTraffic), BLOCK or REJECT. ipProtocolScope.ipVersion is IPV4, IPV6 or IPV4_AND_IPV6. No index field: reorder with set_firewall_policy_ordering. Get zone UUIDs from list_firewall_zones_proxy data[].id. For destination port-only traffic use trafficFilter type PORT; for address plus port use IP_ADDRESS with portFilter. Source DOMAIN trafficFilter uses domainFilter {type: DOMAINS, domains: [...]}. A source portFilter matches ephemeral source ports. Network 11.2 early access adds source trafficFilter TAILSCALE (VPN zone only). Schemas hold the full trafficFilter variants.\n\nUnder dry-run policy nothing is sent; returns {status: \"dry_run\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\n\nDetails: docs/TOOL-USAGE.md#create_firewall_policy.\n\nRequired arguments: host, site, policy.\n\nSet UNIFI_WRITE_POLICY=dry-run. Filter family: zone-to-zone allow/block rules; not ACL rules, traffic rules or content filters.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -6663,7 +6901,7 @@
     "openWorldHint": true,
     "api_class": "official"
    },
-   "description": "Full-replace a firewall policy by ID: get_firewall_policy, edit, send the entire object; omitted optional fields are cleared. Returns the replaced policy object verbatim (under dry-run policy, the dry-run preview).\n\nIn the policy, action.type is ALLOW (requires allowReturnTraffic), BLOCK or REJECT and ipProtocolScope.ipVersion is IPV4, IPV6 or IPV4_AND_IPV6. There is no index field: use set_firewall_policy_ordering. For port-only destination matching: destination.trafficFilter type PORT; address plus port: IP_ADDRESS with portFilter; source DOMAIN trafficFilter uses domainFilter {type: DOMAINS, domains: [...]} and may include portFilter; a source portFilter matches ephemeral source ports. Zone UUIDs come from list_firewall_zones_proxy. Details: docs/TOOL-USAGE.md#update_firewall_policy.\n\nRequired arguments: host, site, policy_id, policy.\n\nDry-run preview: {status: \"dry_run\", dryRun, sent: false, message, preview: {method, path, params, body}}.\n\nSet UNIFI_WRITE_POLICY=dry-run. Filter family: zone-to-zone allow/block rules; not ACL rules, traffic rules or content filters.",
+   "description": "Full-replace a firewall policy by ID: get_firewall_policy, edit, send the entire object; omitted optional fields are cleared. Returns the replaced policy object verbatim (under dry-run policy, the dry-run preview).\n\nIn the policy, action.type is ALLOW (requires allowReturnTraffic), BLOCK or REJECT and ipProtocolScope.ipVersion is IPV4, IPV6 or IPV4_AND_IPV6. There is no index field: use set_firewall_policy_ordering. For port-only destination matching: destination.trafficFilter type PORT; address plus port: IP_ADDRESS with portFilter; source DOMAIN trafficFilter uses domainFilter {type: DOMAINS, domains: [...]} and may include portFilter; a source portFilter matches ephemeral source ports. Network 11.2 early access adds source trafficFilter type TAILSCALE (VPN zone only, optional portFilter). Zone UUIDs come from list_firewall_zones_proxy. Details: docs/TOOL-USAGE.md#update_firewall_policy.\n\nRequired arguments: host, site, policy_id, policy.\n\nDry-run preview: {status: \"dry_run\", dryRun, sent: false, message, preview: {method, path, params, body}}.\n\nSet UNIFI_WRITE_POLICY=dry-run. Filter family: zone-to-zone allow/block rules; not ACL rules, traffic rules or content filters.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -9225,7 +9463,7 @@
     "openWorldHint": false,
     "api_class": "local"
    },
-   "description": "Find enabled tools by intent, ranked over names, descriptions and parameter schemas.\n\nDefault returns ten matches. Choose any positive limit, or null for every\nmatch; no tool or search result is hard-capped. more_available is true when\nthe limit cut the list (total_matched gives the full count): raise the limit\nor refine. Empty query browses tools.\nUse describe_tool for the exact schema, then call_read_tool or call_write_tool.\nEnabled families (tool counts): carrier: 11; clients: 16; connector: 5; devices: 40; firewall: 33; hotspot: 4; innerspace: 32; mobility: 8; network: 358; protect: 233; site_manager: 20; statistics: 19; vpn: 42.",
+   "description": "Find enabled tools by intent, ranked over names, descriptions and parameter schemas.\n\nDefault returns ten matches. Choose any positive limit, or null for every\nmatch; no tool or search result is hard-capped. more_available is true when\nthe limit cut the list (total_matched gives the full count): raise the limit\nor refine. Empty query browses tools.\nUse describe_tool for the exact schema, then call_read_tool or call_write_tool.\nEnabled families (tool counts): carrier: 11; clients: 17; connector: 5; devices: 42; firewall: 33; hotspot: 4; innerspace: 32; mobility: 8; network: 364; protect: 238; site_manager: 21; statistics: 19; vpn: 44.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -11040,7 +11278,7 @@
        }
       ],
       "default": null,
-      "description": "Capture id for stop, from the start result, e.g. \"capture-0001\"."
+      "description": "Capture id for stop: the adopted gateway's MAC address (lowercase,\ncolon-separated), e.g. \"02:00:5e:00:53:01\"."
      },
      "options": {
       "anyOf": [
@@ -11063,7 +11301,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.0.0",
+   "version": "1.1.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:control_packet_capture"
   },
@@ -11873,6 +12111,77 @@
    "version": "1.0.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:create_hotspot_vouchers"
+  },
+  {
+   "id": "network.create_ips_suppression",
+   "family": "network",
+   "family_id": "network",
+   "name": "create_ips_suppression",
+   "api_source_id": "network/private.classic",
+   "api_status": "unofficial",
+   "read_only": false,
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "Suppress one IPS signature, globally or for one IP or CIDR network.\n\nConsequence: the gateway stops raising (and, in IPS mode, blocking on) alerts of that\nsignature, so real traffic matching it is no longer reported. Required arguments: host,\nsite, signature_id. Without ip_or_cidr the suppression is global (type \"all\", replacing any\nscoped entry of the signature); with it, the suppression is scoped to that address or\nnetwork (type \"track\") and is merged into the signature's existing entry. Reads\n/rest/setting/ips, changes only that one entry and PUTs only {suppression}; existing\nalerts, whitelist and other IPS settings are preserved. An already present suppression\nsends nothing and answers with the read body plus _note. Returns the PUT response plus _verified from a read-after (false when the\ncontroller silently dropped the value, with _verificationNote saying why). With dry-run policy, returns the dry-run preview {status: \"dry_run\", dryRun, sent: false,\nmessage, preview: {method, path, params, body}} and sends nothing.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Required Network site name, id or slug from list_local_sites, e.g. \"default\"."
+     },
+     "signature_id": {
+      "type": "integer",
+      "description": "Required positive Suricata signature id, e.g. 2210054."
+     },
+     "gid": {
+      "default": 1,
+      "type": "integer",
+      "description": "Optional positive signature generator id, default 1."
+     },
+     "ip_or_cidr": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Optional IPv4, IPv6 or CIDR network to scope the suppression to, e.g. \"192.0.2.10\" or \"192.0.2.0/24\". Omit for a global suppression."
+     },
+     "direction": {
+      "default": "both",
+      "enum": [
+       "both",
+       "src",
+       "dest"
+      ],
+      "type": "string",
+      "description": "Optional match direction of the scoped suppression: \"both\" (default), \"src\" or \"dest\". Only valid together with ip_or_cidr; \"src\" or \"dest\" without ip_or_cidr is refused."
+     }
+    },
+    "required": [
+     "host",
+     "site",
+     "signature_id"
+    ]
+   },
+   "output_schema": null,
+   "version": "1.1.0",
+   "fixtures": [],
+   "handler": "unifi_fabric._generated.adapters.network:create_ips_suppression"
   },
   {
    "id": "network.create_nat_rule",
@@ -13123,7 +13432,7 @@
     "openWorldHint": true,
     "api_class": "official"
    },
-   "description": "Create a WiFi broadcast SSID; broadcast is sent verbatim in camelCase. type is required; the parameter description lists the keys each ``type`` requires (STANDARD and IOT_OPTIMIZED differ). For an OPEN SSID supply an explicit network and use securityConfiguration: {type: \"OPEN\"}. The spec permits omitting network; the live controller requires it for OPEN broadcasts. Use network: {type: \"SPECIFIC\", networkId: UUID from list_networks} for non-default networks; a default reference gives HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed. Verified live: network: {type: \"NATIVE\"} uses the default network (create/update/delete, no residue). SSID limits apply even with enabled=false; HTTP 400 too-many-wifi-broadcasts includes a broadcastingDeviceFilter hint. Returns the upstream object. Under dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body). Details: docs/TOOL-USAGE.md#create_wifi_broadcast.\n\nRequired arguments: host, site, broadcast.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "description": "Create a WiFi broadcast SSID; broadcast is sent verbatim in camelCase. type is required; the parameter description lists the keys each ``type`` requires (STANDARD and IOT_OPTIMIZED differ). For an OPEN SSID supply an explicit network and use securityConfiguration: {type: \"OPEN\"}. The spec permits omitting network; the live controller requires it for OPEN broadcasts. Use network: {type: \"SPECIFIC\", networkId: UUID from list_networks} for non-default networks; a default reference gives HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed. Verified live: network: {type: \"NATIVE\"} uses the default network (create/update/delete, no residue). Network 11.2 adds key \"6\" to basicDataRateKbpsByFrequencyGHz for 6 GHz. SSID limits apply even with enabled=false; HTTP 400 too-many-wifi-broadcasts includes a broadcastingDeviceFilter hint. Returns the upstream object. Under dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body). Details: docs/TOOL-USAGE.md#create_wifi_broadcast.\n\nRequired arguments: host, site, broadcast.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -13967,6 +14276,77 @@
     "tests/fixtures/behavior_baseline/network.json"
    ],
    "handler": "unifi_fabric._generated.adapters.network:delete_hotspot_voucher"
+  },
+  {
+   "id": "network.delete_ips_suppression",
+   "family": "network",
+   "family_id": "network",
+   "name": "delete_ips_suppression",
+   "api_source_id": "network/private.classic",
+   "api_status": "unofficial",
+   "read_only": false,
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "Remove one IPS signature suppression.\n\nConsequence: the signature raises alerts again where it was suppressed. Required\narguments: host, site, signature_id. Without ip_or_cidr the global suppression (type \"all\")\nis removed; with it, only that tracking item is removed (and the signature's entry once its\nlast tracking item is gone). Sibling suppressions and the whitelist are kept. A suppression\nthat does not exist is refused with no write sent. Returns the delete result with\n_verified from a read-after (_verificationNote says why when false). With dry-run policy, returns {status: \"dry_run\", deleted: false,\nmessage, response} and sends nothing. response is the preview: it names the params and body\nthe write would send.\n\nReturns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Required Network site name, id or slug from list_local_sites, e.g. \"default\"."
+     },
+     "signature_id": {
+      "type": "integer",
+      "description": "Required positive Suricata signature id, e.g. 2210054."
+     },
+     "gid": {
+      "default": 1,
+      "type": "integer",
+      "description": "Optional positive signature generator id, default 1."
+     },
+     "ip_or_cidr": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Optional IPv4, IPv6 or CIDR network of the scoped suppression to remove. Omit to remove the global suppression."
+     },
+     "direction": {
+      "default": "both",
+      "enum": [
+       "both",
+       "src",
+       "dest"
+      ],
+      "type": "string",
+      "description": "Optional direction of the scoped suppression to remove: \"both\" (default), \"src\" or \"dest\". Only valid together with ip_or_cidr; \"src\" or \"dest\" without ip_or_cidr is refused."
+     }
+    },
+    "required": [
+     "host",
+     "site",
+     "signature_id"
+    ]
+   },
+   "output_schema": null,
+   "version": "1.1.0",
+   "fixtures": [],
+   "handler": "unifi_fabric._generated.adapters.network:delete_ips_suppression"
   },
   {
    "id": "network.delete_nat_rule",
@@ -15191,6 +15571,50 @@
    "handler": "unifi_fabric._generated.adapters.network:disconnect_remote_vpn_user"
   },
   {
+   "id": "network.download_packet_capture",
+   "family": "network",
+   "family_id": "network",
+   "name": "download_packet_capture",
+   "api_source_id": "network/private.v2",
+   "api_status": "unofficial",
+   "read_only": true,
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "Download a gateway's packet capture file.\n\nRequired arguments: host, site, capture_id. Returns {contentType, sizeBytes, bodyBase64}:\nthe file's exact bytes (.pcap or .pcap.gz, never decompressed), base64-encoded. No size cap\nis applied here; the connector's 10 MB wire limit is the only bound. Upstream errors such as\napi.err.NoPcapFileExist and api.err.UnknownDevice are raised with their full bodies.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Required Network site name, id or slug from list_local_sites, e.g. \"default\"."
+     },
+     "capture_id": {
+      "type": "string",
+      "description": "Required capture id: the adopted gateway's MAC address (lowercase,\ncolon-separated), e.g. \"02:00:5e:00:53:01\"."
+     }
+    },
+    "required": [
+     "host",
+     "site",
+     "capture_id"
+    ]
+   },
+   "output_schema": null,
+   "version": "1.0.0",
+   "fixtures": [],
+   "handler": "unifi_fabric._generated.adapters.network:download_packet_capture"
+  },
+  {
    "id": "network.end_hotspot_guest_access",
    "family": "network",
    "family_id": "network",
@@ -16097,7 +16521,7 @@
     "openWorldHint": true,
     "api_class": "unofficial"
    },
-   "description": "Query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers an array of {siteId, deviceMac?, series: [...]}; it needs schema and exactly one of period or start (end optional), else the console may return 400. View series (GET /v2/api/stats/series) reads history over an explicit window: schema, bucket, start, end and filter (a missing one adds a hint to the console's error). View source answers the statistics backend (\"MODERN\" or \"LEGACY\"). start and end are converted from seconds to milliseconds; negative or millisecond-like values add _warnings (an array result becomes {result, _warnings}). Only passed arguments are sent. filter uses the service's own grammar: a one-term and(...) is rejected (400 InvalidStatQuery); a single term without and(...) or and(...) with two or three terms works (Network 11.0.81).\n\nRequired inputs: host.",
+   "description": "Query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers an array of {siteId, deviceMac?, series: [...]}; it needs schema and exactly one of period or start (end optional), else the console may return 400. View series (GET /v2/api/stats/series) reads history over an explicit window: schema, bucket, start, end and filter (a missing one adds a hint to the console's error). View source answers the statistics backend (\"MODERN\" or \"LEGACY\"). start and end are converted from seconds to milliseconds; negative or millisecond-like values add _warnings (an array result becomes {result, _warnings}). Only passed arguments are sent. filter uses the service's own grammar: a one-term and(...) is rejected (400 InvalidStatQuery); a single term without and(...) or and(...) with two or three terms works (Network 11.0.81). recent_series windows over 7 days use 8-hour UTC-aligned buckets.\n\nRequired inputs: host.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -18028,7 +18452,7 @@
      },
      "capture_id": {
       "type": "string",
-      "description": "Required capture id from control_packet_capture, e.g. \"capture-0001\"."
+      "description": "Required capture id: the adopted gateway's MAC address (lowercase,\ncolon-separated), e.g. \"02:00:5e:00:53:01\"."
      }
     },
     "required": [
@@ -18038,7 +18462,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.0.0",
+   "version": "1.1.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:get_packet_capture_status"
   },
@@ -18704,7 +19128,7 @@
     "openWorldHint": true,
     "api_class": "unofficial"
    },
-   "description": "Read a Classic controller setting group. Returns: upstream {meta, data} verbatim; edit data[0] and pass it as `payload` to update_setting. Inspect it first: unrecognized fields or enum values are silently dropped on update. Common groups and enums include mdns(mode, enabled_for), ntp(setting_preference), doh(state), ips(ips_mode), global_nat(mode), ssl_inspection(state), dashboard(layout_preference), locale(timezone), country(code), guest_access(auth) and super_mgmt(data_retention_setting_preference). x_ fields may contain credentials and pass through unless UNIFI_REDACT_SECRETS is enabled.\n\nRequired arguments: host, site, setting_key (see each parameter's description).",
+   "description": "Read a Classic controller setting group. Returns: upstream {meta, data} verbatim; edit data[0] and pass it as `payload` to update_setting. Inspect it first: unrecognized fields or enum values are silently dropped on update. Common groups and enums include mdns(mode, enabled_for), ntp(setting_preference), doh(state), ips(ips_mode), global_nat(mode), ssl_inspection(state), dashboard(layout_preference), locale(timezone), country(code), guest_access(auth) and super_mgmt(data_retention_setting_preference). x_ fields may contain credentials and pass through unless UNIFI_REDACT_SECRETS is enabled.\n\nNetwork 11 moved mDNS network selection from mdns to update_global_network_config (mdns_enabled_for, mdns_enabled_for_network_ids). While ips advanced_filtering_preference is \"disabled\", update_setting silently ignores ips_mode, enabled_categories and enabled_networks; also send advanced_filtering_preference \"manual\".\n\nRequired arguments: host, site, setting_key (see each parameter's description).",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -19401,6 +19825,50 @@
    "version": "1.0.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:get_topology_snapshot"
+  },
+  {
+   "id": "network.get_traffic_flow",
+   "family": "network",
+   "family_id": "network",
+   "name": "get_traffic_flow",
+   "api_source_id": "network/private.v2",
+   "api_status": "unofficial",
+   "read_only": true,
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "Read one v2 traffic flow's detail record.\n\nRequired arguments: host, site, flow_id. Returns the upstream object verbatim.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Required Network site name or UUID from list_local_sites, e.g. \"Default\"."
+     },
+     "flow_id": {
+      "type": "string",
+      "description": "Required flow id from query_traffic_flows,\ne.g. \"000000000000000000000101\"."
+     }
+    },
+    "required": [
+     "host",
+     "site",
+     "flow_id"
+    ]
+   },
+   "output_schema": null,
+   "version": "1.1.0",
+   "fixtures": [],
+   "handler": "unifi_fabric._generated.adapters.network:get_traffic_flow"
   },
   {
    "id": "network.get_traffic_matching_list",
@@ -21905,6 +22373,45 @@
    "handler": "unifi_fabric._generated.adapters.network:list_ips_categories"
   },
   {
+   "id": "network.list_ips_suppressions",
+   "family": "network",
+   "family_id": "network",
+   "name": "list_ips_suppressions",
+   "api_source_id": "network/private.classic",
+   "api_status": "unofficial",
+   "read_only": true,
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "List the IPS (intrusion prevention) signature suppressions of a site.\n\nRequired arguments: host, site. Reads Classic /rest/setting/ips. Returns the upstream\n{meta, data} envelope verbatim, plus the additive _suppressions summary: one item per\nsuppressed signature {signature_id, gid, type, tracking}. type \"all\" silences the signature\neverywhere; type \"track\" only for the listed tracking items {direction, mode, value}.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Required Network site name, id or slug from list_local_sites, e.g. \"default\"."
+     }
+    },
+    "required": [
+     "host",
+     "site"
+    ]
+   },
+   "output_schema": null,
+   "version": "1.0.0",
+   "fixtures": [],
+   "handler": "unifi_fabric._generated.adapters.network:list_ips_suppressions"
+  },
+  {
    "id": "network.list_lags",
    "family": "network",
    "family_id": "network",
@@ -22683,6 +23190,45 @@
    "version": "1.0.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:list_qos_rules"
+  },
+  {
+   "id": "network.list_remote_user_vpn_sessions",
+   "family": "network",
+   "family_id": "network",
+   "name": "list_remote_user_vpn_sessions",
+   "api_source_id": "network/private.classic",
+   "api_status": "unofficial",
+   "read_only": true,
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "List connected remote-access VPN user sessions.\n\nReads Classic stat/remoteuservpn. Returns {meta, data} verbatim; an empty data list means\nno session is connected.\n\nRequired arguments: host, site.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (for example \"Home UDM\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Network site name or id from list_local_sites; for example \"Default\"."
+     }
+    },
+    "required": [
+     "host",
+     "site"
+    ]
+   },
+   "output_schema": null,
+   "version": "1.0.0",
+   "fixtures": [],
+   "handler": "unifi_fabric._generated.adapters.network:list_remote_user_vpn_sessions"
   },
   {
    "id": "network.list_rogue_aps",
@@ -29058,7 +29604,7 @@
     "openWorldHint": true,
     "api_class": "unofficial"
    },
-   "description": "Update a Classic controller setting group. Read get_setting first for valid fields and enum values; the controller silently drops unrecognized leaves. payload may be a partial nested object. Returns the PUT {meta, data} envelope plus type-strict _verified; rejected leaves appear as dotted paths in _unverifiedFields/_verificationNote, and read-back failure gives _readAfterError. If values already match, no PUT occurs and _note says no change needed. Dry-run previews without writing.\n\nSet UNIFI_WRITE_POLICY=dry-run.\n\nUnder dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body).\n\nRequired arguments: host, site, setting_key, payload.",
+   "description": "Update a Classic controller setting group. Read get_setting first for valid fields and enum values; the controller silently drops unrecognized leaves. payload may be a partial nested object. Network 11: set mDNS network selection with update_global_network_config (mdns_enabled_for, mdns_enabled_for_network_ids), not mdns. For ips, while advanced_filtering_preference is \"disabled\", ips_mode, enabled_categories and enabled_networks are silently ignored; also send advanced_filtering_preference \"manual\". Returns the PUT {meta, data} envelope plus type-strict _verified; rejected leaves appear as dotted paths in _unverifiedFields/_verificationNote, and read-back failure gives _readAfterError. If values already match, no PUT occurs and _note says no change needed. Dry-run previews without writing.\n\nSet UNIFI_WRITE_POLICY=dry-run.\n\nUnder dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body).\n\nRequired arguments: host, site, setting_key, payload.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -29744,7 +30290,7 @@
     "openWorldHint": true,
     "api_class": "official"
    },
-   "description": "Update an existing WiFi broadcast SSID.\n\nReturns the upstream response body verbatim: the updated WiFi broadcast object the API\nanswers with (under dry-run policy, the preview {status: \"dry_run\", dryRun: true, sent: false,\nmessage, preview: {method, path, params (query parameters), body}} instead).\n\nFor OPEN securityConfiguration retain an explicit network reference in the full replacement object.\nUse network: {type: \"SPECIFIC\", networkId: UUID from list_networks} for a non-default\nnetwork. Live HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed\nrefuses a SPECIFIC reference to the site's default network. Verified live:\nnetwork: {type: \"NATIVE\"} for that default network (create, update and delete; no residue).\n\nFull request shapes are in the parameter schema; detailed examples and workflows:\ndocs/TOOL-USAGE.md#update_wifi_broadcast.\n\nRequired arguments: host, site, broadcast_id, broadcast (see parameter descriptions for\nidentifiers).\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "description": "Update an existing WiFi broadcast SSID.\n\nReturns the upstream response body verbatim: the updated WiFi broadcast object the API\nanswers with (under dry-run policy, the preview {status: \"dry_run\", dryRun: true, sent: false,\nmessage, preview: {method, path, params (query parameters), body}} instead).\n\nFor OPEN securityConfiguration retain an explicit network reference in the full replacement object.\nNetwork 11.2 adds key \"6\" to basicDataRateKbpsByFrequencyGHz for 6 GHz.\nUse network: {type: \"SPECIFIC\", networkId: UUID from list_networks} for a non-default\nnetwork. Live HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed\nrefuses a SPECIFIC reference to the site's default network. Verified live:\nnetwork: {type: \"NATIVE\"} for that default network (create, update and delete; no residue).\n\nFull request shapes are in the parameter schema; detailed examples and workflows:\ndocs/TOOL-USAGE.md#update_wifi_broadcast.\n\nRequired arguments: host, site, broadcast_id, broadcast (see parameter descriptions for\nidentifiers).\n\nSet UNIFI_WRITE_POLICY=dry-run.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -31738,7 +32284,7 @@
     "openWorldHint": true,
     "api_class": "official"
    },
-   "description": "Create an external arm profile (POST /v1/external/arm-profiles). Requires external Alarm Manager and Protect 7.4.96+; 7.3.74 answers HTTP 404. Sent once without automatic retry. Returns {status:\"created\", response} with upstream body; dry-run sends nothing.\n\nRequest body (Protect 7.4.114, POST /v1/external/arm-profiles; schema \"externalArmProfileRequest\") merges required title (nonempty) with settings; a repeated title must match. Optional activation_delay/deactivation_delay: seconds, integer 0-3600; alarm_ids: string[]; pin_codes: up to 50 {title 1-100 chars, code 4 digits}, both unique (title ignoring case), or null; deprecated pin_code: one 4-6 digit PIN, never with pin_codes. PINs are write-only, masked under UNIFI_REDACT_SECRETS. schedule days sun-sat: {type:\"all_day\"} or {type:\"intervals\", entries:[{start,end}]} (nonempty; hour 0-23, minute 0-59; end of day 24:00 or 23:59).\n\nExample call (create_external_arm_profile):\n    {\"host\":\"my-console\",\"title\":\"Night\",\"settings\":{\"activation_delay\":30}}\n\nUnder dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body).\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "description": "Create an external arm profile (POST /v1/external/arm-profiles). Requires external Alarm Manager and Protect 7.4.96+; 7.3.74 answers HTTP 404. Sent once without automatic retry. Returns {status:\"created\", response} with upstream body; dry-run sends nothing.\n\nRequest body (Protect 7.4.119, POST /v1/external/arm-profiles; schema \"externalArmProfileRequest\") merges required title (nonempty) with settings; a repeated title must match. Optional activation_delay/deactivation_delay: seconds, integer 0-3600; alarm_ids: string[]; pin_codes: up to 50 {title 1-100 chars, code 4 digits}, both unique (title ignoring case), or null; deprecated pin_code: one 4-6 digit PIN, never with pin_codes. PINs are write-only, masked under UNIFI_REDACT_SECRETS. schedule days sun-sat: {type:\"all_day\"} or {type:\"intervals\", entries:[{start,end}]} (nonempty; hour 0-23, minute 0-59; end of day 24:00 or 23:59).\n\nExample call (create_external_arm_profile):\n    {\"host\":\"my-console\",\"title\":\"Night\",\"settings\":{\"activation_delay\":30}}\n\nUnder dry-run policy no write is sent; the dry-run preview carries status:\"dry_run\", dryRun, sent, message and preview (method, path, params, body).\n\nSet UNIFI_WRITE_POLICY=dry-run.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -31833,7 +32379,7 @@
        }
       ],
       "default": null,
-      "description": "Optional rest of the body (Protect 7.4.114 POST /v1/external/arm-profiles).\nShape: {activation_delay?: integer, deactivation_delay?: integer,\nschedule?: object, alarm_ids?: string[], pin_codes?: {title: string, code: string}[]|null,\npin_code?: string|null}. Leave title out; it comes from the title argument.\nAdvisory spec fields; any JSON passes. externalArmProfileRequest Required: title."
+      "description": "Optional rest of the body (Protect 7.4.119 POST /v1/external/arm-profiles).\nShape: {activation_delay?: integer, deactivation_delay?: integer,\nschedule?: object, alarm_ids?: string[], pin_codes?: {title: string, code: string}[]|null,\npin_code?: string|null}. Leave title out; it comes from the title argument.\nAdvisory spec fields; any JSON passes. externalArmProfileRequest Required: title."
      }
     },
     "required": [
@@ -31845,7 +32391,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.4.0",
+   "version": "1.5.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -36629,6 +37175,45 @@
    "handler": "unifi_fabric._generated.adapters.protect:import_unifi_video_cameras"
   },
   {
+   "id": "protect.list_ai_ports",
+   "family": "protect",
+   "family_id": "protect",
+   "name": "list_ai_ports",
+   "api_source_id": "protect/private",
+   "api_status": "unofficial",
+   "read_only": true,
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "List the AI Ports of a Protect console.\n\nReads GET /aiports on the private Protect API. Returns {result, _count} with each\nAI Port verbatim.\n\nExample call (list_ai_ports):\n    {\"host\": \"my-console\"}",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\"."
+     }
+    },
+    "required": [
+     "host"
+    ]
+   },
+   "output_schema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "version": "1.0.0",
+   "fixtures": [
+    "tests/fixtures/behavior_baseline/protect.json"
+   ],
+   "handler": "unifi_fabric._generated.adapters.protect:list_ai_ports"
+  },
+  {
    "id": "protect.list_alarm_hubs",
    "family": "protect",
    "family_id": "protect",
@@ -36744,6 +37329,50 @@
     "tests/fixtures/behavior_baseline/protect.json"
    ],
    "handler": "unifi_fabric._generated.adapters.protect:list_bridges"
+  },
+  {
+   "id": "protect.list_camera_detection_zones",
+   "family": "protect",
+   "family_id": "protect",
+   "name": "list_camera_detection_zones",
+   "api_source_id": "protect/private",
+   "api_status": "unofficial",
+   "read_only": true,
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "List a camera's detection zones and crossing lines from its private settings.\n\nReturns the arrays the camera reports among smartDetectZones, smartDetectLines,\nsmartDetectLoiterZones and motionZones, each entry verbatim; an array it does not\nreport is omitted, and a camera reporting none is an error. A failed read returns\nthe relay result with its upstream status and body instead.\n\nExample call (list_camera_detection_zones):\n    {\"host\": \"my-console\", \"camera_id\": \"00000000000000000000010b\"}",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\"."
+     },
+     "camera_id": {
+      "type": "string",
+      "description": "Protect camera id (24-hex) from list_cameras, or an unambiguous\ncamera name; for example \"00000000000000000000010b\"."
+     }
+    },
+    "required": [
+     "host",
+     "camera_id"
+    ]
+   },
+   "output_schema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "version": "1.0.0",
+   "fixtures": [
+    "tests/fixtures/behavior_baseline/protect.json"
+   ],
+   "handler": "unifi_fabric._generated.adapters.protect:list_camera_detection_zones"
   },
   {
    "id": "protect.list_cameras",
@@ -37121,6 +37750,45 @@
    "handler": "unifi_fabric._generated.adapters.protect:list_liveviews"
   },
   {
+   "id": "protect.list_protect_ai_policies",
+   "family": "protect",
+   "family_id": "protect",
+   "name": "list_protect_ai_policies",
+   "api_source_id": "protect/private",
+   "api_status": "unofficial",
+   "read_only": true,
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "List the Protect AI policies on a console.\n\nReads GET /ai-policies on the private Protect API. Returns {result, _count} with\neach policy verbatim.\n\nExample call (list_protect_ai_policies):\n    {\"host\": \"my-console\"}",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\"."
+     }
+    },
+    "required": [
+     "host"
+    ]
+   },
+   "output_schema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "version": "1.0.0",
+   "fixtures": [
+    "tests/fixtures/behavior_baseline/protect.json"
+   ],
+   "handler": "unifi_fabric._generated.adapters.protect:list_protect_ai_policies"
+  },
+  {
    "id": "protect.list_protect_automations",
    "family": "protect",
    "family_id": "protect",
@@ -37286,7 +37954,7 @@
     "openWorldHint": true,
     "api_class": "unofficial"
    },
-   "description": "List Protect device tags. host is a console from list_hosts, for example \"Home NVR\".\n\nGET protect/api/device-tags. Returns: the upstream body unchanged (an array arrives as {result: [...]}).",
+   "description": "List Protect device tags. host is a console from list_hosts, for example \"Home NVR\".\n\nGET protect/api/device-tags, to enumerate protect device tags. Returns: the upstream body\nunchanged (an array arrives as {result: [...]}).",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -39093,6 +39761,78 @@
    "handler": "unifi_fabric._generated.adapters.protect:remove_protect_case_asset"
   },
   {
+   "id": "protect.rename_camera_detection_zone",
+   "family": "protect",
+   "family_id": "protect",
+   "name": "rename_camera_detection_zone",
+   "api_source_id": "protect/private",
+   "api_status": "unofficial",
+   "read_only": false,
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "Rename one camera detection zone or crossing line, keeping its geometry.\n\nConsequence: the camera's whole zone_type array is read and written back with only\nthat entry's name changed, so an edit made to that array in between is overwritten.\nRename it back to reverse.\n\nReturns the relay envelope {method, routeClass, scope, path, resolvedPath, status,\ncontentType, body, writeEnabled, readBefore, readAfter, noOp, changed, _noOp and\n_verified}. Under dry-run policy nothing is sent: status \"dry_run\" and body is the\npreview {status, dryRun, sent, message, preview: {method, path, params, body}}, whose\nbody is the full array. An unknown or ambiguous zone is refused with the valid choices.\n\nExample call (rename_camera_detection_zone):\n    {\"host\": \"my-console\", \"camera_id\": \"00000000000000000000010b\",\n     \"zone_type\": \"smartDetectLines\", \"zone\": 1, \"new_name\": \"Driveway\"}\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\"."
+     },
+     "camera_id": {
+      "type": "string",
+      "description": "Protect camera id (24-hex) from list_cameras, or an unambiguous\ncamera name; for example \"00000000000000000000010b\"."
+     },
+     "zone_type": {
+      "enum": [
+       "smartDetectZones",
+       "smartDetectLines",
+       "smartDetectLoiterZones",
+       "motionZones"
+      ],
+      "type": "string",
+      "description": "Which array holds the entry; for example \"smartDetectZones\"."
+     },
+     "zone": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "description": "The entry's id, or its exact name (ids are tried first); for example 1."
+     },
+     "new_name": {
+      "type": "string",
+      "description": "The new display name, not blank; for example \"Driveway\"."
+     }
+    },
+    "required": [
+     "host",
+     "camera_id",
+     "zone_type",
+     "zone",
+     "new_name"
+    ]
+   },
+   "output_schema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "version": "1.0.0",
+   "fixtures": [
+    "tests/fixtures/behavior_baseline/protect.json"
+   ],
+   "handler": "unifi_fabric._generated.adapters.protect:rename_camera_detection_zone"
+  },
+  {
    "id": "protect.report_ai_false_positive",
    "family": "protect",
    "family_id": "protect",
@@ -40605,7 +41345,7 @@
     "openWorldHint": true,
     "api_class": "official"
    },
-   "description": "Start a talkback audio session on a Protect camera.\n\nConsequence: audio sent to the session plays aloud from the camera's speaker.\n\nReturns {status: \"sent\", response}: response is the upstream body verbatim (decoded JSON,\nthe text of a non-JSON body, or null when the body is empty). Protect 7.4.114 answers\nHTTP 409 when another talkback session is already in progress on the camera; that error\nis returned as received.\nUnder dry-run policy nothing is sent: {status: \"dry_run\", response (the preview)}.\n\nExample call (start_talkback_session):\n    {\"host\": \"my-console\", \"camera_id\": \"00000000000000000000010b\"}\n\nThe dry-run preview contains method, path, params (query parameters), and body.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "description": "Start a talkback audio session on a Protect camera.\n\nConsequence: audio sent to the session plays aloud from the camera's speaker.\n\nReturns {status: \"sent\", response}: response is the upstream body verbatim (decoded JSON,\nthe text of a non-JSON body, or null when the body is empty). Protect 7.4.119 answers\nHTTP 409 when another talkback session is already in progress on the camera; that error\nis returned as received.\nUnder dry-run policy nothing is sent: {status: \"dry_run\", response (the preview)}.\n\nExample call (start_talkback_session):\n    {\"host\": \"my-console\", \"camera_id\": \"00000000000000000000010b\"}\n\nThe dry-run preview contains method, path, params (query parameters), and body.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -41334,7 +42074,7 @@
      "settings": {
       "additionalProperties": true,
       "type": "object",
-      "description": "Partial update (PATCH; only listed keys change); spec Protect 7.3.74 PATCH\n/v1/cameras/{id} body. Keys: name, osdSettings, ledSettings, lcdMessage, micVolume\n(number 1-100), videoMode, hdrType, smartDetectSettings (nested keys in the\nparameter schema and\ndocs/TOOL-USAGE.md#update_camera).\nAdvisory spec fields; any JSON passes.",
+      "description": "Partial update (PATCH; only listed keys change); spec Protect 7.3.74 PATCH\n/v1/cameras/{id} body. Keys: name, osdSettings, ledSettings, lcdMessage, micVolume\n(number 1-100), videoMode, hdrType, smartDetectSettings (nested keys in the\nparameter schema and\ndocs/TOOL-USAGE.md#update_camera). A camera can report the legacy value smoke_cmonx in\nsmartDetectSettings.audioTypes; PATCH /v1/cameras/{id} rejects it with HTTP 400, so send\nalrmSmoke and alrmCmonx instead.\nAdvisory spec fields; any JSON passes.",
       "properties": {
        "hdrType": {
         "anyOf": [
@@ -41421,7 +42161,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.4.0",
+   "version": "1.5.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -42020,7 +42760,7 @@
              }
             ],
             "default": null,
-            "description": "Smart audio detection types reported by the camera. Shape: string[]"
+            "description": "Smart audio detection types reported by the camera. A camera can report the legacy smoke_cmonx; PATCH /v1/cameras/{id} rejects it with HTTP 400, so send alrmSmoke and alrmCmonx instead. Shape: string[]"
            },
            "autoTrackingObjectTypes": {
             "anyOf": [
@@ -42045,7 +42785,7 @@
          }
         ],
         "default": null,
-        "description": "Motion object/audio detection and person tracking. Shape: {objectTypes?:string[],audioTypes?:string[],autoTrackingObjectTypes?:string[]}"
+        "description": "Motion object/audio detection and person tracking. Legacy smoke_cmonx in audioTypes gets HTTP 400 from PATCH; use alrmSmoke and alrmCmonx. Shape: {objectTypes?:string[],audioTypes?:string[],autoTrackingObjectTypes?:string[]}"
        },
        "ledSettings": {
         "anyOf": [
@@ -42125,7 +42865,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -42356,7 +43096,7 @@
      "settings": {
       "additionalProperties": true,
       "type": "object",
-      "description": "Partial update (PATCH; only listed keys change); spec Protect 7.4.114 PATCH\n/v1/external/arm-profiles/{id} body. Keys: title, activation_delay,\ndeactivation_delay, schedule, alarm_ids, pin_codes, pin_code.\nAdvisory spec fields; any JSON passes. externalArmProfilePatch",
+      "description": "Partial update (PATCH; only listed keys change); spec Protect 7.4.119 PATCH\n/v1/external/arm-profiles/{id} body. Keys: title, activation_delay,\ndeactivation_delay, schedule, alarm_ids, pin_codes, pin_code.\nAdvisory spec fields; any JSON passes. externalArmProfilePatch",
       "properties": {
        "activation_delay": {
         "anyOf": [
@@ -42452,7 +43192,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -42924,6 +43664,61 @@
     "tests/fixtures/behavior_baseline/protect.json"
    ],
    "handler": "unifi_fabric._generated.adapters.protect:update_nvr"
+  },
+  {
+   "id": "protect.update_protect_ai_policy",
+   "family": "protect",
+   "family_id": "protect",
+   "name": "update_protect_ai_policy",
+   "api_source_id": "protect/private",
+   "api_status": "unofficial",
+   "read_only": false,
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "Change fields of one Protect AI policy.\n\nConsequence: the policy change persists and alters AI processing; restore the\nreturned before values to reverse it.\n\nSends only the given fields to PATCH /ai-policies/{policy_id} on the private\nProtect API, after finding the policy in GET /ai-policies (an unknown id is refused\nwith the valid ids). Returns {status: \"updated\", verified, before, after, response},\nor {status: \"noop\", reason, resource} when every field already matches. With\ndry-run policy, returns {status: \"dry_run\", before, response: PREVIEW} and sends\nno write. PREVIEW is {status: \"dry_run\", dryRun, sent, message, preview: {method,\npath, params, body}}; its body holds the fields to send.\n\nRequired arguments: host, policy_id, settings.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name or id from list_hosts (reportedState.hostname or name,\ncase-insensitive, or the long data[].id); for example \"my-console\"."
+     },
+     "policy_id": {
+      "type": "string",
+      "description": "Policy id from list_protect_ai_policies; for example\n\"00000000000000000000010d\"."
+     },
+     "settings": {
+      "additionalProperties": true,
+      "type": "object",
+      "description": "Fields to change (free-form), sent as given; for example\n{\"name\": \"Lobby policy\"}."
+     },
+     "confirm": {
+      "default": false,
+      "type": "boolean",
+      "description": "Accepted and ignored for compatibility; for example false."
+     }
+    },
+    "required": [
+     "host",
+     "policy_id",
+     "settings"
+    ]
+   },
+   "output_schema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "version": "1.1.0",
+   "fixtures": [
+    "tests/fixtures/behavior_baseline/protect.json"
+   ],
+   "handler": "unifi_fabric._generated.adapters.protect:update_protect_ai_policy"
   },
   {
    "id": "protect.update_protect_automation",
@@ -44542,6 +45337,50 @@
     "tests/test_output_schemas.py"
    ],
    "handler": "unifi_fabric._generated.adapters.site_manager:compare_site_performance"
+  },
+  {
+   "id": "site_manager.get_api_key_access",
+   "family": "site_manager",
+   "family_id": "site_manager",
+   "name": "get_api_key_access",
+   "api_source_id": "site_manager/official",
+   "api_status": "official",
+   "read_only": true,
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "api_class": "official"
+   },
+   "description": "Get API key access (whoami, GET /v1/whoami): what each configured API key is and can reach, to check before calling a surface that may answer 403.\n\nReturns, for one key or key_label, the upstream body unchanged, {data: {key, principal, grants, keyGrants, reach}, httpStatusCode, traceId}; data.key.id is a display ID, not the secret. With several keys, key_label also adds _key_labels. Several keys without key_label: {data: [each key's data plus _keyLabel], byKey: {label: upstream body}, _key_labels}, with a failed key under errors.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "key_label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Configured API-key label from list_configured_api_keys, for example\nproduction. Omit to cover every configured key."
+     }
+    }
+   },
+   "output_schema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "version": "1.0.0",
+   "fixtures": [
+    "tests/fixtures/behavior_baseline/site_manager.json"
+   ],
+   "handler": "unifi_fabric._generated.adapters.site_manager:get_api_key_access"
   },
   {
    "id": "site_manager.get_fleet_summary",
@@ -46320,7 +47159,7 @@
     "openWorldHint": true,
     "api_class": "unofficial"
    },
-   "description": "Get bucketed historical statistics from the Classic REST /stat/report endpoint.\n\nOutput \"time\" is epoch milliseconds. Note: rx_bytes/tx_bytes come back as JSON\nfloats in scientific notation (e.g. 5.27e9) — treat them as floats, not ints.\n\nReturns the Classic REST envelope {meta: {rc}, data: [bucket…]} verbatim.\n\nAn empty data array means the controller has no report rows, not a malformed request:\nNetwork 11.x controllers (verified on 11.0.81) answer every /stat/report request —\neach interval and scope, with or without attrs/start/end — with\n{\"meta\": {\"rc\": \"ok\"}, \"data\": []}, while sibling stat routes such as /stat/session\nstill return rows. On those releases the dashboard history is served by the v2\naggregated dashboard; read it with fabric_connector_get, path\n\"network/v2/api/site/{site}/aggregated-dashboard\".\n\nRequired arguments: host, site, interval, scope, start, end (see each parameter's\ndescription).",
+   "description": "Get bucketed historical statistics from the Classic REST /stat/report endpoint.\n\nOutput \"time\" is epoch milliseconds. Note: rx_bytes/tx_bytes come back as JSON\nfloats in scientific notation (e.g. 5.27e9) — treat them as floats, not ints.\n\nReturns the Classic REST envelope {meta: {rc}, data: [bucket…]} verbatim.\n\nAn empty data array means the controller has no report rows, not a malformed request:\nNetwork 11.x controllers (verified on 11.0.81) answer every /stat/report request —\neach interval and scope, with or without attrs/start/end — with\n{\"meta\": {\"rc\": \"ok\"}, \"data\": []}, while sibling stat routes such as /stat/session\nstill return rows. On those releases the dashboard history is served by the v2\naggregated dashboard: read it with get_site_dashboard (history_seconds), or get_controller_stats for Network 11 stats series.\n\nRequired arguments: host, site, interval, scope, start, end (see each parameter's\ndescription).",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -48316,6 +49155,45 @@
    "handler": "unifi_fabric._generated.adapters.vpn:get_radius_profile"
   },
   {
+   "id": "vpn.get_teleport_settings",
+   "family": "vpn",
+   "family_id": "vpn",
+   "name": "get_teleport_settings",
+   "api_source_id": "network/private.classic",
+   "api_status": "unofficial",
+   "read_only": true,
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "Read a site's Teleport VPN setting. Classic GET network/api/s/{site}/rest/setting/teleport.\n\nReturns the upstream body verbatim: {meta: {rc}, data: [the setting record]}. The record\nholds _id, key, site_id and enabled; subnet_cidr may be absent.\n\nRequired arguments: host, site.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Network site name or UUID from list_local_sites, e.g. \"Default\"."
+     }
+    },
+    "required": [
+     "host",
+     "site"
+    ]
+   },
+   "output_schema": null,
+   "version": "1.0.0",
+   "fixtures": [],
+   "handler": "unifi_fabric._generated.adapters.vpn:get_teleport_settings"
+  },
+  {
    "id": "vpn.get_vpn_server",
    "family": "vpn",
    "family_id": "vpn",
@@ -49360,6 +50238,69 @@
    "version": "1.1.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.vpn:update_static_dns_record"
+  },
+  {
+   "id": "vpn.update_teleport_settings",
+   "family": "vpn",
+   "family_id": "vpn",
+   "name": "update_teleport_settings",
+   "api_source_id": "network/private.classic",
+   "api_status": "unofficial",
+   "read_only": false,
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "Turn Teleport VPN on or off, or set its subnet. Disabling it disconnects Teleport users. Read the setting, PUT only the given fields to Classic rest/setting/teleport, then read back. If the values already match, nothing is written and the read body is returned with _note. Returns the PUT body verbatim plus _verified and _readAfter; _verified is false when the controller dropped a field, and null with _readAfterError when the read-back failed. The subnet_cidr field name is not confirmed against a controller, so check _verified.\n\nUnder dry-run policy nothing is sent; returns {status: \"dry_run\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\n\nRequired arguments: host, site.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. \"my-console\") or data[].id."
+     },
+     "site": {
+      "type": "string",
+      "description": "Network site name or UUID from list_local_sites, e.g. \"Default\"."
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "true turns Teleport on, false off; omit to leave it unchanged."
+     },
+     "subnet_cidr": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "IPv4 CIDR for Teleport clients, e.g. \"192.168.2.0/24\"; omit to leave\nit unchanged."
+     }
+    },
+    "required": [
+     "host",
+     "site"
+    ]
+   },
+   "output_schema": null,
+   "version": "1.0.0",
+   "fixtures": [],
+   "handler": "unifi_fabric._generated.adapters.vpn:update_teleport_settings"
   },
   {
    "id": "vpn.update_vpn_client",

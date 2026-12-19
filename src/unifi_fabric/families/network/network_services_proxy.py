@@ -15,13 +15,14 @@ from ...client import (
     validate_id,
 )
 from ...config import APIKeyConfig
-from ...matching import find_by_id, name_matches, same_id
+from ...matching import find_by_id, id_key, name_matches, same_id
 from ...redaction import drop_and_note_masked_fields
 from ...registry import Registry, _assert_uuid
 from ...shared_shapes._classic_objects import (
     addressed_body,
     consumed_string_array,
     listed_record_id,
+    native_legacy_id,
     require_listed_record,
 )
 from ...shared_shapes._keys import with_context
@@ -865,11 +866,11 @@ async def get_setting(
     Common setting keys and notable enum fields (grounded in live controller responses;
     valid values are controller-defined — read the current value to confirm):
 
-    * ``mdns`` — ``mode`` (e.g. ``all``), ``enabled_for`` (e.g. ``some``/``none``)
+    * ``mdns`` — ``mode`` (e.g. ``all``), ``enabled_for`` (e.g. ``some``/``none``). On Network 11, mDNS network selection moved to ``update_global_network_config`` (``mdns_enabled_for``, ``mdns_enabled_for_network_ids``).
     * ``ntp`` — ``setting_preference`` (``auto``/manual), ``ntp_server_1``..``ntp_server_4``
     * ``locale`` — ``timezone``;  ``country`` — ``code`` (numeric string, e.g. ``840``)
     * ``doh`` — ``state`` (e.g. ``auto``/``off``)
-    * ``ips`` — ``ips_mode`` (e.g. ``ids``/``ips``), ``advanced_filtering_preference``
+    * ``ips`` — ``ips_mode`` (e.g. ``ids``/``ips``), ``advanced_filtering_preference``. While it is ``disabled``, ``update_setting`` silently ignores ``ips_mode``, ``enabled_categories`` and ``enabled_networks``; also send ``advanced_filtering_preference: "manual"``.
     * ``global_nat`` — ``mode`` (e.g. ``auto``);  ``dashboard`` — ``layout_preference``
     * ``ssl_inspection`` — ``state`` (e.g. ``off``)
     * ``super_mgmt`` — ``data_retention_setting_preference``, ``live_updates``, ``live_chat``
@@ -1215,12 +1216,36 @@ async def _networkconf_docs(
     return object_records(data, f"GET {path}")
 
 
-def _name_map_from_docs(docs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+class _NetworkNameMap(dict[str, dict[str, Any]]):
+    """``{_id: {id, name, vlan}}``. ``legacy`` maps a pre-Network 11 id to its ``_id``; it is
+    held apart so iterating the map lists each network once."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.legacy: dict[str, str] = {}
+
+
+def _native_network_id(nid: Any, name_map: dict[str, dict[str, Any]]) -> Any:
+    """``nid`` as the ``_id`` of the network it references, when it is a legacy id."""
+    if not isinstance(name_map, _NetworkNameMap) or not isinstance(nid, str) or nid in name_map:
+        return nid
+    return name_map.legacy.get(id_key(nid), nid)
+
+
+def _name_map_from_docs(docs: list[dict[str, Any]]) -> _NetworkNameMap:
     """``{networkconf _id: {id, name, vlan}}`` from networkconf documents."""
-    name_map: dict[str, dict[str, Any]] = {}
+    name_map = _NetworkNameMap()
+    shared: set[str] = set()
     for conf in object_records(docs, "networkconf name map"):
         native_id = listed_record_id(conf, "networkconf _id")
         name_map[native_id] = {"id": native_id, "name": conf.get("name"), "vlan": conf.get("vlan")}
+        legacy_id = conf.get("legacy_id")
+        if isinstance(legacy_id, str) and legacy_id:
+            alias = id_key(legacy_id)
+            if name_map.legacy.setdefault(alias, native_id) != native_id:
+                shared.add(alias)
+    for alias in shared:  # names two networks: left unresolved, never guessed
+        del name_map.legacy[alias]
     return name_map
 
 
@@ -1250,9 +1275,14 @@ def _valid_networks(docs: list[dict[str, Any]]) -> str:
 
 
 def _match_networkconf(docs: list[dict[str, Any]], network_id: str) -> dict[str, Any] | None:
-    """The networkconf document named by either id space (Classic ``_id`` or Integration id)."""
+    """The networkconf document named by its Classic ``_id``, Integration id or pre-Network 11
+    ``legacy_id``, in that order."""
     conf = find_by_id(
-        object_records(docs, "networkconf resolution"), network_id, "_id", "external_id"
+        object_records(docs, "networkconf resolution"),
+        network_id,
+        "_id",
+        "external_id",
+        "legacy_id",
     )
     if conf is not None:
         listed_record_id(conf, "networkconf _id")
@@ -1360,7 +1390,7 @@ def _render_networkconf_id(nid: Any, name_map: dict[str, dict[str, Any]]) -> Any
     An id with no match in the map (e.g. a stale reference) still renders as an
     object with ``name``/``vlan`` = ``None``.
     """
-    entry = name_map.get(nid)
+    entry = name_map.get(_native_network_id(nid, name_map))
     if entry is not None:
         return dict(entry)
     return {"id": nid, "name": None, "vlan": None}
@@ -1453,8 +1483,12 @@ def _derive_tagged_networks(
     """Compute the DERIVED tagged-VLAN set for a profile: every VLAN network
     (``vlan`` truthy) minus the native minus the excluded, rendered with names.
     Mirrors how the UniFi UI derives its "Tagged VLANs" list."""
-    native = profile.get("native_networkconf_id")
-    excluded = {v for v in consumed_string_array(profile, "excluded_networkconf_ids") if v}
+    native = _native_network_id(profile.get("native_networkconf_id"), name_map)
+    excluded = {
+        _native_network_id(v, name_map)
+        for v in consumed_string_array(profile, "excluded_networkconf_ids")
+        if v
+    }
     tagged: list[dict[str, Any]] = []
     for nid, entry in name_map.items():
         if not entry.get("vlan"):
@@ -1626,11 +1660,13 @@ async def _mutate_port_profile_exclusion(
     profile = await _port_profile_for_write(client, host_id, site_slug, profile_id, key)
     upstream_id = listed_record_id(profile, "profile_id")
     excluded = [v for v in consumed_string_array(profile, "excluded_networkconf_ids") if v]
+    legacy_id = conf.get("legacy_id")
+    same = [v == networkconf_id or same_id(v, legacy_id) for v in excluded]
+    kept = [v for v, is_same in zip(excluded, same, strict=True) if not is_same]
     if exclude:
-        if networkconf_id not in excluded:
-            excluded.append(networkconf_id)
-    else:
-        excluded = [v for v in excluded if v != networkconf_id]
+        # One entry for this network, spelt as its _id, where the first spelling stood.
+        kept.insert(same.index(True) if any(same) else len(kept), networkconf_id)
+    excluded = kept
     write_payload = _without_resolved_networks(profile)
     write_payload["excluded_networkconf_ids"] = excluded
     response = await client.put(
@@ -1901,7 +1937,9 @@ async def update_wlan_config(
     return await client.put(
         _classic_rest(host_id, site_slug, f"/wlanconf/{upstream_id}"),
         key=key,
-        json=strip_empty_list_values(addressed_body(payload, upstream_id)),
+        json=strip_empty_list_values(
+            addressed_body(native_legacy_id(payload, record), upstream_id)
+        ),
     )
 
 

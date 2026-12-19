@@ -11,10 +11,10 @@ baseline.
 | Surface | Audited version | Audit date | Notes |
 |---------|-----------------|------------|-------|
 | Network Integration API | 11.1.61 | 2026-12-06 | Every operation compared with the audited 11.0.97: firewall policy bodies add the source DOMAIN filter and network references add WAN, both documented; six new hotspot guest operations have no typed tool yet and are reachable through the connector relay |
-| Protect | 7.4.114 | 2026-12-06 | Every operation compared with the audited 7.4.102: external arm profile writes add `pin_codes` (documented; read back as `has_pin`); the added read fields (arm profile PIN flags, fob keypad indicators) are returned unchanged |
+| Protect | 7.4.119 | 2026-12-17 | The published 7.4.119 OpenAPI document is byte-identical to the 7.4.114 one (same SHA-256), so no endpoint or field changed. The 7.4.114 audit against 7.4.102 stands: external arm profile writes add `pin_codes` (documented; read back as `has_pin`); the added read fields (arm profile PIN flags, fob keypad indicators) are returned unchanged |
 | InnerSpace | 1.3.23 | 2026-10-07 | GET surface fully covered; write surface absent from published spec |
 | Carrier Fabric | 1.0.0 (archived pin) | 2026-10-07 | Removed from Ubiquiti's published index (observed 2026-12-03); checked against the committed last-published copy; not live-verified |
-| Site Manager | 1.0.0 | 2026-10-07 | Stable `/v1/` surface; EA (`/ea/`) endpoints listed below as unaudited |
+| Site Manager | 1.0.0 (re-pinned 2026-12-17) | 2026-12-17 | Same version, republished: every operation compared with the 2026-10-07 copy. New `GET /v1/whoami` is covered by `get_api_key_access` (not live-verified; disposition in `docs/COVERAGE.md`). The `/v1/sd-wan-configs` schema changes are enum re-ordering only (same values; no value added or removed); the four tags were renamed (`Hosts & Sites`, `ISP Metrics`, `SD-WAN Configs`, `Connector`). Stable `/v1/` surface; EA (`/ea/`) endpoints listed below as unaudited |
 | Mobility | 1.0.0 | 2026-10-07 | All implemented endpoints verified against spec |
 
 ## Known-unaudited surfaces

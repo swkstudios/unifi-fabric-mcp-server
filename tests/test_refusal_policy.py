@@ -17,7 +17,10 @@ syntax, a pinned-spec constraint, a live-probed closed enum or JSON validity
    generated call that never reaches the upstream are failures.
 2. Inventory: every ``raise`` in the package sits in a function the registry names, or in
    one :data:`NON_REFUSAL_RAISES` names with the reason it is not a pre-upstream refusal.
-   A new raise site anywhere is a failure until it is classified.
+   A new raise site anywhere is a failure until it is classified. The exception: a function
+   whose every raise is ``raise UniFiConnectionError(...)`` (the post-request upstream
+   shape/transport error) is auto-exempt and needs no row. A function that raises
+   anything else too, or re-raises, is not exempt; registered refusals stay registered.
 3. ``tools._payload.require_fields`` is called only with a label the registry lists in
    ``SPEC_REQUIRED_FIELDS``, and each listed field set is required by the vendored spec of
    the operation the tool really calls.
@@ -101,12 +104,17 @@ VALID_SAMPLES: dict[str, Any] = {
 #: (get_camera_analytics' ``step`` is an integer bucket size).
 TOOL_SAMPLES: dict[tuple[str, str], Any] = {
     ("create_client_reservation", "expected_route"): [uh.HOST_ID, "default"],
+    # IPS suppression scope: an address (the shared default would be a refused probe string)
+    ("create_ips_suppression", "ip_or_cidr"): "192.0.2.1",
+    ("create_ips_suppression", "direction"): "both",
+    ("delete_ips_suppression", "direction"): "both",
     ("query_traffic_flows", "window"): "5m",
     ("manage_device_ssh_session", "action"): "build",
     ("enroll_doorbell_credential", "step"): "enroll",  # enroll / assign / cancel
     # HOUR / DAY / WEEK / MONTH, live-probed on Network 11.0.89; DAY is the default
     ("get_latest_traffic_flow_stats", "period"): "HOUR",
     # firmware locations the console is told to fetch: http(s) URLs with a host
+    ("update_teleport_settings", "subnet_cidr"): "192.0.2.0/24",
     ("upgrade_device", "firmware_url"): "https://firmware.example.invalid/fw.bin",
     ("update_device_battery_settings", "url"): "https://firmware.example.invalid/bat.bin",
     # a list of event types (list_protect_events takes one type as a string)
@@ -170,6 +178,9 @@ EXCLUSIVE: dict[str, frozenset[str]] = {
     "export_edge_recording": frozenset({"filename"}),  # download only; the baseline may prepare
     "get_multicast_insights": frozenset({"client_mac"}),  # client_mac only with view client
     "enroll_doorbell_credential": frozenset({"fingerprint_id", "ulp_id", "fields"}),  # assign only
+    # the harness setting holds only the global (type all) suppression of signature 1; a scoped
+    # delete needs a stored scoped entry, so the baseline removes the global one
+    "delete_ips_suppression": frozenset({"ip_or_cidr"}),
 }
 
 
@@ -768,28 +779,18 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "registration.py:validate_catalog": "catalog registration (import time)",
     "families/innerspace/placement_snapshot.py:build_snapshot": "internal caller contract (aware datetime)",
     "client.py:gather_or_cancel": "re-raise concurrent upstream failure after cancellation",
-    "families/protect/protect.py:_collector_id": "upstream poll-record identity shape",
-    "families/devices/_device_config.py:require_classic_success": "failed or malformed upstream Classic read",
+    "client.py:_inflate_undeclared_gzip": "undecodable upstream response body",
     "families/devices/device_radios.py:_read_device": "ambiguous or missing exact device evidence",
     "families/clients/client_records.py:_reserve_exact_fixed_ip.validate_send": (
         "fixed-IP network or owner evidence changed at send validation"
     ),
-    "families/devices/device_radios.py:_radio_rows": "upstream radio table shape",
     "families/devices/device_radios.py:_radios_by_band": "ambiguous or malformed upstream radio band",
     "families/devices/device_radios.py:_validated_changes": "device-reported capability bounds after GET",
-    "families/devices/device_radios.py:_update_device_radio.read_after": "post-read device identity changed",
+    "families/devices/device_radios.py:_writable_device": (
+        "unexpected upstream device record, or identity changed between the two reads"
+    ),
     "families/devices/switch_port_overrides.py:_update_switch_port_overrides": (
         "preserves proven-unsent disposition for pre-PUT refusal"
-    ),
-    "families/devices/switch_port_overrides.py:_edit_switch_port_overrides.read_after": (
-        "post-write device identity changed; reported as readAfterError"
-    ),
-    "families/devices/switch_port_overrides.py:_by_port": (
-        "unexpected upstream port_overrides entry shape (no port_idx), raised with describe_shape"
-    ),
-    "families/devices/switch_port_overrides.py:_require_string_id": (
-        "unexpected upstream portconf/networkconf record shape (no string _id), raised with "
-        "describe_shape"
     ),
     "families/protect/protect_door_locks.py:list_door_lock_unlock_events": (
         "re-raises the upstream error of a paged read once GET /locks lists the lock id as given"
@@ -797,21 +798,16 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "families/network/network_wifi_radio.py:configure_wifi_wan.read_after": (
         "post-write read-after collection omitted the WAN record"
     ),
-    "families/network/network_security_diagnostics.py:_records": "upstream shape",
-    "families/network/network_security_diagnostics.py:_update_setting": "upstream setting shape "
-    "(read-before answered a non-object; no write was sent)",
+    "families/network/network_security_diagnostics.py:delete_ips_suppression": "the suppression to remove is not in the stored setting (read-before; no write was sent)",
     "families/network/network_security_diagnostics.py:get_unified_ip_thread_topology": "every "
     "topology source failed upstream (the first failure is re-raised)",
     "families/network/network_proav_sandbox.py:get_port_forward_statistics": (
         "upstream Classic stat/portforward without meta.rc ok"
     ),
-    "families/network/network_dpi_policy.py:_collection_record": "upstream v2 collection shape",
-    "families/network/network_dpi_policy.py:_v2_rows": "upstream v2 collection shape",
     "families/network/network_dpi_policy.py:_batch_delete_firewall_policies": "upstream DELETE error",
     "families/network/network_controller_admin.py:restore_controller_backup": (
         "upstream restore error after the backup selection"
     ),
-    "families/network/network_dpi_policy.py:_official_record": "upstream Integration object shape",
     "families/protect/protect_ptz_doorbell.py:_verified_update._read": (
         "post-write read-after did not locate the updated record (reported, never raised)"
     ),
@@ -821,7 +817,6 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "client.py:page_total": "upstream paging control of the wrong type",
     "client.py:page_has_next_link": "upstream paging control of the wrong type",
     "client.py:page_has_more": "upstream paging control of the wrong type",
-    "client.py:object_records": "upstream records of the wrong shape",
     "client.py:UniFiClient.paginate": "upstream shape / paging protocol failure",
     "_stagel.py:_StageLSendBoundary.__init__": _STAGE_L_AUTHORITY,
     "_stagel.py:_StageLSendBoundary._bind": _STAGE_L_AUTHORITY,
@@ -865,40 +860,12 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "families/devices/_device_config.py:update_device_config": "transport failure on the guarded PUT before send",
     "client.py:UniFiClient.paginate_links": "upstream shape / paging protocol failure",
     "registry.py:ea_site_labels": "upstream site meta of the wrong type",
-    "shared_shapes/_pagination.py:_page_items": "upstream page of the wrong shape",
-    "shared_shapes/_device_wrappers.py:wrapper_devices": "upstream wrapper of the wrong shape",
-    "shared_shapes/_classic_objects.py:consumed_string_array": "upstream array shape",
-    "shared_shapes/_classic_objects.py:_classic_data": "upstream Classic envelope of the wrong shape",
     "families/site_manager/aggregation.py:_count_key": "upstream field of the wrong type",
-    "families/site_manager/aggregation.py:_unwrap_ea_devices": "upstream wrapper of the wrong shape",
-    "families/carrier/carrier_fabric.py:_unwrap_data_obj": "upstream envelope of the wrong shape",
     "families/carrier/carrier_fabric.py:_paginate_cursor": "upstream paging protocol failure",
-    "families/carrier/carrier_fabric.py:list_carrier_service_plans._fetch": "upstream shape",
-    "families/carrier/carrier_fabric.py:list_carrier_subscribers._page": "upstream shape",
-    "families/hotspot/hotspot.py:_list_hotspot_operators": "upstream shape",
-    "families/innerspace/innerspace.py:_extract_list": "upstream shape",
-    "families/innerspace/innerspace.py:_require_objects": "upstream shape",
-    "families/innerspace/innerspace.py:_validated_project": "upstream shape",
     "families/innerspace/innerspace.py:_fetch_project_document": "upstream shape / both paths failed",
-    "families/innerspace/innerspace.py:get_innerspace_project": "upstream shape (legacy project route)",
-    "families/innerspace/innerspace_internal.py:_project_plans": "upstream shape",
-    "families/mobility/mobility.py:_device_from_body": "upstream shape",
-    "families/network/matter.py:_list": "upstream shape",
     "families/network/matter.py:commission_matter_node": "internal caller contract (SecretStr setup code)",
     "families/network/matter.py:rename_matter_node": "internal caller contract (str name)",
-    "families/mobility/mobility.py:_extract_list": "upstream shape",
-    "families/network/network.py:list_wan_interfaces": "upstream shape",
-    "families/network/network_services_proxy.py:_classic_records": "upstream shape",
-    "families/network/network_services_proxy.py:_setting_state": "upstream shape",
-    "shared_shapes/_protect_shared.py:_as_list": "upstream shape",
-    "families/protect/protect.py:_require_object": "upstream shape",
-    "families/site_manager/site_manager.py:_object_body": "upstream shape",
-    "families/site_manager/site_manager.py:isp_metric_records": "upstream shape",
     "families/site_manager/site_manager.py:search_across_sites._search_site": "upstream field of the wrong type",
-    "shared_shapes/_site_config_shared.py:_config_rows": "upstream shape",
-    "families/statistics/statistics.py:_stat_records": "upstream shape",
-    "shared_shapes/_pagination.py:collect_batch": "upstream page shape / pagination protocol",
-    "shared_shapes/_pagination.py:PageSizeBatch.observe": "upstream page-size metadata shape",
     # upstream errors re-raised (with a hint appended) or aggregated
     "client.py:UniFiClient._request.send_once.require_fresh_slot": "console admission changed before handoff",
     "client.py:UniFiClient._request.send_once": _STAGE_L_AUTHORITY,
@@ -917,7 +884,6 @@ NON_REFUSAL_RAISES: dict[str, str] = {
         "guarded write validation refused or exhausted with proven-unsent disposition"
     ),
     "client.py:_GuardCapacity.remaining": "guard capacity deadline before header handoff",
-    "client.py:UniFiClient._response_trace.trace": "duplicate mutation handoff after an origin start",
     "client.py:UniFiClient._request.send_recorded_attempt": "transport and guard disposition",
     "client.py:UniFiClient._request": "transport / HTTP errors of the request it sent (its "
     "pre-send refusals are registered: unsafe-api-path, empty-update)",
@@ -932,12 +898,9 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "families/innerspace/innerspace.py:_fetch_integration_list": "upstream error re-raised with context",
     "families/innerspace/innerspace.py:get_innerspace_asset": "upstream error re-raised with context",
     "families/devices/device_mgmt.py:_call_with_device_id": "upstream error re-raised",
-    "families/devices/device_mgmt.py:_device_mac": "upstream device without a MAC",
-    "shared_shapes/_classic_objects.py:_object_rows": "upstream shape",
     "registry.py:_require_native_id": "upstream record without a native id",
     "shared_shapes/_classic_objects.py:listed_record_id": "upstream record without a valid native _id",
     "families/site_manager/site_manager.py:_unique_proxy_sites": "upstream console site without a native id",
-    "families/clients/clients.py:_stamgr_mac": "upstream client without a MAC",
     "families/protect/protect.py:collect_protect_events": "a failing first poll re-raises its error",
     "families/protect/protect.py:list_protect_events": "upstream error re-raised with a host hint",
     "families/network/network_dpi_policy.py:update_predefined_firewall_policy": (
@@ -951,9 +914,6 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "families/protect/recognition.py:get_thumbnail": "upstream error with a host hint",
     "families/statistics/statistics.py:_list_known_clients": "upstream error with a host hint",
     "shared_shapes/_payload.py:with_upstream_hint": "re-raises an upstream error with a hint appended",
-    "shared_shapes/_results.py:deletion_readback_ids": (
-        "post-write readback contains a row without a usable identity; deletion remains unverified"
-    ),
     "families/network/network_dpi_policy.py:preview_policy_engine_rule": (
         "re-raises an upstream HTTP 405 after POST with controller-version guidance"
     ),
@@ -964,12 +924,6 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "HTTP 404 gets a hint appended",
     "families/connector/connector.py:connector_write": "a relayed mutation answered 429 is not retried "
     "(its pre-send method check is registered: relay-path)",
-    "families/protect/protect.py:update_arm_profile._read": "read-after lookup after the write: a "
-    "missing profile is captured as readAfterError by safe_read_after",
-    "families/protect/protect_private.py:_update": "read-before response of the wrong shape (raised "
-    "after the GET, naming it)",
-    "families/protect/protect_private.py:_action": "upstream transport error of the action it sent, "
-    "re-raised as outcome unknown",
     "redaction.py:install_response_redaction": "server construction: UNIFI_REDACT_SECRETS "
     "is on but no tool handler could be wrapped; fails closed, never a tool call",
     "redaction.py:_charge": "internal signal of the error-mask work bound, always caught by "
@@ -984,8 +938,6 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "api.err.InvalidTargetPort re-raised with a recoverable-state hint",
     "families/network/network_nat_qos_traffic.py:get_poe_info": "upstream 400 re-raised with a hint",
     "families/network/network_nat_qos_traffic.py:get_traffic_stats": "upstream 400 re-raised with a hint",
-    "families/vpn/network_vpn_dns.py:delete_wireguard_users.read_after": "post-write read-after "
-    "list of the wrong shape (raised after the GET, naming it)",
     "families/vpn/network_vpn_dns.py:get_openvpn_client_config": "upstream 404 re-raised with a hint",
     "families/network/network_wifi_radio.py:get_wifi_quick_scan_status": "upstream 400 re-raised with a hint",
     "families/protect/protect_automation_backup.py:_get_cloud_archive_status": "upstream 500 re-raised "
@@ -997,9 +949,36 @@ NON_REFUSAL_RAISES: dict[str, str] = {
 }
 
 
+def _is_connection_error_raise(node: ast.Raise) -> bool:
+    """``raise UniFiConnectionError(...)``: a constructed raise, not a bare or hinted re-raise."""
+    exc = node.exc
+    return (
+        isinstance(exc, ast.Call)
+        and getattr(exc.func, "id", getattr(exc.func, "attr", None)) == "UniFiConnectionError"
+    )
+
+
 def _raise_sites() -> dict[str, list[int]]:
     """Inventory explicit raises and the in-place upstream_hint/raise handler form."""
+    return _scan_raises()[0]
+
+
+def _connection_error_only_sites() -> set[str]:
+    """Raise sites whose every raise is ``raise UniFiConnectionError(...)``.
+
+    ``UniFiConnectionError`` is the post-request shape/transport error (the upstream answered
+    or failed, and the tool says so), never a pre-upstream argument or policy refusal, so these
+    sites are auto-exempt from :data:`NON_REFUSAL_RAISES`. A site that also raises anything
+    else, or re-raises, is not exempt: it stays registered or inventoried.
+    """
+    sites, other = _scan_raises()
+    return set(sites) - other
+
+
+def _scan_raises() -> tuple[dict[str, list[int]], set[str]]:
+    """(raise sites -> lines, sites holding a raise that is not a constructed connection error)."""
     out: dict[str, list[int]] = {}
+    other: set[str] = set()
     for path in sorted(PACKAGE.rglob("*.py")):
         rel = path.relative_to(PACKAGE).as_posix()
         # _stagel.py is runtime send code split out of client.py, so it stays inventoried.
@@ -1039,13 +1018,16 @@ def _raise_sites() -> dict[str, list[int]]:
                 elif isinstance(child, ast.Raise) and (
                     child.exc is not None or child in hinted_reraises
                 ):
-                    out.setdefault(f"{rel}:{'.'.join(stack)}", []).append(child.lineno)
+                    site = f"{rel}:{'.'.join(stack)}"
+                    out.setdefault(site, []).append(child.lineno)
+                    if not _is_connection_error_raise(child):
+                        other.add(site)
                     walk(child, stack, caught_name)
                 else:
                     walk(child, stack, caught_name)
 
         walk(tree, [])
-    return out
+    return out, other
 
 
 @pytest.mark.parametrize(
@@ -1090,7 +1072,10 @@ def test_raise_sites_ignores_hint_and_reraise_outside_a_handler(tmp_path, monkey
 def test_every_raise_site_is_a_registered_refusal_or_inventoried():
     sites = _raise_sites()
     registered = refusals.registered_sites()
-    unknown = sorted(s for s in sites if s not in registered and s not in NON_REFUSAL_RAISES)
+    exempt = _connection_error_only_sites()
+    unknown = sorted(
+        s for s in sites if s not in registered and s not in NON_REFUSAL_RAISES and s not in exempt
+    )
     assert not unknown, "raise sites neither registered nor inventoried:\n  " + "\n  ".join(
         f"{s} (lines {sites[s]})" for s in unknown
     )
@@ -1111,11 +1096,49 @@ def test_header_credential_refusals_classify(message):
     assert refusal is not None and refusal.id == "header-credential", message
 
 
+def test_connection_error_only_sites_need_no_inventory_row():
+    """An auto-exempt site needs no hand-kept NON_REFUSAL_RAISES row. A registered refusal
+    that happens to raise UniFiConnectionError stays registered (its message is classified by
+    the behaviour test); the exemption only spares an unregistered site the inventory row."""
+    exempt = _connection_error_only_sites()
+    assert not exempt & set(NON_REFUSAL_RAISES), (
+        "redundant NON_REFUSAL_RAISES rows (connection-error-only sites are auto-exempt): "
+        f"{sorted(exempt & set(NON_REFUSAL_RAISES))}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "exempt"),
+    [
+        ("raise UniFiConnectionError('x')", True),
+        ("raise errors.UniFiConnectionError('x')", True),
+        ("if a:\n    raise UniFiConnectionError('x')\nraise UniFiConnectionError('y')", True),
+        ("raise UniFiConnectionError('x')\nraise ValueError('y')", False),
+        ("raise ValueError('x')", False),
+        ("raise UniFiConnectionError", False),
+        ("try:\n    pass\nexcept Error:\n    raise", False),
+        ("raise UniFiConnectionError('x')\nraise ToolError('y')", False),
+    ],
+)
+def test_connection_error_only_sites_exempt_only_pure_connection_errors(
+    tmp_path, monkeypatch, body, exempt
+):
+    import sys
+    import textwrap
+
+    (tmp_path / "example.py").write_text("def caller():\n" + textwrap.indent(body, "    ") + "\n")
+    monkeypatch.setattr(sys.modules[__name__], "PACKAGE", tmp_path)
+    got = _connection_error_only_sites()
+    sites = _raise_sites()
+    assert got == ({"example.py:caller"} if exempt else set())
+    assert (not sites) or set(sites) == {"example.py:caller"}
+
+
 def test_registry_names_only_live_raise_sites():
     sites = _raise_sites()
     stale = sorted(
         s for s in refusals.registered_sites() | set(NON_REFUSAL_RAISES) if s not in sites
-    )
+    )  # connection-error-only sites are never inventoried by hand (see the test above)
     assert not stale, f"registry / inventory names functions that raise nothing: {stale}"
 
 

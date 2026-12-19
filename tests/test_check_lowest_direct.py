@@ -7,11 +7,12 @@ import zipfile
 from pathlib import Path
 
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_lowest_direct as cld  # noqa: E402
+
+from tests.workflow_yaml import load_workflow  # noqa: E402
 
 METADATA = (
     "Metadata-Version: 2.4\nName: demo\nVersion: 1.0\n"
@@ -75,7 +76,7 @@ def test_a_wheel_without_dependencies_is_an_error(tmp_path, monkeypatch):
 
 
 def test_install_smoke_runs_the_check_against_the_built_wheel():
-    workflow = yaml.safe_load((ROOT / ".github/workflows/install-smoke.yml").read_text())
+    workflow = load_workflow("install-smoke.yml")
     steps = workflow["jobs"]["linux"]["steps"]
     run = [s["run"] for s in steps if "check_lowest_direct.py" in s.get("run", "")]
     assert len(run) == 1

@@ -297,7 +297,10 @@ MULTI_SOURCE_COMPOSITE = {"list_site_warnings"}
 # Documented record selection: the tool returns the records matching its arguments
 # (one by id / MAC / key, or a search/filter); each selected record must be verbatim.
 SELECT = {
+    "list_camera_detection_zones": "returns the camera's reported zone and line arrays",
     "update_device_radio": "selects one AP and exposes its post-write operating radio fields",
+    "set_ap_outdoor_mode": "selects one AP and returns its outdoor_mode_override",
+    "update_device_ip_settings": "selects one device and returns its config_network",
     "get_arm_profile": "picks the profile with arm_profile_id out of the arm-profile list",
     "get_port_automation": "picks the automation with automation_id out of the list",
     "get_vpn_server": "picks the server with server_id out of the drained VPN server list",
@@ -360,6 +363,7 @@ RAW_RELAY = {
     "get_camera_private",
     "get_protect_alarm_manager_mode",
     "update_camera_private",
+    "rename_camera_detection_zone",
     "list_ptz_presets",
     "list_ptz_patrols",
     "get_nvr_private",
@@ -527,6 +531,7 @@ BINARY_TOOLS = (
     "get_recognition_group_image",
     "get_thumbnail",
     "get_innerspace_asset",
+    "download_packet_capture",
 )
 
 
@@ -1528,14 +1533,18 @@ _SCALAR_TWIN_UPDATES = {
     ),
 }
 
-#: get_X / update_X twins whose update takes per-item change lists, never the read record
-#: (no object parameter), so the get -> update record round trip does not apply. Their own
-#: tests prove that _-prefixed keys inside a change item are never written back.
+#: get_X / update_X twins whose update takes per-item change lists or individual fields,
+#: never the read record (no object parameter), so the get -> update record round trip does
+#: not apply. Their own tests prove that only the requested fields are written.
 _LIST_TWIN_UPDATES = {
     "update_switch_port_overrides": (
         "takes ports (per-port change objects) and remove_ports; _-prefixed keys inside a "
         "port change are dropped before the PUT "
         "(test_switch_port_overrides.test_additive_keys_in_requested_fields_are_never_written)"
+    ),
+    "update_teleport_settings": (
+        "takes enabled and subnet_cidr; the PUT carries only those "
+        "(test_network_vpn_dns, the teleport write tests)"
     ),
 }
 
@@ -3250,6 +3259,8 @@ def _body_returned(payload: Any, expected: Any) -> bool:
 AFFIRMATIVE_CLASSIC_WRITES = frozenset(
     {
         "update_device_radio",
+        "set_ap_outdoor_mode",
+        "update_device_ip_settings",
         "create_site_vpn",
         "delete_site_vpn",
         "control_site_vpn",
@@ -3298,7 +3309,7 @@ class _ProtocolWriteBodyUpstream(uh.FakeUpstream):
 #: Writes whose Classic route requires affirmative success (HTTP 2xx AND meta.rc "ok",
 #: tools._classic_cmd): the AP configuration writer and the N04 LTE / MBB commands.
 AFFIRMATIVE_CLASSIC_WRITERS = frozenset(
-    {"update_device_radio"}
+    {"update_device_radio", "set_ap_outdoor_mode", "update_device_ip_settings"}
     | {
         n
         for n, (source, _r, _w) in _network_mobile_wan.ROUTE_CHOICES.items()
@@ -4242,6 +4253,7 @@ _COLLIDING = ("site", "host", "client", "registry", "key")
 # action selector, or a body the tool documents it builds itself).
 _NOT_FREE_FORM_BODY = {
     "update_device_radio": "radios is an enum-band-keyed RadioChanges map, not free-form body",
+    "update_device_ip_settings": "config_network is a closed DeviceNetworkConfig, not free-form",
     "bulk_delete_hotspot_vouchers": "filter_params is the DELETE query string, not a body",
     "get_unifi_placement_snapshot": "a read; its object argument selects snapshot sources",
 }
@@ -5391,6 +5403,12 @@ _AA_DELETE_SHAPES: dict[str, dict[str, Any]] = {
         "method": "POST",
         "body": lambda a, w: {"cmd": "delete-site-vpn", "name": a["name"], "site": a["vpn_site"]},
     },
+    # delete_ips_suppression: PUTs the setting's suppression object without the removed entry
+    # (the harness IPS setting holds one global suppression of signature 1, gid 1).
+    "delete_ips_suppression": {
+        "method": "PUT",
+        "body": lambda a, w: {"suppression": {"alerts": [], "whitelist": []}},
+    },
     # v2 batch routes: the web app deletes with POST and a body of ids.
     "delete_qos_rule": {"method": "POST", "body": lambda a, w: a["body"]},
     "delete_wireguard_users": {"method": "POST", "body": lambda a, w: a["users"]},
@@ -5579,6 +5597,12 @@ def _aa_extra_contracts() -> dict[str, tuple[str, str | None, str | None, str]]:
         ),
         "delete_protect_file": (protect_api + "/files/{file_id}/{asset_id}", None, None, "id"),
         "delete_protect_user_group": (protect_api + "/groups/{group_id}", None, None, "id"),
+        "delete_ips_suppression": (
+            classic_api + "/rest/setting/ips",
+            None,
+            None,
+            "id",
+        ),
         "delete_ptz_patrol": (
             protect_api + "/cameras/{camera_id}/ptz/patrol/{slot}",
             None,
@@ -5968,6 +5992,10 @@ def _top_keys(payload: Any) -> set[str]:
 
 @tool_batches("name", _multi_key_candidates, member=_is_aggregation)
 async def test_ad_multi_key_merge_keeps_the_single_key_access_path(monkeypatch, name):
+    if name == "get_api_key_access":
+        # By design several keys return each key's verbatim upstream body under byKey[<label>]
+        # (tests/test_site_manager_whoami.py), so the single-key top-level keys move beneath it.
+        return
     single = uh.result_payload(await _call(monkeypatch, name, uh.FakeUpstream()))
     multi = uh.result_payload(
         await _call(monkeypatch, name, uh.FakeUpstream(hosts_by_key=_two_key_hosts()), keys=_KEYS)

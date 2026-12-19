@@ -3,15 +3,20 @@
 ``scripts/gen_tool_catalog.py`` writes the result to
 ``src/unifi_fabric/_generated/catalog.json``; ``tests/test_catalog_contract.py`` rebuilds
 it in memory and compares. Importing this module imports the server, so the runtime never
-imports it: the runtime reads the committed file through :mod:`unifi_fabric.catalog`.
+imports it: the runtime reads the built file through :mod:`unifi_fabric.catalog`.
+
+``catalog.json`` is untracked, so the history a build cannot derive from source, each tool's
+version and the schema pair it was given for, is tracked in :data:`VERSIONS_PATH`.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from .catalog import (
@@ -26,8 +31,10 @@ from .catalog import (
     api_status_for,
     derived_annotations,
     handler_ref,
-    load_catalog,
 )
+
+#: The tracked version ledger: ``tool id -> "<version> <schema digest>"``, one line per tool.
+VERSIONS_PATH = Path(__file__).with_name("catalog") / "versions.json"
 
 #: The api source of the meta tools that have no row in the baseline source table.
 META_SOURCE = "server/local"
@@ -168,42 +175,58 @@ def client_view_drift(catalog: Catalog, listed: Mapping[str, Mapping[str, Any]])
     return problems
 
 
-def _versions(previous: Catalog | None) -> dict[str, ToolSpec]:
-    return {} if previous is None else {spec.id: spec for spec in previous.tools}
+def schema_digest(input_schema: Any, output_schema: Any) -> str:
+    """A short digest of a tool's schema pair, independent of key order."""
+    text = json.dumps([input_schema, output_schema], sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
-def _bump(old: ToolSpec | None, spec: dict[str, Any]) -> str:
-    """Keep the committed version while the schema pair is unchanged; else bump minor.
+def load_versions() -> dict[str, tuple[str, str]]:
+    """The ledger as ``tool id -> (version, schema digest)``."""
+    ledger = json.loads(VERSIONS_PATH.read_text(encoding="utf-8"))
+    versions = {}
+    for tool_id, entry in ledger.items():
+        version, digest = entry.split()
+        versions[tool_id] = (version, digest)
+    return versions
+
+
+def render_versions(catalog: Catalog) -> str:
+    """The ledger text that records ``catalog``."""
+    ledger = {}
+    for spec in catalog.tools:
+        data = spec.to_dict()
+        digest = schema_digest(data["input_schema"], data["output_schema"])
+        ledger[spec.id] = f"{spec.version} {digest}"
+    return json.dumps(ledger, indent=0, sort_keys=True) + "\n"
+
+
+def _bump(old: tuple[str, str] | None, spec: dict[str, Any]) -> str:
+    """Keep the recorded version while the schema pair is unchanged; else bump minor.
 
     An automatic bump is minor (additive); an incompatible change needs a major bump set
-    by hand in the committed file, which the generator then keeps.
+    by hand in the ledger, which the generator then keeps.
     """
     if old is None:
         return INITIAL_TOOL_VERSION
-    same = old.to_dict()["input_schema"] == spec["input_schema"] and (
-        old.to_dict()["output_schema"] == spec["output_schema"]
-    )
-    if same:
-        return old.version
-    major, minor, _patch = (int(p) for p in old.version.split("."))
+    version, digest = old
+    if digest == schema_digest(spec["input_schema"], spec["output_schema"]):
+        return version
+    major, minor, _patch = (int(p) for p in version.split("."))
     return f"{major}.{minor + 1}.0"
 
 
-def build_catalog(previous: Catalog | None = None) -> Catalog:
+def build_catalog() -> Catalog:
     """Generate the catalog from the live registration.
 
-    ``previous`` (default: the committed catalog, when present) supplies per-tool versions
-    and fixture lists, so regeneration is stable and only a schema change moves a version.
+    The tracked ledger (:func:`load_versions`) supplies per-tool versions, so a clean build
+    is stable and only a schema change moves a version.
     """
     from .catalog.membership import MEMBERS
 
-    if previous is None:
-        try:
-            previous = load_catalog()
-        except FileNotFoundError:
-            previous = None
-    old = _versions(previous)
-    old_by_name = {spec.name: spec for spec in old.values()}
+    old = load_versions()
+    # A tool moved to another family keeps its history under its name.
+    old_by_name = {tool_id.partition(".")[2]: entry for tool_id, entry in old.items()}
     tools = asyncio.run(registered_tools())
     listed = client_listing()
     names = [tool.name for tool in tools]
@@ -235,9 +258,7 @@ def build_catalog(previous: Catalog | None = None) -> Catalog:
             "handler": handler_ref(family, tool.name),
         }
         prior = old.get(data["id"]) or old_by_name.get(tool.name)
-        if prior is not None:
-            data["fixtures"] = list(prior.fixtures)
-        if data["output_schema"] is not None and not data["fixtures"]:
+        if data["output_schema"] is not None:
             data["fixtures"] = output_schema_fixtures(tool.name)
             if not data["fixtures"]:
                 raise CatalogError(
@@ -248,5 +269,5 @@ def build_catalog(previous: Catalog | None = None) -> Catalog:
     return Catalog(
         version=CATALOG_VERSION,
         tools=tuple(sorted(specs, key=lambda s: s.id)),
-        fixtures=tuple(previous.fixtures) if previous is not None else (),
+        fixtures=(),
     )

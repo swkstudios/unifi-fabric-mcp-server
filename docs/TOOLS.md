@@ -92,6 +92,7 @@ Every tool with its family (the ID `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` take
 | [`create_hotspot_vouchers`](#create_hotspot_vouchers) | `network` | write |
 | [`create_innerspace_plan`](#create_innerspace_plan) | `innerspace` | write |
 | [`create_innerspace_support_dump`](#create_innerspace_support_dump) | `innerspace` | write |
+| [`create_ips_suppression`](#create_ips_suppression) | `network` | write |
 | [`create_liveview`](#create_liveview) | `protect` | write |
 | [`create_nat_rule`](#create_nat_rule) | `network` | write |
 | [`create_network`](#create_network) | `network` | write |
@@ -158,6 +159,7 @@ Every tool with its family (the ID `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` take
 | [`delete_hotspot_package`](#delete_hotspot_package) | `network` | write |
 | [`delete_hotspot_voucher`](#delete_hotspot_voucher) | `network` | write |
 | [`delete_innerspace_plan`](#delete_innerspace_plan) | `innerspace` | write |
+| [`delete_ips_suppression`](#delete_ips_suppression) | `network` | write |
 | [`delete_liveview`](#delete_liveview) | `protect` | write |
 | [`delete_nat_rule`](#delete_nat_rule) | `network` | write |
 | [`delete_network`](#delete_network) | `network` | write |
@@ -211,6 +213,7 @@ Every tool with its family (the ID `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` take
 | [`disarm_external_arm_profile`](#disarm_external_arm_profile) | `protect` | write |
 | [`disconnect_cloud_archive_provider`](#disconnect_cloud_archive_provider) | `protect` | write |
 | [`disconnect_remote_vpn_user`](#disconnect_remote_vpn_user) | `network` | write |
+| [`download_packet_capture`](#download_packet_capture) | `network` | read |
 | [`enable_arm`](#enable_arm) | `protect` | write |
 | [`enable_camera_share_link`](#enable_camera_share_link) | `protect` | write |
 | [`end_hotspot_guest_access`](#end_hotspot_guest_access) | `network` | write |
@@ -244,6 +247,7 @@ Every tool with its family (the ID `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` take
 | [`get_acl_rule_ordering`](#get_acl_rule_ordering) | `firewall` | read |
 | [`get_alarm_hub`](#get_alarm_hub) | `protect` | read |
 | [`get_ap_group`](#get_ap_group) | `network` | read |
+| [`get_api_key_access`](#get_api_key_access) | `site_manager` | read |
 | [`get_arm_profile`](#get_arm_profile) | `protect` | read |
 | [`get_bgp_status`](#get_bgp_status) | `network` | read |
 | [`get_bridge`](#get_bridge) | `protect` | read |
@@ -401,8 +405,10 @@ Every tool with its family (the ID `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` take
 | [`get_system_info`](#get_system_info) | `statistics` | read |
 | [`get_system_log`](#get_system_log) | `statistics` | read |
 | [`get_system_log_settings`](#get_system_log_settings) | `network` | read |
+| [`get_teleport_settings`](#get_teleport_settings) | `vpn` | read |
 | [`get_thumbnail`](#get_thumbnail) | `protect` | read |
 | [`get_topology_snapshot`](#get_topology_snapshot) | `network` | read |
+| [`get_traffic_flow`](#get_traffic_flow) | `network` | read |
 | [`get_traffic_matching_list`](#get_traffic_matching_list) | `network` | read |
 | [`get_traffic_route`](#get_traffic_route) | `network` | read |
 | [`get_traffic_stats`](#get_traffic_stats) | `network` | read |
@@ -441,6 +447,7 @@ Every tool with its family (the ID `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` take
 | [`list_acl_rules`](#list_acl_rules) | `firewall` | read |
 | [`list_active_clients`](#list_active_clients) | `clients` | read |
 | [`list_active_clients_stats`](#list_active_clients_stats) | `statistics` | read |
+| [`list_ai_ports`](#list_ai_ports) | `protect` | read |
 | [`list_alarm_hubs`](#list_alarm_hubs) | `protect` | read |
 | [`list_all_clients`](#list_all_clients) | `site_manager` | read |
 | [`list_all_devices`](#list_all_devices) | `site_manager` | read |
@@ -450,6 +457,7 @@ Every tool with its family (the ID `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` take
 | [`list_available_wifi_channels`](#list_available_wifi_channels) | `network` | read |
 | [`list_backups`](#list_backups) | `devices` | read |
 | [`list_bridges`](#list_bridges) | `protect` | read |
+| [`list_camera_detection_zones`](#list_camera_detection_zones) | `protect` | read |
 | [`list_cameras`](#list_cameras) | `protect` | read |
 | [`list_carrier_service_plans`](#list_carrier_service_plans) | `carrier` | read |
 | [`list_carrier_subscribers`](#list_carrier_subscribers) | `carrier` | read |
@@ -504,6 +512,7 @@ Every tool with its family (the ID `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` take
 | [`list_integration_device_tags`](#list_integration_device_tags) | `network` | read |
 | [`list_ips_categories`](#list_ips_categories) | `network` | read |
 | [`list_ips_events`](#list_ips_events) | `statistics` | read |
+| [`list_ips_suppressions`](#list_ips_suppressions) | `network` | read |
 | [`list_known_clients`](#list_known_clients) | `statistics` | read |
 | [`list_lags`](#list_lags) | `network` | read |
 | [`list_lights`](#list_lights) | `protect` | read |
@@ -529,6 +538,7 @@ Every tool with its family (the ID `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` take
 | [`list_port_forwards`](#list_port_forwards) | `network` | read |
 | [`list_port_profiles`](#list_port_profiles) | `network` | read |
 | [`list_power_supervisors`](#list_power_supervisors) | `network` | read |
+| [`list_protect_ai_policies`](#list_protect_ai_policies) | `protect` | read |
 | [`list_protect_automations`](#list_protect_automations) | `protect` | read |
 | [`list_protect_backups`](#list_protect_backups) | `protect` | read |
 | [`list_protect_case_assets`](#list_protect_case_assets) | `protect` | read |
@@ -545,6 +555,7 @@ Every tool with its family (the ID `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` take
 | [`list_recognition_detections`](#list_recognition_detections) | `protect` | read |
 | [`list_recognition_groups`](#list_recognition_groups) | `protect` | read |
 | [`list_relays`](#list_relays) | `protect` | read |
+| [`list_remote_user_vpn_sessions`](#list_remote_user_vpn_sessions) | `network` | read |
 | [`list_rogue_aps`](#list_rogue_aps) | `network` | read |
 | [`list_routing_entries`](#list_routing_entries) | `network` | read |
 | [`list_scheduled_tasks`](#list_scheduled_tasks) | `devices` | read |
@@ -637,6 +648,7 @@ Every tool with its family (the ID `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` take
 | [`remove_matter_node`](#remove_matter_node) | `network` | write |
 | [`remove_protect_case_asset`](#remove_protect_case_asset) | `protect` | write |
 | [`remove_teleport_client`](#remove_teleport_client) | `vpn` | write |
+| [`rename_camera_detection_zone`](#rename_camera_detection_zone) | `protect` | write |
 | [`rename_matter_node`](#rename_matter_node) | `network` | write |
 | [`rename_site`](#rename_site) | `network` | write |
 | [`reorder_innerspace_plans`](#reorder_innerspace_plans) | `innerspace` | write |
@@ -670,11 +682,13 @@ Every tool with its family (the ID `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` take
 | [`send_test_email`](#send_test_email) | `network` | write |
 | [`set_acl_rule_ordering`](#set_acl_rule_ordering) | `firewall` | write |
 | [`set_ai_port_pairing`](#set_ai_port_pairing) | `protect` | write |
+| [`set_ap_outdoor_mode`](#set_ap_outdoor_mode) | `devices` | write |
 | [`set_camera_control_enabled`](#set_camera_control_enabled) | `protect` | write |
 | [`set_camera_door_lock`](#set_camera_door_lock) | `protect` | write |
 | [`set_camera_resolution_scale`](#set_camera_resolution_scale) | `protect` | write |
 | [`set_camera_video_codec`](#set_camera_video_codec) | `protect` | write |
 | [`set_client_fingerprint_override`](#set_client_fingerprint_override) | `network` | write |
+| [`set_client_fixed_ap`](#set_client_fixed_ap) | `clients` | write |
 | [`set_client_fixed_ip`](#set_client_fixed_ip) | `clients` | write |
 | [`set_client_icon`](#set_client_icon) | `network` | write |
 | [`set_client_name`](#set_client_name) | `clients` | write |
@@ -739,6 +753,7 @@ Every tool with its family (the ID `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` take
 | [`update_chime`](#update_chime) | `protect` | write |
 | [`update_content_filter`](#update_content_filter) | `network` | write |
 | [`update_device_battery_settings`](#update_device_battery_settings) | `network` | write |
+| [`update_device_ip_settings`](#update_device_ip_settings) | `devices` | write |
 | [`update_device_radio`](#update_device_radio) | `devices` | write |
 | [`update_device_tag`](#update_device_tag) | `devices` | write |
 | [`update_dhcp_option`](#update_dhcp_option) | `network` | write |
@@ -782,6 +797,7 @@ Every tool with its family (the ID `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` take
 | [`update_power_supervisor_link`](#update_power_supervisor_link) | `network` | write |
 | [`update_predefined_firewall_policy`](#update_predefined_firewall_policy) | `firewall` | write |
 | [`update_proav_group`](#update_proav_group) | `network` | write |
+| [`update_protect_ai_policy`](#update_protect_ai_policy) | `protect` | write |
 | [`update_protect_automation`](#update_protect_automation) | `protect` | write |
 | [`update_protect_case`](#update_protect_case) | `protect` | write |
 | [`update_protect_case_asset`](#update_protect_case_asset) | `protect` | write |
@@ -811,6 +827,7 @@ Every tool with its family (the ID `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` take
 | [`update_switch_port_overrides`](#update_switch_port_overrides) | `devices` | write |
 | [`update_switch_stack`](#update_switch_stack) | `network` | write |
 | [`update_system_log_settings`](#update_system_log_settings) | `network` | write |
+| [`update_teleport_settings`](#update_teleport_settings) | `vpn` | write |
 | [`update_traffic_matching_list`](#update_traffic_matching_list) | `network` | write |
 | [`update_traffic_route`](#update_traffic_route) | `network` | write |
 | [`update_user`](#update_user) | `network` | write |
@@ -868,24 +885,24 @@ The generic Fabric connector relay exposes four mutating tools (`fabric_connecto
 
 When the entry is set, the write tools it governs are hidden from `tools/list` and from discovery search at startup. A call to one by name is refused before the console is touched and audited, and the refusal message names `family:connector=deny` and points back to this section.
 
-**Scope.** `family:connector=deny` governs the four generic connector relay mutation tools (`fabric_connector_post`, `fabric_connector_put`, `fabric_connector_patch`, `fabric_connector_delete`), a `fabric_connector_get` call to a known state-changing GET route (see `fabric_connector_get` for all four registered action GETs), and these typed tools: `adopt_protect_device`, `apply_radio_ai_optimization`, `clear_sensor_tamper`, `configure_wifi_wan`, `control_wifi_doctor_optimization`, `preview_radio_ai_optimization`, `reboot_protect_device`, `start_spectrum_scan`, `start_wifi_quick_scan`, `unadopt_protect_device`, `update_camera_private`, `update_device_radio`, `update_nvr`, `update_sensor_private` and `update_switch_port_overrides`. Each typed tool also follows its own area's entry. Ordinary GET reads through `fabric_connector_get` stay available. The InnerSpace typed write tools are governed by `family:innerspace=deny`, not by this entry. An InnerSpace write path reached through the generic relay follows `family:connector=deny`, `family:innerspace=deny` and `UNIFI_WRITE_POLICY`, as other relay mutations; writes are enabled by default.
+**Scope.** `family:connector=deny` governs the four generic connector relay mutation tools (`fabric_connector_post`, `fabric_connector_put`, `fabric_connector_patch`, `fabric_connector_delete`), a `fabric_connector_get` call to a known state-changing GET route (see `fabric_connector_get` for all four registered action GETs), and these typed tools: `adopt_protect_device`, `apply_radio_ai_optimization`, `clear_sensor_tamper`, `configure_wifi_wan`, `control_wifi_doctor_optimization`, `preview_radio_ai_optimization`, `reboot_protect_device`, `rename_camera_detection_zone`, `set_ap_outdoor_mode`, `start_spectrum_scan`, `start_wifi_quick_scan`, `unadopt_protect_device`, `update_camera_private`, `update_device_ip_settings`, `update_device_radio`, `update_nvr`, `update_sensor_private` and `update_switch_port_overrides`. Each typed tool also follows its own area's entry. Ordinary GET reads through `fabric_connector_get` stay available. The InnerSpace typed write tools are governed by `family:innerspace=deny`, not by this entry. An InnerSpace write path reached through the generic relay follows `family:connector=deny`, `family:innerspace=deny` and `UNIFI_WRITE_POLICY`, as other relay mutations; writes are enabled by default.
 
-Total tools: 821
+Total tools: 838
 
 ## Tool Categories
 
 - [Client Management](#client-management) (3)
-- [Configuration](#configuration) (33)
-- [Create](#create) (70)
-- [Delete](#delete) (66)
+- [Configuration](#configuration) (35)
+- [Create](#create) (71)
+- [Delete](#delete) (67)
 - [Device Control](#device-control) (7)
 - [Device Management](#device-management) (11)
 - [Execute & Actions](#execute--actions) (13)
-- [Listing & Discovery](#listing--discovery) (153)
-- [Other](#other) (172)
-- [Reading & Inspection](#reading--inspection) (189)
+- [Listing & Discovery](#listing--discovery) (158)
+- [Other](#other) (173)
+- [Reading & Inspection](#reading--inspection) (193)
 - [Search](#search) (4)
-- [Update](#update) (100)
+- [Update](#update) (103)
 
 ## Tools by API source
 
@@ -907,21 +924,21 @@ Every tool is classified as `<app>/<source>/<access>` from the routes it calls (
 - `mobility/official/read` (5): [`get_mobility_device`](#get_mobility_device), [`list_mobility_admins`](#list_mobility_admins), [`list_mobility_clients`](#list_mobility_clients), [`list_mobility_devices`](#list_mobility_devices), [`list_mobility_workspaces`](#list_mobility_workspaces)
 - `mobility/official/write` (3): [`update_mobility_device_name`](#update_mobility_device_name), [`update_mobility_device_network`](#update_mobility_device_network), [`update_mobility_device_wireless`](#update_mobility_device_wireless)
 
-**network** (515 tools)
+**network** (526 tools)
 
 - `network/official/read` (49): [`get_acl_rule`](#get_acl_rule), [`get_acl_rule_ordering`](#get_acl_rule_ordering), [`get_client`](#get_client), [`get_device`](#get_device), [`get_device_statistics`](#get_device_statistics), [`get_dns_policy`](#get_dns_policy), [`get_firewall_policy`](#get_firewall_policy), [`get_firewall_policy_ordering`](#get_firewall_policy_ordering), [`get_firewall_zone_proxy`](#get_firewall_zone_proxy), [`get_hotspot_guest`](#get_hotspot_guest), [`get_hotspot_voucher`](#get_hotspot_voucher), [`get_lag`](#get_lag), [`get_latest_firmware_versions`](#get_latest_firmware_versions), [`get_mc_lag_domain`](#get_mc_lag_domain), [`get_network`](#get_network), [`get_network_application_info`](#get_network_application_info), [`get_network_references`](#get_network_references), [`get_radius_profile`](#get_radius_profile), [`get_site_inventory`](#get_site_inventory), [`get_switch_stack`](#get_switch_stack), [`get_traffic_matching_list`](#get_traffic_matching_list), [`get_vpn_server`](#get_vpn_server), [`get_wifi_broadcast`](#get_wifi_broadcast), [`list_acl_rules`](#list_acl_rules), [`list_all_clients`](#list_all_clients), [`list_clients`](#list_clients), [`list_countries`](#list_countries), [`list_dns_policies`](#list_dns_policies), [`list_dpi_applications`](#list_dpi_applications), [`list_dpi_categories`](#list_dpi_categories), [`list_firewall_policies`](#list_firewall_policies), [`list_firewall_zones_proxy`](#list_firewall_zones_proxy), [`list_hotspot_guests`](#list_hotspot_guests), [`list_hotspot_vouchers`](#list_hotspot_vouchers), [`list_integration_device_tags`](#list_integration_device_tags), [`list_lags`](#list_lags), [`list_local_sites`](#list_local_sites), [`list_mc_lag_domains`](#list_mc_lag_domains), [`list_networks`](#list_networks), [`list_pending_devices`](#list_pending_devices), [`list_radius_profiles`](#list_radius_profiles), [`list_site_devices`](#list_site_devices), [`list_site_to_site_tunnels`](#list_site_to_site_tunnels), [`list_switch_stacks`](#list_switch_stacks), [`list_traffic_matching_lists`](#list_traffic_matching_lists), [`list_vpn_servers`](#list_vpn_servers), [`list_wifi_broadcasts`](#list_wifi_broadcasts), [`read_recent_events`](#read_recent_events), [`search_across_sites`](#search_across_sites)
 - `network/official/write` (38): [`adopt_device`](#adopt_device), [`approve_pending_device`](#approve_pending_device), [`batch_delete_firewall_policies`](#batch_delete_firewall_policies), [`bulk_delete_hotspot_vouchers`](#bulk_delete_hotspot_vouchers), [`create_acl_rule`](#create_acl_rule), [`create_dns_policy`](#create_dns_policy), [`create_firewall_policy`](#create_firewall_policy), [`create_firewall_zone_proxy`](#create_firewall_zone_proxy), [`create_hotspot_vouchers`](#create_hotspot_vouchers), [`create_traffic_matching_list`](#create_traffic_matching_list), [`create_wifi_broadcast`](#create_wifi_broadcast), [`delete_acl_rule`](#delete_acl_rule), [`delete_dns_policy`](#delete_dns_policy), [`delete_firewall_policy`](#delete_firewall_policy), [`delete_firewall_zone_proxy`](#delete_firewall_zone_proxy), [`delete_hotspot_voucher`](#delete_hotspot_voucher), [`delete_network`](#delete_network), [`delete_traffic_matching_list`](#delete_traffic_matching_list), [`delete_wifi_broadcast`](#delete_wifi_broadcast), [`end_hotspot_guest_access`](#end_hotspot_guest_access), [`end_hotspot_guests_access`](#end_hotspot_guests_access), [`execute_client_action`](#execute_client_action), [`execute_device_action`](#execute_device_action), [`execute_port_action`](#execute_port_action), [`issue_hotspot_guest_password`](#issue_hotspot_guest_password), [`patch_firewall_policy`](#patch_firewall_policy), [`revoke_hotspot_guest_password`](#revoke_hotspot_guest_password), [`set_acl_rule_ordering`](#set_acl_rule_ordering), [`set_firewall_policy_ordering`](#set_firewall_policy_ordering), [`unadopt_device`](#unadopt_device), [`update_acl_rule`](#update_acl_rule), [`update_dns_policy`](#update_dns_policy), [`update_firewall_policy`](#update_firewall_policy), [`update_firewall_zone_proxy`](#update_firewall_zone_proxy), [`update_network`](#update_network), [`update_predefined_firewall_policy`](#update_predefined_firewall_policy), [`update_traffic_matching_list`](#update_traffic_matching_list), [`update_wifi_broadcast`](#update_wifi_broadcast)
-- `network/private.classic/read` (65): [`compare_site_performance`](#compare_site_performance), [`diagnose_wifi`](#diagnose_wifi), [`get_account`](#get_account), [`get_channel_plan`](#get_channel_plan), [`get_client_link_diagnostics`](#get_client_link_diagnostics), [`get_device_port_state`](#get_device_port_state), [`get_device_radios`](#get_device_radios), [`get_device_replacement_options`](#get_device_replacement_options), [`get_device_stp_state`](#get_device_stp_state), [`get_dynamic_dns`](#get_dynamic_dns), [`get_firewall_group`](#get_firewall_group), [`get_firewall_rule`](#get_firewall_rule), [`get_historical_stats`](#get_historical_stats), [`get_hotspot_package`](#get_hotspot_package), [`get_hotspot_settings`](#get_hotspot_settings), [`get_network_ui_data`](#get_network_ui_data), [`get_openvpn_client_config`](#get_openvpn_client_config), [`get_port_forward_statistics`](#get_port_forward_statistics), [`get_port_profile`](#get_port_profile), [`get_scheduled_task`](#get_scheduled_task), [`get_sdn_status`](#get_sdn_status), [`get_setting`](#get_setting), [`get_site_health_summary`](#get_site_health_summary), [`get_site_statistics`](#get_site_statistics), [`get_spectrum_scan_results`](#get_spectrum_scan_results), [`get_speedtest_status`](#get_speedtest_status), [`get_static_route`](#get_static_route), [`get_switch_port_overrides`](#get_switch_port_overrides), [`get_system_info`](#get_system_info), [`get_user`](#get_user), [`get_user_group`](#get_user_group), [`get_wlan_config`](#get_wlan_config), [`get_wlan_group`](#get_wlan_group), [`list_accounts`](#list_accounts), [`list_active_clients_stats`](#list_active_clients_stats), [`list_available_wifi_channels`](#list_available_wifi_channels), [`list_backups`](#list_backups), [`list_client_sessions`](#list_client_sessions), [`list_device_firmware`](#list_device_firmware), [`list_device_stats`](#list_device_stats), [`list_dhcp_options`](#list_dhcp_options), [`list_dynamic_dns`](#list_dynamic_dns), [`list_firewall_groups`](#list_firewall_groups), [`list_firewall_rules`](#list_firewall_rules), [`list_hotspot_authorizations`](#list_hotspot_authorizations), [`list_hotspot_operators`](#list_hotspot_operators), [`list_hotspot_packages`](#list_hotspot_packages), [`list_hotspot_payments`](#list_hotspot_payments), [`list_known_clients`](#list_known_clients), [`list_network_anomalies`](#list_network_anomalies), [`list_port_forwards`](#list_port_forwards), [`list_port_profiles`](#list_port_profiles), [`list_rogue_aps`](#list_rogue_aps), [`list_routing_entries`](#list_routing_entries), [`list_scheduled_tasks`](#list_scheduled_tasks), [`list_settings`](#list_settings), [`list_site_warnings`](#list_site_warnings), [`list_speedtest_results`](#list_speedtest_results), [`list_user_groups`](#list_user_groups), [`list_users`](#list_users), [`list_vpn_clients`](#list_vpn_clients), [`list_wan_interfaces`](#list_wan_interfaces), [`list_wireguard_users`](#list_wireguard_users), [`list_wlan_configs`](#list_wlan_configs), [`list_wlan_groups`](#list_wlan_groups)
-- `network/private.classic/write` (133): [`activate_lte_trial`](#activate_lte_trial), [`advanced_adopt_device`](#advanced_adopt_device), [`allow_network_on_port_profile`](#allow_network_on_port_profile), [`authorize_guest`](#authorize_guest), [`authorize_lte_device`](#authorize_lte_device), [`block_client`](#block_client), [`bulk_update_objects`](#bulk_update_objects), [`cancel_controller_backup`](#cancel_controller_backup), [`cancel_rolling_upgrade`](#cancel_rolling_upgrade), [`check_controller_firmware_update`](#check_controller_firmware_update), [`clear_switch_counters`](#clear_switch_counters), [`clone_device_config`](#clone_device_config), [`configure_wifi_wan`](#configure_wifi_wan), [`control_device_battery`](#control_device_battery), [`control_site_vpn`](#control_site_vpn), [`create_backup`](#create_backup), [`create_client_reservation`](#create_client_reservation), [`create_dhcp_option`](#create_dhcp_option), [`create_dynamic_dns`](#create_dynamic_dns), [`create_hotspot_operator`](#create_hotspot_operator), [`create_hotspot_package`](#create_hotspot_package), [`create_network`](#create_network), [`create_port_forward`](#create_port_forward), [`create_port_profile`](#create_port_profile), [`create_radius_profile`](#create_radius_profile), [`create_scheduled_task`](#create_scheduled_task), [`create_site`](#create_site), [`create_site_to_site_tunnel`](#create_site_to_site_tunnel), [`create_site_vpn`](#create_site_vpn), [`create_static_route`](#create_static_route), [`create_stored_backup`](#create_stored_backup), [`create_user_group`](#create_user_group), [`create_vpn_client`](#create_vpn_client), [`create_vpn_server`](#create_vpn_server), [`create_wireguard_users`](#create_wireguard_users), [`delete_controller_backup`](#delete_controller_backup), [`delete_dhcp_option`](#delete_dhcp_option), [`delete_dynamic_dns`](#delete_dynamic_dns), [`delete_guest_portal_file`](#delete_guest_portal_file), [`delete_hotspot_operator`](#delete_hotspot_operator), [`delete_hotspot_package`](#delete_hotspot_package), [`delete_port_forward`](#delete_port_forward), [`delete_port_profile`](#delete_port_profile), [`delete_radius_profile`](#delete_radius_profile), [`delete_scheduled_task`](#delete_scheduled_task), [`delete_site`](#delete_site), [`delete_site_to_site_tunnel`](#delete_site_to_site_tunnel), [`delete_site_vpn`](#delete_site_vpn), [`delete_static_route`](#delete_static_route), [`delete_user_group`](#delete_user_group), [`delete_vpn_client`](#delete_vpn_client), [`delete_vpn_server`](#delete_vpn_server), [`delete_wireguard_users`](#delete_wireguard_users), [`detach_from_orchestration`](#detach_from_orchestration), [`disconnect_remote_vpn_user`](#disconnect_remote_vpn_user), [`exclude_network_on_port_profile`](#exclude_network_on_port_profile), [`export_site`](#export_site), [`extend_guest`](#extend_guest), [`forget_client`](#forget_client), [`forget_device`](#forget_device), [`generate_support_file`](#generate_support_file), [`get_inactive_sim_slot`](#get_inactive_sim_slot), [`get_lte_subscription_status`](#get_lte_subscription_status), [`get_remote_access_turn_credentials`](#get_remote_access_turn_credentials), [`import_site_configuration`](#import_site_configuration), [`link_ubiquiti_sso_account`](#link_ubiquiti_sso_account), [`list_guests`](#list_guests), [`locate_device`](#locate_device), [`locate_switch_port`](#locate_switch_port), [`manage_device_ssh_session`](#manage_device_ssh_session), [`manage_esim_profile`](#manage_esim_profile), [`manage_firmware_cache`](#manage_firmware_cache), [`migrate_device`](#migrate_device), [`migrate_network_to_layer3`](#migrate_network_to_layer3), [`move_device_to_site`](#move_device_to_site), [`provision_device`](#provision_device), [`reboot_unifi_os_console`](#reboot_unifi_os_console), [`reconnect_client`](#reconnect_client), [`recover_switch_port`](#recover_switch_port), [`refresh_sso_session`](#refresh_sso_session), [`remove_client_fixed_ip`](#remove_client_fixed_ip), [`rename_site`](#rename_site), [`replace_device`](#replace_device), [`reset_mobile_data_usage`](#reset_mobile_data_usage), [`reset_switch_port`](#reset_switch_port), [`restart_device`](#restart_device), [`restart_vpn_server`](#restart_vpn_server), [`restore_controller_backup`](#restore_controller_backup), [`revoke_guest_access`](#revoke_guest_access), [`run_device_self_test`](#run_device_self_test), [`run_speedtest`](#run_speedtest), [`send_test_email`](#send_test_email), [`set_client_fixed_ip`](#set_client_fixed_ip), [`set_client_name`](#set_client_name), [`set_client_note`](#set_client_note), [`set_client_user_group`](#set_client_user_group), [`set_cloud_access_registration`](#set_cloud_access_registration), [`set_controller_system_parameter`](#set_controller_system_parameter), [`set_device_alignment_mode`](#set_device_alignment_mode), [`set_device_rearrange_mode`](#set_device_rearrange_mode), [`set_lte_apn_profile`](#set_lte_apn_profile), [`set_outlet_power`](#set_outlet_power), [`set_priority_uplink`](#set_priority_uplink), [`start_rolling_upgrade`](#start_rolling_upgrade), [`start_spectrum_scan`](#start_spectrum_scan), [`unblock_client`](#unblock_client), [`unpair_building_bridge`](#unpair_building_bridge), [`update_device_battery_settings`](#update_device_battery_settings), [`update_device_radio`](#update_device_radio), [`update_dhcp_option`](#update_dhcp_option), [`update_dynamic_dns`](#update_dynamic_dns), [`update_hotspot_operator`](#update_hotspot_operator), [`update_hotspot_package`](#update_hotspot_package), [`update_lte_device`](#update_lte_device), [`update_my_admin_profile`](#update_my_admin_profile), [`update_port_forward`](#update_port_forward), [`update_port_profile`](#update_port_profile), [`update_radius_profile`](#update_radius_profile), [`update_scheduled_task`](#update_scheduled_task), [`update_setting`](#update_setting), [`update_site_to_site_tunnel`](#update_site_to_site_tunnel), [`update_static_route`](#update_static_route), [`update_switch_port_overrides`](#update_switch_port_overrides), [`update_user`](#update_user), [`update_user_group`](#update_user_group), [`update_vpn_client`](#update_vpn_client), [`update_vpn_server`](#update_vpn_server), [`update_wan_interface`](#update_wan_interface), [`update_wireguard_users`](#update_wireguard_users), [`update_wlan_config`](#update_wlan_config), [`upgrade_all_devices`](#upgrade_all_devices), [`upgrade_device`](#upgrade_device), [`verify_sim_pin`](#verify_sim_pin)
-- `network/private.v2/read` (112): [`collect_network_incident_evidence`](#collect_network_incident_evidence), [`get_5g_topology`](#get_5g_topology), [`get_access_point_neighbors`](#get_access_point_neighbors), [`get_ap_group`](#get_ap_group), [`get_bgp_status`](#get_bgp_status), [`get_client_dpi_usage`](#get_client_dpi_usage), [`get_client_insights`](#get_client_insights), [`get_client_observability`](#get_client_observability), [`get_client_wifi_experience`](#get_client_wifi_experience), [`get_console_general_info`](#get_console_general_info), [`get_controller_stats`](#get_controller_stats), [`get_cybersecure_summary`](#get_cybersecure_summary), [`get_device_adoption_info`](#get_device_adoption_info), [`get_device_fingerprint`](#get_device_fingerprint), [`get_device_tx_retries`](#get_device_tx_retries), [`get_digital_twin_layout`](#get_digital_twin_layout), [`get_enriched_configuration`](#get_enriched_configuration), [`get_firewall_zone_matrix`](#get_firewall_zone_matrix), [`get_first_system_event`](#get_first_system_event), [`get_global_network_config`](#get_global_network_config), [`get_hotspot_guest_webhook_delivery`](#get_hotspot_guest_webhook_delivery), [`get_infrastructure_history`](#get_infrastructure_history), [`get_ips_signature_status`](#get_ips_signature_status), [`get_ipsec_settings`](#get_ipsec_settings), [`get_latest_traffic_flow_stats`](#get_latest_traffic_flow_stats), [`get_local_client`](#get_local_client), [`get_loop_detection_status`](#get_loop_detection_status), [`get_mdns_settings`](#get_mdns_settings), [`get_network_config_defaults`](#get_network_config_defaults), [`get_observability_people`](#get_observability_people), [`get_observability_site_health`](#get_observability_site_health), [`get_ospf_status`](#get_ospf_status), [`get_packet_capture_status`](#get_packet_capture_status), [`get_ping_test_results`](#get_ping_test_results), [`get_poe_info`](#get_poe_info), [`get_port_automation`](#get_port_automation), [`get_port_history`](#get_port_history), [`get_proav_matrix`](#get_proav_matrix), [`get_proav_snapshot`](#get_proav_snapshot), [`get_radio_ai_isolation_matrix`](#get_radio_ai_isolation_matrix), [`get_radio_history`](#get_radio_history), [`get_scoped_system_log`](#get_scoped_system_log), [`get_shadow_mode_status`](#get_shadow_mode_status), [`get_site_dashboard`](#get_site_dashboard), [`get_site_degradation_status`](#get_site_degradation_status), [`get_site_dpi_usage`](#get_site_dpi_usage), [`get_ssl_inspection_settings`](#get_ssl_inspection_settings), [`get_support_file`](#get_support_file), [`get_system_log`](#get_system_log), [`get_system_log_settings`](#get_system_log_settings), [`get_topology_snapshot`](#get_topology_snapshot), [`get_traffic_route`](#get_traffic_route), [`get_traffic_stats`](#get_traffic_stats), [`get_unified_ip_thread_topology`](#get_unified_ip_thread_topology), [`get_wan_insights`](#get_wan_insights), [`get_wan_load_balancing`](#get_wan_load_balancing), [`get_wifi_connectivity`](#get_wifi_connectivity), [`get_wifi_quick_scan_status`](#get_wifi_quick_scan_status), [`get_wifi_stats`](#get_wifi_stats), [`get_wifi_tethering_scan`](#get_wifi_tethering_scan), [`get_wifi_uplink_scan_status`](#get_wifi_uplink_scan_status), [`get_wifiman_settings`](#get_wifiman_settings), [`get_wlan_capabilities`](#get_wlan_capabilities), [`list_active_clients`](#list_active_clients), [`list_ap_groups`](#list_ap_groups), [`list_client_traffic_controls`](#list_client_traffic_controls), [`list_content_filter_categories`](#list_content_filter_categories), [`list_content_filters`](#list_content_filters), [`list_controller_stat_schemas`](#list_controller_stat_schemas), [`list_device_models`](#list_device_models), [`list_device_tags`](#list_device_tags), [`list_dhcp_excluded_ips`](#list_dhcp_excluded_ips), [`list_dhcp_leases`](#list_dhcp_leases), [`list_doh_servers`](#list_doh_servers), [`list_energy_saving_policies`](#list_energy_saving_policies), [`list_firewall_app_blocks`](#list_firewall_app_blocks), [`list_gateway_routes`](#list_gateway_routes), [`list_installed_applications`](#list_installed_applications), [`list_ips_categories`](#list_ips_categories), [`list_ips_events`](#list_ips_events), [`list_magic_site_vpn`](#list_magic_site_vpn), [`list_matter_nodes`](#list_matter_nodes), [`list_nat_rules`](#list_nat_rules), [`list_network_events`](#list_network_events), [`list_network_members_groups`](#list_network_members_groups), [`list_policy_engine_rules`](#list_policy_engine_rules), [`list_port_anomalies`](#list_port_anomalies), [`list_port_automations`](#list_port_automations), [`list_power_supervisors`](#list_power_supervisors), [`list_qos_rules`](#list_qos_rules), [`list_site_features`](#list_site_features), [`list_ssl_inspection_catalog`](#list_ssl_inspection_catalog), [`list_ssl_inspection_certificates`](#list_ssl_inspection_certificates), [`list_ssl_inspection_profiles`](#list_ssl_inspection_profiles), [`list_static_dns_records`](#list_static_dns_records), [`list_test_configs`](#list_test_configs), [`list_thread_networks`](#list_thread_networks), [`list_timezones`](#list_timezones), [`list_traffic_routes`](#list_traffic_routes), [`list_traffic_rules`](#list_traffic_rules), [`list_ulp_user_groups`](#list_ulp_user_groups), [`list_ups_devices`](#list_ups_devices), [`list_vendor_ids`](#list_vendor_ids), [`list_vpn_connections`](#list_vpn_connections), [`list_vpn_users`](#list_vpn_users), [`list_wan_network_groups`](#list_wan_network_groups), [`list_wan_slas`](#list_wan_slas), [`list_wireguard_used_subnets`](#list_wireguard_used_subnets), [`list_wireless_links`](#list_wireless_links), [`query_traffic_flows`](#query_traffic_flows), [`suggest_network_settings`](#suggest_network_settings), [`suggest_service_port`](#suggest_service_port)
+- `network/private.classic/read` (68): [`compare_site_performance`](#compare_site_performance), [`diagnose_wifi`](#diagnose_wifi), [`get_account`](#get_account), [`get_channel_plan`](#get_channel_plan), [`get_client_link_diagnostics`](#get_client_link_diagnostics), [`get_device_port_state`](#get_device_port_state), [`get_device_radios`](#get_device_radios), [`get_device_replacement_options`](#get_device_replacement_options), [`get_device_stp_state`](#get_device_stp_state), [`get_dynamic_dns`](#get_dynamic_dns), [`get_firewall_group`](#get_firewall_group), [`get_firewall_rule`](#get_firewall_rule), [`get_historical_stats`](#get_historical_stats), [`get_hotspot_package`](#get_hotspot_package), [`get_hotspot_settings`](#get_hotspot_settings), [`get_network_ui_data`](#get_network_ui_data), [`get_openvpn_client_config`](#get_openvpn_client_config), [`get_port_forward_statistics`](#get_port_forward_statistics), [`get_port_profile`](#get_port_profile), [`get_scheduled_task`](#get_scheduled_task), [`get_sdn_status`](#get_sdn_status), [`get_setting`](#get_setting), [`get_site_health_summary`](#get_site_health_summary), [`get_site_statistics`](#get_site_statistics), [`get_spectrum_scan_results`](#get_spectrum_scan_results), [`get_speedtest_status`](#get_speedtest_status), [`get_static_route`](#get_static_route), [`get_switch_port_overrides`](#get_switch_port_overrides), [`get_system_info`](#get_system_info), [`get_teleport_settings`](#get_teleport_settings), [`get_user`](#get_user), [`get_user_group`](#get_user_group), [`get_wlan_config`](#get_wlan_config), [`get_wlan_group`](#get_wlan_group), [`list_accounts`](#list_accounts), [`list_active_clients_stats`](#list_active_clients_stats), [`list_available_wifi_channels`](#list_available_wifi_channels), [`list_backups`](#list_backups), [`list_client_sessions`](#list_client_sessions), [`list_device_firmware`](#list_device_firmware), [`list_device_stats`](#list_device_stats), [`list_dhcp_options`](#list_dhcp_options), [`list_dynamic_dns`](#list_dynamic_dns), [`list_firewall_groups`](#list_firewall_groups), [`list_firewall_rules`](#list_firewall_rules), [`list_hotspot_authorizations`](#list_hotspot_authorizations), [`list_hotspot_operators`](#list_hotspot_operators), [`list_hotspot_packages`](#list_hotspot_packages), [`list_hotspot_payments`](#list_hotspot_payments), [`list_ips_suppressions`](#list_ips_suppressions), [`list_known_clients`](#list_known_clients), [`list_network_anomalies`](#list_network_anomalies), [`list_port_forwards`](#list_port_forwards), [`list_port_profiles`](#list_port_profiles), [`list_remote_user_vpn_sessions`](#list_remote_user_vpn_sessions), [`list_rogue_aps`](#list_rogue_aps), [`list_routing_entries`](#list_routing_entries), [`list_scheduled_tasks`](#list_scheduled_tasks), [`list_settings`](#list_settings), [`list_site_warnings`](#list_site_warnings), [`list_speedtest_results`](#list_speedtest_results), [`list_user_groups`](#list_user_groups), [`list_users`](#list_users), [`list_vpn_clients`](#list_vpn_clients), [`list_wan_interfaces`](#list_wan_interfaces), [`list_wireguard_users`](#list_wireguard_users), [`list_wlan_configs`](#list_wlan_configs), [`list_wlan_groups`](#list_wlan_groups)
+- `network/private.classic/write` (139): [`activate_lte_trial`](#activate_lte_trial), [`advanced_adopt_device`](#advanced_adopt_device), [`allow_network_on_port_profile`](#allow_network_on_port_profile), [`authorize_guest`](#authorize_guest), [`authorize_lte_device`](#authorize_lte_device), [`block_client`](#block_client), [`bulk_update_objects`](#bulk_update_objects), [`cancel_controller_backup`](#cancel_controller_backup), [`cancel_rolling_upgrade`](#cancel_rolling_upgrade), [`check_controller_firmware_update`](#check_controller_firmware_update), [`clear_switch_counters`](#clear_switch_counters), [`clone_device_config`](#clone_device_config), [`configure_wifi_wan`](#configure_wifi_wan), [`control_device_battery`](#control_device_battery), [`control_site_vpn`](#control_site_vpn), [`create_backup`](#create_backup), [`create_client_reservation`](#create_client_reservation), [`create_dhcp_option`](#create_dhcp_option), [`create_dynamic_dns`](#create_dynamic_dns), [`create_hotspot_operator`](#create_hotspot_operator), [`create_hotspot_package`](#create_hotspot_package), [`create_ips_suppression`](#create_ips_suppression), [`create_network`](#create_network), [`create_port_forward`](#create_port_forward), [`create_port_profile`](#create_port_profile), [`create_radius_profile`](#create_radius_profile), [`create_scheduled_task`](#create_scheduled_task), [`create_site`](#create_site), [`create_site_to_site_tunnel`](#create_site_to_site_tunnel), [`create_site_vpn`](#create_site_vpn), [`create_static_route`](#create_static_route), [`create_stored_backup`](#create_stored_backup), [`create_user_group`](#create_user_group), [`create_vpn_client`](#create_vpn_client), [`create_vpn_server`](#create_vpn_server), [`create_wireguard_users`](#create_wireguard_users), [`delete_controller_backup`](#delete_controller_backup), [`delete_dhcp_option`](#delete_dhcp_option), [`delete_dynamic_dns`](#delete_dynamic_dns), [`delete_guest_portal_file`](#delete_guest_portal_file), [`delete_hotspot_operator`](#delete_hotspot_operator), [`delete_hotspot_package`](#delete_hotspot_package), [`delete_ips_suppression`](#delete_ips_suppression), [`delete_port_forward`](#delete_port_forward), [`delete_port_profile`](#delete_port_profile), [`delete_radius_profile`](#delete_radius_profile), [`delete_scheduled_task`](#delete_scheduled_task), [`delete_site`](#delete_site), [`delete_site_to_site_tunnel`](#delete_site_to_site_tunnel), [`delete_site_vpn`](#delete_site_vpn), [`delete_static_route`](#delete_static_route), [`delete_user_group`](#delete_user_group), [`delete_vpn_client`](#delete_vpn_client), [`delete_vpn_server`](#delete_vpn_server), [`delete_wireguard_users`](#delete_wireguard_users), [`detach_from_orchestration`](#detach_from_orchestration), [`disconnect_remote_vpn_user`](#disconnect_remote_vpn_user), [`exclude_network_on_port_profile`](#exclude_network_on_port_profile), [`export_site`](#export_site), [`extend_guest`](#extend_guest), [`forget_client`](#forget_client), [`forget_device`](#forget_device), [`generate_support_file`](#generate_support_file), [`get_inactive_sim_slot`](#get_inactive_sim_slot), [`get_lte_subscription_status`](#get_lte_subscription_status), [`get_remote_access_turn_credentials`](#get_remote_access_turn_credentials), [`import_site_configuration`](#import_site_configuration), [`link_ubiquiti_sso_account`](#link_ubiquiti_sso_account), [`list_guests`](#list_guests), [`locate_device`](#locate_device), [`locate_switch_port`](#locate_switch_port), [`manage_device_ssh_session`](#manage_device_ssh_session), [`manage_esim_profile`](#manage_esim_profile), [`manage_firmware_cache`](#manage_firmware_cache), [`migrate_device`](#migrate_device), [`migrate_network_to_layer3`](#migrate_network_to_layer3), [`move_device_to_site`](#move_device_to_site), [`provision_device`](#provision_device), [`reboot_unifi_os_console`](#reboot_unifi_os_console), [`reconnect_client`](#reconnect_client), [`recover_switch_port`](#recover_switch_port), [`refresh_sso_session`](#refresh_sso_session), [`remove_client_fixed_ip`](#remove_client_fixed_ip), [`rename_site`](#rename_site), [`replace_device`](#replace_device), [`reset_mobile_data_usage`](#reset_mobile_data_usage), [`reset_switch_port`](#reset_switch_port), [`restart_device`](#restart_device), [`restart_vpn_server`](#restart_vpn_server), [`restore_controller_backup`](#restore_controller_backup), [`revoke_guest_access`](#revoke_guest_access), [`run_device_self_test`](#run_device_self_test), [`run_speedtest`](#run_speedtest), [`send_test_email`](#send_test_email), [`set_ap_outdoor_mode`](#set_ap_outdoor_mode), [`set_client_fixed_ap`](#set_client_fixed_ap), [`set_client_fixed_ip`](#set_client_fixed_ip), [`set_client_name`](#set_client_name), [`set_client_note`](#set_client_note), [`set_client_user_group`](#set_client_user_group), [`set_cloud_access_registration`](#set_cloud_access_registration), [`set_controller_system_parameter`](#set_controller_system_parameter), [`set_device_alignment_mode`](#set_device_alignment_mode), [`set_device_rearrange_mode`](#set_device_rearrange_mode), [`set_lte_apn_profile`](#set_lte_apn_profile), [`set_outlet_power`](#set_outlet_power), [`set_priority_uplink`](#set_priority_uplink), [`start_rolling_upgrade`](#start_rolling_upgrade), [`start_spectrum_scan`](#start_spectrum_scan), [`unblock_client`](#unblock_client), [`unpair_building_bridge`](#unpair_building_bridge), [`update_device_battery_settings`](#update_device_battery_settings), [`update_device_ip_settings`](#update_device_ip_settings), [`update_device_radio`](#update_device_radio), [`update_dhcp_option`](#update_dhcp_option), [`update_dynamic_dns`](#update_dynamic_dns), [`update_hotspot_operator`](#update_hotspot_operator), [`update_hotspot_package`](#update_hotspot_package), [`update_lte_device`](#update_lte_device), [`update_my_admin_profile`](#update_my_admin_profile), [`update_port_forward`](#update_port_forward), [`update_port_profile`](#update_port_profile), [`update_radius_profile`](#update_radius_profile), [`update_scheduled_task`](#update_scheduled_task), [`update_setting`](#update_setting), [`update_site_to_site_tunnel`](#update_site_to_site_tunnel), [`update_static_route`](#update_static_route), [`update_switch_port_overrides`](#update_switch_port_overrides), [`update_teleport_settings`](#update_teleport_settings), [`update_user`](#update_user), [`update_user_group`](#update_user_group), [`update_vpn_client`](#update_vpn_client), [`update_vpn_server`](#update_vpn_server), [`update_wan_interface`](#update_wan_interface), [`update_wireguard_users`](#update_wireguard_users), [`update_wlan_config`](#update_wlan_config), [`upgrade_all_devices`](#upgrade_all_devices), [`upgrade_device`](#upgrade_device), [`verify_sim_pin`](#verify_sim_pin)
+- `network/private.v2/read` (114): [`collect_network_incident_evidence`](#collect_network_incident_evidence), [`download_packet_capture`](#download_packet_capture), [`get_5g_topology`](#get_5g_topology), [`get_access_point_neighbors`](#get_access_point_neighbors), [`get_ap_group`](#get_ap_group), [`get_bgp_status`](#get_bgp_status), [`get_client_dpi_usage`](#get_client_dpi_usage), [`get_client_insights`](#get_client_insights), [`get_client_observability`](#get_client_observability), [`get_client_wifi_experience`](#get_client_wifi_experience), [`get_console_general_info`](#get_console_general_info), [`get_controller_stats`](#get_controller_stats), [`get_cybersecure_summary`](#get_cybersecure_summary), [`get_device_adoption_info`](#get_device_adoption_info), [`get_device_fingerprint`](#get_device_fingerprint), [`get_device_tx_retries`](#get_device_tx_retries), [`get_digital_twin_layout`](#get_digital_twin_layout), [`get_enriched_configuration`](#get_enriched_configuration), [`get_firewall_zone_matrix`](#get_firewall_zone_matrix), [`get_first_system_event`](#get_first_system_event), [`get_global_network_config`](#get_global_network_config), [`get_hotspot_guest_webhook_delivery`](#get_hotspot_guest_webhook_delivery), [`get_infrastructure_history`](#get_infrastructure_history), [`get_ips_signature_status`](#get_ips_signature_status), [`get_ipsec_settings`](#get_ipsec_settings), [`get_latest_traffic_flow_stats`](#get_latest_traffic_flow_stats), [`get_local_client`](#get_local_client), [`get_loop_detection_status`](#get_loop_detection_status), [`get_mdns_settings`](#get_mdns_settings), [`get_network_config_defaults`](#get_network_config_defaults), [`get_observability_people`](#get_observability_people), [`get_observability_site_health`](#get_observability_site_health), [`get_ospf_status`](#get_ospf_status), [`get_packet_capture_status`](#get_packet_capture_status), [`get_ping_test_results`](#get_ping_test_results), [`get_poe_info`](#get_poe_info), [`get_port_automation`](#get_port_automation), [`get_port_history`](#get_port_history), [`get_proav_matrix`](#get_proav_matrix), [`get_proav_snapshot`](#get_proav_snapshot), [`get_radio_ai_isolation_matrix`](#get_radio_ai_isolation_matrix), [`get_radio_history`](#get_radio_history), [`get_scoped_system_log`](#get_scoped_system_log), [`get_shadow_mode_status`](#get_shadow_mode_status), [`get_site_dashboard`](#get_site_dashboard), [`get_site_degradation_status`](#get_site_degradation_status), [`get_site_dpi_usage`](#get_site_dpi_usage), [`get_ssl_inspection_settings`](#get_ssl_inspection_settings), [`get_support_file`](#get_support_file), [`get_system_log`](#get_system_log), [`get_system_log_settings`](#get_system_log_settings), [`get_topology_snapshot`](#get_topology_snapshot), [`get_traffic_flow`](#get_traffic_flow), [`get_traffic_route`](#get_traffic_route), [`get_traffic_stats`](#get_traffic_stats), [`get_unified_ip_thread_topology`](#get_unified_ip_thread_topology), [`get_wan_insights`](#get_wan_insights), [`get_wan_load_balancing`](#get_wan_load_balancing), [`get_wifi_connectivity`](#get_wifi_connectivity), [`get_wifi_quick_scan_status`](#get_wifi_quick_scan_status), [`get_wifi_stats`](#get_wifi_stats), [`get_wifi_tethering_scan`](#get_wifi_tethering_scan), [`get_wifi_uplink_scan_status`](#get_wifi_uplink_scan_status), [`get_wifiman_settings`](#get_wifiman_settings), [`get_wlan_capabilities`](#get_wlan_capabilities), [`list_active_clients`](#list_active_clients), [`list_ap_groups`](#list_ap_groups), [`list_client_traffic_controls`](#list_client_traffic_controls), [`list_content_filter_categories`](#list_content_filter_categories), [`list_content_filters`](#list_content_filters), [`list_controller_stat_schemas`](#list_controller_stat_schemas), [`list_device_models`](#list_device_models), [`list_device_tags`](#list_device_tags), [`list_dhcp_excluded_ips`](#list_dhcp_excluded_ips), [`list_dhcp_leases`](#list_dhcp_leases), [`list_doh_servers`](#list_doh_servers), [`list_energy_saving_policies`](#list_energy_saving_policies), [`list_firewall_app_blocks`](#list_firewall_app_blocks), [`list_gateway_routes`](#list_gateway_routes), [`list_installed_applications`](#list_installed_applications), [`list_ips_categories`](#list_ips_categories), [`list_ips_events`](#list_ips_events), [`list_magic_site_vpn`](#list_magic_site_vpn), [`list_matter_nodes`](#list_matter_nodes), [`list_nat_rules`](#list_nat_rules), [`list_network_events`](#list_network_events), [`list_network_members_groups`](#list_network_members_groups), [`list_policy_engine_rules`](#list_policy_engine_rules), [`list_port_anomalies`](#list_port_anomalies), [`list_port_automations`](#list_port_automations), [`list_power_supervisors`](#list_power_supervisors), [`list_qos_rules`](#list_qos_rules), [`list_site_features`](#list_site_features), [`list_ssl_inspection_catalog`](#list_ssl_inspection_catalog), [`list_ssl_inspection_certificates`](#list_ssl_inspection_certificates), [`list_ssl_inspection_profiles`](#list_ssl_inspection_profiles), [`list_static_dns_records`](#list_static_dns_records), [`list_test_configs`](#list_test_configs), [`list_thread_networks`](#list_thread_networks), [`list_timezones`](#list_timezones), [`list_traffic_routes`](#list_traffic_routes), [`list_traffic_rules`](#list_traffic_rules), [`list_ulp_user_groups`](#list_ulp_user_groups), [`list_ups_devices`](#list_ups_devices), [`list_vendor_ids`](#list_vendor_ids), [`list_vpn_connections`](#list_vpn_connections), [`list_vpn_users`](#list_vpn_users), [`list_wan_network_groups`](#list_wan_network_groups), [`list_wan_slas`](#list_wan_slas), [`list_wireguard_used_subnets`](#list_wireguard_used_subnets), [`list_wireless_links`](#list_wireless_links), [`query_traffic_flows`](#query_traffic_flows), [`suggest_network_settings`](#suggest_network_settings), [`suggest_service_port`](#suggest_service_port)
 - `network/private.v2/write` (118): [`acknowledge_critical_alert`](#acknowledge_critical_alert), [`activate_ssl_inspection_certificate`](#activate_ssl_inspection_certificate), [`apply_radio_ai_optimization`](#apply_radio_ai_optimization), [`apply_test_config`](#apply_test_config), [`batch_delete_acl_rules`](#batch_delete_acl_rules), [`batch_delete_firewall_zones`](#batch_delete_firewall_zones), [`commission_matter_node`](#commission_matter_node), [`control_packet_capture`](#control_packet_capture), [`control_ping_test`](#control_ping_test), [`control_shadow_mode_adoption`](#control_shadow_mode_adoption), [`control_wifi_doctor_optimization`](#control_wifi_doctor_optimization), [`create_ap_group`](#create_ap_group), [`create_bgp_config`](#create_bgp_config), [`create_content_filter`](#create_content_filter), [`create_device_tag`](#create_device_tag), [`create_energy_saving_policy`](#create_energy_saving_policy), [`create_nat_rule`](#create_nat_rule), [`create_network_members_group`](#create_network_members_group), [`create_ospf_router`](#create_ospf_router), [`create_policy_engine_rule`](#create_policy_engine_rule), [`create_port_automation`](#create_port_automation), [`create_power_supervisor`](#create_power_supervisor), [`create_power_supervisor_link`](#create_power_supervisor_link), [`create_proav_group`](#create_proav_group), [`create_qos_rule`](#create_qos_rule), [`create_radius_account`](#create_radius_account), [`create_ssl_inspection_certificate`](#create_ssl_inspection_certificate), [`create_ssl_inspection_profile`](#create_ssl_inspection_profile), [`create_static_dns_record`](#create_static_dns_record), [`create_teleport_invitation`](#create_teleport_invitation), [`create_test_config`](#create_test_config), [`create_traffic_route`](#create_traffic_route), [`create_wan_sla`](#create_wan_sla), [`delete_ap_group`](#delete_ap_group), [`delete_bgp_config`](#delete_bgp_config), [`delete_content_filter`](#delete_content_filter), [`delete_device_tag`](#delete_device_tag), [`delete_digital_twin_layout`](#delete_digital_twin_layout), [`delete_energy_saving_policy`](#delete_energy_saving_policy), [`delete_nat_rule`](#delete_nat_rule), [`delete_network_members_group`](#delete_network_members_group), [`delete_ospf_router`](#delete_ospf_router), [`delete_policy_engine_rule`](#delete_policy_engine_rule), [`delete_port_automation`](#delete_port_automation), [`delete_power_supervisor`](#delete_power_supervisor), [`delete_power_supervisor_link`](#delete_power_supervisor_link), [`delete_proav_group`](#delete_proav_group), [`delete_qos_rule`](#delete_qos_rule), [`delete_radius_account`](#delete_radius_account), [`delete_ssl_inspection_certificate`](#delete_ssl_inspection_certificate), [`delete_ssl_inspection_profile`](#delete_ssl_inspection_profile), [`delete_static_dns_record`](#delete_static_dns_record), [`delete_test_config`](#delete_test_config), [`delete_traffic_route`](#delete_traffic_route), [`delete_wan_sla`](#delete_wan_sla), [`export_traffic_flows`](#export_traffic_flows), [`generate_vlan_plan`](#generate_vlan_plan), [`get_multicast_insights`](#get_multicast_insights), [`get_rolling_upgrade_plan`](#get_rolling_upgrade_plan), [`get_sites_overview`](#get_sites_overview), [`import_dhcp_reservations`](#import_dhcp_reservations), [`manage_mclag_group`](#manage_mclag_group), [`manage_virtual_network`](#manage_virtual_network), [`mark_critical_logs_read`](#mark_critical_logs_read), [`preview_firewall_group`](#preview_firewall_group), [`preview_policy_engine_rule`](#preview_policy_engine_rule), [`preview_radio_ai_optimization`](#preview_radio_ai_optimization), [`query_app_traffic_rates`](#query_app_traffic_rates), [`query_port_system_logs`](#query_port_system_logs), [`query_power_supervisor_logs`](#query_power_supervisor_logs), [`query_switch_mac_tables`](#query_switch_mac_tables), [`query_teleport_invitations`](#query_teleport_invitations), [`recover_loop_blocked_ports`](#recover_loop_blocked_ports), [`remove_matter_node`](#remove_matter_node), [`remove_teleport_client`](#remove_teleport_client), [`rename_matter_node`](#rename_matter_node), [`reorder_qos_rules`](#reorder_qos_rules), [`report_incorrect_wifi_experience`](#report_incorrect_wifi_experience), [`resend_mfa_code`](#resend_mfa_code), [`reset_dpi_counters`](#reset_dpi_counters), [`reset_guest_access_settings`](#reset_guest_access_settings), [`revoke_teleport_invitation`](#revoke_teleport_invitation), [`set_client_fingerprint_override`](#set_client_fingerprint_override), [`set_client_icon`](#set_client_icon), [`set_device_tag_assignments`](#set_device_tag_assignments), [`set_firewall_app_blocks`](#set_firewall_app_blocks), [`set_lte_failover`](#set_lte_failover), [`set_tv_wall_calibration`](#set_tv_wall_calibration), [`set_ups_pairing`](#set_ups_pairing), [`start_wifi_quick_scan`](#start_wifi_quick_scan), [`update_ap_group`](#update_ap_group), [`update_bgp_config`](#update_bgp_config), [`update_content_filter`](#update_content_filter), [`update_device_tag`](#update_device_tag), [`update_digital_twin_layout`](#update_digital_twin_layout), [`update_energy_saving_policy`](#update_energy_saving_policy), [`update_global_network_config`](#update_global_network_config), [`update_ips_signatures`](#update_ips_signatures), [`update_ipsec_settings`](#update_ipsec_settings), [`update_nat_rule`](#update_nat_rule), [`update_network_members_group`](#update_network_members_group), [`update_ospf_router`](#update_ospf_router), [`update_policy_engine_rule`](#update_policy_engine_rule), [`update_port_automation`](#update_port_automation), [`update_power_supervisor`](#update_power_supervisor), [`update_power_supervisor_link`](#update_power_supervisor_link), [`update_proav_group`](#update_proav_group), [`update_qos_rule`](#update_qos_rule), [`update_radius_account`](#update_radius_account), [`update_ssl_inspection_profile`](#update_ssl_inspection_profile), [`update_ssl_inspection_settings`](#update_ssl_inspection_settings), [`update_static_dns_record`](#update_static_dns_record), [`update_switch_stack`](#update_switch_stack), [`update_system_log_settings`](#update_system_log_settings), [`update_traffic_route`](#update_traffic_route), [`update_wan_load_balancing`](#update_wan_load_balancing), [`update_wan_sla`](#update_wan_sla), [`wake_client`](#wake_client)
 
-**protect** (233 tools)
+**protect** (238 tools)
 
 - `protect/official/read` (39): [`collect_protect_device_changes`](#collect_protect_device_changes), [`get_alarm_hub`](#get_alarm_hub), [`get_arm_profile`](#get_arm_profile), [`get_bridge`](#get_bridge), [`get_camera`](#get_camera), [`get_chime`](#get_chime), [`get_external_arm_profile`](#get_external_arm_profile), [`get_fob`](#get_fob), [`get_light`](#get_light), [`get_link_station`](#get_link_station), [`get_liveview`](#get_liveview), [`get_nvr`](#get_nvr), [`get_protect_application_info`](#get_protect_application_info), [`get_protect_user`](#get_protect_user), [`get_relay`](#get_relay), [`get_rtsps_stream`](#get_rtsps_stream), [`get_sensor`](#get_sensor), [`get_siren`](#get_siren), [`get_speaker`](#get_speaker), [`get_ulp_user`](#get_ulp_user), [`get_viewer`](#get_viewer), [`list_alarm_hubs`](#list_alarm_hubs), [`list_arm_profiles`](#list_arm_profiles), [`list_bridges`](#list_bridges), [`list_cameras`](#list_cameras), [`list_chimes`](#list_chimes), [`list_external_arm_profiles`](#list_external_arm_profiles), [`list_fobs`](#list_fobs), [`list_lights`](#list_lights), [`list_link_stations`](#list_link_stations), [`list_liveviews`](#list_liveviews), [`list_protect_files`](#list_protect_files), [`list_protect_users`](#list_protect_users), [`list_relays`](#list_relays), [`list_sensors`](#list_sensors), [`list_sirens`](#list_sirens), [`list_speakers`](#list_speakers), [`list_ulp_users`](#list_ulp_users), [`list_viewers`](#list_viewers)
 - `protect/official/write` (43): [`alarm_hub_trigger_output`](#alarm_hub_trigger_output), [`arm_external_arm_profile`](#arm_external_arm_profile), [`create_arm_profile`](#create_arm_profile), [`create_external_arm_profile`](#create_external_arm_profile), [`create_liveview`](#create_liveview), [`create_rtsps_stream`](#create_rtsps_stream), [`delete_arm_profile`](#delete_arm_profile), [`delete_external_arm_profile`](#delete_external_arm_profile), [`delete_rtsps_stream`](#delete_rtsps_stream), [`disable_arm`](#disable_arm), [`disable_camera_mic_permanently`](#disable_camera_mic_permanently), [`disarm_external_arm_profile`](#disarm_external_arm_profile), [`enable_arm`](#enable_arm), [`pos_ingest_transaction`](#pos_ingest_transaction), [`ptz_goto_preset`](#ptz_goto_preset), [`ptz_home`](#ptz_home), [`ptz_patrol_start`](#ptz_patrol_start), [`ptz_patrol_stop`](#ptz_patrol_stop), [`relay_activate_output`](#relay_activate_output), [`siren_play`](#siren_play), [`siren_stop`](#siren_stop), [`siren_test_sound`](#siren_test_sound), [`speaker_test_sound`](#speaker_test_sound), [`start_talkback_session`](#start_talkback_session), [`stop_speaker_siren`](#stop_speaker_siren), [`trigger_alarm_webhook`](#trigger_alarm_webhook), [`update_alarm_hub`](#update_alarm_hub), [`update_arm_profile`](#update_arm_profile), [`update_arm_profile_settings`](#update_arm_profile_settings), [`update_bridge`](#update_bridge), [`update_camera`](#update_camera), [`update_chime`](#update_chime), [`update_external_arm_profile`](#update_external_arm_profile), [`update_fob`](#update_fob), [`update_light`](#update_light), [`update_link_station`](#update_link_station), [`update_liveview`](#update_liveview), [`update_relay`](#update_relay), [`update_sensor`](#update_sensor), [`update_siren`](#update_siren), [`update_speaker`](#update_speaker), [`update_viewer`](#update_viewer), [`upload_protect_file`](#upload_protect_file)
-- `protect/private/read` (48): [`collect_protect_events`](#collect_protect_events), [`collect_protect_incident_evidence`](#collect_protect_incident_evidence), [`export_camera_video`](#export_camera_video), [`get_camera_analytics`](#get_camera_analytics), [`get_camera_lux`](#get_camera_lux), [`get_camera_playback_history`](#get_camera_playback_history), [`get_camera_private`](#get_camera_private), [`get_camera_share_link`](#get_camera_share_link), [`get_camera_snapshot`](#get_camera_snapshot), [`get_camera_wifi_networks`](#get_camera_wifi_networks), [`get_cloud_archive_status`](#get_cloud_archive_status), [`get_detection_search_metadata`](#get_detection_search_metadata), [`get_detection_statistics`](#get_detection_statistics), [`get_door_lock`](#get_door_lock), [`get_nvr_private`](#get_nvr_private), [`get_protect_alarm_manager_mode`](#get_protect_alarm_manager_mode), [`get_protect_automation_history`](#get_protect_automation_history), [`get_protect_bootstrap`](#get_protect_bootstrap), [`get_protect_case_activity`](#get_protect_case_activity), [`get_protect_device_metrics`](#get_protect_device_metrics), [`get_protect_device_password`](#get_protect_device_password), [`get_protect_event`](#get_protect_event), [`get_protect_event_media`](#get_protect_event_media), [`get_protect_file`](#get_protect_file), [`get_protect_stream_url`](#get_protect_stream_url), [`get_recognition_group_counts`](#get_recognition_group_counts), [`get_recognition_group_image`](#get_recognition_group_image), [`get_ringtone`](#get_ringtone), [`get_sensor_private`](#get_sensor_private), [`get_sensor_readings`](#get_sensor_readings), [`get_thumbnail`](#get_thumbnail), [`get_vehicle_group_upload_template`](#get_vehicle_group_upload_template), [`import_unifi_video_cameras`](#import_unifi_video_cameras), [`list_door_lock_unlock_events`](#list_door_lock_unlock_events), [`list_door_locks`](#list_door_locks), [`list_protect_automations`](#list_protect_automations), [`list_protect_backups`](#list_protect_backups), [`list_protect_case_assets`](#list_protect_case_assets), [`list_protect_cases`](#list_protect_cases), [`list_protect_device_tags`](#list_protect_device_tags), [`list_protect_events`](#list_protect_events), [`list_protect_keyrings`](#list_protect_keyrings), [`list_ptz_patrols`](#list_ptz_patrols), [`list_ptz_presets`](#list_ptz_presets), [`list_recognition_detections`](#list_recognition_detections), [`list_recognition_groups`](#list_recognition_groups), [`search_detections`](#search_detections), [`search_recognition_group_candidates`](#search_recognition_group_candidates)
-- `protect/private/write` (103): [`accept_ironclad_terms`](#accept_ironclad_terms), [`add_protect_case_asset`](#add_protect_case_asset), [`adopt_protect_device`](#adopt_protect_device), [`adopt_third_party_camera`](#adopt_third_party_camera), [`analyze_footage_with_ai`](#analyze_footage_with_ai), [`apply_recognized_image`](#apply_recognized_image), [`assign_detections_to_recognition_group`](#assign_detections_to_recognition_group), [`assign_sensor_to_bridge`](#assign_sensor_to_bridge), [`bulk_upload_vehicle_groups`](#bulk_upload_vehicle_groups), [`calibrate_camera`](#calibrate_camera), [`cancel_cloud_archive_task`](#cancel_cloud_archive_task), [`check_protect_firmware_updates`](#check_protect_firmware_updates), [`clear_sensor_tamper`](#clear_sensor_tamper), [`configure_camera_wifi`](#configure_camera_wifi), [`connect_cloud_archive_provider`](#connect_cloud_archive_provider), [`connect_unifi_video_server`](#connect_unifi_video_server), [`control_retroactive_ai_processing`](#control_retroactive_ai_processing), [`create_camera_shortcut`](#create_camera_shortcut), [`create_protect_automation`](#create_protect_automation), [`create_protect_backup`](#create_protect_backup), [`create_protect_case`](#create_protect_case), [`create_protect_device_tag`](#create_protect_device_tag), [`create_protect_user_group`](#create_protect_user_group), [`create_ptz_patrol`](#create_ptz_patrol), [`create_ptz_preset`](#create_ptz_preset), [`create_recognition_group`](#create_recognition_group), [`create_recognition_object_group`](#create_recognition_object_group), [`delete_camera_shortcut`](#delete_camera_shortcut), [`delete_doorbell_credential`](#delete_doorbell_credential), [`delete_liveview`](#delete_liveview), [`delete_protect_automation`](#delete_protect_automation), [`delete_protect_backup`](#delete_protect_backup), [`delete_protect_case`](#delete_protect_case), [`delete_protect_device_tag`](#delete_protect_device_tag), [`delete_protect_file`](#delete_protect_file), [`delete_protect_user_group`](#delete_protect_user_group), [`delete_ptz_patrol`](#delete_ptz_patrol), [`delete_ptz_preset`](#delete_ptz_preset), [`delete_recognition_group`](#delete_recognition_group), [`delete_recordings`](#delete_recordings), [`delete_ringtone`](#delete_ringtone), [`disable_camera_share_link`](#disable_camera_share_link), [`disconnect_cloud_archive_provider`](#disconnect_cloud_archive_provider), [`enable_camera_share_link`](#enable_camera_share_link), [`enhance_face_detection_image`](#enhance_face_detection_image), [`enroll_doorbell_credential`](#enroll_doorbell_credential), [`export_edge_recording`](#export_edge_recording), [`export_protect_case`](#export_protect_case), [`hide_face_detection_enhanced_image`](#hide_face_detection_enhanced_image), [`import_protect_backup`](#import_protect_backup), [`locate_protect_device`](#locate_protect_device), [`merge_recognition_groups`](#merge_recognition_groups), [`move_ptz_camera`](#move_ptz_camera), [`play_chime_sound`](#play_chime_sound), [`readopt_protect_device`](#readopt_protect_device), [`reboot_protect_device`](#reboot_protect_device), [`recognize_image`](#recognize_image), [`reformat_edge_storage`](#reformat_edge_storage), [`remove_protect_case_asset`](#remove_protect_case_asset), [`report_ai_false_positive`](#report_ai_false_positive), [`reset_camera_image_settings`](#reset_camera_image_settings), [`reset_protect_automations`](#reset_protect_automations), [`restore_protect_backup`](#restore_protect_backup), [`restore_protect_database`](#restore_protect_database), [`set_ai_port_pairing`](#set_ai_port_pairing), [`set_camera_control_enabled`](#set_camera_control_enabled), [`set_camera_door_lock`](#set_camera_door_lock), [`set_camera_resolution_scale`](#set_camera_resolution_scale), [`set_camera_video_codec`](#set_camera_video_codec), [`set_door_lock_state`](#set_door_lock_state), [`set_edge_storage_mount_state`](#set_edge_storage_mount_state), [`set_nvr_stack_membership`](#set_nvr_stack_membership), [`set_protect_event_favorite`](#set_protect_event_favorite), [`set_protect_notification_receivers`](#set_protect_notification_receivers), [`set_protect_notifications_muted`](#set_protect_notifications_muted), [`set_ptz_event_control_window`](#set_ptz_event_control_window), [`set_recognition_group_image`](#set_recognition_group_image), [`start_cloud_video_archive`](#start_cloud_video_archive), [`stop_speaker_stream`](#stop_speaker_stream), [`test_doorbell_ringtone`](#test_doorbell_ringtone), [`transfer_camera_management`](#transfer_camera_management), [`trigger_camera_shortcut`](#trigger_camera_shortcut), [`turn_on_camera_flashlight`](#turn_on_camera_flashlight), [`unadopt_protect_device`](#unadopt_protect_device), [`update_camera_private`](#update_camera_private), [`update_camera_shortcut`](#update_camera_shortcut), [`update_edge_recording_settings`](#update_edge_recording_settings), [`update_nvr`](#update_nvr), [`update_protect_automation`](#update_protect_automation), [`update_protect_case`](#update_protect_case), [`update_protect_case_asset`](#update_protect_case_asset), [`update_protect_device_password`](#update_protect_device_password), [`update_protect_device_settings`](#update_protect_device_settings), [`update_protect_device_tag`](#update_protect_device_tag), [`update_protect_user`](#update_protect_user), [`update_protect_user_group`](#update_protect_user_group), [`update_ptz_patrol`](#update_ptz_patrol), [`update_ptz_preset`](#update_ptz_preset), [`update_recognition_group`](#update_recognition_group), [`update_sensor_private`](#update_sensor_private), [`upgrade_all_protect_devices`](#upgrade_all_protect_devices), [`upgrade_protect_device_firmware`](#upgrade_protect_device_firmware), [`upload_ringtone`](#upload_ringtone)
+- `protect/private/read` (51): [`collect_protect_events`](#collect_protect_events), [`collect_protect_incident_evidence`](#collect_protect_incident_evidence), [`export_camera_video`](#export_camera_video), [`get_camera_analytics`](#get_camera_analytics), [`get_camera_lux`](#get_camera_lux), [`get_camera_playback_history`](#get_camera_playback_history), [`get_camera_private`](#get_camera_private), [`get_camera_share_link`](#get_camera_share_link), [`get_camera_snapshot`](#get_camera_snapshot), [`get_camera_wifi_networks`](#get_camera_wifi_networks), [`get_cloud_archive_status`](#get_cloud_archive_status), [`get_detection_search_metadata`](#get_detection_search_metadata), [`get_detection_statistics`](#get_detection_statistics), [`get_door_lock`](#get_door_lock), [`get_nvr_private`](#get_nvr_private), [`get_protect_alarm_manager_mode`](#get_protect_alarm_manager_mode), [`get_protect_automation_history`](#get_protect_automation_history), [`get_protect_bootstrap`](#get_protect_bootstrap), [`get_protect_case_activity`](#get_protect_case_activity), [`get_protect_device_metrics`](#get_protect_device_metrics), [`get_protect_device_password`](#get_protect_device_password), [`get_protect_event`](#get_protect_event), [`get_protect_event_media`](#get_protect_event_media), [`get_protect_file`](#get_protect_file), [`get_protect_stream_url`](#get_protect_stream_url), [`get_recognition_group_counts`](#get_recognition_group_counts), [`get_recognition_group_image`](#get_recognition_group_image), [`get_ringtone`](#get_ringtone), [`get_sensor_private`](#get_sensor_private), [`get_sensor_readings`](#get_sensor_readings), [`get_thumbnail`](#get_thumbnail), [`get_vehicle_group_upload_template`](#get_vehicle_group_upload_template), [`import_unifi_video_cameras`](#import_unifi_video_cameras), [`list_ai_ports`](#list_ai_ports), [`list_camera_detection_zones`](#list_camera_detection_zones), [`list_door_lock_unlock_events`](#list_door_lock_unlock_events), [`list_door_locks`](#list_door_locks), [`list_protect_ai_policies`](#list_protect_ai_policies), [`list_protect_automations`](#list_protect_automations), [`list_protect_backups`](#list_protect_backups), [`list_protect_case_assets`](#list_protect_case_assets), [`list_protect_cases`](#list_protect_cases), [`list_protect_device_tags`](#list_protect_device_tags), [`list_protect_events`](#list_protect_events), [`list_protect_keyrings`](#list_protect_keyrings), [`list_ptz_patrols`](#list_ptz_patrols), [`list_ptz_presets`](#list_ptz_presets), [`list_recognition_detections`](#list_recognition_detections), [`list_recognition_groups`](#list_recognition_groups), [`search_detections`](#search_detections), [`search_recognition_group_candidates`](#search_recognition_group_candidates)
+- `protect/private/write` (105): [`accept_ironclad_terms`](#accept_ironclad_terms), [`add_protect_case_asset`](#add_protect_case_asset), [`adopt_protect_device`](#adopt_protect_device), [`adopt_third_party_camera`](#adopt_third_party_camera), [`analyze_footage_with_ai`](#analyze_footage_with_ai), [`apply_recognized_image`](#apply_recognized_image), [`assign_detections_to_recognition_group`](#assign_detections_to_recognition_group), [`assign_sensor_to_bridge`](#assign_sensor_to_bridge), [`bulk_upload_vehicle_groups`](#bulk_upload_vehicle_groups), [`calibrate_camera`](#calibrate_camera), [`cancel_cloud_archive_task`](#cancel_cloud_archive_task), [`check_protect_firmware_updates`](#check_protect_firmware_updates), [`clear_sensor_tamper`](#clear_sensor_tamper), [`configure_camera_wifi`](#configure_camera_wifi), [`connect_cloud_archive_provider`](#connect_cloud_archive_provider), [`connect_unifi_video_server`](#connect_unifi_video_server), [`control_retroactive_ai_processing`](#control_retroactive_ai_processing), [`create_camera_shortcut`](#create_camera_shortcut), [`create_protect_automation`](#create_protect_automation), [`create_protect_backup`](#create_protect_backup), [`create_protect_case`](#create_protect_case), [`create_protect_device_tag`](#create_protect_device_tag), [`create_protect_user_group`](#create_protect_user_group), [`create_ptz_patrol`](#create_ptz_patrol), [`create_ptz_preset`](#create_ptz_preset), [`create_recognition_group`](#create_recognition_group), [`create_recognition_object_group`](#create_recognition_object_group), [`delete_camera_shortcut`](#delete_camera_shortcut), [`delete_doorbell_credential`](#delete_doorbell_credential), [`delete_liveview`](#delete_liveview), [`delete_protect_automation`](#delete_protect_automation), [`delete_protect_backup`](#delete_protect_backup), [`delete_protect_case`](#delete_protect_case), [`delete_protect_device_tag`](#delete_protect_device_tag), [`delete_protect_file`](#delete_protect_file), [`delete_protect_user_group`](#delete_protect_user_group), [`delete_ptz_patrol`](#delete_ptz_patrol), [`delete_ptz_preset`](#delete_ptz_preset), [`delete_recognition_group`](#delete_recognition_group), [`delete_recordings`](#delete_recordings), [`delete_ringtone`](#delete_ringtone), [`disable_camera_share_link`](#disable_camera_share_link), [`disconnect_cloud_archive_provider`](#disconnect_cloud_archive_provider), [`enable_camera_share_link`](#enable_camera_share_link), [`enhance_face_detection_image`](#enhance_face_detection_image), [`enroll_doorbell_credential`](#enroll_doorbell_credential), [`export_edge_recording`](#export_edge_recording), [`export_protect_case`](#export_protect_case), [`hide_face_detection_enhanced_image`](#hide_face_detection_enhanced_image), [`import_protect_backup`](#import_protect_backup), [`locate_protect_device`](#locate_protect_device), [`merge_recognition_groups`](#merge_recognition_groups), [`move_ptz_camera`](#move_ptz_camera), [`play_chime_sound`](#play_chime_sound), [`readopt_protect_device`](#readopt_protect_device), [`reboot_protect_device`](#reboot_protect_device), [`recognize_image`](#recognize_image), [`reformat_edge_storage`](#reformat_edge_storage), [`remove_protect_case_asset`](#remove_protect_case_asset), [`rename_camera_detection_zone`](#rename_camera_detection_zone), [`report_ai_false_positive`](#report_ai_false_positive), [`reset_camera_image_settings`](#reset_camera_image_settings), [`reset_protect_automations`](#reset_protect_automations), [`restore_protect_backup`](#restore_protect_backup), [`restore_protect_database`](#restore_protect_database), [`set_ai_port_pairing`](#set_ai_port_pairing), [`set_camera_control_enabled`](#set_camera_control_enabled), [`set_camera_door_lock`](#set_camera_door_lock), [`set_camera_resolution_scale`](#set_camera_resolution_scale), [`set_camera_video_codec`](#set_camera_video_codec), [`set_door_lock_state`](#set_door_lock_state), [`set_edge_storage_mount_state`](#set_edge_storage_mount_state), [`set_nvr_stack_membership`](#set_nvr_stack_membership), [`set_protect_event_favorite`](#set_protect_event_favorite), [`set_protect_notification_receivers`](#set_protect_notification_receivers), [`set_protect_notifications_muted`](#set_protect_notifications_muted), [`set_ptz_event_control_window`](#set_ptz_event_control_window), [`set_recognition_group_image`](#set_recognition_group_image), [`start_cloud_video_archive`](#start_cloud_video_archive), [`stop_speaker_stream`](#stop_speaker_stream), [`test_doorbell_ringtone`](#test_doorbell_ringtone), [`transfer_camera_management`](#transfer_camera_management), [`trigger_camera_shortcut`](#trigger_camera_shortcut), [`turn_on_camera_flashlight`](#turn_on_camera_flashlight), [`unadopt_protect_device`](#unadopt_protect_device), [`update_camera_private`](#update_camera_private), [`update_camera_shortcut`](#update_camera_shortcut), [`update_edge_recording_settings`](#update_edge_recording_settings), [`update_nvr`](#update_nvr), [`update_protect_ai_policy`](#update_protect_ai_policy), [`update_protect_automation`](#update_protect_automation), [`update_protect_case`](#update_protect_case), [`update_protect_case_asset`](#update_protect_case_asset), [`update_protect_device_password`](#update_protect_device_password), [`update_protect_device_settings`](#update_protect_device_settings), [`update_protect_device_tag`](#update_protect_device_tag), [`update_protect_user`](#update_protect_user), [`update_protect_user_group`](#update_protect_user_group), [`update_ptz_patrol`](#update_ptz_patrol), [`update_ptz_preset`](#update_ptz_preset), [`update_recognition_group`](#update_recognition_group), [`update_sensor_private`](#update_sensor_private), [`upgrade_all_protect_devices`](#upgrade_all_protect_devices), [`upgrade_protect_device_firmware`](#upgrade_protect_device_firmware), [`upload_ringtone`](#upload_ringtone)
 
 **relay** (5 tools)
 
@@ -932,9 +949,9 @@ Every tool is classified as `<app>/<source>/<access>` from the routes it calls (
 
 - `server/local/read` (2): [`get_event_stream_status`](#get_event_stream_status), [`list_configured_api_keys`](#list_configured_api_keys)
 
-**site_manager** (15 tools)
+**site_manager** (16 tools)
 
-- `site_manager/official/read` (14): [`get_fleet_summary`](#get_fleet_summary), [`get_host`](#get_host), [`get_isp_metrics`](#get_isp_metrics), [`get_sdwan_config`](#get_sdwan_config), [`get_sdwan_config_status`](#get_sdwan_config_status), [`get_server_diagnostic_bundle`](#get_server_diagnostic_bundle), [`list_all_devices`](#list_all_devices), [`list_all_sites_aggregated`](#list_all_sites_aggregated), [`list_devices`](#list_devices), [`list_hosts`](#list_hosts), [`list_sdwan_configs`](#list_sdwan_configs), [`list_sites`](#list_sites), [`query_isp_metrics`](#query_isp_metrics), [`search_device_fleet`](#search_device_fleet)
+- `site_manager/official/read` (15): [`get_api_key_access`](#get_api_key_access), [`get_fleet_summary`](#get_fleet_summary), [`get_host`](#get_host), [`get_isp_metrics`](#get_isp_metrics), [`get_sdwan_config`](#get_sdwan_config), [`get_sdwan_config_status`](#get_sdwan_config_status), [`get_server_diagnostic_bundle`](#get_server_diagnostic_bundle), [`list_all_devices`](#list_all_devices), [`list_all_sites_aggregated`](#list_all_sites_aggregated), [`list_devices`](#list_devices), [`list_hosts`](#list_hosts), [`list_sdwan_configs`](#list_sdwan_configs), [`list_sites`](#list_sites), [`query_isp_metrics`](#query_isp_metrics), [`search_device_fleet`](#search_device_fleet)
 - `site_manager/private/write` (1): [`create_firewall_rule`](#create_firewall_rule)
 
 ## Tools by family
@@ -942,18 +959,18 @@ Every tool is classified as `<app>/<source>/<access>` from the routes it calls (
 Every tool is in one family, the ID `UNIFI_FAMILY_ALLOW` and the `family:` entries of `UNIFI_EXCLUDE` take (comma-separated, lower case). `firewall` is assigned by route: a tool that calls a firewall policy, firewall zone, ACL rule or classic firewall rule or group route is in `firewall`. Every family is enabled by default; `list_tool_families` reports the families and counts of the running catalog.
 
 - `carrier` (11): [`assign_carrier_subscriber_plan`](#assign_carrier_subscriber_plan), [`attach_carrier_subscriber_host`](#attach_carrier_subscriber_host), [`create_carrier_subscriber`](#create_carrier_subscriber), [`detach_carrier_subscriber_host`](#detach_carrier_subscriber_host), [`get_carrier_service_plan`](#get_carrier_service_plan), [`get_carrier_subscriber`](#get_carrier_subscriber), [`list_carrier_service_plans`](#list_carrier_service_plans), [`list_carrier_subscribers`](#list_carrier_subscribers), [`resume_carrier_subscriber`](#resume_carrier_subscriber), [`suspend_carrier_subscriber`](#suspend_carrier_subscriber), [`update_carrier_subscriber`](#update_carrier_subscriber)
-- `clients` (16): [`block_client`](#block_client), [`create_client_reservation`](#create_client_reservation), [`execute_client_action`](#execute_client_action), [`extend_guest`](#extend_guest), [`forget_client`](#forget_client), [`get_client`](#get_client), [`list_active_clients`](#list_active_clients), [`list_clients`](#list_clients), [`list_guests`](#list_guests), [`reconnect_client`](#reconnect_client), [`remove_client_fixed_ip`](#remove_client_fixed_ip), [`set_client_fixed_ip`](#set_client_fixed_ip), [`set_client_name`](#set_client_name), [`set_client_note`](#set_client_note), [`unblock_client`](#unblock_client), [`wake_client`](#wake_client)
+- `clients` (17): [`block_client`](#block_client), [`create_client_reservation`](#create_client_reservation), [`execute_client_action`](#execute_client_action), [`extend_guest`](#extend_guest), [`forget_client`](#forget_client), [`get_client`](#get_client), [`list_active_clients`](#list_active_clients), [`list_clients`](#list_clients), [`list_guests`](#list_guests), [`reconnect_client`](#reconnect_client), [`remove_client_fixed_ip`](#remove_client_fixed_ip), [`set_client_fixed_ap`](#set_client_fixed_ap), [`set_client_fixed_ip`](#set_client_fixed_ip), [`set_client_name`](#set_client_name), [`set_client_note`](#set_client_note), [`unblock_client`](#unblock_client), [`wake_client`](#wake_client)
 - `connector` (5): [`fabric_connector_delete`](#fabric_connector_delete), [`fabric_connector_get`](#fabric_connector_get), [`fabric_connector_patch`](#fabric_connector_patch), [`fabric_connector_post`](#fabric_connector_post), [`fabric_connector_put`](#fabric_connector_put)
-- `devices` (40): [`adopt_device`](#adopt_device), [`advanced_adopt_device`](#advanced_adopt_device), [`approve_pending_device`](#approve_pending_device), [`cancel_rolling_upgrade`](#cancel_rolling_upgrade), [`create_backup`](#create_backup), [`create_device_tag`](#create_device_tag), [`create_scheduled_task`](#create_scheduled_task), [`delete_device_tag`](#delete_device_tag), [`delete_scheduled_task`](#delete_scheduled_task), [`diagnose_wifi`](#diagnose_wifi), [`execute_device_action`](#execute_device_action), [`execute_port_action`](#execute_port_action), [`export_site`](#export_site), [`forget_device`](#forget_device), [`get_device`](#get_device), [`get_device_radios`](#get_device_radios), [`get_device_statistics`](#get_device_statistics), [`get_scheduled_task`](#get_scheduled_task), [`get_speedtest_status`](#get_speedtest_status), [`get_switch_port_overrides`](#get_switch_port_overrides), [`list_backups`](#list_backups), [`list_device_firmware`](#list_device_firmware), [`list_device_tags`](#list_device_tags), [`list_pending_devices`](#list_pending_devices), [`list_scheduled_tasks`](#list_scheduled_tasks), [`list_site_devices`](#list_site_devices), [`locate_device`](#locate_device), [`migrate_device`](#migrate_device), [`move_device_to_site`](#move_device_to_site), [`provision_device`](#provision_device), [`restart_device`](#restart_device), [`run_speedtest`](#run_speedtest), [`start_rolling_upgrade`](#start_rolling_upgrade), [`unadopt_device`](#unadopt_device), [`update_device_radio`](#update_device_radio), [`update_device_tag`](#update_device_tag), [`update_scheduled_task`](#update_scheduled_task), [`update_switch_port_overrides`](#update_switch_port_overrides), [`upgrade_all_devices`](#upgrade_all_devices), [`upgrade_device`](#upgrade_device)
+- `devices` (42): [`adopt_device`](#adopt_device), [`advanced_adopt_device`](#advanced_adopt_device), [`approve_pending_device`](#approve_pending_device), [`cancel_rolling_upgrade`](#cancel_rolling_upgrade), [`create_backup`](#create_backup), [`create_device_tag`](#create_device_tag), [`create_scheduled_task`](#create_scheduled_task), [`delete_device_tag`](#delete_device_tag), [`delete_scheduled_task`](#delete_scheduled_task), [`diagnose_wifi`](#diagnose_wifi), [`execute_device_action`](#execute_device_action), [`execute_port_action`](#execute_port_action), [`export_site`](#export_site), [`forget_device`](#forget_device), [`get_device`](#get_device), [`get_device_radios`](#get_device_radios), [`get_device_statistics`](#get_device_statistics), [`get_scheduled_task`](#get_scheduled_task), [`get_speedtest_status`](#get_speedtest_status), [`get_switch_port_overrides`](#get_switch_port_overrides), [`list_backups`](#list_backups), [`list_device_firmware`](#list_device_firmware), [`list_device_tags`](#list_device_tags), [`list_pending_devices`](#list_pending_devices), [`list_scheduled_tasks`](#list_scheduled_tasks), [`list_site_devices`](#list_site_devices), [`locate_device`](#locate_device), [`migrate_device`](#migrate_device), [`move_device_to_site`](#move_device_to_site), [`provision_device`](#provision_device), [`restart_device`](#restart_device), [`run_speedtest`](#run_speedtest), [`set_ap_outdoor_mode`](#set_ap_outdoor_mode), [`start_rolling_upgrade`](#start_rolling_upgrade), [`unadopt_device`](#unadopt_device), [`update_device_ip_settings`](#update_device_ip_settings), [`update_device_radio`](#update_device_radio), [`update_device_tag`](#update_device_tag), [`update_scheduled_task`](#update_scheduled_task), [`update_switch_port_overrides`](#update_switch_port_overrides), [`upgrade_all_devices`](#upgrade_all_devices), [`upgrade_device`](#upgrade_device)
 - `firewall` (33): [`batch_delete_acl_rules`](#batch_delete_acl_rules), [`batch_delete_firewall_policies`](#batch_delete_firewall_policies), [`batch_delete_firewall_zones`](#batch_delete_firewall_zones), [`create_acl_rule`](#create_acl_rule), [`create_firewall_policy`](#create_firewall_policy), [`create_firewall_rule`](#create_firewall_rule), [`create_firewall_zone_proxy`](#create_firewall_zone_proxy), [`delete_acl_rule`](#delete_acl_rule), [`delete_firewall_policy`](#delete_firewall_policy), [`delete_firewall_zone_proxy`](#delete_firewall_zone_proxy), [`get_acl_rule`](#get_acl_rule), [`get_acl_rule_ordering`](#get_acl_rule_ordering), [`get_firewall_group`](#get_firewall_group), [`get_firewall_policy`](#get_firewall_policy), [`get_firewall_policy_ordering`](#get_firewall_policy_ordering), [`get_firewall_rule`](#get_firewall_rule), [`get_firewall_zone_matrix`](#get_firewall_zone_matrix), [`get_firewall_zone_proxy`](#get_firewall_zone_proxy), [`list_acl_rules`](#list_acl_rules), [`list_firewall_app_blocks`](#list_firewall_app_blocks), [`list_firewall_groups`](#list_firewall_groups), [`list_firewall_policies`](#list_firewall_policies), [`list_firewall_rules`](#list_firewall_rules), [`list_firewall_zones_proxy`](#list_firewall_zones_proxy), [`patch_firewall_policy`](#patch_firewall_policy), [`preview_firewall_group`](#preview_firewall_group), [`set_acl_rule_ordering`](#set_acl_rule_ordering), [`set_firewall_app_blocks`](#set_firewall_app_blocks), [`set_firewall_policy_ordering`](#set_firewall_policy_ordering), [`update_acl_rule`](#update_acl_rule), [`update_firewall_policy`](#update_firewall_policy), [`update_firewall_zone_proxy`](#update_firewall_zone_proxy), [`update_predefined_firewall_policy`](#update_predefined_firewall_policy)
 - `hotspot` (4): [`create_hotspot_operator`](#create_hotspot_operator), [`delete_hotspot_operator`](#delete_hotspot_operator), [`list_hotspot_operators`](#list_hotspot_operators), [`update_hotspot_operator`](#update_hotspot_operator)
 - `innerspace` (32): [`clean_innerspace_storage`](#clean_innerspace_storage), [`create_innerspace_plan`](#create_innerspace_plan), [`create_innerspace_support_dump`](#create_innerspace_support_dump), [`delete_innerspace_plan`](#delete_innerspace_plan), [`export_innerspace_backup`](#export_innerspace_backup), [`get_innerspace_asset`](#get_innerspace_asset), [`get_innerspace_health`](#get_innerspace_health), [`get_innerspace_project`](#get_innerspace_project), [`get_innerspace_stats`](#get_innerspace_stats), [`get_innerspace_summary`](#get_innerspace_summary), [`get_innerspace_ucore_manifest`](#get_innerspace_ucore_manifest), [`get_innerspace_ucore_status`](#get_innerspace_ucore_status), [`get_unifi_placement_snapshot`](#get_unifi_placement_snapshot), [`import_innerspace_backup`](#import_innerspace_backup), [`import_innerspace_captures`](#import_innerspace_captures), [`import_innerspace_dc_shapes`](#import_innerspace_dc_shapes), [`import_innerspace_shared_project`](#import_innerspace_shared_project), [`list_innerspace_access_points`](#list_innerspace_access_points), [`list_innerspace_devices`](#list_innerspace_devices), [`list_innerspace_doors`](#list_innerspace_doors), [`list_innerspace_floor_plans`](#list_innerspace_floor_plans), [`list_innerspace_inventory`](#list_innerspace_inventory), [`list_innerspace_switches`](#list_innerspace_switches), [`reorder_innerspace_plans`](#reorder_innerspace_plans), [`retry_innerspace_plan_maps`](#retry_innerspace_plan_maps), [`transform_innerspace_shapes`](#transform_innerspace_shapes), [`update_innerspace_attenuation_type`](#update_innerspace_attenuation_type), [`update_innerspace_plan`](#update_innerspace_plan), [`update_innerspace_plan_map`](#update_innerspace_plan_map), [`update_innerspace_project`](#update_innerspace_project), [`update_innerspace_wall_type`](#update_innerspace_wall_type), [`upload_innerspace_plan_asset`](#upload_innerspace_plan_asset)
 - `mobility` (8): [`get_mobility_device`](#get_mobility_device), [`list_mobility_admins`](#list_mobility_admins), [`list_mobility_clients`](#list_mobility_clients), [`list_mobility_devices`](#list_mobility_devices), [`list_mobility_workspaces`](#list_mobility_workspaces), [`update_mobility_device_name`](#update_mobility_device_name), [`update_mobility_device_network`](#update_mobility_device_network), [`update_mobility_device_wireless`](#update_mobility_device_wireless)
-- `network` (358): [`acknowledge_critical_alert`](#acknowledge_critical_alert), [`activate_lte_trial`](#activate_lte_trial), [`activate_ssl_inspection_certificate`](#activate_ssl_inspection_certificate), [`allow_network_on_port_profile`](#allow_network_on_port_profile), [`apply_radio_ai_optimization`](#apply_radio_ai_optimization), [`apply_test_config`](#apply_test_config), [`authorize_guest`](#authorize_guest), [`authorize_lte_device`](#authorize_lte_device), [`bulk_delete_hotspot_vouchers`](#bulk_delete_hotspot_vouchers), [`bulk_update_objects`](#bulk_update_objects), [`cancel_controller_backup`](#cancel_controller_backup), [`check_controller_firmware_update`](#check_controller_firmware_update), [`clear_switch_counters`](#clear_switch_counters), [`clone_device_config`](#clone_device_config), [`commission_matter_node`](#commission_matter_node), [`configure_wifi_wan`](#configure_wifi_wan), [`control_device_battery`](#control_device_battery), [`control_packet_capture`](#control_packet_capture), [`control_ping_test`](#control_ping_test), [`control_shadow_mode_adoption`](#control_shadow_mode_adoption), [`control_wifi_doctor_optimization`](#control_wifi_doctor_optimization), [`create_ap_group`](#create_ap_group), [`create_bgp_config`](#create_bgp_config), [`create_content_filter`](#create_content_filter), [`create_dhcp_option`](#create_dhcp_option), [`create_dns_policy`](#create_dns_policy), [`create_dynamic_dns`](#create_dynamic_dns), [`create_energy_saving_policy`](#create_energy_saving_policy), [`create_hotspot_package`](#create_hotspot_package), [`create_hotspot_vouchers`](#create_hotspot_vouchers), [`create_nat_rule`](#create_nat_rule), [`create_network`](#create_network), [`create_network_members_group`](#create_network_members_group), [`create_ospf_router`](#create_ospf_router), [`create_policy_engine_rule`](#create_policy_engine_rule), [`create_port_automation`](#create_port_automation), [`create_port_forward`](#create_port_forward), [`create_port_profile`](#create_port_profile), [`create_power_supervisor`](#create_power_supervisor), [`create_power_supervisor_link`](#create_power_supervisor_link), [`create_proav_group`](#create_proav_group), [`create_qos_rule`](#create_qos_rule), [`create_radius_account`](#create_radius_account), [`create_site`](#create_site), [`create_ssl_inspection_certificate`](#create_ssl_inspection_certificate), [`create_ssl_inspection_profile`](#create_ssl_inspection_profile), [`create_static_route`](#create_static_route), [`create_stored_backup`](#create_stored_backup), [`create_test_config`](#create_test_config), [`create_traffic_matching_list`](#create_traffic_matching_list), [`create_traffic_route`](#create_traffic_route), [`create_user_group`](#create_user_group), [`create_wan_sla`](#create_wan_sla), [`create_wifi_broadcast`](#create_wifi_broadcast), [`delete_ap_group`](#delete_ap_group), [`delete_bgp_config`](#delete_bgp_config), [`delete_content_filter`](#delete_content_filter), [`delete_controller_backup`](#delete_controller_backup), [`delete_dhcp_option`](#delete_dhcp_option), [`delete_digital_twin_layout`](#delete_digital_twin_layout), [`delete_dns_policy`](#delete_dns_policy), [`delete_dynamic_dns`](#delete_dynamic_dns), [`delete_energy_saving_policy`](#delete_energy_saving_policy), [`delete_guest_portal_file`](#delete_guest_portal_file), [`delete_hotspot_package`](#delete_hotspot_package), [`delete_hotspot_voucher`](#delete_hotspot_voucher), [`delete_nat_rule`](#delete_nat_rule), [`delete_network`](#delete_network), [`delete_network_members_group`](#delete_network_members_group), [`delete_ospf_router`](#delete_ospf_router), [`delete_policy_engine_rule`](#delete_policy_engine_rule), [`delete_port_automation`](#delete_port_automation), [`delete_port_forward`](#delete_port_forward), [`delete_port_profile`](#delete_port_profile), [`delete_power_supervisor`](#delete_power_supervisor), [`delete_power_supervisor_link`](#delete_power_supervisor_link), [`delete_proav_group`](#delete_proav_group), [`delete_qos_rule`](#delete_qos_rule), [`delete_radius_account`](#delete_radius_account), [`delete_site`](#delete_site), [`delete_ssl_inspection_certificate`](#delete_ssl_inspection_certificate), [`delete_ssl_inspection_profile`](#delete_ssl_inspection_profile), [`delete_static_route`](#delete_static_route), [`delete_test_config`](#delete_test_config), [`delete_traffic_matching_list`](#delete_traffic_matching_list), [`delete_traffic_route`](#delete_traffic_route), [`delete_user_group`](#delete_user_group), [`delete_wan_sla`](#delete_wan_sla), [`delete_wifi_broadcast`](#delete_wifi_broadcast), [`detach_from_orchestration`](#detach_from_orchestration), [`disconnect_remote_vpn_user`](#disconnect_remote_vpn_user), [`end_hotspot_guest_access`](#end_hotspot_guest_access), [`end_hotspot_guests_access`](#end_hotspot_guests_access), [`exclude_network_on_port_profile`](#exclude_network_on_port_profile), [`export_traffic_flows`](#export_traffic_flows), [`generate_support_file`](#generate_support_file), [`generate_vlan_plan`](#generate_vlan_plan), [`get_5g_topology`](#get_5g_topology), [`get_access_point_neighbors`](#get_access_point_neighbors), [`get_account`](#get_account), [`get_ap_group`](#get_ap_group), [`get_bgp_status`](#get_bgp_status), [`get_channel_plan`](#get_channel_plan), [`get_client_dpi_usage`](#get_client_dpi_usage), [`get_client_insights`](#get_client_insights), [`get_client_observability`](#get_client_observability), [`get_client_wifi_experience`](#get_client_wifi_experience), [`get_console_general_info`](#get_console_general_info), [`get_controller_stats`](#get_controller_stats), [`get_cybersecure_summary`](#get_cybersecure_summary), [`get_device_adoption_info`](#get_device_adoption_info), [`get_device_fingerprint`](#get_device_fingerprint), [`get_device_replacement_options`](#get_device_replacement_options), [`get_device_tx_retries`](#get_device_tx_retries), [`get_digital_twin_layout`](#get_digital_twin_layout), [`get_dns_policy`](#get_dns_policy), [`get_dynamic_dns`](#get_dynamic_dns), [`get_enriched_configuration`](#get_enriched_configuration), [`get_first_system_event`](#get_first_system_event), [`get_global_network_config`](#get_global_network_config), [`get_hotspot_guest`](#get_hotspot_guest), [`get_hotspot_guest_webhook_delivery`](#get_hotspot_guest_webhook_delivery), [`get_hotspot_package`](#get_hotspot_package), [`get_hotspot_settings`](#get_hotspot_settings), [`get_hotspot_voucher`](#get_hotspot_voucher), [`get_inactive_sim_slot`](#get_inactive_sim_slot), [`get_infrastructure_history`](#get_infrastructure_history), [`get_ips_signature_status`](#get_ips_signature_status), [`get_lag`](#get_lag), [`get_latest_firmware_versions`](#get_latest_firmware_versions), [`get_latest_traffic_flow_stats`](#get_latest_traffic_flow_stats), [`get_local_client`](#get_local_client), [`get_loop_detection_status`](#get_loop_detection_status), [`get_lte_subscription_status`](#get_lte_subscription_status), [`get_mc_lag_domain`](#get_mc_lag_domain), [`get_mdns_settings`](#get_mdns_settings), [`get_multicast_insights`](#get_multicast_insights), [`get_network`](#get_network), [`get_network_application_info`](#get_network_application_info), [`get_network_config_defaults`](#get_network_config_defaults), [`get_network_references`](#get_network_references), [`get_network_ui_data`](#get_network_ui_data), [`get_observability_people`](#get_observability_people), [`get_observability_site_health`](#get_observability_site_health), [`get_ospf_status`](#get_ospf_status), [`get_packet_capture_status`](#get_packet_capture_status), [`get_ping_test_results`](#get_ping_test_results), [`get_poe_info`](#get_poe_info), [`get_port_automation`](#get_port_automation), [`get_port_forward_statistics`](#get_port_forward_statistics), [`get_port_history`](#get_port_history), [`get_port_profile`](#get_port_profile), [`get_proav_matrix`](#get_proav_matrix), [`get_proav_snapshot`](#get_proav_snapshot), [`get_radio_ai_isolation_matrix`](#get_radio_ai_isolation_matrix), [`get_radio_history`](#get_radio_history), [`get_remote_access_turn_credentials`](#get_remote_access_turn_credentials), [`get_rolling_upgrade_plan`](#get_rolling_upgrade_plan), [`get_sdn_status`](#get_sdn_status), [`get_setting`](#get_setting), [`get_shadow_mode_status`](#get_shadow_mode_status), [`get_site_dashboard`](#get_site_dashboard), [`get_site_degradation_status`](#get_site_degradation_status), [`get_site_dpi_usage`](#get_site_dpi_usage), [`get_sites_overview`](#get_sites_overview), [`get_spectrum_scan_results`](#get_spectrum_scan_results), [`get_ssl_inspection_settings`](#get_ssl_inspection_settings), [`get_static_route`](#get_static_route), [`get_support_file`](#get_support_file), [`get_switch_stack`](#get_switch_stack), [`get_system_log_settings`](#get_system_log_settings), [`get_topology_snapshot`](#get_topology_snapshot), [`get_traffic_matching_list`](#get_traffic_matching_list), [`get_traffic_route`](#get_traffic_route), [`get_traffic_stats`](#get_traffic_stats), [`get_unified_ip_thread_topology`](#get_unified_ip_thread_topology), [`get_user`](#get_user), [`get_user_group`](#get_user_group), [`get_wan_insights`](#get_wan_insights), [`get_wan_load_balancing`](#get_wan_load_balancing), [`get_wifi_broadcast`](#get_wifi_broadcast), [`get_wifi_connectivity`](#get_wifi_connectivity), [`get_wifi_quick_scan_status`](#get_wifi_quick_scan_status), [`get_wifi_stats`](#get_wifi_stats), [`get_wifi_tethering_scan`](#get_wifi_tethering_scan), [`get_wifi_uplink_scan_status`](#get_wifi_uplink_scan_status), [`get_wifiman_settings`](#get_wifiman_settings), [`get_wlan_capabilities`](#get_wlan_capabilities), [`get_wlan_config`](#get_wlan_config), [`get_wlan_group`](#get_wlan_group), [`import_dhcp_reservations`](#import_dhcp_reservations), [`import_site_configuration`](#import_site_configuration), [`issue_hotspot_guest_password`](#issue_hotspot_guest_password), [`link_ubiquiti_sso_account`](#link_ubiquiti_sso_account), [`list_accounts`](#list_accounts), [`list_ap_groups`](#list_ap_groups), [`list_available_wifi_channels`](#list_available_wifi_channels), [`list_client_traffic_controls`](#list_client_traffic_controls), [`list_content_filter_categories`](#list_content_filter_categories), [`list_content_filters`](#list_content_filters), [`list_countries`](#list_countries), [`list_device_models`](#list_device_models), [`list_dhcp_excluded_ips`](#list_dhcp_excluded_ips), [`list_dhcp_leases`](#list_dhcp_leases), [`list_dhcp_options`](#list_dhcp_options), [`list_dns_policies`](#list_dns_policies), [`list_dpi_applications`](#list_dpi_applications), [`list_dpi_categories`](#list_dpi_categories), [`list_dynamic_dns`](#list_dynamic_dns), [`list_energy_saving_policies`](#list_energy_saving_policies), [`list_gateway_routes`](#list_gateway_routes), [`list_hotspot_authorizations`](#list_hotspot_authorizations), [`list_hotspot_guests`](#list_hotspot_guests), [`list_hotspot_packages`](#list_hotspot_packages), [`list_hotspot_payments`](#list_hotspot_payments), [`list_hotspot_vouchers`](#list_hotspot_vouchers), [`list_installed_applications`](#list_installed_applications), [`list_integration_device_tags`](#list_integration_device_tags), [`list_ips_categories`](#list_ips_categories), [`list_lags`](#list_lags), [`list_local_sites`](#list_local_sites), [`list_matter_nodes`](#list_matter_nodes), [`list_mc_lag_domains`](#list_mc_lag_domains), [`list_nat_rules`](#list_nat_rules), [`list_network_anomalies`](#list_network_anomalies), [`list_network_members_groups`](#list_network_members_groups), [`list_networks`](#list_networks), [`list_policy_engine_rules`](#list_policy_engine_rules), [`list_port_anomalies`](#list_port_anomalies), [`list_port_automations`](#list_port_automations), [`list_port_forwards`](#list_port_forwards), [`list_port_profiles`](#list_port_profiles), [`list_power_supervisors`](#list_power_supervisors), [`list_qos_rules`](#list_qos_rules), [`list_rogue_aps`](#list_rogue_aps), [`list_routing_entries`](#list_routing_entries), [`list_settings`](#list_settings), [`list_site_features`](#list_site_features), [`list_site_warnings`](#list_site_warnings), [`list_ssl_inspection_catalog`](#list_ssl_inspection_catalog), [`list_ssl_inspection_certificates`](#list_ssl_inspection_certificates), [`list_ssl_inspection_profiles`](#list_ssl_inspection_profiles), [`list_switch_stacks`](#list_switch_stacks), [`list_test_configs`](#list_test_configs), [`list_thread_networks`](#list_thread_networks), [`list_timezones`](#list_timezones), [`list_traffic_matching_lists`](#list_traffic_matching_lists), [`list_traffic_routes`](#list_traffic_routes), [`list_traffic_rules`](#list_traffic_rules), [`list_ulp_user_groups`](#list_ulp_user_groups), [`list_ups_devices`](#list_ups_devices), [`list_user_groups`](#list_user_groups), [`list_users`](#list_users), [`list_vendor_ids`](#list_vendor_ids), [`list_wan_interfaces`](#list_wan_interfaces), [`list_wan_network_groups`](#list_wan_network_groups), [`list_wan_slas`](#list_wan_slas), [`list_wifi_broadcasts`](#list_wifi_broadcasts), [`list_wireless_links`](#list_wireless_links), [`list_wlan_configs`](#list_wlan_configs), [`list_wlan_groups`](#list_wlan_groups), [`locate_switch_port`](#locate_switch_port), [`manage_device_ssh_session`](#manage_device_ssh_session), [`manage_esim_profile`](#manage_esim_profile), [`manage_firmware_cache`](#manage_firmware_cache), [`manage_mclag_group`](#manage_mclag_group), [`manage_virtual_network`](#manage_virtual_network), [`mark_critical_logs_read`](#mark_critical_logs_read), [`migrate_network_to_layer3`](#migrate_network_to_layer3), [`preview_policy_engine_rule`](#preview_policy_engine_rule), [`preview_radio_ai_optimization`](#preview_radio_ai_optimization), [`query_app_traffic_rates`](#query_app_traffic_rates), [`query_port_system_logs`](#query_port_system_logs), [`query_power_supervisor_logs`](#query_power_supervisor_logs), [`query_switch_mac_tables`](#query_switch_mac_tables), [`query_traffic_flows`](#query_traffic_flows), [`reboot_unifi_os_console`](#reboot_unifi_os_console), [`recover_loop_blocked_ports`](#recover_loop_blocked_ports), [`recover_switch_port`](#recover_switch_port), [`refresh_sso_session`](#refresh_sso_session), [`remove_matter_node`](#remove_matter_node), [`rename_matter_node`](#rename_matter_node), [`rename_site`](#rename_site), [`reorder_qos_rules`](#reorder_qos_rules), [`replace_device`](#replace_device), [`report_incorrect_wifi_experience`](#report_incorrect_wifi_experience), [`resend_mfa_code`](#resend_mfa_code), [`reset_dpi_counters`](#reset_dpi_counters), [`reset_guest_access_settings`](#reset_guest_access_settings), [`reset_mobile_data_usage`](#reset_mobile_data_usage), [`reset_switch_port`](#reset_switch_port), [`restore_controller_backup`](#restore_controller_backup), [`revoke_guest_access`](#revoke_guest_access), [`revoke_hotspot_guest_password`](#revoke_hotspot_guest_password), [`run_device_self_test`](#run_device_self_test), [`send_test_email`](#send_test_email), [`set_client_fingerprint_override`](#set_client_fingerprint_override), [`set_client_icon`](#set_client_icon), [`set_client_user_group`](#set_client_user_group), [`set_cloud_access_registration`](#set_cloud_access_registration), [`set_controller_system_parameter`](#set_controller_system_parameter), [`set_device_alignment_mode`](#set_device_alignment_mode), [`set_device_rearrange_mode`](#set_device_rearrange_mode), [`set_device_tag_assignments`](#set_device_tag_assignments), [`set_lte_apn_profile`](#set_lte_apn_profile), [`set_lte_failover`](#set_lte_failover), [`set_outlet_power`](#set_outlet_power), [`set_priority_uplink`](#set_priority_uplink), [`set_tv_wall_calibration`](#set_tv_wall_calibration), [`set_ups_pairing`](#set_ups_pairing), [`start_spectrum_scan`](#start_spectrum_scan), [`start_wifi_quick_scan`](#start_wifi_quick_scan), [`suggest_network_settings`](#suggest_network_settings), [`suggest_service_port`](#suggest_service_port), [`unpair_building_bridge`](#unpair_building_bridge), [`update_ap_group`](#update_ap_group), [`update_bgp_config`](#update_bgp_config), [`update_content_filter`](#update_content_filter), [`update_device_battery_settings`](#update_device_battery_settings), [`update_dhcp_option`](#update_dhcp_option), [`update_digital_twin_layout`](#update_digital_twin_layout), [`update_dns_policy`](#update_dns_policy), [`update_dynamic_dns`](#update_dynamic_dns), [`update_energy_saving_policy`](#update_energy_saving_policy), [`update_global_network_config`](#update_global_network_config), [`update_hotspot_package`](#update_hotspot_package), [`update_ips_signatures`](#update_ips_signatures), [`update_lte_device`](#update_lte_device), [`update_my_admin_profile`](#update_my_admin_profile), [`update_nat_rule`](#update_nat_rule), [`update_network`](#update_network), [`update_network_members_group`](#update_network_members_group), [`update_ospf_router`](#update_ospf_router), [`update_policy_engine_rule`](#update_policy_engine_rule), [`update_port_automation`](#update_port_automation), [`update_port_forward`](#update_port_forward), [`update_port_profile`](#update_port_profile), [`update_power_supervisor`](#update_power_supervisor), [`update_power_supervisor_link`](#update_power_supervisor_link), [`update_proav_group`](#update_proav_group), [`update_qos_rule`](#update_qos_rule), [`update_radius_account`](#update_radius_account), [`update_setting`](#update_setting), [`update_ssl_inspection_profile`](#update_ssl_inspection_profile), [`update_ssl_inspection_settings`](#update_ssl_inspection_settings), [`update_static_route`](#update_static_route), [`update_switch_stack`](#update_switch_stack), [`update_system_log_settings`](#update_system_log_settings), [`update_traffic_matching_list`](#update_traffic_matching_list), [`update_traffic_route`](#update_traffic_route), [`update_user`](#update_user), [`update_user_group`](#update_user_group), [`update_wan_interface`](#update_wan_interface), [`update_wan_load_balancing`](#update_wan_load_balancing), [`update_wan_sla`](#update_wan_sla), [`update_wifi_broadcast`](#update_wifi_broadcast), [`update_wlan_config`](#update_wlan_config), [`verify_sim_pin`](#verify_sim_pin)
-- `protect` (233): [`accept_ironclad_terms`](#accept_ironclad_terms), [`add_protect_case_asset`](#add_protect_case_asset), [`adopt_protect_device`](#adopt_protect_device), [`adopt_third_party_camera`](#adopt_third_party_camera), [`alarm_hub_trigger_output`](#alarm_hub_trigger_output), [`analyze_footage_with_ai`](#analyze_footage_with_ai), [`apply_recognized_image`](#apply_recognized_image), [`arm_external_arm_profile`](#arm_external_arm_profile), [`assign_detections_to_recognition_group`](#assign_detections_to_recognition_group), [`assign_sensor_to_bridge`](#assign_sensor_to_bridge), [`bulk_upload_vehicle_groups`](#bulk_upload_vehicle_groups), [`calibrate_camera`](#calibrate_camera), [`cancel_cloud_archive_task`](#cancel_cloud_archive_task), [`check_protect_firmware_updates`](#check_protect_firmware_updates), [`clear_sensor_tamper`](#clear_sensor_tamper), [`collect_protect_device_changes`](#collect_protect_device_changes), [`collect_protect_events`](#collect_protect_events), [`collect_protect_incident_evidence`](#collect_protect_incident_evidence), [`configure_camera_wifi`](#configure_camera_wifi), [`connect_cloud_archive_provider`](#connect_cloud_archive_provider), [`connect_unifi_video_server`](#connect_unifi_video_server), [`control_retroactive_ai_processing`](#control_retroactive_ai_processing), [`create_arm_profile`](#create_arm_profile), [`create_camera_shortcut`](#create_camera_shortcut), [`create_external_arm_profile`](#create_external_arm_profile), [`create_liveview`](#create_liveview), [`create_protect_automation`](#create_protect_automation), [`create_protect_backup`](#create_protect_backup), [`create_protect_case`](#create_protect_case), [`create_protect_device_tag`](#create_protect_device_tag), [`create_protect_user_group`](#create_protect_user_group), [`create_ptz_patrol`](#create_ptz_patrol), [`create_ptz_preset`](#create_ptz_preset), [`create_recognition_group`](#create_recognition_group), [`create_recognition_object_group`](#create_recognition_object_group), [`create_rtsps_stream`](#create_rtsps_stream), [`delete_arm_profile`](#delete_arm_profile), [`delete_camera_shortcut`](#delete_camera_shortcut), [`delete_doorbell_credential`](#delete_doorbell_credential), [`delete_external_arm_profile`](#delete_external_arm_profile), [`delete_liveview`](#delete_liveview), [`delete_protect_automation`](#delete_protect_automation), [`delete_protect_backup`](#delete_protect_backup), [`delete_protect_case`](#delete_protect_case), [`delete_protect_device_tag`](#delete_protect_device_tag), [`delete_protect_file`](#delete_protect_file), [`delete_protect_user_group`](#delete_protect_user_group), [`delete_ptz_patrol`](#delete_ptz_patrol), [`delete_ptz_preset`](#delete_ptz_preset), [`delete_recognition_group`](#delete_recognition_group), [`delete_recordings`](#delete_recordings), [`delete_ringtone`](#delete_ringtone), [`delete_rtsps_stream`](#delete_rtsps_stream), [`disable_arm`](#disable_arm), [`disable_camera_mic_permanently`](#disable_camera_mic_permanently), [`disable_camera_share_link`](#disable_camera_share_link), [`disarm_external_arm_profile`](#disarm_external_arm_profile), [`disconnect_cloud_archive_provider`](#disconnect_cloud_archive_provider), [`enable_arm`](#enable_arm), [`enable_camera_share_link`](#enable_camera_share_link), [`enhance_face_detection_image`](#enhance_face_detection_image), [`enroll_doorbell_credential`](#enroll_doorbell_credential), [`export_camera_video`](#export_camera_video), [`export_edge_recording`](#export_edge_recording), [`export_protect_case`](#export_protect_case), [`get_alarm_hub`](#get_alarm_hub), [`get_arm_profile`](#get_arm_profile), [`get_bridge`](#get_bridge), [`get_camera`](#get_camera), [`get_camera_analytics`](#get_camera_analytics), [`get_camera_lux`](#get_camera_lux), [`get_camera_playback_history`](#get_camera_playback_history), [`get_camera_private`](#get_camera_private), [`get_camera_share_link`](#get_camera_share_link), [`get_camera_snapshot`](#get_camera_snapshot), [`get_camera_wifi_networks`](#get_camera_wifi_networks), [`get_chime`](#get_chime), [`get_cloud_archive_status`](#get_cloud_archive_status), [`get_detection_search_metadata`](#get_detection_search_metadata), [`get_detection_statistics`](#get_detection_statistics), [`get_door_lock`](#get_door_lock), [`get_external_arm_profile`](#get_external_arm_profile), [`get_fob`](#get_fob), [`get_light`](#get_light), [`get_link_station`](#get_link_station), [`get_liveview`](#get_liveview), [`get_nvr`](#get_nvr), [`get_nvr_private`](#get_nvr_private), [`get_protect_alarm_manager_mode`](#get_protect_alarm_manager_mode), [`get_protect_application_info`](#get_protect_application_info), [`get_protect_automation_history`](#get_protect_automation_history), [`get_protect_bootstrap`](#get_protect_bootstrap), [`get_protect_case_activity`](#get_protect_case_activity), [`get_protect_device_metrics`](#get_protect_device_metrics), [`get_protect_device_password`](#get_protect_device_password), [`get_protect_event`](#get_protect_event), [`get_protect_event_media`](#get_protect_event_media), [`get_protect_file`](#get_protect_file), [`get_protect_stream_url`](#get_protect_stream_url), [`get_protect_user`](#get_protect_user), [`get_recognition_group_counts`](#get_recognition_group_counts), [`get_recognition_group_image`](#get_recognition_group_image), [`get_relay`](#get_relay), [`get_ringtone`](#get_ringtone), [`get_rtsps_stream`](#get_rtsps_stream), [`get_sensor`](#get_sensor), [`get_sensor_private`](#get_sensor_private), [`get_sensor_readings`](#get_sensor_readings), [`get_siren`](#get_siren), [`get_speaker`](#get_speaker), [`get_thumbnail`](#get_thumbnail), [`get_ulp_user`](#get_ulp_user), [`get_vehicle_group_upload_template`](#get_vehicle_group_upload_template), [`get_viewer`](#get_viewer), [`hide_face_detection_enhanced_image`](#hide_face_detection_enhanced_image), [`import_protect_backup`](#import_protect_backup), [`import_unifi_video_cameras`](#import_unifi_video_cameras), [`list_alarm_hubs`](#list_alarm_hubs), [`list_arm_profiles`](#list_arm_profiles), [`list_bridges`](#list_bridges), [`list_cameras`](#list_cameras), [`list_chimes`](#list_chimes), [`list_door_lock_unlock_events`](#list_door_lock_unlock_events), [`list_door_locks`](#list_door_locks), [`list_external_arm_profiles`](#list_external_arm_profiles), [`list_fobs`](#list_fobs), [`list_lights`](#list_lights), [`list_link_stations`](#list_link_stations), [`list_liveviews`](#list_liveviews), [`list_protect_automations`](#list_protect_automations), [`list_protect_backups`](#list_protect_backups), [`list_protect_case_assets`](#list_protect_case_assets), [`list_protect_cases`](#list_protect_cases), [`list_protect_device_tags`](#list_protect_device_tags), [`list_protect_events`](#list_protect_events), [`list_protect_files`](#list_protect_files), [`list_protect_keyrings`](#list_protect_keyrings), [`list_protect_users`](#list_protect_users), [`list_ptz_patrols`](#list_ptz_patrols), [`list_ptz_presets`](#list_ptz_presets), [`list_recognition_detections`](#list_recognition_detections), [`list_recognition_groups`](#list_recognition_groups), [`list_relays`](#list_relays), [`list_sensors`](#list_sensors), [`list_sirens`](#list_sirens), [`list_speakers`](#list_speakers), [`list_ulp_users`](#list_ulp_users), [`list_viewers`](#list_viewers), [`locate_protect_device`](#locate_protect_device), [`merge_recognition_groups`](#merge_recognition_groups), [`move_ptz_camera`](#move_ptz_camera), [`play_chime_sound`](#play_chime_sound), [`pos_ingest_transaction`](#pos_ingest_transaction), [`ptz_goto_preset`](#ptz_goto_preset), [`ptz_home`](#ptz_home), [`ptz_patrol_start`](#ptz_patrol_start), [`ptz_patrol_stop`](#ptz_patrol_stop), [`readopt_protect_device`](#readopt_protect_device), [`reboot_protect_device`](#reboot_protect_device), [`recognize_image`](#recognize_image), [`reformat_edge_storage`](#reformat_edge_storage), [`relay_activate_output`](#relay_activate_output), [`remove_protect_case_asset`](#remove_protect_case_asset), [`report_ai_false_positive`](#report_ai_false_positive), [`reset_camera_image_settings`](#reset_camera_image_settings), [`reset_protect_automations`](#reset_protect_automations), [`restore_protect_backup`](#restore_protect_backup), [`restore_protect_database`](#restore_protect_database), [`search_detections`](#search_detections), [`search_recognition_group_candidates`](#search_recognition_group_candidates), [`set_ai_port_pairing`](#set_ai_port_pairing), [`set_camera_control_enabled`](#set_camera_control_enabled), [`set_camera_door_lock`](#set_camera_door_lock), [`set_camera_resolution_scale`](#set_camera_resolution_scale), [`set_camera_video_codec`](#set_camera_video_codec), [`set_door_lock_state`](#set_door_lock_state), [`set_edge_storage_mount_state`](#set_edge_storage_mount_state), [`set_nvr_stack_membership`](#set_nvr_stack_membership), [`set_protect_event_favorite`](#set_protect_event_favorite), [`set_protect_notification_receivers`](#set_protect_notification_receivers), [`set_protect_notifications_muted`](#set_protect_notifications_muted), [`set_ptz_event_control_window`](#set_ptz_event_control_window), [`set_recognition_group_image`](#set_recognition_group_image), [`siren_play`](#siren_play), [`siren_stop`](#siren_stop), [`siren_test_sound`](#siren_test_sound), [`speaker_test_sound`](#speaker_test_sound), [`start_cloud_video_archive`](#start_cloud_video_archive), [`start_talkback_session`](#start_talkback_session), [`stop_speaker_siren`](#stop_speaker_siren), [`stop_speaker_stream`](#stop_speaker_stream), [`test_doorbell_ringtone`](#test_doorbell_ringtone), [`transfer_camera_management`](#transfer_camera_management), [`trigger_alarm_webhook`](#trigger_alarm_webhook), [`trigger_camera_shortcut`](#trigger_camera_shortcut), [`turn_on_camera_flashlight`](#turn_on_camera_flashlight), [`unadopt_protect_device`](#unadopt_protect_device), [`update_alarm_hub`](#update_alarm_hub), [`update_arm_profile`](#update_arm_profile), [`update_arm_profile_settings`](#update_arm_profile_settings), [`update_bridge`](#update_bridge), [`update_camera`](#update_camera), [`update_camera_private`](#update_camera_private), [`update_camera_shortcut`](#update_camera_shortcut), [`update_chime`](#update_chime), [`update_edge_recording_settings`](#update_edge_recording_settings), [`update_external_arm_profile`](#update_external_arm_profile), [`update_fob`](#update_fob), [`update_light`](#update_light), [`update_link_station`](#update_link_station), [`update_liveview`](#update_liveview), [`update_nvr`](#update_nvr), [`update_protect_automation`](#update_protect_automation), [`update_protect_case`](#update_protect_case), [`update_protect_case_asset`](#update_protect_case_asset), [`update_protect_device_password`](#update_protect_device_password), [`update_protect_device_settings`](#update_protect_device_settings), [`update_protect_device_tag`](#update_protect_device_tag), [`update_protect_user`](#update_protect_user), [`update_protect_user_group`](#update_protect_user_group), [`update_ptz_patrol`](#update_ptz_patrol), [`update_ptz_preset`](#update_ptz_preset), [`update_recognition_group`](#update_recognition_group), [`update_relay`](#update_relay), [`update_sensor`](#update_sensor), [`update_sensor_private`](#update_sensor_private), [`update_siren`](#update_siren), [`update_speaker`](#update_speaker), [`update_viewer`](#update_viewer), [`upgrade_all_protect_devices`](#upgrade_all_protect_devices), [`upgrade_protect_device_firmware`](#upgrade_protect_device_firmware), [`upload_protect_file`](#upload_protect_file), [`upload_ringtone`](#upload_ringtone)
-- `site_manager` (20): [`compare_site_performance`](#compare_site_performance), [`get_fleet_summary`](#get_fleet_summary), [`get_host`](#get_host), [`get_isp_metrics`](#get_isp_metrics), [`get_sdwan_config`](#get_sdwan_config), [`get_sdwan_config_status`](#get_sdwan_config_status), [`get_server_diagnostic_bundle`](#get_server_diagnostic_bundle), [`get_site_health_summary`](#get_site_health_summary), [`get_site_inventory`](#get_site_inventory), [`list_all_clients`](#list_all_clients), [`list_all_devices`](#list_all_devices), [`list_all_sites_aggregated`](#list_all_sites_aggregated), [`list_configured_api_keys`](#list_configured_api_keys), [`list_devices`](#list_devices), [`list_hosts`](#list_hosts), [`list_sdwan_configs`](#list_sdwan_configs), [`list_sites`](#list_sites), [`query_isp_metrics`](#query_isp_metrics), [`search_across_sites`](#search_across_sites), [`search_device_fleet`](#search_device_fleet)
+- `network` (364): [`acknowledge_critical_alert`](#acknowledge_critical_alert), [`activate_lte_trial`](#activate_lte_trial), [`activate_ssl_inspection_certificate`](#activate_ssl_inspection_certificate), [`allow_network_on_port_profile`](#allow_network_on_port_profile), [`apply_radio_ai_optimization`](#apply_radio_ai_optimization), [`apply_test_config`](#apply_test_config), [`authorize_guest`](#authorize_guest), [`authorize_lte_device`](#authorize_lte_device), [`bulk_delete_hotspot_vouchers`](#bulk_delete_hotspot_vouchers), [`bulk_update_objects`](#bulk_update_objects), [`cancel_controller_backup`](#cancel_controller_backup), [`check_controller_firmware_update`](#check_controller_firmware_update), [`clear_switch_counters`](#clear_switch_counters), [`clone_device_config`](#clone_device_config), [`commission_matter_node`](#commission_matter_node), [`configure_wifi_wan`](#configure_wifi_wan), [`control_device_battery`](#control_device_battery), [`control_packet_capture`](#control_packet_capture), [`control_ping_test`](#control_ping_test), [`control_shadow_mode_adoption`](#control_shadow_mode_adoption), [`control_wifi_doctor_optimization`](#control_wifi_doctor_optimization), [`create_ap_group`](#create_ap_group), [`create_bgp_config`](#create_bgp_config), [`create_content_filter`](#create_content_filter), [`create_dhcp_option`](#create_dhcp_option), [`create_dns_policy`](#create_dns_policy), [`create_dynamic_dns`](#create_dynamic_dns), [`create_energy_saving_policy`](#create_energy_saving_policy), [`create_hotspot_package`](#create_hotspot_package), [`create_hotspot_vouchers`](#create_hotspot_vouchers), [`create_ips_suppression`](#create_ips_suppression), [`create_nat_rule`](#create_nat_rule), [`create_network`](#create_network), [`create_network_members_group`](#create_network_members_group), [`create_ospf_router`](#create_ospf_router), [`create_policy_engine_rule`](#create_policy_engine_rule), [`create_port_automation`](#create_port_automation), [`create_port_forward`](#create_port_forward), [`create_port_profile`](#create_port_profile), [`create_power_supervisor`](#create_power_supervisor), [`create_power_supervisor_link`](#create_power_supervisor_link), [`create_proav_group`](#create_proav_group), [`create_qos_rule`](#create_qos_rule), [`create_radius_account`](#create_radius_account), [`create_site`](#create_site), [`create_ssl_inspection_certificate`](#create_ssl_inspection_certificate), [`create_ssl_inspection_profile`](#create_ssl_inspection_profile), [`create_static_route`](#create_static_route), [`create_stored_backup`](#create_stored_backup), [`create_test_config`](#create_test_config), [`create_traffic_matching_list`](#create_traffic_matching_list), [`create_traffic_route`](#create_traffic_route), [`create_user_group`](#create_user_group), [`create_wan_sla`](#create_wan_sla), [`create_wifi_broadcast`](#create_wifi_broadcast), [`delete_ap_group`](#delete_ap_group), [`delete_bgp_config`](#delete_bgp_config), [`delete_content_filter`](#delete_content_filter), [`delete_controller_backup`](#delete_controller_backup), [`delete_dhcp_option`](#delete_dhcp_option), [`delete_digital_twin_layout`](#delete_digital_twin_layout), [`delete_dns_policy`](#delete_dns_policy), [`delete_dynamic_dns`](#delete_dynamic_dns), [`delete_energy_saving_policy`](#delete_energy_saving_policy), [`delete_guest_portal_file`](#delete_guest_portal_file), [`delete_hotspot_package`](#delete_hotspot_package), [`delete_hotspot_voucher`](#delete_hotspot_voucher), [`delete_ips_suppression`](#delete_ips_suppression), [`delete_nat_rule`](#delete_nat_rule), [`delete_network`](#delete_network), [`delete_network_members_group`](#delete_network_members_group), [`delete_ospf_router`](#delete_ospf_router), [`delete_policy_engine_rule`](#delete_policy_engine_rule), [`delete_port_automation`](#delete_port_automation), [`delete_port_forward`](#delete_port_forward), [`delete_port_profile`](#delete_port_profile), [`delete_power_supervisor`](#delete_power_supervisor), [`delete_power_supervisor_link`](#delete_power_supervisor_link), [`delete_proav_group`](#delete_proav_group), [`delete_qos_rule`](#delete_qos_rule), [`delete_radius_account`](#delete_radius_account), [`delete_site`](#delete_site), [`delete_ssl_inspection_certificate`](#delete_ssl_inspection_certificate), [`delete_ssl_inspection_profile`](#delete_ssl_inspection_profile), [`delete_static_route`](#delete_static_route), [`delete_test_config`](#delete_test_config), [`delete_traffic_matching_list`](#delete_traffic_matching_list), [`delete_traffic_route`](#delete_traffic_route), [`delete_user_group`](#delete_user_group), [`delete_wan_sla`](#delete_wan_sla), [`delete_wifi_broadcast`](#delete_wifi_broadcast), [`detach_from_orchestration`](#detach_from_orchestration), [`disconnect_remote_vpn_user`](#disconnect_remote_vpn_user), [`download_packet_capture`](#download_packet_capture), [`end_hotspot_guest_access`](#end_hotspot_guest_access), [`end_hotspot_guests_access`](#end_hotspot_guests_access), [`exclude_network_on_port_profile`](#exclude_network_on_port_profile), [`export_traffic_flows`](#export_traffic_flows), [`generate_support_file`](#generate_support_file), [`generate_vlan_plan`](#generate_vlan_plan), [`get_5g_topology`](#get_5g_topology), [`get_access_point_neighbors`](#get_access_point_neighbors), [`get_account`](#get_account), [`get_ap_group`](#get_ap_group), [`get_bgp_status`](#get_bgp_status), [`get_channel_plan`](#get_channel_plan), [`get_client_dpi_usage`](#get_client_dpi_usage), [`get_client_insights`](#get_client_insights), [`get_client_observability`](#get_client_observability), [`get_client_wifi_experience`](#get_client_wifi_experience), [`get_console_general_info`](#get_console_general_info), [`get_controller_stats`](#get_controller_stats), [`get_cybersecure_summary`](#get_cybersecure_summary), [`get_device_adoption_info`](#get_device_adoption_info), [`get_device_fingerprint`](#get_device_fingerprint), [`get_device_replacement_options`](#get_device_replacement_options), [`get_device_tx_retries`](#get_device_tx_retries), [`get_digital_twin_layout`](#get_digital_twin_layout), [`get_dns_policy`](#get_dns_policy), [`get_dynamic_dns`](#get_dynamic_dns), [`get_enriched_configuration`](#get_enriched_configuration), [`get_first_system_event`](#get_first_system_event), [`get_global_network_config`](#get_global_network_config), [`get_hotspot_guest`](#get_hotspot_guest), [`get_hotspot_guest_webhook_delivery`](#get_hotspot_guest_webhook_delivery), [`get_hotspot_package`](#get_hotspot_package), [`get_hotspot_settings`](#get_hotspot_settings), [`get_hotspot_voucher`](#get_hotspot_voucher), [`get_inactive_sim_slot`](#get_inactive_sim_slot), [`get_infrastructure_history`](#get_infrastructure_history), [`get_ips_signature_status`](#get_ips_signature_status), [`get_lag`](#get_lag), [`get_latest_firmware_versions`](#get_latest_firmware_versions), [`get_latest_traffic_flow_stats`](#get_latest_traffic_flow_stats), [`get_local_client`](#get_local_client), [`get_loop_detection_status`](#get_loop_detection_status), [`get_lte_subscription_status`](#get_lte_subscription_status), [`get_mc_lag_domain`](#get_mc_lag_domain), [`get_mdns_settings`](#get_mdns_settings), [`get_multicast_insights`](#get_multicast_insights), [`get_network`](#get_network), [`get_network_application_info`](#get_network_application_info), [`get_network_config_defaults`](#get_network_config_defaults), [`get_network_references`](#get_network_references), [`get_network_ui_data`](#get_network_ui_data), [`get_observability_people`](#get_observability_people), [`get_observability_site_health`](#get_observability_site_health), [`get_ospf_status`](#get_ospf_status), [`get_packet_capture_status`](#get_packet_capture_status), [`get_ping_test_results`](#get_ping_test_results), [`get_poe_info`](#get_poe_info), [`get_port_automation`](#get_port_automation), [`get_port_forward_statistics`](#get_port_forward_statistics), [`get_port_history`](#get_port_history), [`get_port_profile`](#get_port_profile), [`get_proav_matrix`](#get_proav_matrix), [`get_proav_snapshot`](#get_proav_snapshot), [`get_radio_ai_isolation_matrix`](#get_radio_ai_isolation_matrix), [`get_radio_history`](#get_radio_history), [`get_remote_access_turn_credentials`](#get_remote_access_turn_credentials), [`get_rolling_upgrade_plan`](#get_rolling_upgrade_plan), [`get_sdn_status`](#get_sdn_status), [`get_setting`](#get_setting), [`get_shadow_mode_status`](#get_shadow_mode_status), [`get_site_dashboard`](#get_site_dashboard), [`get_site_degradation_status`](#get_site_degradation_status), [`get_site_dpi_usage`](#get_site_dpi_usage), [`get_sites_overview`](#get_sites_overview), [`get_spectrum_scan_results`](#get_spectrum_scan_results), [`get_ssl_inspection_settings`](#get_ssl_inspection_settings), [`get_static_route`](#get_static_route), [`get_support_file`](#get_support_file), [`get_switch_stack`](#get_switch_stack), [`get_system_log_settings`](#get_system_log_settings), [`get_topology_snapshot`](#get_topology_snapshot), [`get_traffic_flow`](#get_traffic_flow), [`get_traffic_matching_list`](#get_traffic_matching_list), [`get_traffic_route`](#get_traffic_route), [`get_traffic_stats`](#get_traffic_stats), [`get_unified_ip_thread_topology`](#get_unified_ip_thread_topology), [`get_user`](#get_user), [`get_user_group`](#get_user_group), [`get_wan_insights`](#get_wan_insights), [`get_wan_load_balancing`](#get_wan_load_balancing), [`get_wifi_broadcast`](#get_wifi_broadcast), [`get_wifi_connectivity`](#get_wifi_connectivity), [`get_wifi_quick_scan_status`](#get_wifi_quick_scan_status), [`get_wifi_stats`](#get_wifi_stats), [`get_wifi_tethering_scan`](#get_wifi_tethering_scan), [`get_wifi_uplink_scan_status`](#get_wifi_uplink_scan_status), [`get_wifiman_settings`](#get_wifiman_settings), [`get_wlan_capabilities`](#get_wlan_capabilities), [`get_wlan_config`](#get_wlan_config), [`get_wlan_group`](#get_wlan_group), [`import_dhcp_reservations`](#import_dhcp_reservations), [`import_site_configuration`](#import_site_configuration), [`issue_hotspot_guest_password`](#issue_hotspot_guest_password), [`link_ubiquiti_sso_account`](#link_ubiquiti_sso_account), [`list_accounts`](#list_accounts), [`list_ap_groups`](#list_ap_groups), [`list_available_wifi_channels`](#list_available_wifi_channels), [`list_client_traffic_controls`](#list_client_traffic_controls), [`list_content_filter_categories`](#list_content_filter_categories), [`list_content_filters`](#list_content_filters), [`list_countries`](#list_countries), [`list_device_models`](#list_device_models), [`list_dhcp_excluded_ips`](#list_dhcp_excluded_ips), [`list_dhcp_leases`](#list_dhcp_leases), [`list_dhcp_options`](#list_dhcp_options), [`list_dns_policies`](#list_dns_policies), [`list_dpi_applications`](#list_dpi_applications), [`list_dpi_categories`](#list_dpi_categories), [`list_dynamic_dns`](#list_dynamic_dns), [`list_energy_saving_policies`](#list_energy_saving_policies), [`list_gateway_routes`](#list_gateway_routes), [`list_hotspot_authorizations`](#list_hotspot_authorizations), [`list_hotspot_guests`](#list_hotspot_guests), [`list_hotspot_packages`](#list_hotspot_packages), [`list_hotspot_payments`](#list_hotspot_payments), [`list_hotspot_vouchers`](#list_hotspot_vouchers), [`list_installed_applications`](#list_installed_applications), [`list_integration_device_tags`](#list_integration_device_tags), [`list_ips_categories`](#list_ips_categories), [`list_ips_suppressions`](#list_ips_suppressions), [`list_lags`](#list_lags), [`list_local_sites`](#list_local_sites), [`list_matter_nodes`](#list_matter_nodes), [`list_mc_lag_domains`](#list_mc_lag_domains), [`list_nat_rules`](#list_nat_rules), [`list_network_anomalies`](#list_network_anomalies), [`list_network_members_groups`](#list_network_members_groups), [`list_networks`](#list_networks), [`list_policy_engine_rules`](#list_policy_engine_rules), [`list_port_anomalies`](#list_port_anomalies), [`list_port_automations`](#list_port_automations), [`list_port_forwards`](#list_port_forwards), [`list_port_profiles`](#list_port_profiles), [`list_power_supervisors`](#list_power_supervisors), [`list_qos_rules`](#list_qos_rules), [`list_remote_user_vpn_sessions`](#list_remote_user_vpn_sessions), [`list_rogue_aps`](#list_rogue_aps), [`list_routing_entries`](#list_routing_entries), [`list_settings`](#list_settings), [`list_site_features`](#list_site_features), [`list_site_warnings`](#list_site_warnings), [`list_ssl_inspection_catalog`](#list_ssl_inspection_catalog), [`list_ssl_inspection_certificates`](#list_ssl_inspection_certificates), [`list_ssl_inspection_profiles`](#list_ssl_inspection_profiles), [`list_switch_stacks`](#list_switch_stacks), [`list_test_configs`](#list_test_configs), [`list_thread_networks`](#list_thread_networks), [`list_timezones`](#list_timezones), [`list_traffic_matching_lists`](#list_traffic_matching_lists), [`list_traffic_routes`](#list_traffic_routes), [`list_traffic_rules`](#list_traffic_rules), [`list_ulp_user_groups`](#list_ulp_user_groups), [`list_ups_devices`](#list_ups_devices), [`list_user_groups`](#list_user_groups), [`list_users`](#list_users), [`list_vendor_ids`](#list_vendor_ids), [`list_wan_interfaces`](#list_wan_interfaces), [`list_wan_network_groups`](#list_wan_network_groups), [`list_wan_slas`](#list_wan_slas), [`list_wifi_broadcasts`](#list_wifi_broadcasts), [`list_wireless_links`](#list_wireless_links), [`list_wlan_configs`](#list_wlan_configs), [`list_wlan_groups`](#list_wlan_groups), [`locate_switch_port`](#locate_switch_port), [`manage_device_ssh_session`](#manage_device_ssh_session), [`manage_esim_profile`](#manage_esim_profile), [`manage_firmware_cache`](#manage_firmware_cache), [`manage_mclag_group`](#manage_mclag_group), [`manage_virtual_network`](#manage_virtual_network), [`mark_critical_logs_read`](#mark_critical_logs_read), [`migrate_network_to_layer3`](#migrate_network_to_layer3), [`preview_policy_engine_rule`](#preview_policy_engine_rule), [`preview_radio_ai_optimization`](#preview_radio_ai_optimization), [`query_app_traffic_rates`](#query_app_traffic_rates), [`query_port_system_logs`](#query_port_system_logs), [`query_power_supervisor_logs`](#query_power_supervisor_logs), [`query_switch_mac_tables`](#query_switch_mac_tables), [`query_traffic_flows`](#query_traffic_flows), [`reboot_unifi_os_console`](#reboot_unifi_os_console), [`recover_loop_blocked_ports`](#recover_loop_blocked_ports), [`recover_switch_port`](#recover_switch_port), [`refresh_sso_session`](#refresh_sso_session), [`remove_matter_node`](#remove_matter_node), [`rename_matter_node`](#rename_matter_node), [`rename_site`](#rename_site), [`reorder_qos_rules`](#reorder_qos_rules), [`replace_device`](#replace_device), [`report_incorrect_wifi_experience`](#report_incorrect_wifi_experience), [`resend_mfa_code`](#resend_mfa_code), [`reset_dpi_counters`](#reset_dpi_counters), [`reset_guest_access_settings`](#reset_guest_access_settings), [`reset_mobile_data_usage`](#reset_mobile_data_usage), [`reset_switch_port`](#reset_switch_port), [`restore_controller_backup`](#restore_controller_backup), [`revoke_guest_access`](#revoke_guest_access), [`revoke_hotspot_guest_password`](#revoke_hotspot_guest_password), [`run_device_self_test`](#run_device_self_test), [`send_test_email`](#send_test_email), [`set_client_fingerprint_override`](#set_client_fingerprint_override), [`set_client_icon`](#set_client_icon), [`set_client_user_group`](#set_client_user_group), [`set_cloud_access_registration`](#set_cloud_access_registration), [`set_controller_system_parameter`](#set_controller_system_parameter), [`set_device_alignment_mode`](#set_device_alignment_mode), [`set_device_rearrange_mode`](#set_device_rearrange_mode), [`set_device_tag_assignments`](#set_device_tag_assignments), [`set_lte_apn_profile`](#set_lte_apn_profile), [`set_lte_failover`](#set_lte_failover), [`set_outlet_power`](#set_outlet_power), [`set_priority_uplink`](#set_priority_uplink), [`set_tv_wall_calibration`](#set_tv_wall_calibration), [`set_ups_pairing`](#set_ups_pairing), [`start_spectrum_scan`](#start_spectrum_scan), [`start_wifi_quick_scan`](#start_wifi_quick_scan), [`suggest_network_settings`](#suggest_network_settings), [`suggest_service_port`](#suggest_service_port), [`unpair_building_bridge`](#unpair_building_bridge), [`update_ap_group`](#update_ap_group), [`update_bgp_config`](#update_bgp_config), [`update_content_filter`](#update_content_filter), [`update_device_battery_settings`](#update_device_battery_settings), [`update_dhcp_option`](#update_dhcp_option), [`update_digital_twin_layout`](#update_digital_twin_layout), [`update_dns_policy`](#update_dns_policy), [`update_dynamic_dns`](#update_dynamic_dns), [`update_energy_saving_policy`](#update_energy_saving_policy), [`update_global_network_config`](#update_global_network_config), [`update_hotspot_package`](#update_hotspot_package), [`update_ips_signatures`](#update_ips_signatures), [`update_lte_device`](#update_lte_device), [`update_my_admin_profile`](#update_my_admin_profile), [`update_nat_rule`](#update_nat_rule), [`update_network`](#update_network), [`update_network_members_group`](#update_network_members_group), [`update_ospf_router`](#update_ospf_router), [`update_policy_engine_rule`](#update_policy_engine_rule), [`update_port_automation`](#update_port_automation), [`update_port_forward`](#update_port_forward), [`update_port_profile`](#update_port_profile), [`update_power_supervisor`](#update_power_supervisor), [`update_power_supervisor_link`](#update_power_supervisor_link), [`update_proav_group`](#update_proav_group), [`update_qos_rule`](#update_qos_rule), [`update_radius_account`](#update_radius_account), [`update_setting`](#update_setting), [`update_ssl_inspection_profile`](#update_ssl_inspection_profile), [`update_ssl_inspection_settings`](#update_ssl_inspection_settings), [`update_static_route`](#update_static_route), [`update_switch_stack`](#update_switch_stack), [`update_system_log_settings`](#update_system_log_settings), [`update_traffic_matching_list`](#update_traffic_matching_list), [`update_traffic_route`](#update_traffic_route), [`update_user`](#update_user), [`update_user_group`](#update_user_group), [`update_wan_interface`](#update_wan_interface), [`update_wan_load_balancing`](#update_wan_load_balancing), [`update_wan_sla`](#update_wan_sla), [`update_wifi_broadcast`](#update_wifi_broadcast), [`update_wlan_config`](#update_wlan_config), [`verify_sim_pin`](#verify_sim_pin)
+- `protect` (238): [`accept_ironclad_terms`](#accept_ironclad_terms), [`add_protect_case_asset`](#add_protect_case_asset), [`adopt_protect_device`](#adopt_protect_device), [`adopt_third_party_camera`](#adopt_third_party_camera), [`alarm_hub_trigger_output`](#alarm_hub_trigger_output), [`analyze_footage_with_ai`](#analyze_footage_with_ai), [`apply_recognized_image`](#apply_recognized_image), [`arm_external_arm_profile`](#arm_external_arm_profile), [`assign_detections_to_recognition_group`](#assign_detections_to_recognition_group), [`assign_sensor_to_bridge`](#assign_sensor_to_bridge), [`bulk_upload_vehicle_groups`](#bulk_upload_vehicle_groups), [`calibrate_camera`](#calibrate_camera), [`cancel_cloud_archive_task`](#cancel_cloud_archive_task), [`check_protect_firmware_updates`](#check_protect_firmware_updates), [`clear_sensor_tamper`](#clear_sensor_tamper), [`collect_protect_device_changes`](#collect_protect_device_changes), [`collect_protect_events`](#collect_protect_events), [`collect_protect_incident_evidence`](#collect_protect_incident_evidence), [`configure_camera_wifi`](#configure_camera_wifi), [`connect_cloud_archive_provider`](#connect_cloud_archive_provider), [`connect_unifi_video_server`](#connect_unifi_video_server), [`control_retroactive_ai_processing`](#control_retroactive_ai_processing), [`create_arm_profile`](#create_arm_profile), [`create_camera_shortcut`](#create_camera_shortcut), [`create_external_arm_profile`](#create_external_arm_profile), [`create_liveview`](#create_liveview), [`create_protect_automation`](#create_protect_automation), [`create_protect_backup`](#create_protect_backup), [`create_protect_case`](#create_protect_case), [`create_protect_device_tag`](#create_protect_device_tag), [`create_protect_user_group`](#create_protect_user_group), [`create_ptz_patrol`](#create_ptz_patrol), [`create_ptz_preset`](#create_ptz_preset), [`create_recognition_group`](#create_recognition_group), [`create_recognition_object_group`](#create_recognition_object_group), [`create_rtsps_stream`](#create_rtsps_stream), [`delete_arm_profile`](#delete_arm_profile), [`delete_camera_shortcut`](#delete_camera_shortcut), [`delete_doorbell_credential`](#delete_doorbell_credential), [`delete_external_arm_profile`](#delete_external_arm_profile), [`delete_liveview`](#delete_liveview), [`delete_protect_automation`](#delete_protect_automation), [`delete_protect_backup`](#delete_protect_backup), [`delete_protect_case`](#delete_protect_case), [`delete_protect_device_tag`](#delete_protect_device_tag), [`delete_protect_file`](#delete_protect_file), [`delete_protect_user_group`](#delete_protect_user_group), [`delete_ptz_patrol`](#delete_ptz_patrol), [`delete_ptz_preset`](#delete_ptz_preset), [`delete_recognition_group`](#delete_recognition_group), [`delete_recordings`](#delete_recordings), [`delete_ringtone`](#delete_ringtone), [`delete_rtsps_stream`](#delete_rtsps_stream), [`disable_arm`](#disable_arm), [`disable_camera_mic_permanently`](#disable_camera_mic_permanently), [`disable_camera_share_link`](#disable_camera_share_link), [`disarm_external_arm_profile`](#disarm_external_arm_profile), [`disconnect_cloud_archive_provider`](#disconnect_cloud_archive_provider), [`enable_arm`](#enable_arm), [`enable_camera_share_link`](#enable_camera_share_link), [`enhance_face_detection_image`](#enhance_face_detection_image), [`enroll_doorbell_credential`](#enroll_doorbell_credential), [`export_camera_video`](#export_camera_video), [`export_edge_recording`](#export_edge_recording), [`export_protect_case`](#export_protect_case), [`get_alarm_hub`](#get_alarm_hub), [`get_arm_profile`](#get_arm_profile), [`get_bridge`](#get_bridge), [`get_camera`](#get_camera), [`get_camera_analytics`](#get_camera_analytics), [`get_camera_lux`](#get_camera_lux), [`get_camera_playback_history`](#get_camera_playback_history), [`get_camera_private`](#get_camera_private), [`get_camera_share_link`](#get_camera_share_link), [`get_camera_snapshot`](#get_camera_snapshot), [`get_camera_wifi_networks`](#get_camera_wifi_networks), [`get_chime`](#get_chime), [`get_cloud_archive_status`](#get_cloud_archive_status), [`get_detection_search_metadata`](#get_detection_search_metadata), [`get_detection_statistics`](#get_detection_statistics), [`get_door_lock`](#get_door_lock), [`get_external_arm_profile`](#get_external_arm_profile), [`get_fob`](#get_fob), [`get_light`](#get_light), [`get_link_station`](#get_link_station), [`get_liveview`](#get_liveview), [`get_nvr`](#get_nvr), [`get_nvr_private`](#get_nvr_private), [`get_protect_alarm_manager_mode`](#get_protect_alarm_manager_mode), [`get_protect_application_info`](#get_protect_application_info), [`get_protect_automation_history`](#get_protect_automation_history), [`get_protect_bootstrap`](#get_protect_bootstrap), [`get_protect_case_activity`](#get_protect_case_activity), [`get_protect_device_metrics`](#get_protect_device_metrics), [`get_protect_device_password`](#get_protect_device_password), [`get_protect_event`](#get_protect_event), [`get_protect_event_media`](#get_protect_event_media), [`get_protect_file`](#get_protect_file), [`get_protect_stream_url`](#get_protect_stream_url), [`get_protect_user`](#get_protect_user), [`get_recognition_group_counts`](#get_recognition_group_counts), [`get_recognition_group_image`](#get_recognition_group_image), [`get_relay`](#get_relay), [`get_ringtone`](#get_ringtone), [`get_rtsps_stream`](#get_rtsps_stream), [`get_sensor`](#get_sensor), [`get_sensor_private`](#get_sensor_private), [`get_sensor_readings`](#get_sensor_readings), [`get_siren`](#get_siren), [`get_speaker`](#get_speaker), [`get_thumbnail`](#get_thumbnail), [`get_ulp_user`](#get_ulp_user), [`get_vehicle_group_upload_template`](#get_vehicle_group_upload_template), [`get_viewer`](#get_viewer), [`hide_face_detection_enhanced_image`](#hide_face_detection_enhanced_image), [`import_protect_backup`](#import_protect_backup), [`import_unifi_video_cameras`](#import_unifi_video_cameras), [`list_ai_ports`](#list_ai_ports), [`list_alarm_hubs`](#list_alarm_hubs), [`list_arm_profiles`](#list_arm_profiles), [`list_bridges`](#list_bridges), [`list_camera_detection_zones`](#list_camera_detection_zones), [`list_cameras`](#list_cameras), [`list_chimes`](#list_chimes), [`list_door_lock_unlock_events`](#list_door_lock_unlock_events), [`list_door_locks`](#list_door_locks), [`list_external_arm_profiles`](#list_external_arm_profiles), [`list_fobs`](#list_fobs), [`list_lights`](#list_lights), [`list_link_stations`](#list_link_stations), [`list_liveviews`](#list_liveviews), [`list_protect_ai_policies`](#list_protect_ai_policies), [`list_protect_automations`](#list_protect_automations), [`list_protect_backups`](#list_protect_backups), [`list_protect_case_assets`](#list_protect_case_assets), [`list_protect_cases`](#list_protect_cases), [`list_protect_device_tags`](#list_protect_device_tags), [`list_protect_events`](#list_protect_events), [`list_protect_files`](#list_protect_files), [`list_protect_keyrings`](#list_protect_keyrings), [`list_protect_users`](#list_protect_users), [`list_ptz_patrols`](#list_ptz_patrols), [`list_ptz_presets`](#list_ptz_presets), [`list_recognition_detections`](#list_recognition_detections), [`list_recognition_groups`](#list_recognition_groups), [`list_relays`](#list_relays), [`list_sensors`](#list_sensors), [`list_sirens`](#list_sirens), [`list_speakers`](#list_speakers), [`list_ulp_users`](#list_ulp_users), [`list_viewers`](#list_viewers), [`locate_protect_device`](#locate_protect_device), [`merge_recognition_groups`](#merge_recognition_groups), [`move_ptz_camera`](#move_ptz_camera), [`play_chime_sound`](#play_chime_sound), [`pos_ingest_transaction`](#pos_ingest_transaction), [`ptz_goto_preset`](#ptz_goto_preset), [`ptz_home`](#ptz_home), [`ptz_patrol_start`](#ptz_patrol_start), [`ptz_patrol_stop`](#ptz_patrol_stop), [`readopt_protect_device`](#readopt_protect_device), [`reboot_protect_device`](#reboot_protect_device), [`recognize_image`](#recognize_image), [`reformat_edge_storage`](#reformat_edge_storage), [`relay_activate_output`](#relay_activate_output), [`remove_protect_case_asset`](#remove_protect_case_asset), [`rename_camera_detection_zone`](#rename_camera_detection_zone), [`report_ai_false_positive`](#report_ai_false_positive), [`reset_camera_image_settings`](#reset_camera_image_settings), [`reset_protect_automations`](#reset_protect_automations), [`restore_protect_backup`](#restore_protect_backup), [`restore_protect_database`](#restore_protect_database), [`search_detections`](#search_detections), [`search_recognition_group_candidates`](#search_recognition_group_candidates), [`set_ai_port_pairing`](#set_ai_port_pairing), [`set_camera_control_enabled`](#set_camera_control_enabled), [`set_camera_door_lock`](#set_camera_door_lock), [`set_camera_resolution_scale`](#set_camera_resolution_scale), [`set_camera_video_codec`](#set_camera_video_codec), [`set_door_lock_state`](#set_door_lock_state), [`set_edge_storage_mount_state`](#set_edge_storage_mount_state), [`set_nvr_stack_membership`](#set_nvr_stack_membership), [`set_protect_event_favorite`](#set_protect_event_favorite), [`set_protect_notification_receivers`](#set_protect_notification_receivers), [`set_protect_notifications_muted`](#set_protect_notifications_muted), [`set_ptz_event_control_window`](#set_ptz_event_control_window), [`set_recognition_group_image`](#set_recognition_group_image), [`siren_play`](#siren_play), [`siren_stop`](#siren_stop), [`siren_test_sound`](#siren_test_sound), [`speaker_test_sound`](#speaker_test_sound), [`start_cloud_video_archive`](#start_cloud_video_archive), [`start_talkback_session`](#start_talkback_session), [`stop_speaker_siren`](#stop_speaker_siren), [`stop_speaker_stream`](#stop_speaker_stream), [`test_doorbell_ringtone`](#test_doorbell_ringtone), [`transfer_camera_management`](#transfer_camera_management), [`trigger_alarm_webhook`](#trigger_alarm_webhook), [`trigger_camera_shortcut`](#trigger_camera_shortcut), [`turn_on_camera_flashlight`](#turn_on_camera_flashlight), [`unadopt_protect_device`](#unadopt_protect_device), [`update_alarm_hub`](#update_alarm_hub), [`update_arm_profile`](#update_arm_profile), [`update_arm_profile_settings`](#update_arm_profile_settings), [`update_bridge`](#update_bridge), [`update_camera`](#update_camera), [`update_camera_private`](#update_camera_private), [`update_camera_shortcut`](#update_camera_shortcut), [`update_chime`](#update_chime), [`update_edge_recording_settings`](#update_edge_recording_settings), [`update_external_arm_profile`](#update_external_arm_profile), [`update_fob`](#update_fob), [`update_light`](#update_light), [`update_link_station`](#update_link_station), [`update_liveview`](#update_liveview), [`update_nvr`](#update_nvr), [`update_protect_ai_policy`](#update_protect_ai_policy), [`update_protect_automation`](#update_protect_automation), [`update_protect_case`](#update_protect_case), [`update_protect_case_asset`](#update_protect_case_asset), [`update_protect_device_password`](#update_protect_device_password), [`update_protect_device_settings`](#update_protect_device_settings), [`update_protect_device_tag`](#update_protect_device_tag), [`update_protect_user`](#update_protect_user), [`update_protect_user_group`](#update_protect_user_group), [`update_ptz_patrol`](#update_ptz_patrol), [`update_ptz_preset`](#update_ptz_preset), [`update_recognition_group`](#update_recognition_group), [`update_relay`](#update_relay), [`update_sensor`](#update_sensor), [`update_sensor_private`](#update_sensor_private), [`update_siren`](#update_siren), [`update_speaker`](#update_speaker), [`update_viewer`](#update_viewer), [`upgrade_all_protect_devices`](#upgrade_all_protect_devices), [`upgrade_protect_device_firmware`](#upgrade_protect_device_firmware), [`upload_protect_file`](#upload_protect_file), [`upload_ringtone`](#upload_ringtone)
+- `site_manager` (21): [`compare_site_performance`](#compare_site_performance), [`get_api_key_access`](#get_api_key_access), [`get_fleet_summary`](#get_fleet_summary), [`get_host`](#get_host), [`get_isp_metrics`](#get_isp_metrics), [`get_sdwan_config`](#get_sdwan_config), [`get_sdwan_config_status`](#get_sdwan_config_status), [`get_server_diagnostic_bundle`](#get_server_diagnostic_bundle), [`get_site_health_summary`](#get_site_health_summary), [`get_site_inventory`](#get_site_inventory), [`list_all_clients`](#list_all_clients), [`list_all_devices`](#list_all_devices), [`list_all_sites_aggregated`](#list_all_sites_aggregated), [`list_configured_api_keys`](#list_configured_api_keys), [`list_devices`](#list_devices), [`list_hosts`](#list_hosts), [`list_sdwan_configs`](#list_sdwan_configs), [`list_sites`](#list_sites), [`query_isp_metrics`](#query_isp_metrics), [`search_across_sites`](#search_across_sites), [`search_device_fleet`](#search_device_fleet)
 - `statistics` (19): [`collect_network_incident_evidence`](#collect_network_incident_evidence), [`get_client_link_diagnostics`](#get_client_link_diagnostics), [`get_device_port_state`](#get_device_port_state), [`get_device_stp_state`](#get_device_stp_state), [`get_event_stream_status`](#get_event_stream_status), [`get_historical_stats`](#get_historical_stats), [`get_scoped_system_log`](#get_scoped_system_log), [`get_site_statistics`](#get_site_statistics), [`get_system_info`](#get_system_info), [`get_system_log`](#get_system_log), [`list_active_clients_stats`](#list_active_clients_stats), [`list_client_sessions`](#list_client_sessions), [`list_controller_stat_schemas`](#list_controller_stat_schemas), [`list_device_stats`](#list_device_stats), [`list_ips_events`](#list_ips_events), [`list_known_clients`](#list_known_clients), [`list_network_events`](#list_network_events), [`list_speedtest_results`](#list_speedtest_results), [`read_recent_events`](#read_recent_events)
-- `vpn` (42): [`control_site_vpn`](#control_site_vpn), [`create_radius_profile`](#create_radius_profile), [`create_site_to_site_tunnel`](#create_site_to_site_tunnel), [`create_site_vpn`](#create_site_vpn), [`create_static_dns_record`](#create_static_dns_record), [`create_teleport_invitation`](#create_teleport_invitation), [`create_vpn_client`](#create_vpn_client), [`create_vpn_server`](#create_vpn_server), [`create_wireguard_users`](#create_wireguard_users), [`delete_radius_profile`](#delete_radius_profile), [`delete_site_to_site_tunnel`](#delete_site_to_site_tunnel), [`delete_site_vpn`](#delete_site_vpn), [`delete_static_dns_record`](#delete_static_dns_record), [`delete_vpn_client`](#delete_vpn_client), [`delete_vpn_server`](#delete_vpn_server), [`delete_wireguard_users`](#delete_wireguard_users), [`get_ipsec_settings`](#get_ipsec_settings), [`get_openvpn_client_config`](#get_openvpn_client_config), [`get_radius_profile`](#get_radius_profile), [`get_vpn_server`](#get_vpn_server), [`list_doh_servers`](#list_doh_servers), [`list_magic_site_vpn`](#list_magic_site_vpn), [`list_radius_profiles`](#list_radius_profiles), [`list_site_to_site_tunnels`](#list_site_to_site_tunnels), [`list_static_dns_records`](#list_static_dns_records), [`list_vpn_clients`](#list_vpn_clients), [`list_vpn_connections`](#list_vpn_connections), [`list_vpn_servers`](#list_vpn_servers), [`list_vpn_users`](#list_vpn_users), [`list_wireguard_used_subnets`](#list_wireguard_used_subnets), [`list_wireguard_users`](#list_wireguard_users), [`query_teleport_invitations`](#query_teleport_invitations), [`remove_teleport_client`](#remove_teleport_client), [`restart_vpn_server`](#restart_vpn_server), [`revoke_teleport_invitation`](#revoke_teleport_invitation), [`update_ipsec_settings`](#update_ipsec_settings), [`update_radius_profile`](#update_radius_profile), [`update_site_to_site_tunnel`](#update_site_to_site_tunnel), [`update_static_dns_record`](#update_static_dns_record), [`update_vpn_client`](#update_vpn_client), [`update_vpn_server`](#update_vpn_server), [`update_wireguard_users`](#update_wireguard_users)
+- `vpn` (44): [`control_site_vpn`](#control_site_vpn), [`create_radius_profile`](#create_radius_profile), [`create_site_to_site_tunnel`](#create_site_to_site_tunnel), [`create_site_vpn`](#create_site_vpn), [`create_static_dns_record`](#create_static_dns_record), [`create_teleport_invitation`](#create_teleport_invitation), [`create_vpn_client`](#create_vpn_client), [`create_vpn_server`](#create_vpn_server), [`create_wireguard_users`](#create_wireguard_users), [`delete_radius_profile`](#delete_radius_profile), [`delete_site_to_site_tunnel`](#delete_site_to_site_tunnel), [`delete_site_vpn`](#delete_site_vpn), [`delete_static_dns_record`](#delete_static_dns_record), [`delete_vpn_client`](#delete_vpn_client), [`delete_vpn_server`](#delete_vpn_server), [`delete_wireguard_users`](#delete_wireguard_users), [`get_ipsec_settings`](#get_ipsec_settings), [`get_openvpn_client_config`](#get_openvpn_client_config), [`get_radius_profile`](#get_radius_profile), [`get_teleport_settings`](#get_teleport_settings), [`get_vpn_server`](#get_vpn_server), [`list_doh_servers`](#list_doh_servers), [`list_magic_site_vpn`](#list_magic_site_vpn), [`list_radius_profiles`](#list_radius_profiles), [`list_site_to_site_tunnels`](#list_site_to_site_tunnels), [`list_static_dns_records`](#list_static_dns_records), [`list_vpn_clients`](#list_vpn_clients), [`list_vpn_connections`](#list_vpn_connections), [`list_vpn_servers`](#list_vpn_servers), [`list_vpn_users`](#list_vpn_users), [`list_wireguard_used_subnets`](#list_wireguard_used_subnets), [`list_wireguard_users`](#list_wireguard_users), [`query_teleport_invitations`](#query_teleport_invitations), [`remove_teleport_client`](#remove_teleport_client), [`restart_vpn_server`](#restart_vpn_server), [`revoke_teleport_invitation`](#revoke_teleport_invitation), [`update_ipsec_settings`](#update_ipsec_settings), [`update_radius_profile`](#update_radius_profile), [`update_site_to_site_tunnel`](#update_site_to_site_tunnel), [`update_static_dns_record`](#update_static_dns_record), [`update_teleport_settings`](#update_teleport_settings), [`update_vpn_client`](#update_vpn_client), [`update_vpn_server`](#update_vpn_server), [`update_wireguard_users`](#update_wireguard_users)
 
 ---
 
@@ -1107,7 +1124,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 
 ## Configuration
 
-**33 tools**
+**35 tools**
 
 ### `set_acl_rule_ordering`
 
@@ -1177,6 +1194,44 @@ Set UNIFI_WRITE_POLICY=dry-run.
 | `camera_ids` | `array` | yes |  | Non-empty list of camera ids sent as cameraIds (an empty list fails before any request); for example ["00000000000000000000010b"]. |
 | `paired` | `boolean` | yes |  | true pairs, false unpairs; for example true. |
 | `confirm` | `boolean` | no | `false` | Accepted and ignored for compatibility; for example false. |
+
+**Return type**
+
+`dict[str, Any]`
+
+### `set_ap_outdoor_mode`
+
+Set an AP's outdoor_mode_override. Read stat/device by MAC, PUT only this field to rest/device, then read back. The AP may reprovision and drop clients, and the allowed channels and power can change. Returns readBefore/readAfter, changed, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the field; readAfterError makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried.
+
+Under dry-run policy nothing is sent; returns {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params, body}}.
+
+Dry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.
+
+Raw read-back is included as _readAfterResponse.
+
+Required arguments: host, site, device, outdoor_mode_override.
+
+Set UNIFI_WRITE_POLICY=dry-run.
+
+**API source:** `network/private.classic/write`
+
+**Family:** `devices`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| false | true | true | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. "my-console") or data[].id. |
+| `site` | `string` | yes |  | Network site name or UUID from list_local_sites, e.g. "Default". |
+| `device` | `string` | yes |  | AP MAC, e.g. "02:00:5e:00:00:a1", or Classic _id from list_device_stats. Unknown or ambiguous devices fail listing choices; Integration ids differ. |
+| `outdoor_mode_override` | `string` | yes |  | Controller value, sent as given, e.g. "off". Read the current one with get_device_radios (_device.outdoor_mode_override). No closed list of values is published. |
+| `dry_run` | `boolean` | no | `false` | Preview the PUT body and diff without writing, e.g. true. |
 
 **Return type**
 
@@ -1374,6 +1429,55 @@ Set UNIFI_WRITE_POLICY=dry-run.
 | `client` | `string` | yes |  | Client MAC (any form) or connected client UUID, e.g. "aa:bb:cc:dd:ee:ff". |
 | `override` | `object \| null` | no | `null` | Body {dev_id_override, ...} (free-form); omit to restore detection, e.g. {"dev_id_override": 4}. |
 | `confirm` | `boolean` | no | `false` | Ignored; accepted for compatibility. The call executes when made. |
+
+**Return type**
+
+`Any`
+
+### `set_client_fixed_ap`
+
+Lock a known client to one access point, or release that lock. A locked client cannot roam: it loses Wi-Fi while out of that AP's range or while the AP is down.
+
+The client's known-client record (list_users) is resolved by MAC or _id first; a MAC
+with no record fails pointing at create_client_reservation and nothing is sent. Then
+Classic REST PUT network/api/s/{site}/rest/user/{_id} with
+{"fixed_ap_enabled": true, "fixed_ap_mac": MAC}, or {"fixed_ap_enabled": false}
+(the stored fixed_ap_mac is not cleared by this request).
+
+Returns the upstream Classic body verbatim: {meta: {rc}, data: [the updated record]}
+(under dry-run policy, the dry-run preview {status: "dry_run", dryRun: true, sent: false,
+message, preview: {method, path, params (query parameters), body}} instead).
+
+Example call (set_client_fixed_ap):
+    {
+      "host": "my-console",
+      "site": "Default",
+      "client": "aa:bb:cc:dd:ee:ff",
+      "enabled": true,
+      "ap_mac": "02:00:5e:00:00:a1"
+    }
+
+Set UNIFI_WRITE_POLICY=dry-run.
+
+**API source:** `network/private.classic/write`
+
+**Family:** `clients`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| false | true | true | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | yes |  | Console name (case-insensitive reportedState.hostname/name, e.g. "my-console") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect. |
+| `site` | `string` | yes |  | Network site name or UUID; resolved server-side. Get it from list_local_sites (name or id). Names like "Default" work. |
+| `client` | `string` | yes |  | The client's MAC (any separator style) or its known-client record _id from list_users (_id), e.g. "aa:bb:cc:dd:ee:ff". Not the list_clients UUID. |
+| `enabled` | `boolean` | yes |  | true locks the client to ap_mac; false releases the lock. |
+| `ap_mac` | `string \| null` | no | `null` | The access point's MAC (any separator style), e.g. "02:00:5e:00:00:a1". Required when enabled is true; omit it when enabled is false. |
 
 **Return type**
 
@@ -2472,7 +2576,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 
 ## Create
 
-**70 tools**
+**71 tools**
 
 ### `create_acl_rule`
 
@@ -3020,7 +3124,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 
 Create an external arm profile (POST /v1/external/arm-profiles). Requires external Alarm Manager and Protect 7.4.96+; 7.3.74 answers HTTP 404. Sent once without automatic retry. Returns {status:"created", response} with upstream body; dry-run sends nothing.
 
-Request body (Protect 7.4.114, POST /v1/external/arm-profiles; schema "externalArmProfileRequest") merges required title (nonempty) with settings; a repeated title must match. Optional activation_delay/deactivation_delay: seconds, integer 0-3600; alarm_ids: string[]; pin_codes: up to 50 {title 1-100 chars, code 4 digits}, both unique (title ignoring case), or null; deprecated pin_code: one 4-6 digit PIN, never with pin_codes. PINs are write-only, masked under UNIFI_REDACT_SECRETS. schedule days sun-sat: {type:"all_day"} or {type:"intervals", entries:[{start,end}]} (nonempty; hour 0-23, minute 0-59; end of day 24:00 or 23:59).
+Request body (Protect 7.4.119, POST /v1/external/arm-profiles; schema "externalArmProfileRequest") merges required title (nonempty) with settings; a repeated title must match. Optional activation_delay/deactivation_delay: seconds, integer 0-3600; alarm_ids: string[]; pin_codes: up to 50 {title 1-100 chars, code 4 digits}, both unique (title ignoring case), or null; deprecated pin_code: one 4-6 digit PIN, never with pin_codes. PINs are write-only, masked under UNIFI_REDACT_SECRETS. schedule days sun-sat: {type:"all_day"} or {type:"intervals", entries:[{start,end}]} (nonempty; hour 0-23, minute 0-59; end of day 24:00 or 23:59).
 
 Example call (create_external_arm_profile):
     {"host":"my-console","title":"Night","settings":{"activation_delay":30}}
@@ -3045,7 +3149,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 | --- | --- | --- | --- | --- |
 | `host` | `string` | yes |  | Console name (case-insensitive reportedState.hostname/name, e.g. "my-console") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect. |
 | `title` | `string` | yes |  | REQUIRED profile title, sent as the body field title. |
-| `settings` | `object \| null` | no | `null` | Optional rest of the body (Protect 7.4.114 POST /v1/external/arm-profiles). Shape: {activation_delay?: integer, deactivation_delay?: integer, schedule?: object, alarm_ids?: string[], pin_codes?: {title: string, code: string}[]\|null, pin_code?: string\|null}. Leave title out; it comes from the title argument. Advisory spec fields; any JSON passes. externalArmProfileRequest Required: title. |
+| `settings` | `object \| null` | no | `null` | Optional rest of the body (Protect 7.4.119 POST /v1/external/arm-profiles). Shape: {activation_delay?: integer, deactivation_delay?: integer, schedule?: object, alarm_ids?: string[], pin_codes?: {title: string, code: string}[]\|null, pin_code?: string\|null}. Leave title out; it comes from the title argument. Advisory spec fields; any JSON passes. externalArmProfileRequest Required: title. |
 
 **Return type**
 
@@ -3053,7 +3157,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 
 ### `create_firewall_policy`
 
-Create a zone-to-zone firewall policy; Returns the created object verbatim or a dry-run preview. policy requires name, enabled, loggingEnabled, action, source, destination and ipProtocolScope, validated locally. action.type is ALLOW (also needs allowReturnTraffic), BLOCK or REJECT. ipProtocolScope.ipVersion is IPV4, IPV6 or IPV4_AND_IPV6. No index field: reorder with set_firewall_policy_ordering. Get zone UUIDs from list_firewall_zones_proxy data[].id. For destination port-only traffic use trafficFilter type PORT; for address plus port use IP_ADDRESS with portFilter. Source DOMAIN trafficFilter uses domainFilter {type: DOMAINS, domains: [...]}. A source portFilter matches ephemeral source ports. Schemas hold the full trafficFilter variants. Dry-run sends nothing and previews method/path/params/body.
+Create a zone-to-zone firewall policy; Returns the created object verbatim or a dry-run preview. policy requires name, enabled, loggingEnabled, action, source, destination and ipProtocolScope, validated locally. action.type is ALLOW (also needs allowReturnTraffic), BLOCK or REJECT. ipProtocolScope.ipVersion is IPV4, IPV6 or IPV4_AND_IPV6. No index field: reorder with set_firewall_policy_ordering. Get zone UUIDs from list_firewall_zones_proxy data[].id. For destination port-only traffic use trafficFilter type PORT; for address plus port use IP_ADDRESS with portFilter. Source DOMAIN trafficFilter uses domainFilter {type: DOMAINS, domains: [...]}. A source portFilter matches ephemeral source ports. Network 11.2 early access adds source trafficFilter TAILSCALE (VPN zone only). Schemas hold the full trafficFilter variants.
 
 Under dry-run policy nothing is sent; returns {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params, body}}.
 
@@ -3360,6 +3464,48 @@ Set UNIFI_WRITE_POLICY=dry-run.
 | `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. "my-console") or data[].id. |
 | `directory` | `string` | yes |  | Output directory on the console (dir), e.g. "/data/support". |
 | `confirm` | `boolean` | no | `false` | Ignored; accepted for compatibility. The call executes when made. |
+
+**Return type**
+
+`Any`
+
+### `create_ips_suppression`
+
+Suppress one IPS signature, globally or for one IP or CIDR network.
+
+Consequence: the gateway stops raising (and, in IPS mode, blocking on) alerts of that
+signature, so real traffic matching it is no longer reported. Required arguments: host,
+site, signature_id. Without ip_or_cidr the suppression is global (type "all", replacing any
+scoped entry of the signature); with it, the suppression is scoped to that address or
+network (type "track") and is merged into the signature's existing entry. Reads
+/rest/setting/ips, changes only that one entry and PUTs only {suppression}; existing
+alerts, whitelist and other IPS settings are preserved. An already present suppression
+sends nothing and answers with the read body plus _note. Returns the PUT response plus _verified from a read-after (false when the
+controller silently dropped the value, with _verificationNote saying why). With dry-run policy, returns the dry-run preview {status: "dry_run", dryRun, sent: false,
+message, preview: {method, path, params, body}} and sends nothing.
+
+Set UNIFI_WRITE_POLICY=dry-run.
+
+**API source:** `network/private.classic/write`
+
+**Family:** `network`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| false | true | true | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. "my-console") or data[].id. |
+| `site` | `string` | yes |  | Required Network site name, id or slug from list_local_sites, e.g. "default". |
+| `signature_id` | `integer` | yes |  | Required positive Suricata signature id, e.g. 2210054. |
+| `gid` | `integer` | no | `1` | Optional positive signature generator id, default 1. |
+| `ip_or_cidr` | `string \| null` | no | `null` | Optional IPv4, IPv6 or CIDR network to scope the suppression to, e.g. "192.0.2.10" or "192.0.2.0/24". Omit for a global suppression. |
+| `direction` | `string` | no | `both` | Optional match direction of the scoped suppression: "both" (default), "src" or "dest". Only valid together with ip_or_cidr; "src" or "dest" without ip_or_cidr is refused. |
 
 **Return type**
 
@@ -4949,7 +5095,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 
 ### `create_wifi_broadcast`
 
-Create a WiFi broadcast SSID; broadcast is sent verbatim in camelCase. type is required; the parameter description lists the keys each ``type`` requires (STANDARD and IOT_OPTIMIZED differ). For an OPEN SSID supply an explicit network and use securityConfiguration: {type: "OPEN"}. The spec permits omitting network; the live controller requires it for OPEN broadcasts. Use network: {type: "SPECIFIC", networkId: UUID from list_networks} for non-default networks; a default reference gives HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed. Verified live: network: {type: "NATIVE"} uses the default network (create/update/delete, no residue). SSID limits apply even with enabled=false; HTTP 400 too-many-wifi-broadcasts includes a broadcastingDeviceFilter hint. Returns the upstream object. Under dry-run policy no write is sent; the dry-run preview carries status:"dry_run", dryRun, sent, message and preview (method, path, params, body). Details: docs/TOOL-USAGE.md#create_wifi_broadcast.
+Create a WiFi broadcast SSID; broadcast is sent verbatim in camelCase. type is required; the parameter description lists the keys each ``type`` requires (STANDARD and IOT_OPTIMIZED differ). For an OPEN SSID supply an explicit network and use securityConfiguration: {type: "OPEN"}. The spec permits omitting network; the live controller requires it for OPEN broadcasts. Use network: {type: "SPECIFIC", networkId: UUID from list_networks} for non-default networks; a default reference gives HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed. Verified live: network: {type: "NATIVE"} uses the default network (create/update/delete, no residue). Network 11.2 adds key "6" to basicDataRateKbpsByFrequencyGHz for 6 GHz. SSID limits apply even with enabled=false; HTTP 400 too-many-wifi-broadcasts includes a broadcastingDeviceFilter hint. Returns the upstream object. Under dry-run policy no write is sent; the dry-run preview carries status:"dry_run", dryRun, sent, message and preview (method, path, params, body). Details: docs/TOOL-USAGE.md#create_wifi_broadcast.
 
 Required arguments: host, site, broadcast.
 
@@ -5145,7 +5291,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 
 ## Delete
 
-**66 tools**
+**67 tools**
 
 ### `delete_acl_rule`
 
@@ -6043,6 +6189,48 @@ Set UNIFI_WRITE_POLICY=dry-run.
 | `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. "my-console") or data[].id. |
 | `plan_id` | `string` | yes |  | Plan id (UUID) from get_innerspace_project plans[].id, e.g. "3fa85f64-5717-4562-b3fc-2c963f66afa6". |
 | `confirm` | `boolean` | no | `false` | Ignored; accepted for compatibility. The call executes when made. |
+
+**Return type**
+
+`Any`
+
+### `delete_ips_suppression`
+
+Remove one IPS signature suppression.
+
+Consequence: the signature raises alerts again where it was suppressed. Required
+arguments: host, site, signature_id. Without ip_or_cidr the global suppression (type "all")
+is removed; with it, only that tracking item is removed (and the signature's entry once its
+last tracking item is gone). Sibling suppressions and the whitelist are kept. A suppression
+that does not exist is refused with no write sent. Returns the delete result with
+_verified from a read-after (_verificationNote says why when false). With dry-run policy, returns {status: "dry_run", deleted: false,
+message, response} and sends nothing. response is the preview: it names the params and body
+the write would send.
+
+Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+
+Set UNIFI_WRITE_POLICY=dry-run.
+
+**API source:** `network/private.classic/write`
+
+**Family:** `network`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| false | true | true | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. "my-console") or data[].id. |
+| `site` | `string` | yes |  | Required Network site name, id or slug from list_local_sites, e.g. "default". |
+| `signature_id` | `integer` | yes |  | Required positive Suricata signature id, e.g. 2210054. |
+| `gid` | `integer` | no | `1` | Optional positive signature generator id, default 1. |
+| `ip_or_cidr` | `string \| null` | no | `null` | Optional IPv4, IPv6 or CIDR network of the scoped suppression to remove. Omit to remove the global suppression. |
+| `direction` | `string` | no | `both` | Optional direction of the scoped suppression to remove: "both" (default), "src" or "dest". Only valid together with ip_or_cidr; "src" or "dest" without ip_or_cidr is refused. |
 
 **Return type**
 
@@ -8856,7 +9044,7 @@ Start a talkback audio session on a Protect camera.
 Consequence: audio sent to the session plays aloud from the camera's speaker.
 
 Returns {status: "sent", response}: response is the upstream body verbatim (decoded JSON,
-the text of a non-JSON body, or null when the body is empty). Protect 7.4.114 answers
+the text of a non-JSON body, or null when the body is empty). Protect 7.4.119 answers
 HTTP 409 when another talkback session is already in progress on the camera; that error
 is returned as received.
 Under dry-run policy nothing is sent: {status: "dry_run", response (the preview)}.
@@ -9013,7 +9201,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 
 ## Listing & Discovery
 
-**153 tools**
+**158 tools**
 
 ### `list_accounts`
 
@@ -9153,6 +9341,36 @@ Required arguments: host, site (see each parameter's description).
 **Return type**
 
 `Any`
+
+### `list_ai_ports`
+
+List the AI Ports of a Protect console.
+
+Reads GET /aiports on the private Protect API. Returns {result, _count} with each
+AI Port verbatim.
+
+Example call (list_ai_ports):
+    {"host": "my-console"}
+
+**API source:** `protect/private/read`
+
+**Family:** `protect`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| true | false | true | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | yes |  | Console name or id from list_hosts (reportedState.hostname or name, case-insensitive, or the long data[].id); for example "my-console". |
+
+**Return type**
+
+`dict[str, Any]`
 
 ### `list_alarm_hubs`
 
@@ -9429,6 +9647,39 @@ Required arguments: host (see each parameter's description).
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `host` | `string` | yes |  | Console name (case-insensitive reportedState.hostname/name, e.g. "my-console") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect. |
+
+**Return type**
+
+`dict[str, Any]`
+
+### `list_camera_detection_zones`
+
+List a camera's detection zones and crossing lines from its private settings.
+
+Returns the arrays the camera reports among smartDetectZones, smartDetectLines,
+smartDetectLoiterZones and motionZones, each entry verbatim; an array it does not
+report is omitted, and a camera reporting none is an error. A failed read returns
+the relay result with its upstream status and body instead.
+
+Example call (list_camera_detection_zones):
+    {"host": "my-console", "camera_id": "00000000000000000000010b"}
+
+**API source:** `protect/private/read`
+
+**Family:** `protect`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| true | false | true | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | yes |  | Console name or id from list_hosts (reportedState.hostname or name, case-insensitive, or the long data[].id); for example "my-console". |
+| `camera_id` | `string` | yes |  | Protect camera id (24-hex) from list_cameras, or an unambiguous camera name; for example "00000000000000000000010b". |
 
 **Return type**
 
@@ -11246,6 +11497,36 @@ Required arguments: host, site.
 
 `Any`
 
+### `list_ips_suppressions`
+
+List the IPS (intrusion prevention) signature suppressions of a site.
+
+Required arguments: host, site. Reads Classic /rest/setting/ips. Returns the upstream
+{meta, data} envelope verbatim, plus the additive _suppressions summary: one item per
+suppressed signature {signature_id, gid, type, tracking}. type "all" silences the signature
+everywhere; type "track" only for the listed tracking items {direction, mode, value}.
+
+**API source:** `network/private.classic/read`
+
+**Family:** `network`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| true | false | true | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. "my-console") or data[].id. |
+| `site` | `string` | yes |  | Required Network site name, id or slug from list_local_sites, e.g. "default". |
+
+**Return type**
+
+`Any`
+
 ### `list_known_clients`
 
 List the full per-site client roster including offline history (Classic REST /stat/alluser). Unlike list_active_clients_stats (connected only) it includes clients seen historically, typically far more entries; not the fleet-wide list_all_clients aggregation. This endpoint accepts GET.
@@ -12100,6 +12381,36 @@ Required arguments: host, site (see each parameter's description).
 
 `Any`
 
+### `list_protect_ai_policies`
+
+List the Protect AI policies on a console.
+
+Reads GET /ai-policies on the private Protect API. Returns {result, _count} with
+each policy verbatim.
+
+Example call (list_protect_ai_policies):
+    {"host": "my-console"}
+
+**API source:** `protect/private/read`
+
+**Family:** `protect`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| true | false | true | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | yes |  | Console name or id from list_hosts (reportedState.hostname or name, case-insensitive, or the long data[].id); for example "my-console". |
+
+**Return type**
+
+`dict[str, Any]`
+
 ### `list_protect_automations`
 
 List the Protect automations on a console.
@@ -12223,7 +12534,8 @@ Required arguments: host.
 
 List Protect device tags. host is a console from list_hosts, for example "Home NVR".
 
-GET protect/api/device-tags. Returns: the upstream body unchanged (an array arrives as {result: [...]}).
+GET protect/api/device-tags, to enumerate protect device tags. Returns: the upstream body
+unchanged (an array arrives as {result: [...]}).
 
 **API source:** `protect/private/read`
 
@@ -12622,6 +12934,36 @@ Required arguments: host (see each parameter's description).
 **Return type**
 
 `dict[str, Any]`
+
+### `list_remote_user_vpn_sessions`
+
+List connected remote-access VPN user sessions.
+
+Reads Classic stat/remoteuservpn. Returns {meta, data} verbatim; an empty data list means
+no session is connected.
+
+Required arguments: host, site.
+
+**API source:** `network/private.classic/read`
+
+**Family:** `network`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| true | false | true | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (for example "Home UDM") or data[].id. |
+| `site` | `string` | yes |  | Network site name or id from list_local_sites; for example "Default". |
+
+**Return type**
+
+`Any`
 
 ### `list_rogue_aps`
 
@@ -14097,7 +14439,7 @@ Required arguments: host, site (see each parameter's description).
 
 ## Other
 
-**172 tools**
+**173 tools**
 
 ### `accept_ironclad_terms`
 
@@ -15928,7 +16270,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 | `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. "my-console") or data[].id. |
 | `site` | `string` | yes |  | Required Network site name, id or slug from list_local_sites, e.g. "default". |
 | `action` | `string` | yes |  | Required start or stop, e.g. "start". |
-| `capture_id` | `string \| null` | no | `null` | Capture id for stop, from the start result, e.g. "capture-0001". |
+| `capture_id` | `string \| null` | no | `null` | Capture id for stop: the adopted gateway's MAC address (lowercase, colon-separated), e.g. "02:00:5e:00:53:01". |
 | `options` | `object \| null` | no | `null` | Optional free-form start fields merged under cmd, e.g. {}. |
 
 **Return type**
@@ -19148,6 +19490,50 @@ Set UNIFI_WRITE_POLICY=dry-run.
 
 `Any`
 
+### `rename_camera_detection_zone`
+
+Rename one camera detection zone or crossing line, keeping its geometry.
+
+Consequence: the camera's whole zone_type array is read and written back with only
+that entry's name changed, so an edit made to that array in between is overwritten.
+Rename it back to reverse.
+
+Returns the relay envelope {method, routeClass, scope, path, resolvedPath, status,
+contentType, body, writeEnabled, readBefore, readAfter, noOp, changed, _noOp and
+_verified}. Under dry-run policy nothing is sent: status "dry_run" and body is the
+preview {status, dryRun, sent, message, preview: {method, path, params, body}}, whose
+body is the full array. An unknown or ambiguous zone is refused with the valid choices.
+
+Example call (rename_camera_detection_zone):
+    {"host": "my-console", "camera_id": "00000000000000000000010b",
+     "zone_type": "smartDetectLines", "zone": 1, "new_name": "Driveway"}
+
+Set UNIFI_WRITE_POLICY=dry-run.
+
+**API source:** `protect/private/write`
+
+**Family:** `protect`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| false | true | false | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | yes |  | Console name or id from list_hosts (reportedState.hostname or name, case-insensitive, or the long data[].id); for example "my-console". |
+| `camera_id` | `string` | yes |  | Protect camera id (24-hex) from list_cameras, or an unambiguous camera name; for example "00000000000000000000010b". |
+| `zone_type` | `string` | yes |  | Which array holds the entry; for example "smartDetectZones". |
+| `zone` | `integer \| string` | yes |  | The entry's id, or its exact name (ids are tried first); for example 1. |
+| `new_name` | `string` | yes |  | The new display name, not blank; for example "Driveway". |
+
+**Return type**
+
+`dict[str, Any]`
+
 ### `rename_matter_node`
 
 Rename a commissioned Matter node through the cloud connector.
@@ -20798,7 +21184,38 @@ Set UNIFI_WRITE_POLICY=dry-run.
 
 ## Reading & Inspection
 
-**189 tools**
+**193 tools**
+
+### `download_packet_capture`
+
+Download a gateway's packet capture file.
+
+Required arguments: host, site, capture_id. Returns {contentType, sizeBytes, bodyBase64}:
+the file's exact bytes (.pcap or .pcap.gz, never decompressed), base64-encoded. No size cap
+is applied here; the connector's 10 MB wire limit is the only bound. Upstream errors such as
+api.err.NoPcapFileExist and api.err.UnknownDevice are raised with their full bodies.
+
+**API source:** `network/private.v2/read`
+
+**Family:** `network`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| true | false | true | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. "my-console") or data[].id. |
+| `site` | `string` | yes |  | Required Network site name, id or slug from list_local_sites, e.g. "default". |
+| `capture_id` | `string` | yes |  | Required capture id: the adopted gateway's MAC address (lowercase, colon-separated), e.g. "02:00:5e:00:53:01". |
+
+**Return type**
+
+`Any`
 
 ### `get_5g_topology`
 
@@ -21031,6 +21448,32 @@ Example call (get_ap_group):
 | `host` | `string` | yes |  | Console name (case-insensitive reportedState.hostname/name, e.g. "my-console") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect. |
 | `site` | `string` | yes |  | Network site name or UUID; resolved server-side. Get it from list_local_sites (name or id). Names like "Default" work. |
 | `group_id` | `string` | yes |  | AP group _id or external_id from list_ap_groups. |
+
+**Return type**
+
+`dict[str, Any]`
+
+### `get_api_key_access`
+
+Get API key access (whoami, GET /v1/whoami): what each configured API key is and can reach, to check before calling a surface that may answer 403.
+
+Returns, for one key or key_label, the upstream body unchanged, {data: {key, principal, grants, keyGrants, reach}, httpStatusCode, traceId}; data.key.id is a display ID, not the secret. With several keys, key_label also adds _key_labels. Several keys without key_label: {data: [each key's data plus _keyLabel], byKey: {label: upstream body}, _key_labels}, with a failed key under errors.
+
+**API source:** `site_manager/official/read`
+
+**Family:** `site_manager`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| true | false | true | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `key_label` | `string \| null` | no | `null` | Configured API-key label from list_configured_api_keys, for example production. Omit to cover every configured key. |
 
 **Return type**
 
@@ -21838,7 +22281,7 @@ Required inputs: host.
 
 ### `get_controller_stats`
 
-Query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers an array of {siteId, deviceMac?, series: [...]}; it needs schema and exactly one of period or start (end optional), else the console may return 400. View series (GET /v2/api/stats/series) reads history over an explicit window: schema, bucket, start, end and filter (a missing one adds a hint to the console's error). View source answers the statistics backend ("MODERN" or "LEGACY"). start and end are converted from seconds to milliseconds; negative or millisecond-like values add _warnings (an array result becomes {result, _warnings}). Only passed arguments are sent. filter uses the service's own grammar: a one-term and(...) is rejected (400 InvalidStatQuery); a single term without and(...) or and(...) with two or three terms works (Network 11.0.81).
+Query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers an array of {siteId, deviceMac?, series: [...]}; it needs schema and exactly one of period or start (end optional), else the console may return 400. View series (GET /v2/api/stats/series) reads history over an explicit window: schema, bucket, start, end and filter (a missing one adds a hint to the console's error). View source answers the statistics backend ("MODERN" or "LEGACY"). start and end are converted from seconds to milliseconds; negative or millisecond-like values add _warnings (an array result becomes {result, _warnings}). Only passed arguments are sent. filter uses the service's own grammar: a one-term and(...) is rejected (400 InvalidStatQuery); a single term without and(...) or and(...) with two or three terms works (Network 11.0.81). recent_series windows over 7 days use 8-hour UTC-aligned buckets.
 
 Required inputs: host.
 
@@ -22827,8 +23270,7 @@ Network 11.x controllers (verified on 11.0.81) answer every /stat/report request
 each interval and scope, with or without attrs/start/end — with
 {"meta": {"rc": "ok"}, "data": []}, while sibling stat routes such as /stat/session
 still return rows. On those releases the dashboard history is served by the v2
-aggregated dashboard; read it with fabric_connector_get, path
-"network/v2/api/site/{site}/aggregated-dashboard".
+aggregated dashboard: read it with get_site_dashboard (history_seconds), or get_controller_stats for Network 11 stats series.
 
 Required arguments: host, site, interval, scope, start, end (see each parameter's
 description).
@@ -24288,7 +24730,7 @@ arrives as {result: [...]}).
 | --- | --- | --- | --- | --- |
 | `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. "my-console") or data[].id. |
 | `site` | `string` | yes |  | Required Network site name, id or slug from list_local_sites, e.g. "default". |
-| `capture_id` | `string` | yes |  | Required capture id from control_packet_capture, e.g. "capture-0001". |
+| `capture_id` | `string` | yes |  | Required capture id: the adopted gateway's MAC address (lowercase, colon-separated), e.g. "02:00:5e:00:53:01". |
 
 **Return type**
 
@@ -25603,6 +26045,8 @@ Build a sanitized diagnostic bundle for this MCP server, not a controller suppor
 
 Read a Classic controller setting group. Returns: upstream {meta, data} verbatim; edit data[0] and pass it as `payload` to update_setting. Inspect it first: unrecognized fields or enum values are silently dropped on update. Common groups and enums include mdns(mode, enabled_for), ntp(setting_preference), doh(state), ips(ips_mode), global_nat(mode), ssl_inspection(state), dashboard(layout_preference), locale(timezone), country(code), guest_access(auth) and super_mgmt(data_retention_setting_preference). x_ fields may contain credentials and pass through unless UNIFI_REDACT_SECRETS is enabled.
 
+Network 11 moved mDNS network selection from mdns to update_global_network_config (mdns_enabled_for, mdns_enabled_for_network_ids). While ips advanced_filtering_preference is "disabled", update_setting silently ignores ips_mode, enabled_categories and enabled_networks; also send advanced_filtering_preference "manual".
+
 Required arguments: host, site, setting_key (see each parameter's description).
 
 **API source:** `network/private.classic/read`
@@ -26278,6 +26722,36 @@ Required arguments: host, site. Returns the upstream body verbatim (a JSON array
 
 `Any`
 
+### `get_teleport_settings`
+
+Read a site's Teleport VPN setting. Classic GET network/api/s/{site}/rest/setting/teleport.
+
+Returns the upstream body verbatim: {meta: {rc}, data: [the setting record]}. The record
+holds _id, key, site_id and enabled; subnet_cidr may be absent.
+
+Required arguments: host, site.
+
+**API source:** `network/private.classic/read`
+
+**Family:** `vpn`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| true | false | true | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. "my-console") or data[].id. |
+| `site` | `string` | yes |  | Network site name or UUID from list_local_sites, e.g. "Default". |
+
+**Return type**
+
+`Any`
+
 ### `get_thumbnail`
 
 Get a detection thumbnail crop. Returns MCP ImageContent plus image metadata.
@@ -26347,6 +26821,34 @@ Required arguments: host, site.
 | `start` | `integer \| null` | no | `null` | Range start, epoch milliseconds, e.g. 1710000000000. |
 | `end` | `integer \| null` | no | `null` | Range end, epoch milliseconds, e.g. 1710003600000. |
 | `at` | `integer \| null` | no | `null` | Instant for view "at", epoch milliseconds, e.g. 1710000000000. |
+
+**Return type**
+
+`Any`
+
+### `get_traffic_flow`
+
+Read one v2 traffic flow's detail record.
+
+Required arguments: host, site, flow_id. Returns the upstream object verbatim.
+
+**API source:** `network/private.v2/read`
+
+**Family:** `network`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| true | false | true | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. "my-console") or data[].id. |
+| `site` | `string` | yes |  | Required Network site name or UUID from list_local_sites, e.g. "Default". |
+| `flow_id` | `string` | yes |  | Required flow id from query_traffic_flows, e.g. "000000000000000000000101". |
 
 **Return type**
 
@@ -27286,7 +27788,7 @@ Required arguments: host, type.
 
 ## Update
 
-**100 tools**
+**103 tools**
 
 ### `patch_firewall_policy`
 
@@ -27610,7 +28112,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 | --- | --- | --- | --- | --- |
 | `host` | `string` | yes |  | Console name (case-insensitive reportedState.hostname/name, e.g. "my-console") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect. |
 | `camera_id` | `string` | yes |  | Protect camera id. Get it from list_cameras (id). Protect id (24-hex) — not a Network device UUID. |
-| `settings` | `object` | yes |  | Partial update (PATCH; only listed keys change); spec Protect 7.3.74 PATCH /v1/cameras/{id} body. Keys: name, osdSettings, ledSettings, lcdMessage, micVolume (number 1-100), videoMode, hdrType, smartDetectSettings (nested keys in the parameter schema and docs/TOOL-USAGE.md#update_camera). Advisory spec fields; any JSON passes. |
+| `settings` | `object` | yes |  | Partial update (PATCH; only listed keys change); spec Protect 7.3.74 PATCH /v1/cameras/{id} body. Keys: name, osdSettings, ledSettings, lcdMessage, micVolume (number 1-100), videoMode, hdrType, smartDetectSettings (nested keys in the parameter schema and docs/TOOL-USAGE.md#update_camera). A camera can report the legacy value smoke_cmonx in smartDetectSettings.audioTypes; PATCH /v1/cameras/{id} rejects it with HTTP 400, so send alrmSmoke and alrmCmonx instead. Advisory spec fields; any JSON passes. |
 
 **Return type**
 
@@ -27852,6 +28354,44 @@ Set UNIFI_WRITE_POLICY=dry-run.
 
 `Any`
 
+### `update_device_ip_settings`
+
+Set a device's management IP settings (DHCP or static). WARNING: a wrong static address, mask or gateway can strand the device off the network until it is factory reset; preview with dry_run first. Read stat/device by MAC, merge the given keys into config_network, PUT the whole object to rest/device, then read back. Stored keys you do not give are kept. Returns readBefore/readAfter, changed by field, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the whole object; readAfterError (likely if the address moved) makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried; read back after an unknown timeout.
+
+Under dry-run policy nothing is sent; returns {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params, body}}.
+
+Dry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.
+
+Raw read-back is included as _readAfterResponse.
+
+Required arguments: host, site, device, config_network.
+
+Set UNIFI_WRITE_POLICY=dry-run.
+
+**API source:** `network/private.classic/write`
+
+**Family:** `devices`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| false | true | true | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. "my-console") or data[].id. |
+| `site` | `string` | yes |  | Network site name or UUID from list_local_sites, e.g. "Default". |
+| `device` | `string` | yes |  | Device MAC, e.g. "02:00:5e:00:00:a1", or Classic _id from list_device_stats. Unknown or ambiguous devices fail listing choices. |
+| `config_network` | `object` | yes |  | Settings to apply, e.g. {"type": "static", "ip": "192.0.2.10", "netmask": "255.255.255.0", "gateway": "192.0.2.1", "dns1": "192.0.2.53"} or {"type": "dhcp"}. static requires ip, netmask and gateway. Shape: {type:'dhcp'\|'static',ip?:string,netmask?:string,gateway?:string, dns1?:string,dns2?:string,dnssuffix?:string,bonding_enabled?:boolean} |
+| `dry_run` | `boolean` | no | `false` | Preview the merged object, PUT body and diff without writing, e.g. true. |
+
+**Return type**
+
+`dict[str, Any]`
+
 ### `update_device_radio`
 
 Update selected AP radio fields, preserving the full radio_table and order. Read stat/device by MAC, validate device radio capabilities, PUT the whole table to rest/device, then read back. Other radios and fields stay unchanged. DFS may wait about 60 s, clients may roam, and the AP may restart or reprovision. Do not co-channel a mesh AP's only wireless uplink. Returns readBefore/readAfter, changed by band/field, noOp, radio_table_stats, verbatim write response and raw lookup/read envelopes. _verified compares the complete desired table; readAfterError makes changed/noOp/_verified null. A no-op still needs fresh read-back. Dry-run policy or dry_run=true sends nothing and returns preview/diff. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried; read back after an unknown timeout.
@@ -27883,7 +28423,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 | `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. "my-console") or data[].id. |
 | `site` | `string` | yes |  | Network site name or UUID from list_local_sites, e.g. "Default". |
 | `device` | `string` | yes |  | AP MAC, e.g. "02:00:5e:00:00:a1", or Classic _id from list_device_stats. Unknown or ambiguous devices fail listing choices; Integration ids differ. |
-| `radios` | `object` | yes |  | Changes keyed by band ng, na or 6e, e.g. {"na": {"channel": 44, "ht": 40}, "ng": {"tx_power_mode": "medium"}}. Set only fields to change: channel (auto or a primary channel number), ht (MHz, device capabilities), tx_power_mode, tx_power (dBm, reported min/max), min_rssi_enabled or min_rssi (dBm). Shape: {ng?:RADIO,na?:RADIO,'6e'?:RADIO}; RADIO keys the server reads: {channel?:integer\|'auto',ht?:integer, tx_power_mode?:'auto'\|'low'\|'medium'\|'high'\|'custom',tx_power?:integer, min_rssi_enabled?:boolean,min_rssi?:integer} |
+| `radios` | `object` | yes |  | Changes keyed by band ng, na or 6e, e.g. {"na": {"channel": 44, "ht": 40}, "ng": {"tx_power_mode": "medium"}}. Set only fields to change: channel (auto or a primary channel number), ht (MHz, device capabilities), tx_power_mode, tx_power (dBm, reported min/max), min_rssi_enabled, min_rssi (dBm), antenna_gain (dBi) or antenna_id. Shape: {ng?:RADIO,na?:RADIO,'6e'?:RADIO}; RADIO keys the server reads: {channel?:integer\|'auto',ht?:integer, tx_power_mode?:'auto'\|'low'\|'medium'\|'high'\|'custom',tx_power?:integer, min_rssi_enabled?:boolean,min_rssi?:integer,antenna_gain?:integer,antenna_id?:integer} |
 | `dry_run` | `boolean` | no | `false` | Preview the exact full-table PUT body and diff without writing, e.g. true. dry-run policy also previews; read-only and write opt-outs still apply. |
 
 **Return type**
@@ -28195,7 +28735,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 | --- | --- | --- | --- | --- |
 | `host` | `string` | yes |  | Console name (case-insensitive reportedState.hostname/name, e.g. "my-console") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect. |
 | `arm_profile_id` | `string` | yes |  | External arm profile id from list_external_arm_profiles (id). |
-| `settings` | `object` | yes |  | Partial update (PATCH; only listed keys change); spec Protect 7.4.114 PATCH /v1/external/arm-profiles/{id} body. Keys: title, activation_delay, deactivation_delay, schedule, alarm_ids, pin_codes, pin_code. Advisory spec fields; any JSON passes. externalArmProfilePatch |
+| `settings` | `object` | yes |  | Partial update (PATCH; only listed keys change); spec Protect 7.4.119 PATCH /v1/external/arm-profiles/{id} body. Keys: title, activation_delay, deactivation_delay, schedule, alarm_ids, pin_codes, pin_code. Advisory spec fields; any JSON passes. externalArmProfilePatch |
 
 **Return type**
 
@@ -28205,7 +28745,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 
 Full-replace a firewall policy by ID: get_firewall_policy, edit, send the entire object; omitted optional fields are cleared. Returns the replaced policy object verbatim (under dry-run policy, the dry-run preview).
 
-In the policy, action.type is ALLOW (requires allowReturnTraffic), BLOCK or REJECT and ipProtocolScope.ipVersion is IPV4, IPV6 or IPV4_AND_IPV6. There is no index field: use set_firewall_policy_ordering. For port-only destination matching: destination.trafficFilter type PORT; address plus port: IP_ADDRESS with portFilter; source DOMAIN trafficFilter uses domainFilter {type: DOMAINS, domains: [...]} and may include portFilter; a source portFilter matches ephemeral source ports. Zone UUIDs come from list_firewall_zones_proxy. Details: docs/TOOL-USAGE.md#update_firewall_policy.
+In the policy, action.type is ALLOW (requires allowReturnTraffic), BLOCK or REJECT and ipProtocolScope.ipVersion is IPV4, IPV6 or IPV4_AND_IPV6. There is no index field: use set_firewall_policy_ordering. For port-only destination matching: destination.trafficFilter type PORT; address plus port: IP_ADDRESS with portFilter; source DOMAIN trafficFilter uses domainFilter {type: DOMAINS, domains: [...]} and may include portFilter; a source portFilter matches ephemeral source ports. Network 11.2 early access adds source trafficFilter type TAILSCALE (VPN zone only, optional portFilter). Zone UUIDs come from list_firewall_zones_proxy. Details: docs/TOOL-USAGE.md#update_firewall_policy.
 
 Required arguments: host, site, policy_id, policy.
 
@@ -29558,6 +30098,48 @@ Set UNIFI_WRITE_POLICY=dry-run.
 
 `Any`
 
+### `update_protect_ai_policy`
+
+Change fields of one Protect AI policy.
+
+Consequence: the policy change persists and alters AI processing; restore the
+returned before values to reverse it.
+
+Sends only the given fields to PATCH /ai-policies/{policy_id} on the private
+Protect API, after finding the policy in GET /ai-policies (an unknown id is refused
+with the valid ids). Returns {status: "updated", verified, before, after, response},
+or {status: "noop", reason, resource} when every field already matches. With
+dry-run policy, returns {status: "dry_run", before, response: PREVIEW} and sends
+no write. PREVIEW is {status: "dry_run", dryRun, sent, message, preview: {method,
+path, params, body}}; its body holds the fields to send.
+
+Required arguments: host, policy_id, settings.
+
+Set UNIFI_WRITE_POLICY=dry-run.
+
+**API source:** `protect/private/write`
+
+**Family:** `protect`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| false | true | false | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | yes |  | Console name or id from list_hosts (reportedState.hostname or name, case-insensitive, or the long data[].id); for example "my-console". |
+| `policy_id` | `string` | yes |  | Policy id from list_protect_ai_policies; for example "00000000000000000000010d". |
+| `settings` | `object` | yes |  | Fields to change (free-form), sent as given; for example {"name": "Lobby policy"}. |
+| `confirm` | `boolean` | no | `false` | Accepted and ignored for compatibility; for example false. |
+
+**Return type**
+
+`dict[str, Any]`
+
 ### `update_protect_automation`
 
 Change fields of one Protect automation (read, merge, write, then verify).
@@ -30282,7 +30864,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 
 ### `update_setting`
 
-Update a Classic controller setting group. Read get_setting first for valid fields and enum values; the controller silently drops unrecognized leaves. payload may be a partial nested object. Returns the PUT {meta, data} envelope plus type-strict _verified; rejected leaves appear as dotted paths in _unverifiedFields/_verificationNote, and read-back failure gives _readAfterError. If values already match, no PUT occurs and _note says no change needed. Dry-run previews without writing.
+Update a Classic controller setting group. Read get_setting first for valid fields and enum values; the controller silently drops unrecognized leaves. payload may be a partial nested object. Network 11: set mDNS network selection with update_global_network_config (mdns_enabled_for, mdns_enabled_for_network_ids), not mdns. For ips, while advanced_filtering_preference is "disabled", ips_mode, enabled_categories and enabled_networks are silently ignored; also send advanced_filtering_preference "manual". Returns the PUT {meta, data} envelope plus type-strict _verified; rejected leaves appear as dotted paths in _unverifiedFields/_verificationNote, and read-back failure gives _readAfterError. If values already match, no PUT occurs and _note says no change needed. Dry-run previews without writing.
 
 Set UNIFI_WRITE_POLICY=dry-run.
 
@@ -30610,7 +31192,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 | `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. "my-console") or data[].id. |
 | `site` | `string` | yes |  | Network site name or UUID from list_local_sites, e.g. "Default". |
 | `device` | `string` | yes |  | Switch MAC, e.g. "02:00:5e:00:00:a1", or Classic _id from list_device_stats. Unknown or ambiguous devices fail listing choices. |
-| `ports` | `array \| null` | no | `null` | Ports to change, one entry per port, e.g. [{"port_idx": 5, "portconf_id": "000000000000000000000001"}, {"port_idx": 1, "op_mode": "aggregate", "aggregate_num_ports": 2}]. Each needs port_idx (integer, 1-based) and at least one native port_overrides field to set; null values are refused (omit a field to keep it). native_networkconf_id or voice_networkconf_id "" clears that network, as the controller stores it. Free-form native fields; no published schema. |
+| `ports` | `array \| null` | no | `null` | Ports to change, one entry per port, e.g. [{"port_idx": 5, "portconf_id": "000000000000000000000001"}, {"port_idx": 1, "op_mode": "aggregate", "aggregate_num_ports": 2}]. Each needs port_idx (integer, 1-based) and at least one native port_overrides field to set; null values are refused (omit a field to keep it). native_networkconf_id or voice_networkconf_id "" clears that network, as the controller stores it. The controller ignores tagged_networkconf_ids on port_overrides; to restrict tagged VLANs on a port, use excluded_networkconf_ids with tagged_vlan_mgmt "custom". Free-form native fields; no published schema. |
 | `remove_ports` | `array \| null` | no | `null` | Port numbers whose override to delete so they revert to defaults, e.g. [3, 4]. A port must currently have an override and cannot also appear in ports; otherwise the call fails before any write. Shape: integer[] |
 | `dry_run` | `boolean` | no | `false` | Preview the merged array, PUT body and diff without writing, e.g. true. dry-run policy also previews; read-only and write opt-outs still apply. |
 | `precondition` | `object \| null` | no | `null` | Optional last-read guard binding console_id, site_slug, switch_id, normalized mac and port_idx. Use before_digest (ordered JSON SHA-256 of _port_overrides) to add a name to a down port without an override, or probe_name to remove only that name-only entry. Rechecks the switch at send admission. Mismatches send nothing. Shape: {console_id:string,site_slug:string,switch_id:string,mac:string,port_idx:integer,before_digest?:string,probe_name?:string}. |
@@ -30695,6 +31277,39 @@ Set UNIFI_WRITE_POLICY=dry-run.
 | `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. "my-console") or data[].id. |
 | `site` | `string` | yes |  | Required Network site name, id or slug from list_local_sites, e.g. "default". |
 | `changes` | `object` | yes |  | Required fields to change, e.g. {"debug_logging": true}. Free-form object. |
+
+**Return type**
+
+`Any`
+
+### `update_teleport_settings`
+
+Turn Teleport VPN on or off, or set its subnet. Disabling it disconnects Teleport users. Read the setting, PUT only the given fields to Classic rest/setting/teleport, then read back. If the values already match, nothing is written and the read body is returned with _note. Returns the PUT body verbatim plus _verified and _readAfter; _verified is false when the controller dropped a field, and null with _readAfterError when the read-back failed. The subnet_cidr field name is not confirmed against a controller, so check _verified.
+
+Under dry-run policy nothing is sent; returns {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params, body}}.
+
+Required arguments: host, site.
+
+Set UNIFI_WRITE_POLICY=dry-run.
+
+**API source:** `network/private.classic/write`
+
+**Family:** `vpn`
+
+**Annotations**
+
+| readOnly | destructive | idempotent | openWorld |
+| --- | --- | --- | --- |
+| false | true | true | true |
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name (e.g. "my-console") or data[].id. |
+| `site` | `string` | yes |  | Network site name or UUID from list_local_sites, e.g. "Default". |
+| `enabled` | `boolean \| null` | no | `null` | true turns Teleport on, false off; omit to leave it unchanged. |
+| `subnet_cidr` | `string \| null` | no | `null` | IPv4 CIDR for Teleport clients, e.g. "192.168.2.0/24"; omit to leave it unchanged. |
 
 **Return type**
 
@@ -31132,6 +31747,7 @@ answers with (under dry-run policy, the preview {status: "dry_run", dryRun: true
 message, preview: {method, path, params (query parameters), body}} instead).
 
 For OPEN securityConfiguration retain an explicit network reference in the full replacement object.
+Network 11.2 adds key "6" to basicDataRateKbpsByFrequencyGHz for 6 GHz.
 Use network: {type: "SPECIFIC", networkId: UUID from list_networks} for a non-default
 network. Live HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed
 refuses a SPECIFIC reference to the site's default network. Verified live:

@@ -193,7 +193,6 @@ TOOL_ERROR_PAIRS = frozenset(
     # The read-before of a settings write is incomplete: the write is not sent.
     | _pairs(
         "incomplete",
-        "create_stored_backup",
         "update_global_network_config",
         "update_my_admin_profile",
         "update_ssl_inspection_settings",

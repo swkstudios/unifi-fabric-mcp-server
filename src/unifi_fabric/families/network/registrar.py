@@ -670,7 +670,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         site: str,
         broadcast: dict[str, Any],
     ) -> Any:
-        """Create a WiFi broadcast SSID; broadcast is sent verbatim in camelCase. type is required; the parameter description lists the keys each ``type`` requires (STANDARD and IOT_OPTIMIZED differ). For an OPEN SSID supply an explicit network and use securityConfiguration: {type: "OPEN"}. The spec permits omitting network; the live controller requires it for OPEN broadcasts. Use network: {type: "SPECIFIC", networkId: UUID from list_networks} for non-default networks; a default reference gives HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed. Verified live: network: {type: "NATIVE"} uses the default network (create/update/delete, no residue). SSID limits apply even with enabled=false; HTTP 400 too-many-wifi-broadcasts includes a broadcastingDeviceFilter hint. Returns the upstream object. Under dry-run policy no write is sent; the dry-run preview carries status:"dry_run", dryRun, sent, message and preview (method, path, params, body). Details: docs/TOOL-USAGE.md#create_wifi_broadcast.
+        """Create a WiFi broadcast SSID; broadcast is sent verbatim in camelCase. type is required; the parameter description lists the keys each ``type`` requires (STANDARD and IOT_OPTIMIZED differ). For an OPEN SSID supply an explicit network and use securityConfiguration: {type: "OPEN"}. The spec permits omitting network; the live controller requires it for OPEN broadcasts. Use network: {type: "SPECIFIC", networkId: UUID from list_networks} for non-default networks; a default reference gives HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed. Verified live: network: {type: "NATIVE"} uses the default network (create/update/delete, no residue). Network 11.2 adds key "6" to basicDataRateKbpsByFrequencyGHz for 6 GHz. SSID limits apply even with enabled=false; HTTP 400 too-many-wifi-broadcasts includes a broadcastingDeviceFilter hint. Returns the upstream object. Under dry-run policy no write is sent; the dry-run preview carries status:"dry_run", dryRun, sent, message and preview (method, path, params, body). Details: docs/TOOL-USAGE.md#create_wifi_broadcast.
 
         Args:
             host: Console name or id: the short name from list_hosts (data[].reportedState.hostname or
@@ -728,6 +728,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         message, preview: {method, path, params (query parameters), body}} instead).
 
         For OPEN securityConfiguration retain an explicit network reference in the full replacement object.
+        Network 11.2 adds key "6" to basicDataRateKbpsByFrequencyGHz for 6 GHz.
         Use network: {type: "SPECIFIC", networkId: UUID from list_networks} for a non-default
         network. Live HTTP 400 api.wifi-broadcast.validation.referencing-default-network-not-allowed
         refuses a SPECIFIC reference to the site's default network. Verified live:
@@ -1769,6 +1770,20 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 e.g. {"timestampFrom": 1710000000000, "timestampTo": 1710003600000}.
         """
         return await network_nat_qos_traffic.export_traffic_flows(*deps(), host, site, body)
+
+    @mcp.tool(name="get_traffic_flow", annotations=READ_ONLY)
+    async def get_traffic_flow(host: str, site: str, flow_id: str) -> Any:
+        """Read one v2 traffic flow's detail record.
+
+        Required arguments: host, site, flow_id. Returns the upstream object verbatim.
+
+        Args:
+            host: Required console name or id from list_hosts, e.g. "my-console".
+            site: Required Network site name or UUID from list_local_sites, e.g. "Default".
+            flow_id: Required flow id from query_traffic_flows,
+                e.g. "000000000000000000000101".
+        """
+        return await network_nat_qos_traffic.get_traffic_flow(*deps(), host, site, flow_id)
 
     @mcp.tool(name="query_app_traffic_rates", annotations=WRITE)
     async def query_app_traffic_rates(
@@ -6379,7 +6394,7 @@ def register_12(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         nested_projection: list[str] | None = None,
         no_gaps: bool | None = None,
     ) -> Any:
-        """Query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers an array of {siteId, deviceMac?, series: [...]}; it needs schema and exactly one of period or start (end optional), else the console may return 400. View series (GET /v2/api/stats/series) reads history over an explicit window: schema, bucket, start, end and filter (a missing one adds a hint to the console's error). View source answers the statistics backend ("MODERN" or "LEGACY"). start and end are converted from seconds to milliseconds; negative or millisecond-like values add _warnings (an array result becomes {result, _warnings}). Only passed arguments are sent. filter uses the service's own grammar: a one-term and(...) is rejected (400 InvalidStatQuery); a single term without and(...) or and(...) with two or three terms works (Network 11.0.81).
+        """Query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers an array of {siteId, deviceMac?, series: [...]}; it needs schema and exactly one of period or start (end optional), else the console may return 400. View series (GET /v2/api/stats/series) reads history over an explicit window: schema, bucket, start, end and filter (a missing one adds a hint to the console's error). View source answers the statistics backend ("MODERN" or "LEGACY"). start and end are converted from seconds to milliseconds; negative or millisecond-like values add _warnings (an array result becomes {result, _warnings}). Only passed arguments are sent. filter uses the service's own grammar: a one-term and(...) is rejected (400 InvalidStatQuery); a single term without and(...) or and(...) with two or three terms works (Network 11.0.81). recent_series windows over 7 days use 8-hour UTC-aligned buckets.
 
         Args:
             host: Console name or composite id from list_hosts; for example "Home UDM".
@@ -7477,6 +7492,87 @@ def register_14(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         """
         return await network_security_diagnostics.update_ips_signatures(*deps(), host, site)
 
+    @mcp.tool(name="list_ips_suppressions", annotations=READ_ONLY)
+    async def ips_suppressions_list(host: str, site: str) -> Any:
+        """List the IPS (intrusion prevention) signature suppressions of a site.
+
+        Required arguments: host, site. Reads Classic /rest/setting/ips. Returns the upstream
+        {meta, data} envelope verbatim, plus the additive _suppressions summary: one item per
+        suppressed signature {signature_id, gid, type, tracking}. type "all" silences the signature
+        everywhere; type "track" only for the listed tracking items {direction, mode, value}.
+
+        Args:
+            host: Required console name or id from list_hosts, e.g. "my-console".
+            site: Required Network site name, id or slug from list_local_sites, e.g. "default".
+        """
+        return await network_security_diagnostics.list_ips_suppressions(*deps(), host, site)
+
+    @mcp.tool(name="create_ips_suppression", annotations=WRITE)
+    async def ips_suppression_create(
+        host: str,
+        site: str,
+        signature_id: int,
+        gid: int = 1,
+        ip_or_cidr: str | None = None,
+        direction: Literal["both", "src", "dest"] = "both",
+    ) -> Any:
+        """Suppress one IPS signature, globally or for one IP or CIDR network.
+
+        Consequence: the gateway stops raising (and, in IPS mode, blocking on) alerts of that
+        signature, so real traffic matching it is no longer reported. Required arguments: host,
+        site, signature_id. Without ip_or_cidr the suppression is global (type "all", replacing any
+        scoped entry of the signature); with it, the suppression is scoped to that address or
+        network (type "track") and is merged into the signature's existing entry. Reads
+        /rest/setting/ips, changes only that one entry and PUTs only {suppression}; existing
+        alerts, whitelist and other IPS settings are preserved. An already present suppression
+        sends nothing and answers with the read body plus _note. Returns the PUT response plus _verified from a read-after (false when the
+        controller silently dropped the value, with _verificationNote saying why). With dry-run policy, returns the dry-run preview {status: "dry_run", dryRun, sent: false,
+        message, preview: {method, path, params, body}} and sends nothing.
+
+        Args:
+            host: Required console name or id from list_hosts, e.g. "my-console".
+            site: Required Network site name, id or slug from list_local_sites, e.g. "default".
+            signature_id: Required positive Suricata signature id, e.g. 2210054.
+            gid: Optional positive signature generator id, default 1.
+            ip_or_cidr: Optional IPv4, IPv6 or CIDR network to scope the suppression to, e.g. "192.0.2.10" or "192.0.2.0/24". Omit for a global suppression.
+            direction: Optional match direction of the scoped suppression: "both" (default), "src" or "dest". Only valid together with ip_or_cidr; "src" or "dest" without ip_or_cidr is refused.
+        """
+        return await network_security_diagnostics.create_ips_suppression(
+            *deps(), host, site, signature_id, gid, ip_or_cidr, direction
+        )
+
+    @mcp.tool(name="delete_ips_suppression", annotations=WRITE)
+    async def ips_suppression_delete(
+        host: str,
+        site: str,
+        signature_id: int,
+        gid: int = 1,
+        ip_or_cidr: str | None = None,
+        direction: Literal["both", "src", "dest"] = "both",
+    ) -> Any:
+        """Remove one IPS signature suppression.
+
+        Consequence: the signature raises alerts again where it was suppressed. Required
+        arguments: host, site, signature_id. Without ip_or_cidr the global suppression (type "all")
+        is removed; with it, only that tracking item is removed (and the signature's entry once its
+        last tracking item is gone). Sibling suppressions and the whitelist are kept. A suppression
+        that does not exist is refused with no write sent. Returns the delete result with
+        _verified from a read-after (_verificationNote says why when false). With dry-run policy, returns {status: "dry_run", deleted: false,
+        message, response} and sends nothing. response is the preview: it names the params and body
+        the write would send.
+
+        Args:
+            host: Required console name or id from list_hosts, e.g. "my-console".
+            site: Required Network site name, id or slug from list_local_sites, e.g. "default".
+            signature_id: Required positive Suricata signature id, e.g. 2210054.
+            gid: Optional positive signature generator id, default 1.
+            ip_or_cidr: Optional IPv4, IPv6 or CIDR network of the scoped suppression to remove. Omit to remove the global suppression.
+            direction: Optional direction of the scoped suppression to remove: "both" (default), "src" or "dest". Only valid together with ip_or_cidr; "src" or "dest" without ip_or_cidr is refused.
+        """
+        return await network_security_diagnostics.delete_ips_suppression(
+            *deps(), host, site, signature_id, gid, ip_or_cidr, direction
+        )
+
     @mcp.tool(name="get_system_log_settings", annotations=READ_ONLY)
     async def log_settings(host: str, site: str) -> Any:
         """Read the system-log (syslog / activity log) setting.
@@ -7571,7 +7667,8 @@ def register_14(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Required console name or id from list_hosts, e.g. "my-console".
             site: Required Network site name, id or slug from list_local_sites, e.g. "default".
             action: Required start or stop, e.g. "start".
-            capture_id: Capture id for stop, from the start result, e.g. "capture-0001".
+            capture_id: Capture id for stop: the adopted gateway's MAC address (lowercase,
+                colon-separated), e.g. "02:00:5e:00:53:01".
             options: Optional free-form start fields merged under cmd, e.g. {}.
         """
         return await network_security_diagnostics.control_packet_capture(
@@ -7588,9 +7685,29 @@ def register_14(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Required console name or id from list_hosts, e.g. "my-console".
             site: Required Network site name, id or slug from list_local_sites, e.g. "default".
-            capture_id: Required capture id from control_packet_capture, e.g. "capture-0001".
+            capture_id: Required capture id: the adopted gateway's MAC address (lowercase,
+                colon-separated), e.g. "02:00:5e:00:53:01".
         """
         return await network_security_diagnostics.get_packet_capture_status(
+            *deps(), host, site, capture_id
+        )
+
+    @mcp.tool(name="download_packet_capture", annotations=READ_ONLY)
+    async def packet_capture_download(host: str, site: str, capture_id: str) -> Any:
+        """Download a gateway's packet capture file.
+
+        Required arguments: host, site, capture_id. Returns {contentType, sizeBytes, bodyBase64}:
+        the file's exact bytes (.pcap or .pcap.gz, never decompressed), base64-encoded. No size cap
+        is applied here; the connector's 10 MB wire limit is the only bound. Upstream errors such as
+        api.err.NoPcapFileExist and api.err.UnknownDevice are raised with their full bodies.
+
+        Args:
+            host: Required console name or id from list_hosts, e.g. "my-console".
+            site: Required Network site name, id or slug from list_local_sites, e.g. "default".
+            capture_id: Required capture id: the adopted gateway's MAC address (lowercase,
+                colon-separated), e.g. "02:00:5e:00:53:01".
+        """
+        return await network_security_diagnostics.download_packet_capture(
             *deps(), host, site, capture_id
         )
 
@@ -9017,6 +9134,22 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         return await network_device_operations._impl_vpn(client, registry, host, site, params)
 
     @tool
+    async def list_remote_user_vpn_sessions(host: str, site: str) -> Any:
+        """List connected remote-access VPN user sessions.
+
+        Reads Classic stat/remoteuservpn. Returns {meta, data} verbatim; an empty data list means
+        no session is connected.
+
+        Required arguments: host, site.
+
+        Args:
+            host: Console name or composite id from list_hosts; for example "Home UDM".
+            site: Network site name or id from list_local_sites; for example "Default".
+        """
+        client, registry = deps_fn()
+        return await network_device_operations._impl_vpn_sessions(client, registry, host, site)
+
+    @tool
     async def locate_switch_port(
         host: str,
         site: str,
@@ -9810,6 +9943,8 @@ def register_19(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable
     ) -> Any:
         """Read a Classic controller setting group. Returns: upstream {meta, data} verbatim; edit data[0] and pass it as `payload` to update_setting. Inspect it first: unrecognized fields or enum values are silently dropped on update. Common groups and enums include mdns(mode, enabled_for), ntp(setting_preference), doh(state), ips(ips_mode), global_nat(mode), ssl_inspection(state), dashboard(layout_preference), locale(timezone), country(code), guest_access(auth) and super_mgmt(data_retention_setting_preference). x_ fields may contain credentials and pass through unless UNIFI_REDACT_SECRETS is enabled.
 
+        Network 11 moved mDNS network selection from mdns to update_global_network_config (mdns_enabled_for, mdns_enabled_for_network_ids). While ips advanced_filtering_preference is "disabled", update_setting silently ignores ips_mode, enabled_categories and enabled_networks; also send advanced_filtering_preference "manual".
+
         Required arguments: host, site, setting_key (see each parameter's description).
 
         Args:
@@ -9830,7 +9965,7 @@ def register_19(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable
         setting_key: str,
         payload: dict[str, Any],
     ) -> Any:
-        """Update a Classic controller setting group. Read get_setting first for valid fields and enum values; the controller silently drops unrecognized leaves. payload may be a partial nested object. Returns the PUT {meta, data} envelope plus type-strict _verified; rejected leaves appear as dotted paths in _unverifiedFields/_verificationNote, and read-back failure gives _readAfterError. If values already match, no PUT occurs and _note says no change needed. Dry-run previews without writing.
+        """Update a Classic controller setting group. Read get_setting first for valid fields and enum values; the controller silently drops unrecognized leaves. payload may be a partial nested object. Network 11: set mDNS network selection with update_global_network_config (mdns_enabled_for, mdns_enabled_for_network_ids), not mdns. For ips, while advanced_filtering_preference is "disabled", ips_mode, enabled_categories and enabled_networks are silently ignored; also send advanced_filtering_preference "manual". Returns the PUT {meta, data} envelope plus type-strict _verified; rejected leaves appear as dotted paths in _unverifiedFields/_verificationNote, and read-back failure gives _readAfterError. If values already match, no PUT occurs and _note says no change needed. Dry-run previews without writing.
 
         Set UNIFI_WRITE_POLICY=dry-run.
 

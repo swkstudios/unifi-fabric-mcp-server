@@ -42,6 +42,7 @@ from ...client import (
     decode_body,
     describe_shape,
     is_dry_run_preview,
+    path_segment,
     upstream_error_value,
     validate_id,
 )
@@ -647,6 +648,16 @@ async def get_latest_traffic_flow_stats(
     return await client.get(
         v2_site(host_id, slug, "/traffic-flow-latest-statistics"), key=key, params=query or None
     )
+
+
+async def get_traffic_flow(
+    client: UniFiClient, registry: Registry, host: str, site: str, flow_id: str
+) -> Any:
+    """GET ``/traffic-flows/{flow_id}``: one flow record, verbatim."""
+    _nc_scope(host, site)
+    segment = path_segment(flow_id, "flow_id")
+    key, host_id, slug = await _nc_site(registry, host, site)
+    return await client.get(v2_site(host_id, slug, f"{_FLOWS}/{segment}"), key=key)
 
 
 async def get_poe_info(

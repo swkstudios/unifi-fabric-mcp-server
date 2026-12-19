@@ -25,11 +25,19 @@ from pathlib import Path
 import httpx
 import pytest
 
-from tests import tool_args
-from tests import upstream_harness as uh
-from unifi_fabric import api_sources, server
-
 ROOT = Path(__file__).resolve().parents[1]
+GENERATED_OUTPUTS: tuple[str, ...] = ("src/unifi_fabric/generated_api_facts/_api_source_table.py",)
+for _p in (str(ROOT / "src"), str(ROOT / "scripts"), str(ROOT)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+from generated_manifest import ensure_bootstrap_stubs  # noqa: E402
+
+ensure_bootstrap_stubs(ROOT)
+
+from tests import tool_args  # noqa: E402
+from tests import upstream_harness as uh  # noqa: E402
+from unifi_fabric import api_sources, server  # noqa: E402
+
 OUTPUT = ROOT / "src/unifi_fabric/generated_api_facts/_api_source_table.py"
 
 #: Opt-in switches that would change which requests a tool sends.

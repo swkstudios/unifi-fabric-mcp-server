@@ -45,6 +45,7 @@ __all__ = [
     "create_energy_saving_policy",
     "create_hotspot_package",
     "create_hotspot_vouchers",
+    "create_ips_suppression",
     "create_nat_rule",
     "create_network",
     "create_network_members_group",
@@ -81,6 +82,7 @@ __all__ = [
     "delete_guest_portal_file",
     "delete_hotspot_package",
     "delete_hotspot_voucher",
+    "delete_ips_suppression",
     "delete_nat_rule",
     "delete_network",
     "delete_network_members_group",
@@ -106,6 +108,7 @@ __all__ = [
     "delete_wifi_broadcast",
     "detach_from_orchestration",
     "disconnect_remote_vpn_user",
+    "download_packet_capture",
     "end_hotspot_guest_access",
     "end_hotspot_guests_access",
     "exclude_network_on_port_profile",
@@ -187,6 +190,7 @@ __all__ = [
     "get_switch_stack",
     "get_system_log_settings",
     "get_topology_snapshot",
+    "get_traffic_flow",
     "get_traffic_matching_list",
     "get_traffic_route",
     "get_traffic_stats",
@@ -234,6 +238,7 @@ __all__ = [
     "list_installed_applications",
     "list_integration_device_tags",
     "list_ips_categories",
+    "list_ips_suppressions",
     "list_lags",
     "list_local_sites",
     "list_matter_nodes",
@@ -249,6 +254,7 @@ __all__ = [
     "list_port_profiles",
     "list_power_supervisors",
     "list_qos_rules",
+    "list_remote_user_vpn_sessions",
     "list_rogue_aps",
     "list_routing_entries",
     "list_settings",
@@ -646,6 +652,15 @@ async def create_hotspot_vouchers(
     return await registered_wrapper("create_hotspot_vouchers")(**validated_arguments)
 
 
+async def create_ips_suppression(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``create_ips_suppression``."""
+    return await registered_wrapper("create_ips_suppression")(**validated_arguments)
+
+
 async def create_nat_rule(
     request_context: RequestContext,
     validated_arguments: Mapping[str, Any],
@@ -970,6 +985,15 @@ async def delete_hotspot_voucher(
     return await registered_wrapper("delete_hotspot_voucher")(**validated_arguments)
 
 
+async def delete_ips_suppression(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``delete_ips_suppression``."""
+    return await registered_wrapper("delete_ips_suppression")(**validated_arguments)
+
+
 async def delete_nat_rule(
     request_context: RequestContext,
     validated_arguments: Mapping[str, Any],
@@ -1193,6 +1217,15 @@ async def disconnect_remote_vpn_user(
 ) -> Any:
     """Adapter of ``disconnect_remote_vpn_user``."""
     return await registered_wrapper("disconnect_remote_vpn_user")(**validated_arguments)
+
+
+async def download_packet_capture(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``download_packet_capture``."""
+    return await registered_wrapper("download_packet_capture")(**validated_arguments)
 
 
 async def end_hotspot_guest_access(
@@ -1924,6 +1957,15 @@ async def get_topology_snapshot(
     return await registered_wrapper("get_topology_snapshot")(**validated_arguments)
 
 
+async def get_traffic_flow(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``get_traffic_flow``."""
+    return await registered_wrapper("get_traffic_flow")(**validated_arguments)
+
+
 async def get_traffic_matching_list(
     request_context: RequestContext,
     validated_arguments: Mapping[str, Any],
@@ -2347,6 +2389,15 @@ async def list_ips_categories(
     return await registered_wrapper("list_ips_categories")(**validated_arguments)
 
 
+async def list_ips_suppressions(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``list_ips_suppressions``."""
+    return await registered_wrapper("list_ips_suppressions")(**validated_arguments)
+
+
 async def list_lags(
     request_context: RequestContext,
     validated_arguments: Mapping[str, Any],
@@ -2480,6 +2531,15 @@ async def list_qos_rules(
 ) -> Any:
     """Adapter of ``list_qos_rules``."""
     return await registered_wrapper("list_qos_rules")(**validated_arguments)
+
+
+async def list_remote_user_vpn_sessions(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``list_remote_user_vpn_sessions``."""
+    return await registered_wrapper("list_remote_user_vpn_sessions")(**validated_arguments)
 
 
 async def list_rogue_aps(

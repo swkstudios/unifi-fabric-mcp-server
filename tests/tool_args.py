@@ -101,10 +101,15 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     # The private active-client route has no empty-query recording. Its documented
     # Matter/Thread flag selects the committed capture used by every catalog-wide sweep.
     "list_active_clients": {"include_matter_thread_clients": True},
+    # The harness IPS setting already suppresses signature 1 globally (delete_ips_suppression
+    # removes it); a new signature is the create call that reaches the PUT.
+    "create_ips_suppression": {"signature_id": 2},
     "create_firewall_rule": {"rule": {"name": "probe-firewall-rule", "action": "accept"}},
     "get_poe_info": {"params": {"mac": ARG_MAC}},
     # Private Protect routes use native 24hex object ids, unlike Integration UUIDs.
     "get_camera_private": {"camera_id": ARG_HEX},
+    "list_camera_detection_zones": {"camera_id": ARG_HEX},
+    "rename_camera_detection_zone": {"camera_id": ARG_HEX, "zone": 1},
     "update_camera_private": {
         "camera_id": ARG_HEX,
         "settings": {"isMicEnabled": True},
@@ -238,6 +243,16 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "get_rolling_upgrade_plan": {"time_estimate": True},
     "get_device_replacement_options": {"device": ARG_MAC},
     "update_device_radio": {"device": ARG_MAC, "radios": {"na": {"ht": 40}}},
+    "set_ap_outdoor_mode": {"device": ARG_MAC, "outdoor_mode_override": "on"},
+    "update_device_ip_settings": {
+        "device": ARG_MAC,
+        "config_network": {
+            "type": "static",
+            "ip": "192.0.2.10",
+            "netmask": "255.255.255.0",
+            "gateway": "192.0.2.1",
+        },
+    },
     "get_switch_port_overrides": {"device": ARG_MAC},
     "update_switch_port_overrides": {
         "device": ARG_MAC,
@@ -404,6 +419,8 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "set_client_name": {"client": ARG_HEX},
     "set_client_note": {"client": ARG_HEX},
     "set_client_fixed_ip": {"client": ARG_HEX, "fixed_ip": "192.0.2.50"},
+    "set_client_fixed_ap": {"client": ARG_HEX, "enabled": True, "ap_mac": ARG_MAC},
+    "update_teleport_settings": {"enabled": True},
     "remove_client_fixed_ip": {"client": ARG_HEX},
     # a network named in the recorded networkconf fixture, so the reservation's network
     # lookup (a Classic read) is exercised by the catalog sweeps
@@ -537,6 +554,7 @@ SYNTHETIC_RECORD_TOOLS: frozenset[str] = frozenset(
         "run_device_self_test",
         "set_client_fingerprint_override",
         "set_client_icon",
+        "set_ap_outdoor_mode",
         "set_client_user_group",
         "set_device_alignment_mode",
         "set_device_rearrange_mode",
@@ -546,6 +564,7 @@ SYNTHETIC_RECORD_TOOLS: frozenset[str] = frozenset(
         "unadopt_protect_device",
         "unpair_building_bridge",
         "update_device_battery_settings",
+        "update_device_ip_settings",
         "update_device_radio",
         "update_port_profile",
         "update_protect_case",
@@ -586,6 +605,24 @@ def prepare_upstream(name: str, upstream: Any) -> None:
         rows = upstream.overlay.setdefault("port_overrides", [])
         if not any(isinstance(r, dict) and r.get("port_idx") == 2 for r in rows):
             rows.extend(copy.deepcopy(SWITCH_PORT_OVERLAY["port_overrides"]))
+    if name in ("set_ap_outdoor_mode", "update_device_ip_settings") and upstream is not None:
+        # The synthetic device record has neither field; record 0 gets the recorded AP's,
+        # each only for the tool that sends it.
+        if name == "update_device_ip_settings":
+            upstream.overlay.setdefault(
+                "config_network", {"type": "dhcp", "bonding_enabled": False}
+            )
+        else:
+            upstream.overlay.setdefault("outdoor_mode_override", "off")
+    if name in ("list_camera_detection_zones", "rename_camera_detection_zone") and (
+        upstream is not None
+    ):
+        # Generated camera records have no zones; give record 0 the one the arguments name,
+        # also in the fault modes, where the camera capture would otherwise answer.
+        upstream.replay_recordings = False
+        upstream.overlay.setdefault(
+            "smartDetectZones", [{"id": 1, "name": "Zone 1", "points": [[0, 0], [1, 1]]}]
+        )
     if getattr(upstream, "mode", None) != "normal":
         return
     if name in SYNTHETIC_RECORD_TOOLS:

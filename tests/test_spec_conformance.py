@@ -20,9 +20,11 @@ published contract.
 API families without a published spec (Classic REST ``/proxy/network/api/...``, the
 Network ``/proxy/network/v2/api/...`` endpoints, and the Protect private
 ``/proxy/protect/api/...`` endpoints) cannot be checked. Tools that only reach those
-families are listed in ``UNSPECCED_EXEMPT`` with a reason, and the set is asserted to be
-exactly the tools whose requests reach no specced family: a new specced tool can never be
-silently exempt, and a tool that moves onto a specced API loses its exemption.
+families are exempt, derived from ``catalog.json`` (``api_source_id`` is a private source per
+``api_sources.is_private``), so a new private tool needs no row. Only a tool whose primary
+source is not private yet reaches no spec is listed by hand (``EXPLICIT_UNSPECCED``). A tool
+that reaches no specced family without being private or listed fails, so a new specced tool
+can never be silently exempt.
 
 A violation that is really a spec defect (the live controller provably needs something
 else) is waived per tool in ``WAIVERS`` with evidence; an unused waiver fails the run.
@@ -35,6 +37,7 @@ import functools
 import json
 import logging
 import re
+import sys
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
@@ -50,7 +53,7 @@ from referencing.jsonschema import DRAFT202012
 from tests import tool_args
 from tests import upstream_harness as uh
 from tests._tool_classes import tool_batches
-from unifi_fabric import server
+from unifi_fabric import api_sources, server
 
 ROOT = Path(__file__).resolve().parents[1]
 OPENAPI_DIR = Path(__file__).parent / "fixtures" / "openapi"
@@ -76,662 +79,91 @@ DIRECT_SPECS = ("site-manager", "mobility", "carrier-fabric")
 _CONNECTOR = re.compile(r"^/v1/connector/consoles/[^/]+(?P<rest>/.*)\Z")
 
 # --------------------------------------------------------------------------- policy
-_CLASSIC = "Classic REST (/proxy/network/api/...) has no published OpenAPI spec"
-_V2 = "Network v2 API (/proxy/network/v2/api/...) has no published OpenAPI spec"
-_PROTECT_PRIVATE = (
-    "Protect private API (/proxy/protect/api/...) has no published OpenAPI spec; the "
-    "published Protect spec covers /proxy/protect/integration only"
-)
-
-_EA_FIREWALL = (
-    "The Site Manager EA classic firewall-rule creation route has no published OpenAPI "
-    "path or request schema; the published Network API covers zone-based policies"
-)
-
-_INNERSPACE_PRIVATE = (
-    "InnerSpace application routes (/proxy/innerspace/api/..., /proxy/innerspace/health) have "
-    "no published OpenAPI spec; the published InnerSpace spec is the GET-only Integration API "
-    "(/proxy/innerspace/integration), which serves none of these routes"
-)
-
-# Writes the published Integration spec serves GET-only. Evidence, Network 11.0.81 via the
-# cloud connector, 2026-10-10: the Integration route answers HTTP 405 on POST and 404 "No
-# endpoint" on PUT/DELETE; the controller UI's own bundle (11.0.81) writes these records
-# through the Classic or v2 route the tool now uses, and non-mutating probes there answer
-# api.err.IdInvalid / InvalidPayload (route served) where a made-up object answers
-# api.err.InvalidObject (Classic) or 404 (v2). Device-tag and RADIUS-profile writes were
-# also round-tripped on synthetic zz-uf-acceptance-* objects, deleted afterwards.
-_CLASSIC_UI_WRITE = (
-    _CLASSIC + "; the Integration spec serves this collection GET-only and the live "
-    "controller rejects the Integration write (405 / 404 No endpoint), so the tool writes "
-    "the Classic record the controller UI writes"
-)
-_V2_UI_READ = (
-    _V2 + "; the Integration device-tag list is a separate collection that answers empty "
-    "on Network 11.0.81 while the controller has tags, and its ids are not the v2 _id the "
-    "device-tag writes take, so the tool reads the v2 list the controller UI reads"
-)
-_V2_UI_WRITE = (
-    _V2 + "; the Integration spec serves device tags GET-only and the live controller "
-    "rejects the Integration write (405 / 404 No endpoint), so the tool writes the v2 "
-    "device-tags route the controller UI writes"
-)
-
-_V2_AND_CLASSIC = (
-    _V2 + " and " + _CLASSIC + ": the tool reads or writes both families (neither is specced)"
-)
-
-# N08 Layer 3 migration / orchestration detach: the v2 write addresses a network whose
-# Classic _id the tool first resolves in the Classic networkconf list (both unspecced).
-_V2_CLASSIC_LOOKUP = (
-    _V2 + "; the network id is resolved in the Classic networkconf list (no published "
-    "spec either) before the v2 write"
-)
-
-# Tools whose every request goes to a family without a published spec. Asserted to be
-# exactly that set (test_exemptions_are_exactly_the_unspecced_tools).
-UNSPECCED_EXEMPT: dict[str, str] = {
-    "list_controller_stat_schemas": _V2,  # GET /v2/api/stats/schemas
-    "list_speedtest_results": _CLASSIC,  # POST /api/s/{site}/stat/report/archive.speedtest
-    "reboot_unifi_os_console": _CLASSIC,  # POST /proxy/network/api/system/reboot
-    "get_camera_private": _PROTECT_PRIVATE,
-    "update_camera_private": _PROTECT_PRIVATE,
-    "list_ptz_presets": _PROTECT_PRIVATE,
-    "list_ptz_patrols": _PROTECT_PRIVATE,
-    "get_nvr_private": _PROTECT_PRIVATE,
-    "get_protect_alarm_manager_mode": _PROTECT_PRIVATE,
-    "update_nvr": _PROTECT_PRIVATE,
-    "get_sensor_private": _PROTECT_PRIVATE,
-    "update_sensor_private": _PROTECT_PRIVATE,
-    "export_camera_video": _PROTECT_PRIVATE,
-    "reboot_protect_device": _PROTECT_PRIVATE,
-    "create_firewall_rule": _EA_FIREWALL,
-    "adopt_protect_device": _PROTECT_PRIVATE,
-    "unadopt_protect_device": _PROTECT_PRIVATE,
-    "clear_sensor_tamper": _PROTECT_PRIVATE,
-    "clean_innerspace_storage": _INNERSPACE_PRIVATE,
-    "create_innerspace_plan": _INNERSPACE_PRIVATE,
-    "create_innerspace_support_dump": _INNERSPACE_PRIVATE,
-    "export_innerspace_backup": _INNERSPACE_PRIVATE,
-    "get_innerspace_health": _INNERSPACE_PRIVATE,
-    "get_innerspace_stats": _INNERSPACE_PRIVATE,
-    "get_innerspace_ucore_manifest": _INNERSPACE_PRIVATE,
-    "get_innerspace_ucore_status": _INNERSPACE_PRIVATE,
-    "import_innerspace_backup": _INNERSPACE_PRIVATE,
-    "import_innerspace_captures": _INNERSPACE_PRIVATE,
-    "import_innerspace_dc_shapes": _INNERSPACE_PRIVATE,
-    "import_innerspace_shared_project": _INNERSPACE_PRIVATE,
-    "list_innerspace_doors": _INNERSPACE_PRIVATE,
-    "reorder_innerspace_plans": _INNERSPACE_PRIVATE,
-    "retry_innerspace_plan_maps": _INNERSPACE_PRIVATE,
-    "transform_innerspace_shapes": _INNERSPACE_PRIVATE,
-    "update_innerspace_attenuation_type": _INNERSPACE_PRIVATE,
-    "update_innerspace_project": _INNERSPACE_PRIVATE,
-    "update_innerspace_wall_type": _INNERSPACE_PRIVATE,
-    "upload_innerspace_plan_asset": _INNERSPACE_PRIVATE,
-    # The NET-B (0.7.0) tools here: client records (Classic rest/user, cmd/stamgr,
-    # stat/guest, cmd/hotspot), VPN clients (Classic rest/networkconf purpose vpn-client: no
-    # Integration resource) and site administration (Classic cmd/sitemgr, self/sites) are
-    # Classic REST; the system-log readers are Network v2 system-log read-POSTs. Neither
-    # family has a published spec.
-    "allow_network_on_port_profile": _CLASSIC,
-    "collect_network_incident_evidence": _V2,
-    "collect_protect_events": _PROTECT_PRIVATE,
-    "collect_protect_incident_evidence": _PROTECT_PRIVATE,
-    "compare_site_performance": _CLASSIC,
-    "create_client_reservation": _CLASSIC,
-    "create_device_tag": _V2_UI_WRITE,
-    "create_hotspot_operator": _CLASSIC,
-    "create_port_forward": _CLASSIC,
-    "create_radius_profile": _CLASSIC_UI_WRITE,
-    "create_site": _CLASSIC,
-    "create_site_to_site_tunnel": _CLASSIC_UI_WRITE,
-    "create_traffic_route": _V2,
-    "create_vpn_client": _CLASSIC,
-    "create_vpn_server": _CLASSIC_UI_WRITE,
-    "delete_device_tag": _V2_UI_WRITE,
-    "delete_hotspot_operator": _CLASSIC,
-    "delete_port_forward": _CLASSIC,
-    "delete_site": _CLASSIC,
-    "delete_site_to_site_tunnel": _CLASSIC_UI_WRITE,
-    "delete_traffic_route": _V2,
-    "delete_vpn_client": _CLASSIC,
-    "delete_vpn_server": _CLASSIC_UI_WRITE,
-    "exclude_network_on_port_profile": _CLASSIC,
-    "extend_guest": _CLASSIC,
-    "forget_client": _CLASSIC,
-    # forget_device: the Classic site manager cmd/sitemgr delete-device by MAC, which is what
-    # the controller UI's Forget device sends. No Integration route forgets or rejects a
-    # device (the device-action enum is RESTART-only). Live 2026-10-10, Network 11.0.81: an
-    # unknown MAC answers HTTP 400 api.err.UnknownDevice.
-    "forget_device": _CLASSIC,
-    "get_account": _CLASSIC,
-    "get_channel_plan": _CLASSIC,
-    "get_client_link_diagnostics": _CLASSIC,
-    "get_device_port_state": _CLASSIC,
-    "diagnose_wifi": _V2_AND_CLASSIC,
-    "get_device_radios": _CLASSIC,
-    "get_device_stp_state": _CLASSIC,
-    "get_door_lock": _PROTECT_PRIVATE,
-    "get_dynamic_dns": _CLASSIC,
-    "get_firewall_group": _CLASSIC,
-    "get_firewall_rule": _CLASSIC,
-    "get_historical_stats": _CLASSIC,
-    "get_hotspot_package": _CLASSIC,
-    "get_port_profile": _CLASSIC,
-    "get_recognition_group_counts": _PROTECT_PRIVATE,
-    "get_recognition_group_image": _PROTECT_PRIVATE,
-    "get_scheduled_task": _CLASSIC,
-    "get_setting": _CLASSIC,
-    "get_site_health_summary": _CLASSIC,
-    "get_site_statistics": _CLASSIC,
-    "get_system_info": _CLASSIC,
-    "get_system_log": _V2,
-    "get_thumbnail": _PROTECT_PRIVATE,
-    "get_port_automation": _V2,
-    "get_traffic_route": _V2,
-    "get_user": _CLASSIC,
-    "get_wlan_config": _CLASSIC,
-    "get_wlan_group": _CLASSIC,
-    "list_accounts": _CLASSIC,
-    "list_active_clients": _V2,
-    "list_active_clients_stats": _CLASSIC,
-    "list_client_sessions": _CLASSIC,
-    "list_device_stats": _CLASSIC,
-    "list_dynamic_dns": _CLASSIC,
-    "list_firewall_groups": _CLASSIC,
-    "list_firewall_rules": _CLASSIC,
-    "list_guests": _CLASSIC,
-    "list_hotspot_operators": _CLASSIC,
-    "list_hotspot_packages": _CLASSIC,
-    "list_ips_events": _V2,
-    "list_known_clients": _CLASSIC,
-    "list_network_events": _V2,
-    "list_port_forwards": _CLASSIC,
-    "list_port_profiles": _CLASSIC,
-    "list_protect_events": _PROTECT_PRIVATE,
-    "list_recognition_detections": _PROTECT_PRIVATE,
-    "list_recognition_groups": _PROTECT_PRIVATE,
-    "list_rogue_aps": _CLASSIC,
-    "list_routing_entries": _CLASSIC,
-    "list_scheduled_tasks": _CLASSIC,
-    "list_settings": _CLASSIC,
-    "list_device_tags": _V2_UI_READ,
-    "list_traffic_routes": _V2,
-    "list_traffic_rules": _V2,
-    "list_users": _CLASSIC,
-    "list_vpn_clients": _CLASSIC,
-    "list_wlan_configs": _CLASSIC,
-    "list_wlan_groups": _CLASSIC,
-    "remove_client_fixed_ip": _CLASSIC,
-    "rename_site": _CLASSIC,
-    "set_client_fixed_ip": _CLASSIC,
-    "set_client_name": _CLASSIC,
-    "set_client_note": _CLASSIC,
-    "update_device_tag": _V2_UI_WRITE,
-    "update_device_radio": _CLASSIC,
-    "get_switch_port_overrides": _CLASSIC,
-    "update_switch_port_overrides": _CLASSIC,
-    "update_dynamic_dns": _CLASSIC,
-    "update_hotspot_operator": _CLASSIC,
-    "update_port_forward": _CLASSIC,
-    "update_port_profile": _CLASSIC,
-    "update_setting": _CLASSIC,
-    "update_site_to_site_tunnel": _CLASSIC_UI_WRITE,
-    "update_traffic_route": _V2,
-    "update_user": _CLASSIC,
-    "update_vpn_client": _CLASSIC,
-    "update_vpn_server": _CLASSIC_UI_WRITE,
-    "update_wan_interface": _CLASSIC_UI_WRITE,
-    "update_wlan_config": _CLASSIC,
-    # protect_camera_recording: the Protect 7.3.74 spec has none of these routes.
-    "configure_camera_wifi": _PROTECT_PRIVATE,
-    "delete_recordings": _PROTECT_PRIVATE,
-    "export_edge_recording": _PROTECT_PRIVATE,
-    "get_camera_analytics": _PROTECT_PRIVATE,
-    "get_camera_lux": _PROTECT_PRIVATE,
-    "get_camera_playback_history": _PROTECT_PRIVATE,
-    "get_camera_wifi_networks": _PROTECT_PRIVATE,
-    "reformat_edge_storage": _PROTECT_PRIVATE,
-    "reset_camera_image_settings": _PROTECT_PRIVATE,
-    "set_camera_control_enabled": _PROTECT_PRIVATE,
-    "set_camera_door_lock": _PROTECT_PRIVATE,
-    "set_camera_resolution_scale": _PROTECT_PRIVATE,
-    "set_camera_video_codec": _PROTECT_PRIVATE,
-    "set_edge_storage_mount_state": _PROTECT_PRIVATE,
-    "transfer_camera_management": _PROTECT_PRIVATE,
-    "turn_on_camera_flashlight": _PROTECT_PRIVATE,
-    "update_edge_recording_settings": _PROTECT_PRIVATE,
-    # protect_ptz_doorbell: Protect UI 5.3.18 private routes; ptz_home is specced.
-    "move_ptz_camera": _PROTECT_PRIVATE,
-    "set_ptz_event_control_window": _PROTECT_PRIVATE,
-    "create_ptz_patrol": _PROTECT_PRIVATE,
-    "update_ptz_patrol": _PROTECT_PRIVATE,
-    "delete_ptz_patrol": _PROTECT_PRIVATE,
-    "create_ptz_preset": _PROTECT_PRIVATE,
-    "update_ptz_preset": _PROTECT_PRIVATE,
-    "delete_ptz_preset": _PROTECT_PRIVATE,
-    "create_camera_shortcut": _PROTECT_PRIVATE,
-    "update_camera_shortcut": _PROTECT_PRIVATE,
-    "delete_camera_shortcut": _PROTECT_PRIVATE,
-    "trigger_camera_shortcut": _PROTECT_PRIVATE,
-    "calibrate_camera": _PROTECT_PRIVATE,
-    "test_doorbell_ringtone": _PROTECT_PRIVATE,
-    "enroll_doorbell_credential": _PROTECT_PRIVATE,
-    "delete_doorbell_credential": _PROTECT_PRIVATE,
-    # N08 routing / topology: Network v2 web-UI routes (inventory_network_11.0.81)
-    "create_bgp_config": _V2,
-    "create_ospf_router": _V2,
-    "delete_bgp_config": _V2,
-    "delete_ospf_router": _V2,
-    "detach_from_orchestration": _V2_CLASSIC_LOOKUP,
-    "generate_vlan_plan": _V2,
-    "get_bgp_status": _V2,
-    "get_global_network_config": _V2,
-    "get_hotspot_guest_webhook_delivery": _V2,
-    "get_loop_detection_status": _V2,
-    "get_mdns_settings": _V2,
-    "get_ospf_status": _V2,
-    "import_dhcp_reservations": _V2,
-    "manage_mclag_group": _V2,
-    "manage_virtual_network": _V2,
-    "migrate_network_to_layer3": _V2_CLASSIC_LOOKUP,
-    "recover_loop_blocked_ports": _V2,
-    "suggest_network_settings": _V2,
-    "update_bgp_config": _V2,
-    "update_global_network_config": _V2,
-    "update_ospf_router": _V2,
-    "update_switch_stack": _V2,
-    # Classic cmd / rest routes of the device-command and scheduled-task tools.
-    "advanced_adopt_device": _CLASSIC,
-    "cancel_rolling_upgrade": _CLASSIC,
-    "create_backup": _CLASSIC,
-    "create_stored_backup": _CLASSIC,
-    "create_scheduled_task": _CLASSIC,
-    "delete_scheduled_task": _CLASSIC,
-    "export_site": _CLASSIC,
-    "get_speedtest_status": _CLASSIC,
-    "list_backups": _CLASSIC,
-    "list_device_firmware": _CLASSIC,
-    "run_speedtest": _CLASSIC,
-    "start_rolling_upgrade": _CLASSIC,
-    "update_scheduled_task": _CLASSIC,
-    "upgrade_all_devices": _CLASSIC,
-    # site configuration CRUD on the routes the controller UI uses (site_config.py,
-    # radius_profiles.py; live-probed on Network 11.0.81, L16-NET-A)
-    "list_user_groups": _CLASSIC,
-    "get_user_group": _CLASSIC,
-    "create_user_group": _CLASSIC,
-    "update_user_group": _CLASSIC,
-    "delete_user_group": _CLASSIC,
-    "set_client_user_group": _CLASSIC,
-    "get_static_route": _CLASSIC,
-    "create_static_route": _CLASSIC,
-    "update_static_route": _CLASSIC,
-    "delete_static_route": _CLASSIC,
-    "create_radius_account": _V2,
-    "update_radius_account": _V2,
-    "delete_radius_account": _V2,
-    "create_port_profile": _CLASSIC,
-    "delete_port_profile": _CLASSIC,
-    "create_dynamic_dns": _CLASSIC,
-    "delete_dynamic_dns": _CLASSIC,
-    "update_radius_profile": _CLASSIC_UI_WRITE,
-    "delete_radius_profile": _CLASSIC_UI_WRITE,
-    "list_ap_groups": _V2,
-    "get_ap_group": _V2,
-    "create_ap_group": _V2,
-    "update_ap_group": _V2,
-    "delete_ap_group": _V2,
-    # Tools added by the 0.7.0 lanes whose every request reaches a family without a published
-    # spec. Registered from the harness classification (the route family each tool's recorded
-    # requests reach); a tool that later reaches a specced route fails the exact-set test.
-    "accept_ironclad_terms": _PROTECT_PRIVATE,
-    "acknowledge_critical_alert": _V2,
-    "activate_lte_trial": _CLASSIC,
-    "activate_ssl_inspection_certificate": _V2,
-    "add_protect_case_asset": _PROTECT_PRIVATE,
-    "adopt_third_party_camera": _PROTECT_PRIVATE,
-    "analyze_footage_with_ai": _PROTECT_PRIVATE,
-    "apply_radio_ai_optimization": _V2,
-    "apply_recognized_image": _PROTECT_PRIVATE,
-    "apply_test_config": _V2,
-    "assign_detections_to_recognition_group": _PROTECT_PRIVATE,
-    "assign_sensor_to_bridge": _PROTECT_PRIVATE,
-    "authorize_lte_device": _CLASSIC,
-    "batch_delete_acl_rules": _V2,
-    "batch_delete_firewall_zones": _V2,
-    "bulk_update_objects": _CLASSIC,
-    "bulk_upload_vehicle_groups": _PROTECT_PRIVATE,
-    "cancel_cloud_archive_task": _PROTECT_PRIVATE,
-    "cancel_controller_backup": _CLASSIC,
-    "check_controller_firmware_update": _CLASSIC,
-    "check_protect_firmware_updates": _PROTECT_PRIVATE,
-    "clear_switch_counters": _CLASSIC,
-    "clone_device_config": _CLASSIC,
-    "commission_matter_node": _V2,
-    "configure_wifi_wan": _CLASSIC,
-    "connect_cloud_archive_provider": _PROTECT_PRIVATE,
-    "connect_unifi_video_server": _PROTECT_PRIVATE,
-    "control_device_battery": _V2_AND_CLASSIC,
-    "control_packet_capture": _V2,
-    "control_ping_test": _V2,
-    "control_retroactive_ai_processing": _PROTECT_PRIVATE,
-    "control_shadow_mode_adoption": _V2,
-    "control_site_vpn": _CLASSIC,
-    "control_wifi_doctor_optimization": _V2,
-    "create_content_filter": _V2,
-    "create_dhcp_option": _CLASSIC,
-    "create_energy_saving_policy": _V2,
-    "create_port_automation": _V2,
-    "create_hotspot_package": _CLASSIC,
-    "create_nat_rule": _V2,
-    "create_network_members_group": _V2,
-    "create_policy_engine_rule": _V2,
-    "create_power_supervisor": _V2,
-    "create_power_supervisor_link": _V2,
-    "create_proav_group": _V2,
-    "create_protect_automation": _PROTECT_PRIVATE,
-    "create_protect_backup": _PROTECT_PRIVATE,
-    "create_protect_case": _PROTECT_PRIVATE,
-    "create_protect_device_tag": _PROTECT_PRIVATE,
-    "create_protect_user_group": _PROTECT_PRIVATE,
-    "create_qos_rule": _V2,
-    "create_recognition_group": _PROTECT_PRIVATE,
-    "create_recognition_object_group": _PROTECT_PRIVATE,
-    "create_site_vpn": _CLASSIC,
-    "create_ssl_inspection_certificate": _V2,
-    "create_ssl_inspection_profile": _V2,
-    "create_static_dns_record": _V2,
-    "create_teleport_invitation": _V2,
-    "create_test_config": _V2,
-    "create_wan_sla": _V2,
-    "create_wireguard_users": _V2_AND_CLASSIC,
-    "delete_content_filter": _V2,
-    "delete_controller_backup": _CLASSIC,
-    "delete_dhcp_option": _CLASSIC,
-    "delete_digital_twin_layout": _V2,
-    "delete_energy_saving_policy": _V2,
-    "delete_port_automation": _V2,
-    "delete_guest_portal_file": _CLASSIC,
-    "delete_hotspot_package": _CLASSIC,
-    "delete_liveview": _PROTECT_PRIVATE,
-    "delete_nat_rule": _V2,
-    "delete_network_members_group": _V2,
-    "delete_policy_engine_rule": _V2,
-    "delete_power_supervisor": _V2,
-    "delete_power_supervisor_link": _V2,
-    "delete_proav_group": _V2,
-    "delete_protect_automation": _PROTECT_PRIVATE,
-    "delete_protect_backup": _PROTECT_PRIVATE,
-    "delete_protect_case": _PROTECT_PRIVATE,
-    "delete_protect_device_tag": _PROTECT_PRIVATE,
-    "delete_protect_file": _PROTECT_PRIVATE,
-    "delete_protect_user_group": _PROTECT_PRIVATE,
-    "delete_qos_rule": _V2,
-    "delete_recognition_group": _PROTECT_PRIVATE,
-    "delete_ringtone": _PROTECT_PRIVATE,
-    "delete_site_vpn": _CLASSIC,
-    "delete_ssl_inspection_certificate": _V2,
-    "delete_ssl_inspection_profile": _V2,
-    "delete_static_dns_record": _V2,
-    "delete_test_config": _V2,
-    "delete_wan_sla": _V2,
-    "delete_wireguard_users": _V2_AND_CLASSIC,
-    "disable_camera_share_link": _PROTECT_PRIVATE,
-    "disconnect_cloud_archive_provider": _PROTECT_PRIVATE,
-    "disconnect_remote_vpn_user": _CLASSIC,
-    "enable_camera_share_link": _PROTECT_PRIVATE,
-    "enhance_face_detection_image": _PROTECT_PRIVATE,
-    "export_protect_case": _PROTECT_PRIVATE,
-    "export_traffic_flows": _V2,
-    "generate_support_file": _V2_AND_CLASSIC,
-    "get_5g_topology": _V2,
-    "get_access_point_neighbors": _V2,
-    "get_camera_share_link": _PROTECT_PRIVATE,
-    "get_client_dpi_usage": _V2,
-    "get_client_insights": _V2,
-    "get_client_observability": _V2,
-    "get_client_wifi_experience": _V2,
-    "get_cloud_archive_status": _PROTECT_PRIVATE,
-    "get_console_general_info": _V2,
-    "get_controller_stats": _V2,
-    "get_cybersecure_summary": _V2,
-    "get_detection_search_metadata": _PROTECT_PRIVATE,
-    "get_detection_statistics": _PROTECT_PRIVATE,
-    "get_device_adoption_info": _V2,
-    "get_device_fingerprint": _V2,
-    "get_device_replacement_options": _V2_AND_CLASSIC,
-    "get_device_tx_retries": _V2,
-    "get_digital_twin_layout": _V2,
-    "get_enriched_configuration": _V2,
-    "get_firewall_zone_matrix": _V2,
-    "get_first_system_event": _V2,
-    "get_hotspot_settings": _CLASSIC,
-    "get_inactive_sim_slot": _CLASSIC,
-    "get_infrastructure_history": _V2,
-    "get_ips_signature_status": _V2,
-    "get_ipsec_settings": _V2,
-    "get_latest_traffic_flow_stats": _V2,
-    "get_local_client": _V2,
-    "get_lte_subscription_status": _CLASSIC,
-    "get_multicast_insights": _V2,
-    "get_network_config_defaults": _V2,
-    "get_network_ui_data": _CLASSIC,
-    "get_observability_people": _V2,
-    "get_observability_site_health": _V2,
-    "get_openvpn_client_config": _V2_AND_CLASSIC,
-    "get_packet_capture_status": _V2,
-    "get_ping_test_results": _V2,
-    "get_poe_info": _V2,
-    "get_port_forward_statistics": _CLASSIC,
-    "get_port_history": _V2,
-    "get_proav_matrix": _V2,
-    "get_proav_snapshot": _V2,
-    "get_protect_automation_history": _PROTECT_PRIVATE,
-    "get_protect_bootstrap": _PROTECT_PRIVATE,
-    "get_protect_case_activity": _PROTECT_PRIVATE,
-    "get_protect_device_metrics": _PROTECT_PRIVATE,
-    "get_protect_device_password": _PROTECT_PRIVATE,
-    "get_protect_event": _PROTECT_PRIVATE,
-    "get_protect_event_media": _PROTECT_PRIVATE,
-    "get_protect_file": _PROTECT_PRIVATE,
-    "get_protect_stream_url": _PROTECT_PRIVATE,
-    "get_radio_ai_isolation_matrix": _V2,
-    "get_radio_history": _V2,
-    "get_remote_access_turn_credentials": _CLASSIC,
-    "get_ringtone": _PROTECT_PRIVATE,
-    "get_rolling_upgrade_plan": _V2,
-    "get_scoped_system_log": _V2,
-    "get_sdn_status": _CLASSIC,
-    "get_sensor_readings": _PROTECT_PRIVATE,
-    "get_shadow_mode_status": _V2,
-    "get_site_dashboard": _V2,
-    "get_site_degradation_status": _V2,
-    "get_site_dpi_usage": _V2,
-    "get_sites_overview": _V2,
-    "get_spectrum_scan_results": _CLASSIC,
-    "get_ssl_inspection_settings": _V2,
-    "get_support_file": _V2,
-    "get_system_log_settings": _V2,
-    "get_topology_snapshot": _V2,
-    "get_traffic_stats": _V2,
-    "get_unified_ip_thread_topology": _V2,
-    "get_vehicle_group_upload_template": _PROTECT_PRIVATE,
-    "get_wan_insights": _V2,
-    "get_wan_load_balancing": _V2,
-    "get_wifi_connectivity": _V2,
-    "get_wifi_quick_scan_status": _V2,
-    "get_wifi_stats": _V2,
-    "get_wifi_tethering_scan": _V2,
-    "get_wifi_uplink_scan_status": _V2,
-    "get_wifiman_settings": _V2,
-    "get_wlan_capabilities": _V2,
-    "hide_face_detection_enhanced_image": _PROTECT_PRIVATE,
-    "import_protect_backup": _PROTECT_PRIVATE,
-    "import_site_configuration": _CLASSIC,
-    "import_unifi_video_cameras": _PROTECT_PRIVATE,
-    "link_ubiquiti_sso_account": _CLASSIC,
-    "list_available_wifi_channels": _CLASSIC,
-    "list_client_traffic_controls": _V2,
-    "list_content_filter_categories": _V2,
-    "list_content_filters": _V2,
-    "list_device_models": _V2,
-    "list_dhcp_excluded_ips": _V2,
-    "list_dhcp_leases": _V2,
-    "list_dhcp_options": _CLASSIC,
-    "list_doh_servers": _V2,
-    "list_door_lock_unlock_events": _PROTECT_PRIVATE,
-    "list_door_locks": _PROTECT_PRIVATE,
-    "list_energy_saving_policies": _V2,
-    "list_port_automations": _V2,
-    "list_firewall_app_blocks": _V2,
-    "list_gateway_routes": _V2,
-    "list_hotspot_authorizations": _CLASSIC,
-    "list_hotspot_payments": _CLASSIC,
-    "list_installed_applications": _V2,
-    "list_ips_categories": _V2,
-    "list_magic_site_vpn": _V2,
-    "list_matter_nodes": _V2,
-    "list_nat_rules": _V2,
-    "list_network_anomalies": _CLASSIC,
-    "list_network_members_groups": _V2,
-    "list_policy_engine_rules": _V2,
-    "list_port_anomalies": _V2,
-    "list_power_supervisors": _V2,
-    "list_protect_automations": _PROTECT_PRIVATE,
-    "list_protect_backups": _PROTECT_PRIVATE,
-    "list_protect_case_assets": _PROTECT_PRIVATE,
-    "list_protect_cases": _PROTECT_PRIVATE,
-    "list_protect_device_tags": _PROTECT_PRIVATE,
-    "list_protect_keyrings": _PROTECT_PRIVATE,
-    "list_qos_rules": _V2,
-    "list_site_features": _V2,
-    "list_site_warnings": _V2_AND_CLASSIC,
-    "list_ssl_inspection_catalog": _V2,
-    "list_ssl_inspection_certificates": _V2,
-    "list_ssl_inspection_profiles": _V2,
-    "list_static_dns_records": _V2,
-    "list_test_configs": _V2,
-    "list_thread_networks": _V2,
-    "list_timezones": _V2,
-    "list_ulp_user_groups": _V2,
-    "list_ups_devices": _V2,
-    "list_vendor_ids": _V2,
-    "list_vpn_connections": _V2,
-    "list_vpn_users": _V2,
-    "list_wan_network_groups": _V2,
-    "list_wan_slas": _V2,
-    "list_wireguard_used_subnets": _V2,
-    "list_wireguard_users": _V2_AND_CLASSIC,
-    "list_wireless_links": _V2,
-    "locate_protect_device": _PROTECT_PRIVATE,
-    "locate_switch_port": _CLASSIC,
-    "manage_device_ssh_session": _CLASSIC,
-    "manage_esim_profile": _CLASSIC,
-    "manage_firmware_cache": _CLASSIC,
-    "mark_critical_logs_read": _V2,
-    "merge_recognition_groups": _PROTECT_PRIVATE,
-    "play_chime_sound": _PROTECT_PRIVATE,
-    "preview_firewall_group": _V2,
-    "preview_policy_engine_rule": _V2,
-    "preview_radio_ai_optimization": _V2,
-    "query_app_traffic_rates": _V2,
-    "query_port_system_logs": _V2,
-    "query_power_supervisor_logs": _V2,
-    "query_switch_mac_tables": _V2,
-    "query_teleport_invitations": _V2,
-    "query_traffic_flows": _V2,
-    "readopt_protect_device": _PROTECT_PRIVATE,
-    "recognize_image": _PROTECT_PRIVATE,
-    "recover_switch_port": _CLASSIC,
-    "refresh_sso_session": _CLASSIC,
-    "remove_matter_node": _V2,
-    "remove_protect_case_asset": _PROTECT_PRIVATE,
-    "remove_teleport_client": _V2,
-    "rename_matter_node": _V2,
-    "reorder_qos_rules": _V2,
-    "replace_device": _V2_AND_CLASSIC,
-    "report_ai_false_positive": _PROTECT_PRIVATE,
-    "resend_mfa_code": _V2,
-    "reset_dpi_counters": _V2,
-    "reset_guest_access_settings": _V2,
-    "reset_mobile_data_usage": _CLASSIC,
-    "reset_protect_automations": _PROTECT_PRIVATE,
-    "reset_switch_port": _V2,
-    "restart_vpn_server": _V2_AND_CLASSIC,
-    "restore_controller_backup": _CLASSIC,
-    "restore_protect_backup": _PROTECT_PRIVATE,
-    "restore_protect_database": _PROTECT_PRIVATE,
-    "revoke_teleport_invitation": _V2,
-    "run_device_self_test": _CLASSIC,
-    "search_detections": _PROTECT_PRIVATE,
-    "search_recognition_group_candidates": _PROTECT_PRIVATE,
-    "send_test_email": _CLASSIC,
-    "set_ai_port_pairing": _PROTECT_PRIVATE,
-    "set_cloud_access_registration": _CLASSIC,
-    "set_controller_system_parameter": _CLASSIC,
-    "set_device_alignment_mode": _CLASSIC,
-    "set_device_rearrange_mode": _CLASSIC,
-    "set_device_tag_assignments": _V2,
-    "set_door_lock_state": _PROTECT_PRIVATE,
-    "set_firewall_app_blocks": _V2,
-    "set_lte_apn_profile": _CLASSIC,
-    "set_lte_failover": _V2,
-    "set_nvr_stack_membership": _PROTECT_PRIVATE,
-    "set_outlet_power": _CLASSIC,
-    "set_priority_uplink": _CLASSIC,
-    "set_protect_event_favorite": _PROTECT_PRIVATE,
-    "set_protect_notification_receivers": _PROTECT_PRIVATE,
-    "set_protect_notifications_muted": _PROTECT_PRIVATE,
-    "set_recognition_group_image": _PROTECT_PRIVATE,
-    "set_tv_wall_calibration": _V2,
-    "set_ups_pairing": _V2,
-    "start_cloud_video_archive": _PROTECT_PRIVATE,
-    "start_spectrum_scan": _CLASSIC,
-    "start_wifi_quick_scan": _V2,
-    "stop_speaker_stream": _PROTECT_PRIVATE,
-    "suggest_service_port": _V2,
-    "unpair_building_bridge": _CLASSIC,
-    "update_content_filter": _V2,
-    "update_device_battery_settings": _V2_AND_CLASSIC,
-    "update_dhcp_option": _CLASSIC,
-    "update_digital_twin_layout": _V2,
-    "update_energy_saving_policy": _V2,
-    "update_port_automation": _V2,
-    "update_hotspot_package": _CLASSIC,
-    "update_ips_signatures": _V2,
-    "update_ipsec_settings": _V2,
-    "update_lte_device": _CLASSIC,
-    "update_my_admin_profile": _CLASSIC,
-    "update_nat_rule": _V2,
-    "update_network_members_group": _V2,
-    "update_policy_engine_rule": _V2,
-    "update_power_supervisor": _V2,
-    "update_power_supervisor_link": _V2,
-    "update_proav_group": _V2,
-    "update_protect_automation": _PROTECT_PRIVATE,
-    "update_protect_case": _PROTECT_PRIVATE,
-    "update_protect_case_asset": _PROTECT_PRIVATE,
-    "update_protect_device_password": _PROTECT_PRIVATE,
-    "update_protect_device_settings": _PROTECT_PRIVATE,
-    "update_protect_device_tag": _PROTECT_PRIVATE,
-    "update_protect_user": _PROTECT_PRIVATE,
-    "update_protect_user_group": _PROTECT_PRIVATE,
-    "update_qos_rule": _V2,
-    "update_recognition_group": _PROTECT_PRIVATE,
-    "update_ssl_inspection_profile": _V2,
-    "update_ssl_inspection_settings": _V2,
-    "update_static_dns_record": _V2,
-    "update_system_log_settings": _V2,
-    "update_wan_load_balancing": _V2,
-    "update_wan_sla": _V2,
-    "update_wireguard_users": _V2_AND_CLASSIC,
-    "upgrade_all_protect_devices": _PROTECT_PRIVATE,
-    "upgrade_protect_device_firmware": _PROTECT_PRIVATE,
-    "upload_ringtone": _PROTECT_PRIVATE,
-    "verify_sim_pin": _CLASSIC,
+# The private-API exemption is derived, not hand-kept. Every tool's primary API source is in
+# ``src/unifi_fabric/_generated/catalog.json`` (``api_source_id``, ``<app>/<source>``), and
+# ``api_sources.is_private`` says whether that source is a private (unpublished) API. A new
+# private tool is therefore exempt the moment it is registered, with no row to add here.
+#
+# The family each private source routes to (what ``route()`` returns after ``unspecced:``).
+# A private source missing from this map fails ``private_tools()``: a new private API family
+# also needs a routing prefix in ``UNSPECCED_PREFIXES``, so it is added in one place.
+PRIVATE_SOURCE_FAMILY = {
+    ("network", "private.classic"): "classic",
+    ("network", "private.v2"): "v2",
+    ("protect", "private"): "protect_private",
+    ("innerspace", "private"): "innerspace_private",
+    ("site_manager", "private"): "ea-firewall",
 }
+
+
+@cache
+def private_tools() -> dict[str, str]:
+    """Tool name -> expected route family, for every tool whose primary ``api_source_id`` is a
+    private API (derived from ``catalog.json`` and ``api_sources.is_private``)."""
+    catalog = json.loads((ROOT / "src/unifi_fabric/_generated/catalog.json").read_text())
+    out: dict[str, str] = {}
+    for tool in catalog["tools"]:
+        app, _, source = tool["api_source_id"].partition("/")
+        if not api_sources.is_private(source):
+            continue
+        family = PRIVATE_SOURCE_FAMILY.get((app, source))
+        assert family is not None, (
+            f"{tool['name']}: private API source {app}/{source} has no route family in "
+            "PRIVATE_SOURCE_FAMILY (add it, with its prefix in UNSPECCED_PREFIXES)"
+        )
+        out[tool["name"]] = family
+    return out
+
+
+# Tools whose primary catalog source is private and whose requests are all unspecced, but
+# that reach a family other than the primary one: the exact set of families they send to.
+# (Private tools that also reach a specced API are validated against that spec instead.)
+MIXED_FAMILIES: dict[str, frozenset[str]] = {
+    "diagnose_wifi": frozenset({"classic", "v2"}),
+    "detach_from_orchestration": frozenset({"classic", "v2"}),
+    "migrate_network_to_layer3": frozenset({"classic", "v2"}),
+    "control_device_battery": frozenset({"classic", "v2"}),
+    "create_wireguard_users": frozenset({"classic", "v2"}),
+    "delete_wireguard_users": frozenset({"classic", "v2"}),
+    "generate_support_file": frozenset({"classic", "v2"}),
+    "get_device_replacement_options": frozenset({"classic", "v2"}),
+    "get_openvpn_client_config": frozenset({"classic", "v2"}),
+    "list_site_warnings": frozenset({"classic", "v2"}),
+    "list_wireguard_users": frozenset({"classic", "v2"}),
+    "replace_device": frozenset({"classic", "v2"}),
+    "restart_vpn_server": frozenset({"classic", "v2"}),
+    "update_device_battery_settings": frozenset({"classic", "v2"}),
+    "update_wireguard_users": frozenset({"classic", "v2"}),
+    "reset_switch_port": frozenset({"v2"}),
+}
+
+# Tools whose primary catalog source is NOT private (official or integration) but whose every
+# request still reaches an unspecced family: tool -> the exact families it sends to. Empty
+# today; asserted to be exactly unspecced, so a stale row fails.
+EXPLICIT_UNSPECCED: dict[str, frozenset[str]] = {}
+
+
+# Every private-primary tool, with its family. A private tool whose requests also reach a
+# published spec is validated against it and is simply not unspecced; the test below asserts
+# the unspecced tools are a subset of this plus ``EXPLICIT_UNSPECCED``.
+@cache
+def unspecced_exempt() -> dict[str, str]:
+    """Tool -> reason, derived on first use (never at import: importing this module, as the
+    spec-limit and tool-shape generators do, must not read catalog.json)."""
+    return {
+        **{
+            name: f"private API ({family}) has no published OpenAPI spec"
+            for name, family in private_tools().items()
+        },
+        **{name: "no published OpenAPI spec" for name in EXPLICIT_UNSPECCED},
+    }
+
+
+def __getattr__(name: str) -> dict[str, str]:
+    if name == "UNSPECCED_EXEMPT":  # PEP 562: sc.UNSPECCED_EXEMPT stays available, lazily
+        return unspecced_exempt()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 # Tools that send no upstream request at all.
 NO_REQUEST: dict[str, str] = {
@@ -759,6 +191,9 @@ UNSERVED_PENDING_DECISION: dict[str, dict[str, str]] = {}
 # generic connector relays forward a caller-chosen path and body verbatim).
 _RELAY_ID = uh.ARG_ID
 CONFORMANCE_ARGS: dict[str, dict[str, Any]] = {
+    # The harness IPS setting already suppresses signature 1 globally; a new signature is
+    # the call that reaches the PUT.
+    "create_ips_suppression": {"signature_id": 2},
     # The documented body names its native network by an id the harness networkconf list
     # does not hold (an unknown network id fails before the POST); this body names the
     # harness network by its Integration id, which the tool converts to the Classic _id.
@@ -1284,29 +719,23 @@ def test_exemptions_are_exactly_the_unspecced_tools():
     by_class: dict[str, set[str]] = {"specced": set(), "unspecced": set(), "none": set()}
     for name, requests in captured_all().items():
         by_class[classify(requests)].add(name)
-    assert by_class["unspecced"] == set(UNSPECCED_EXEMPT), (
-        f"exempt but specced: {sorted(set(UNSPECCED_EXEMPT) - by_class['unspecced'])}; "
-        f"unspecced but not exempt: {sorted(by_class['unspecced'] - set(UNSPECCED_EXEMPT))}"
+    unspecced = by_class["unspecced"]
+    # Derived: every unspecced tool is private-primary in the catalog (or explicitly listed).
+    assert unspecced <= set(unspecced_exempt()), (
+        "unspecced but neither private in catalog.json nor in EXPLICIT_UNSPECCED: "
+        f"{sorted(unspecced - set(unspecced_exempt()))}"
     )
+    # An explicit exemption must still be unspecced, so a tool that gains a spec loses it.
+    assert set(EXPLICIT_UNSPECCED) <= unspecced, sorted(set(EXPLICIT_UNSPECCED) - unspecced)
+    assert not set(EXPLICIT_UNSPECCED) & set(private_tools()), "explicit row is already derived"
+    assert set(MIXED_FAMILIES) <= unspecced, sorted(set(MIXED_FAMILIES) - unspecced)
     assert by_class["none"] == set(NO_REQUEST)
-    reasons = {
-        _EA_FIREWALL: "ea-firewall",
-        _CLASSIC: "classic",
-        _CLASSIC_UI_WRITE: "classic",
-        _V2: "v2",
-        _V2_UI_WRITE: "v2",
-        _V2_UI_READ: "v2",
-        _PROTECT_PRIVATE: "protect_private",
-        _INNERSPACE_PRIVATE: "innerspace_private",
-        _V2_CLASSIC_LOOKUP: "v2+classic",
-        _V2_AND_CLASSIC: "v2+classic",
-    }
-    for name in UNSPECCED_EXEMPT:
+    for name in unspecced:
         fams = {route(r.path)[0] for r in captured_all()[name] if not r.resolution}
-        wanted = reasons[UNSPECCED_EXEMPT[name]].split("+")
+        wanted = MIXED_FAMILIES.get(name) or EXPLICIT_UNSPECCED.get(name) or {private_tools()[name]}
         assert fams == {f"unspecced:{family}" for family in wanted}, (name, fams)
     validated = by_class["specced"]
-    assert len(validated) + len(UNSPECCED_EXEMPT) + len(NO_REQUEST) == len(_lz_TOOL_NAMES())
+    assert len(validated) + len(unspecced) + len(NO_REQUEST) == len(_lz_TOOL_NAMES())
     assert all(n in validated for n in WAIVERS)
     assert all(n in validated for n in UNSERVED_PENDING_DECISION)
 
@@ -1357,3 +786,95 @@ _DEV = (
 def test_checker_rejects_nonconforming_requests(req, needle):
     problems = violations(req)[1]
     assert any(needle in p for p in problems), problems
+
+
+# ---- Folded from tests/test_r073_beta15_vendor_openapi_specs.py: P15 regression checks.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import vendor_openapi_specs as check  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "error", [FileNotFoundError("missing"), ValueError("bad json"), httpx.ConnectError("transport")]
+)
+@pytest.mark.parametrize("args,entry", [([], "vendor"), (["--check"], "check")])
+def test_input_error_exit_code(monkeypatch, error, args, entry):
+    def fail():
+        raise error
+
+    monkeypatch.setattr(check, entry, fail)
+    assert check.main(args) == 2
+
+
+@pytest.mark.parametrize("content", [None, "not json"])
+def test_missing_or_invalid_vendored_file_is_mismatch(tmp_path, monkeypatch, content):
+    import json
+
+    monkeypatch.setattr(check, "VENDOR_DIR", tmp_path)
+    monkeypatch.setattr(check, "MANIFEST", tmp_path / "manifest.json")
+    pin = {"version": "1", "spec_url": "https://example.test/spec", "endpoints": []}
+    (tmp_path / "manifest.json").write_text(
+        json.dumps(
+            {
+                "demo": {
+                    "version": "1",
+                    "source_url": pin["spec_url"],
+                    "file": "demo.json",
+                    "file_sha256": "unused",
+                }
+            }
+        )
+    )
+    if content is not None:
+        (tmp_path / "demo.json").write_text(content)
+    monkeypatch.setattr(check, "pinned_services", lambda: {"demo": pin})
+    assert check.main(["--check"]) == 1
+
+
+def test_vendor_preserves_archived_fixture_without_fetch(tmp_path, monkeypatch):
+    import json
+    import shutil
+
+    source = check.VENDOR_DIR
+    original_manifest = json.loads(check.MANIFEST.read_text())
+    entry = original_manifest["carrier-fabric"]
+    shutil.copy(source / entry["file"], tmp_path / entry["file"])
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"carrier-fabric": entry}))
+    original = (tmp_path / entry["file"]).read_bytes()
+    monkeypatch.setattr(check, "VENDOR_DIR", tmp_path)
+    monkeypatch.setattr(check, "MANIFEST", manifest)
+    pin = dict(check.pinned_services()["carrier-fabric"])
+    monkeypatch.setattr(check, "pinned_services", lambda: {"carrier-fabric": pin})
+
+    class NoNetwork:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def get(self, url):
+            raise AssertionError("archived URL was fetched")
+
+    monkeypatch.setattr(httpx, "Client", NoNetwork)
+    assert check.vendor() == 0
+    assert json.loads(manifest.read_text())["carrier-fabric"] == entry
+    assert (tmp_path / entry["file"]).read_bytes() == original
+    assert check.check() == []
+
+
+def test_vendor_scrubs_description_mac_samples_without_changing_schema():
+    import json
+
+    sample = {
+        "description": "Example device " + ":".join(["00", "11", "22", "33", "44", "55"]),
+        "properties": {"address": {"type": "string", "pattern": "unchanged"}},
+        "example": {"discard": True},
+    }
+    rendered = json.loads(check.render(sample))
+    assert rendered["description"] == "Example device 02:00:5e:00:00:01"
+    assert rendered["properties"] == sample["properties"]
+    assert "example" not in rendered

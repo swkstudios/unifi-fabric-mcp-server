@@ -64,6 +64,17 @@ jobs:
           pip install --require-hashes --only-binary :all: \
             -r .github/publish-pypi-requirements.txt
 
+      - name: Materialize runtime generated artifacts if absent
+        run: |
+          set -euo pipefail
+          if [ ! -f src/unifi_fabric/_generated/catalog.json ]; then
+            python -m venv "$RUNNER_TEMP/pypi-gen"
+            "$RUNNER_TEMP/pypi-gen/bin/python" -m pip install --require-hashes --only-binary :all: -r requirements.lock
+            "$RUNNER_TEMP/pypi-gen/bin/python" -m pip install --no-deps --no-build-isolation -e .
+            "$RUNNER_TEMP/pypi-gen/bin/python" scripts/regen_docs.py --build
+            rm -rf "$RUNNER_TEMP/pypi-gen"
+          fi
+
       # PyPI renders the long description outside the repository: make README.md's
       # relative links and banner absolute (main branch) in this build workspace only.
       - name: Absolute links in the PyPI long description

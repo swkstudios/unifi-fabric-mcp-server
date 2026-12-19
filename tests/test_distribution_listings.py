@@ -291,18 +291,25 @@ def test_codex_plugin_names_its_icons():
         assert (plugin / interface[key]).is_file(), key
 
 
-def test_readme_hero_pairs_each_theme_with_its_variant():
+# The README hero is the GitHub social preview banner (v0.7.5), not the globe icon. The icon
+# files stay pinned above for server.json and the plugin manifests; the banner is pinned here.
+SOCIAL_PREVIEW = ROOT / "docs" / "assets" / "social-preview.jpg"
+SOCIAL_PREVIEW_PIN = ("c5165c6f0af915b8bd80b2a6de1c789203230c4057528de084740dfade2c1a6c", 338164)
+
+
+def test_readme_hero_is_the_social_preview_banner():
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     head = text.split('<h1 align="center">', 1)[0]
-    dark = 'srcset="docs/assets/icon/T-dark-512.png 1x, docs/assets/icon/T-dark-1024.png 2x"'
-    assert '<source media="(prefers-color-scheme: dark)" ' + dark in head
-    assert 'src="docs/assets/icon/T-light-512.png"' in head
-    assert (
-        'srcset="docs/assets/icon/T-light-512.png 1x, docs/assets/icon/T-light-1024.png 2x"' in head
-    )
+    assert '<img src="docs/assets/social-preview.jpg" width="820"' in head
     assert 'alt="UniFi Fabric MCP Server' in head
-    for name in re.findall(r"docs/assets/icon/(T-[a-z]+-\d+\.png)", head):
-        assert name in ICON_PINS, name
+    assert "<picture>" not in head
+    assert "docs/assets/icon/" not in head
+
+
+def test_social_preview_banner_matches_its_pinned_hash_and_size():
+    digest, size = SOCIAL_PREVIEW_PIN
+    assert SOCIAL_PREVIEW.stat().st_size == size, SOCIAL_PREVIEW.stat().st_size
+    assert _sha256(SOCIAL_PREVIEW) == digest, "social-preview.jpg changed: re-pin it here"
 
 
 def test_the_old_banner_image_is_gone_and_nothing_names_it():

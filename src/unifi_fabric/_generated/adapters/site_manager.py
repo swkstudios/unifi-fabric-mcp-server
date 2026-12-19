@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "compare_site_performance",
+    "get_api_key_access",
     "get_fleet_summary",
     "get_host",
     "get_isp_metrics",
@@ -44,6 +45,15 @@ async def compare_site_performance(
 ) -> Any:
     """Adapter of ``compare_site_performance``."""
     return await registered_wrapper("compare_site_performance")(**validated_arguments)
+
+
+async def get_api_key_access(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``get_api_key_access``."""
+    return await registered_wrapper("get_api_key_access")(**validated_arguments)
 
 
 async def get_fleet_summary(

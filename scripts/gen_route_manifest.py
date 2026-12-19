@@ -11,7 +11,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / "src")]
+GENERATED_OUTPUTS: tuple[str, ...] = ("src/unifi_fabric/generated_api_facts/route_manifest.json",)
+sys.path[:0] = [str(ROOT), str(ROOT / "src"), str(ROOT / "scripts")]
+from generated_manifest import ensure_bootstrap_stubs  # noqa: E402
+
+ensure_bootstrap_stubs(ROOT)
 
 #: Tools whose default call sends no request and whose opt-in argument sends reads: the
 #: diagnostic bundle is local by default and runs its allowlisted live probes on request.

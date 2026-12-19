@@ -9,7 +9,7 @@ The live figures below are historical: recorded on build `b5c901fd0277` on 2026-
 
 Every registered tool runs in CI against a simulated upstream. The completed 2026-11-14 live acceptance record on build `b5c901fd0277` records 442 unique passing tools against the console out of 815 registered tools, including 205 passing write tools and 237 passing read tools. Each tool is counted once. These are the accepted final PASS dispositions, after review; empty, partial, skipped, unsupported, expected-refusal, hermetic-only and not-probed results are not counted as passes. Cleanup completed with no outstanding ledger entries and a complete synthetic scan and estate comparison.
 
-Among this release's 821 tools, the stored-backup producer has not been live-verified. The live record belongs to an earlier tested 815-tool build; it is not a claim that every tool passed at the current head. The test console was a single UniFi Dream Machine Pro Max with Network 11.1.47 (early access) and Protect 7.3.74, with one site. It was not a multi-site or multi-organization estate.
+Among this release's 838 tools, the stored-backup producer has not been live-verified. The live record belongs to an earlier tested 815-tool build; it is not a claim that every tool passed at the current head. The test console was a single UniFi Dream Machine Pro Max with Network 11.1.47 (early access) and Protect 7.3.74, with one site. It was not a multi-site or multi-organization estate.
 
 The run retained partial or skipped results for unavailable inputs and unsupported console features, including external arm-profile routes requiring Protect 7.4.96. The stored-backup rows were excluded. Passing the acceptance gate does not turn those dispositions into live coverage. Private routes have no published specification; published routes are checked against pinned specifications in [LAST_AUDITED.md](../LAST_AUDITED.md).
 
@@ -33,7 +33,7 @@ The following limitations describe the earlier 2026-11-10 run and are retained a
 - **`update_digital_twin_layout` passed with a console behavior to know:** the write was accepted, and the console dropped a layout element that referenced a device no longer on the site. The dropped element could not be restored through the API.
 - **`create_recognition_object_group` is not proven live.** The objects group list answered HTTP 400, so there was no group to borrow or create against; no objects write was sent.
 
-211 write and action tools accept an optional `confirm` argument for compatibility. It is accepted and ignored; it does not authorize a write. Set approval permissions in the MCP client.
+212 write and action tools accept an optional `confirm` argument for compatibility. It is accepted and ignored; it does not authorize a write. Set approval permissions in the MCP client.
 
 ## Compatibility
 
@@ -65,6 +65,12 @@ The live acceptance report distinguishes passing, failed, infrastructure, config
 **Protect database restore:** `restore_protect_database` ships with hermetic coverage only. Its Protect 7.x route, `POST protect/api/nvr/restore-database-backup` with no body, is proven against the Protect 7.x route table and in hermetic tests (route, method, no body, the HTTP 400 passed through unchanged) but not run against a console: it replaces the live Protect database and restarts Protect, so live acceptance excludes it.
 
 **Door lock reads:** `get_door_lock` and `list_door_lock_unlock_events` ship with hermetic coverage only (simulated-only). They use the Protect 7.x door-lock routes, `GET /locks/{id}` and `GET /locks/{id}/unlock/events`, which are proven against the Protect 7.3.74 route table (the unlock-events route takes only `limit` 1 to 100 and `offset` 0 to 10000) but not run against a console: the estate has no door lock. Older Protect releases before 7.x lack these lock read routes.
+
+**Network VPN sessions, packet capture and traffic flow; Protect AI policies, AI Ports and camera zone rename:** `list_remote_user_vpn_sessions`, `download_packet_capture`, `get_traffic_flow`, `list_protect_ai_policies`, `update_protect_ai_policy`, `list_ai_ports`, `list_camera_detection_zones` and `rename_camera_detection_zone` ship with hermetic coverage only (simulated-only). They are exercised in CI against a simulated upstream but not run against a console: no recorded console answer covers them yet, so they are unverified live and are not counted in the acceptance passes.
+
+**IPS suppressions:** `list_ips_suppressions`, `create_ips_suppression` and `delete_ips_suppression` ship with hermetic coverage only (simulated-only). They read and write the `suppression` block of the classic `/rest/setting/ips` document and are exercised in CI against a simulated upstream but not run against a console: no recorded console answer covers them yet, so they are unverified live and are not counted in the acceptance passes.
+
+**Client AP lock, device IP, outdoor mode and Teleport settings:** `get_teleport_settings`, `set_ap_outdoor_mode`, `set_client_fixed_ap`, `update_device_ip_settings` and `update_teleport_settings` ship with hermetic coverage only (simulated-only). They are exercised in CI against a simulated upstream but have not been run against a console, so they are unverified live and are not counted in the acceptance passes.
 
 **Hotspot guests:** `list_hotspot_guests`, `get_hotspot_guest`, `end_hotspot_guest_access`, `end_hotspot_guests_access`, `issue_hotspot_guest_password` and `revoke_hotspot_guest_password` ship with hermetic coverage only (simulated-only). They use the Network Integration API routes `/v1/sites/{siteId}/hotspot/guests`, `/v1/sites/{siteId}/hotspot/guests/{guestId}` and its `personal-wifi-password` subroute, checked against the pinned Network 11.1.61 specification but not run against a console: no recorded console answer covers them yet.
 
@@ -206,10 +212,12 @@ then (that version is recorded with the capture).
 | UniFi Network 11.1.58 (release candidate, 2026-11-24) | Superseded by the 11.1.61 pin and audit. The last dated record of the development console shows it on 11.1.58 (2026-12-03, `list_backups` above). Its release notes list the 11.1.47 features (hotspot guest passwords, port automations, Wake-on-LAN, new alarms), which are covered by the tools and notes above. No capture taken at 11.1.58. |
 | UniFi Network 11.1.61 (release candidate, 2026-11-30) | Pinned and audited (Integration API spec 11.1.61, audited 2026-12-06). Live capture: pending, at the release's live read session for Network, at the console's installed version (recorded with the capture). |
 | UniFi Network 11.1.65 (release candidate) | Superseded by the 11.1.61 pin and audit. Bug fixes only, and no OpenAPI spec change, so the Integration API stays pinned at 11.1.61. No capture taken at 11.1.65. |
-| UniFi Protect 7.4.110 (spec published 2026-11-27) | Superseded by the 7.4.114 pin and audit; the spec was not pinned or audited on its own. No capture at 7.4.110. |
-| UniFi Protect 7.4.112 (spec published 2026-11-30) | Superseded by the 7.4.114 pin and audit; the spec was not pinned or audited on its own. No capture at 7.4.112. |
-| UniFi Protect 7.4.114 (spec published 2026-12-02) | Pinned and audited (spec 7.4.114, audited 2026-12-06). Live capture: pending, at the release's live read session for Protect, at the console's installed version (recorded with the capture). |
-| UniFi Protect 7.4.118 (general availability) | Superseded by the 7.4.114 pin and audit. Its OpenAPI spec differs from 7.4.114 only in example text, with no added, removed or changed paths or schemas, so the pin stays at 7.4.114. No capture taken at 7.4.118. |
+| UniFi Network 11.2.48 (early access, 2026-12-17) | Not pinned: developer.ui.com still publishes the 11.1.61 spec, so the pin and [LAST_AUDITED.md](../LAST_AUDITED.md) stay at 11.1.61 and the generated shape hints reflect it. The console's own Integration spec (read through the connector) reports 11.2.48 with the same 79 operations (none added or removed) and three schema changes: (1) firewall policy `source.trafficFilter.type` gains `TAILSCALE`, with an optional `portFilter`, allowed only in the VPN zone; (2) `basicDataRateKbpsByFrequencyGHz` gains the key `"6"` (6000, 7300, 12000, 14600, 21900, 24000, 29300, 43900, 58500, 65800, 73100); (3) switch stack `units.minItems` drops from 2 to 1 (the stack tools pass reads through and set no local minimum). The first two are described in `create_firewall_policy`, `update_firewall_policy`, `create_wifi_broadcast` and `update_wifi_broadcast` and in [TOOL-USAGE.md](TOOL-USAGE.md); the tools send the body unchanged. Web-app routes, 11.1.65 to 11.2.48 (inventory baseline `inventory_network_11.2.48.json`; the 11.1.65 mine had two missing chunks, so its removed rows are weak evidence): 57 new operations, 13 removed, 10 changed, none breaking for a shipped tool. New private route families: IoT (devices, areas, scenes, automations, device groups, thread border routers, Matter settings), Device Guard, file sandboxing, Tailscale, and smaller routes (zone batch reorder, fingerprint override, shared resources, switch stack unit delete). Connector reach: `device-guard/capabilities`, `iot/devices`, `iot/areas` and `sandboxing/setting` answered 200 on the development console; the other new routes were not probed. No typed tools are offered for any of them yet, and none is shown to be unreachable through the connector, so nothing is added to the private future-tools list. The miner read 11.2.48 only after `parse_runtime_chunks` learned its single-map webpack runtime (maintainers' private API watch notes). |
+| UniFi Protect 7.4.110 (spec published 2026-11-27) | Superseded by the 7.4.119 pin and audit; the spec was not pinned or audited on its own. No capture at 7.4.110. |
+| UniFi Protect 7.4.112 (spec published 2026-11-30) | Superseded by the 7.4.119 pin and audit; the spec was not pinned or audited on its own. No capture at 7.4.112. |
+| UniFi Protect 7.4.114 (spec published 2026-12-02) | Superseded by the 7.4.119 pin and audit; the published 7.4.119 OpenAPI document is byte-identical. No capture taken at 7.4.114. |
+| UniFi Protect 7.4.118 (general availability) | Superseded by the 7.4.119 pin and audit. Its OpenAPI spec differs from 7.4.119 only in example text, with no added, removed or changed paths or schemas. No capture taken at 7.4.118. |
+| UniFi Protect 7.4.119 (general availability) | Pinned and audited (spec 7.4.119, audited 2026-12-17; byte-identical to the 7.4.114 spec). Live capture: pending, at the release's live read session for Protect, at the console's installed version (recorded with the capture). |
 | UniFi OS 6.1.7 (early access, 2026-11-28) | No release notes or UniFi OS spec were published, and console-root routes are not relayed by the connector, so no tool changes. Not run against a console. |
 | UniFi OS 6.1.11 (early access) | No release notes or UniFi OS spec were published, and console-root routes are not relayed, so no tool changes. Not run against a console. |
 | UniFi Access 4.3.25 (early access, 2026-11-23) | Not offered: no Access tools are included (see [Access](#access)). No release notes or API spec were published for 4.3.25, and the connector was not probed on it. |
@@ -222,6 +230,16 @@ On 2026-12-03 developer.ui.com listed OpenAPI specs for Network, Protect, Site M
 Mobility and InnerSpace only. The Carrier Fabric 1.0.0 spec was no longer listed and its
 address answered HTTP 404. The Carrier Fabric tools remain and are still checked against the
 copy of that spec kept in this repository; whether the service itself changed is not known.
+
+### Site Manager `GET /v1/whoami`
+
+The Site Manager 1.0.0 specification was republished on 2026-12-17 at the same version and now
+lists `GET /v1/whoami`, which reports the calling key's type, owner, granted scopes and
+reachable API surfaces (never the secret). `get_api_key_access` calls it. It has no live
+acceptance record: it is verified only against the simulated upstream and the pinned spec. Of the
+other changes in the republished copy, the `/v1/sd-wan-configs` schema differences are enum
+re-ordering only and the tags were renamed, so no tool behaviour changes. The pinned copy in
+`tests/fixtures/openapi/` is the republished one.
 
 ### UniFi OS console reboot
 

@@ -15,16 +15,16 @@ This project is not affiliated with, endorsed by, or sponsored by Ubiquiti Inc. 
 
 When Claude Code starts the plugin, it runs this command:
 
-<!-- doc-provenance: source=file:plugins/claude/.claude-plugin/plugin.json@sha256:d41b2f1b5964188747ec751a67ff5d79eab466f2f706f6b689e3742ceb48e3c9 case=claude-readme-1 -->
+<!-- doc-provenance: source=file:plugins/claude/.claude-plugin/plugin.json@sha256:c926e7f6af8780977c6e17b5f9264b9b8bbd1fcecb72886a7fc6a44dc1ccb8e7 case=claude-readme-1 -->
 <!-- install-case: claude-readme-1 mode=uvx -->
 <!-- BEGIN GENERATED: install-pins-1 -->
 ```
-uvx --from unifi-fabric-mcp-server==0.7.4 unifi-fabric-mcp
+uvx --from unifi-fabric-mcp-server==0.7.5 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
 <!-- BEGIN GENERATED: install-pins-2 -->
-`uvx` (part of [uv](https://docs.astral.sh/uv/)) downloads the pinned `unifi-fabric-mcp-server` 0.7.4 package and its dependencies from PyPI, and runs it as a local MCP server over stdio. You need `uv` installed. The server needs Python 3.12 or newer; `uv` downloads a suitable Python if you do not have one. The package's own dependencies (FastMCP, httpx, pydantic and a few small libraries) resolve from PyPI at install time.
+`uvx` (part of [uv](https://docs.astral.sh/uv/)) downloads the pinned `unifi-fabric-mcp-server` 0.7.5 package and its dependencies from PyPI, and runs it as a local MCP server over stdio. You need `uv` installed. The server needs Python 3.12 or newer; `uv` downloads a suitable Python if you do not have one. The package's own dependencies (FastMCP, httpx, pydantic and a few small libraries) resolve from PyPI at install time.
 <!-- END GENERATED -->
 
 The plugin explicitly sets your API key (`UNIFI_API_KEY`), the write policy option (`UNIFI_WRITE_POLICY`: `allow`, `dry-run` or `deny`), the tool mode option (`UNIFI_TOOL_MODE`), and `FASTMCP_TRANSPORT=stdio`. The tool mode defaults to `discovery` (five meta-tools: `search_tools`, `describe_tool`, `call_read_tool`, `call_write_tool`, `list_tool_families`; four with the write policy `deny`, which hides `call_write_tool`); choose `full` to advertise every tool, or `codemode` for the experimental, read-only [Code Mode](../../docs/CONFIGURATION.md#code-mode-experimental), which does not start without `UNIFI_AUDIT_HMAC_KEY` (a per-installation key, canonical unpadded base64url of exactly 32 bytes, different for each installation): the plugin has no option for it, so export it in the shell you start Claude Code from. The server also inherits Claude Code's environment and reads the other documented settings. A nonempty `UNIFI_API_KEYS` overrides the single plugin key; unset it before starting Claude Code to use only the plugin's key. Inherited HTTP authentication or TLS settings can also prevent this stdio server from starting.
@@ -70,7 +70,7 @@ Update Claude Code before installing this plugin. The manifest was validated wit
 
 In Claude Code, add this repository's marketplace and install the plugin (Claude Code 2.1.275 or later installs in one step):
 
-<!-- doc-provenance: source=file:plugins/claude/.claude-plugin/plugin.json@sha256:d41b2f1b5964188747ec751a67ff5d79eab466f2f706f6b689e3742ceb48e3c9 citation=file:plugins/claude/.claude-plugin/plugin.json@sha256:d41b2f1b5964188747ec751a67ff5d79eab466f2f706f6b689e3742ceb48e3c9 -->
+<!-- doc-provenance: source=file:plugins/claude/.claude-plugin/plugin.json@sha256:c926e7f6af8780977c6e17b5f9264b9b8bbd1fcecb72886a7fc6a44dc1ccb8e7 citation=file:plugins/claude/.claude-plugin/plugin.json@sha256:c926e7f6af8780977c6e17b5f9264b9b8bbd1fcecb72886a7fc6a44dc1ccb8e7 -->
 <!-- install-case: claude-readme-2 mode=non-executable reason=deployment-or-client-interaction -->
 ```
 /plugin marketplace add swkstudios/unifi-fabric-mcp-server
@@ -79,7 +79,7 @@ In Claude Code, add this repository's marketplace and install the plugin (Claude
 
 Or try this folder for one session from a checkout:
 
-<!-- doc-provenance: source=file:plugins/claude/.claude-plugin/plugin.json@sha256:d41b2f1b5964188747ec751a67ff5d79eab466f2f706f6b689e3742ceb48e3c9 citation=file:plugins/claude/.claude-plugin/plugin.json@sha256:d41b2f1b5964188747ec751a67ff5d79eab466f2f706f6b689e3742ceb48e3c9 -->
+<!-- doc-provenance: source=file:plugins/claude/.claude-plugin/plugin.json@sha256:c926e7f6af8780977c6e17b5f9264b9b8bbd1fcecb72886a7fc6a44dc1ccb8e7 citation=file:plugins/claude/.claude-plugin/plugin.json@sha256:c926e7f6af8780977c6e17b5f9264b9b8bbd1fcecb72886a7fc6a44dc1ccb8e7 -->
 <!-- install-case: claude-readme-3 mode=non-executable reason=deployment-or-client-interaction -->
 ```
 claude --plugin-dir ./plugins/claude

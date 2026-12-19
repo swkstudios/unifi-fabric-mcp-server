@@ -66,7 +66,7 @@ class _Results:
                 print("tested_files=", file=output)
             return
         complete = {node.split("::", 1)[0] for node in self.required}
-        review = "tests/" + "test_r073_p19_review.py"
+        review = "tests/" + "test_description_review_ledger.py"
         primary = {
             f"{review}::{name}"
             for name in (

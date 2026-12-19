@@ -1,7 +1,7 @@
 """Protect 7.4.96: external arm profiles (7 routes) and stop_speaker_siren.
 
-Each tool's request is checked against the route and body of the pinned Protect 7.4.114 spec
-(``tests/fixtures/openapi/protect-7.4.114.json``); the arguments are
+Each tool's request is checked against the route and body of the pinned Protect 7.4.119 spec
+(``tests/fixtures/openapi/protect-7.4.119.json``); the arguments are
 refused before any request when they cannot be sent.
 """
 
@@ -20,7 +20,7 @@ from unifi_fabric.families.protect import registrar as protect_registrar
 from unifi_fabric.families.protect.protect import PROTECT_PROXY_BASE
 
 SPEC = json.loads(
-    (Path(__file__).parent / "fixtures" / "openapi" / "protect-7.4.114.json").read_text()
+    (Path(__file__).parent / "fixtures" / "openapi" / "protect-7.4.119.json").read_text()
 )
 HOST_ID = "host-ext-001"
 BASE = PROTECT_PROXY_BASE.format(host_id=HOST_ID)

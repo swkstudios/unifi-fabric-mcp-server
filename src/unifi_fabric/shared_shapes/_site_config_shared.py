@@ -233,7 +233,7 @@ def _written_config_record(response: Any, coll: _Collection) -> Any:
 
 #: Fields a write never compares: the record's identity, and the ``x_`` secrets (a
 #: controller may answer them masked, so a difference proves nothing).
-_UNCOMPARED = frozenset({"_id", "site_id", "external_id"})
+_UNCOMPARED = frozenset({"_id", "site_id", "external_id", "legacy_id"})
 
 
 def _readable_config_equal(sent: Any, stored: Any, /) -> bool:

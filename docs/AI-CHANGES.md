@@ -52,7 +52,7 @@ Apply these to every tool you touch and to its class siblings (same module, help
 | `scripts/gen_catalog_figures.py` | the registered tools, `pyproject.toml`, `docs/COVERAGE.md` | the `README.md` blocks it owns in `scripts/doc_blocks.py` and the install pins, catalog figures in `docs/CATALOG.md`, `docs/DOCKER.md`, `docs/MIGRATING-0.7.md`, `docs/COVERAGE.md`, `docs/CONFIGURATION.md`, `plugins/claude-desktop/README.md`, `docs/site-stats.json`, and the first numbered section of `CHANGELOG.md` (never commit a change to a dated, released section; see [CONTRIBUTING.md](../CONTRIBUTING.md#if-you-add-or-change-tools)) | `python3 scripts/gen_catalog_figures.py --check` | `docs` in `.github/workflows/ci.yml` |
 | `scripts/gen_reference_blocks.py` | `unifi_fabric.config.Settings`, `switches`, `families` | the `BEGIN GENERATED` blocks it owns in `scripts/doc_blocks.py`, in `README.md`, `AGENTS.md`, `llms.txt`, `docs/CONFIGURATION.md`, `docs/TOOL-USAGE.md`; also the Default column of the hand-written environment table in `docs/CONFIGURATION.md`, set from the code on a regeneration | `python3 scripts/gen_reference_blocks.py --check` | `docs` in `.github/workflows/ci.yml` |
 | `scripts/gen_route_manifest.py` | the routes each tool requests against the hermetic fake upstream | `src/unifi_fabric/generated_api_facts/route_manifest.json` | `python3 scripts/gen_route_manifest.py --check` | `docs` in `.github/workflows/ci.yml`, through `scripts/regen_docs.py --check` |
-| `scripts/gen_tool_catalog.py` | the registered tools; each description and input and output schema exactly as an MCP client receives it from full-mode `tools/list` (`unifi_fabric.catalog.inventory.client_listing`) | `src/unifi_fabric/_generated/catalog.json` | `python3 scripts/gen_tool_catalog.py --check` | `docs` in `.github/workflows/ci.yml`, through `scripts/regen_docs.py --check` |
+| `scripts/gen_tool_catalog.py` | the registered tools; each description and input and output schema exactly as an MCP client receives it from full-mode `tools/list` (`unifi_fabric.catalog.inventory.client_listing`) | `src/unifi_fabric/_generated/catalog.json` (untracked) and the tool version ledger `src/unifi_fabric/catalog/versions.json` | `python3 scripts/gen_tool_catalog.py --check` | `docs` in `.github/workflows/ci.yml`, through `scripts/regen_docs.py --check` |
 | `scripts/gen_tool_index.py` | the typed catalog and `unifi_fabric.families` | `src/unifi_fabric/_generated/tool_index.py` | `python3 scripts/gen_tool_index.py --check` | `docs` in `.github/workflows/ci.yml`, through `scripts/regen_docs.py --check` |
 | `scripts/gen_loaders.py` | the `register` calls of `server.py`, generated once; the family directories since | `src/unifi_fabric/catalog/loaders.py` | `python3 scripts/gen_loaders.py --check` | `docs` in `.github/workflows/ci.yml`, through `scripts/regen_docs.py --check` |
 | `scripts/gen_deferred_catalog.py` | every loader step registered on a staging app, with the per-tool install passes and the verb audit | `src/unifi_fabric/catalog/deferred.json` | `python3 scripts/gen_deferred_catalog.py --check` | `docs` in `.github/workflows/ci.yml` |
@@ -70,6 +70,21 @@ The behaviour baseline in `tests/fixtures/behavior_baseline/` freezes what a cal
 `python3 scripts/check_retired_settings.py --check` (no retired setting name outside the changelog) and `python3 scripts/docs_claim_ledger.py --check` (every documented setting, tool name and count is real) also run in the `docs` job, through `scripts/regen_docs.py --check`. A script that gains a `--check` mode must be added to `GENERATORS` there or get a step of its own in that job; an inventory test fails otherwise.
 
 One more script takes `--check` in a workflow but writes no tracked file. `scripts/refresh_dependencies.py --check` (the `dependency-refresh` workflow) verifies the six public managed pin files in `dependencies/manifest.toml` (a seventh pin file is private-only), and without a flag it re-resolves them.
+
+## Local pre-push check
+
+Before a push, run one command from the repository root:
+
+<!-- doc-provenance: source=file:scripts/pre_push.sh@sha256:583a301828123ad2b96afdf56fb0baf4c9335181e79e2711eda39c63bd08a150 citation=file:scripts/pre_push.sh@sha256:583a301828123ad2b96afdf56fb0baf4c9335181e79e2711eda39c63bd08a150 -->
+```bash
+bash scripts/pre_push.sh
+```
+
+It runs no pytest. It first builds the untracked generated files (`scripts/regen_docs.py --build`), then runs the lane gate on every tools module changed against `origin/dev` (set `PRE_PUSH_BASE` for another base), then `scripts/regen_docs.py --check`. The lane gate script ships only in the maintainers' checkout, so a fork skips it and the `lane-gate` job runs it on the pull request. The generator checks take most of the time, about half a minute.
+
+The script runs in the pinned `.venv`: `requirements.lock` with hashes, then this checkout installed editable with `--no-deps`, which `scripts/docs_claim_ledger.py` needs. It builds or refreshes `.venv` when the lock changes. Where a shared, read-only environment of `requirements.lock` already exists, set `PINNED_VENV` to its path: `.venv` then holds only this checkout and reads the dependencies from there.
+
+The test suites run in CI; a failing `--check` names the generator to run (table above).
 
 ## Family source layout
 

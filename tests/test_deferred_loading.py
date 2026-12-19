@@ -345,6 +345,21 @@ def test_generator_check_requires_pinned_environment_and_all_tool_data() -> None
     assert not gen_deferred_catalog.snapshot_matches(json.dumps(recorded), json.dumps(generated))
 
 
+def test_generate_stamps_locked_environment_despite_runtime_drift(monkeypatch, tmp_path) -> None:
+    from scripts import gen_deferred_catalog
+
+    drifted = {"python": "3.99", "optimize": 2, "fastmcp": "0.0.1", "pydantic": "0.0.2"}
+    monkeypatch.setattr(deferred, "environment", lambda: drifted)
+    monkeypatch.setattr(gen_deferred_catalog, "build", lambda: deferred.render_snapshot([], []))
+    target = tmp_path / "deferred.json"
+    monkeypatch.setattr(deferred, "SNAPSHOT_PATH", target)
+    assert gen_deferred_catalog.main(["--generate"]) == 0
+    written = json.loads(target.read_text(encoding="utf-8"))
+    assert written["environment"] == gen_deferred_catalog.locked_environment()
+    assert written["environment"] != drifted
+    assert gen_deferred_catalog.main(["--check"]) == 0
+
+
 def test_snapshot_steps_match_the_loader_map() -> None:
     snapshot = deferred.read_snapshot()
     assert [step["ref"] for step in snapshot["steps"]] == list(loaders.refs())

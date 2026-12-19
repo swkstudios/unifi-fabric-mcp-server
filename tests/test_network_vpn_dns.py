@@ -954,3 +954,109 @@ async def test_wireguard_incomplete_prelist_preserves_known_peer_evidence(
     else:
         assert [row["_id"] for row in client.users] == [USER, OTHER]
         assert "_usersRemoved" not in result
+
+
+# --------------------------------------------------------------------------- Teleport setting
+
+
+class Teleport(Client):
+    """The recorded ``rest/setting/teleport`` record; a write lands unless ``drop`` names it."""
+
+    PATH = f"{BASE}/api/s/default/rest/setting/teleport"
+
+    def __init__(self, *, drop: tuple[str, ...] = (), **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.envelope = copy.deepcopy(
+            uh.recorded("network_classic/network_api_s_SITE_rest_setting_teleport.json")["body"]
+        )
+        self.drop = drop
+
+    async def get(self, path: str, *, key: None, params: Any = None) -> Any:
+        assert path.endswith("/rest/setting/teleport")
+        self.calls.append(("GET", path, None))
+        return copy.deepcopy(self.envelope)
+
+    async def put(self, path: str, *, key: None, json: Any = None, params: Any = None) -> Any:
+        self.calls.append(("PUT", path, json))
+        if self.dry_run:
+            return _preview("PUT", path, json)
+        applied = {k: v for k, v in json.items() if k not in self.drop}
+        self.envelope["data"][0].update(applied)
+        return {"meta": {"rc": "ok"}, "data": []}
+
+
+async def test_teleport_read_is_verbatim_and_update_sends_only_requested_fields() -> None:
+    client, registry = Teleport(), Registry()
+    assert await vd.get_teleport_settings(client, registry, HOST, SITE) == client.envelope
+    result = await vd.update_teleport_settings(
+        client, registry, HOST, SITE, enabled=True, subnet_cidr="192.0.2.0/24"
+    )
+    [(method, path, body)] = client.writes()
+    assert method == "PUT" and path.endswith("/rest/setting/teleport")
+    assert body == {"enabled": True, "subnet_cidr": "192.0.2.0/24"}
+    assert result["_verified"] is True
+
+
+async def test_teleport_dropped_field_is_not_verified() -> None:
+    client, registry = Teleport(drop=("subnet_cidr",)), Registry()
+    result = await vd.update_teleport_settings(
+        client, registry, HOST, SITE, subnet_cidr="192.0.2.0/24"
+    )
+    assert result["_verified"] is False
+
+
+async def test_teleport_no_op_writes_nothing_and_dry_run_previews() -> None:
+    client, registry = Teleport(), Registry()
+    result = await vd.update_teleport_settings(client, registry, HOST, SITE, enabled=False)
+    assert result["_note"] == "no change needed" and not client.writes()
+    dry = Teleport(dry_run=True)
+    result = await vd.update_teleport_settings(dry, registry, HOST, SITE, enabled=False)
+    assert result["status"] == "dry_run"
+
+
+async def test_teleport_update_under_deny_refuses_before_any_request(monkeypatch) -> None:
+    from unifi_fabric.read_only import ReadOnlyModeError
+
+    monkeypatch.setenv("UNIFI_WRITE_POLICY", "deny")
+    client, registry = Teleport(), Registry()
+    audited: list[tuple[str, str]] = []
+    client.audit_refusal = lambda *, tool, reason: audited.append((tool, reason))  # type: ignore[attr-defined]
+    with pytest.raises(ReadOnlyModeError):
+        await vd.update_teleport_settings(client, registry, HOST, SITE, enabled=True)
+    assert not client.calls and not registry.calls
+    assert audited == [("update_teleport_settings", "UNIFI_WRITE_POLICY")]
+
+
+async def test_teleport_error_scrubbing_receives_client_and_key(monkeypatch) -> None:
+    seen: list[tuple[Any, Any]] = []
+    real = vd.checked_classic_response
+
+    def spy(response: Any, path: str, *, client: Any = None, key: Any = None) -> Any:
+        seen.append((client, key))
+        return real(response, path, client=client, key=key)
+
+    monkeypatch.setattr(vd, "checked_classic_response", spy)
+    client, registry = Teleport(), Registry()
+    await vd.update_teleport_settings(client, registry, HOST, SITE, enabled=True)
+    assert seen and all(c is client for c, _ in seen)
+
+    class Bad(Teleport):
+        async def put(self, path: str, *, key: None, json: Any = None, params: Any = None) -> Any:
+            return {"meta": {"rc": "error", "msg": "api.err.Invalid"}, "data": []}
+
+    seen.clear()
+    with pytest.raises(Exception, match="api.err.Invalid"):
+        await vd.update_teleport_settings(Bad(), registry, HOST, SITE, enabled=True)
+    assert seen[-1][0] is not None
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{}, {"subnet_cidr": ""}, {"subnet_cidr": "192.0.2.1"}, {"subnet_cidr": "x/24"}],
+)
+async def test_teleport_invalid_update_makes_no_request(kwargs) -> None:
+    client, registry = Teleport(), Registry()
+    with pytest.raises(ValueError) as exc:
+        await vd.update_teleport_settings(client, registry, HOST, SITE, **kwargs)
+    assert refusals.classify(str(exc.value)) is not None
+    assert not client.calls and not registry.calls

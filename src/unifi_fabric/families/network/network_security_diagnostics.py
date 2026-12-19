@@ -10,6 +10,9 @@ are returned verbatim, with additive ``_``-prefixed keys only.
 
 from __future__ import annotations
 
+import base64
+import copy
+import ipaddress
 from typing import Any, NoReturn
 
 from ...client import (
@@ -30,20 +33,24 @@ from ...read_only import ReadOnlyModeError, guard_action
 from ...redaction import drop_masked_fields, note_dropped_fields
 from ...registry import Registry
 from ...selector_args import check_selector
-from ...shared_shapes._classic_objects import resolve_site_slug, v2_site
+from ...shared_shapes._classic_objects import classic_rest, resolve_site_slug, v2_site
 from ...shared_shapes._keys import with_context
 from ...shared_shapes._pagination import collect_offset, offset_list_result
 from ...shared_shapes._results import (
     UNVERIFIED_FIELDS_KEY,
     VERIFIED_KEY,
     deletion_result,
+    leaf_equal,
+    read_after_verdict,
     requested_leaves_match,
     requested_leaves_verdict,
     safe_read_after,
+    short_circuit_no_op,
     with_read_after_error,
 )
 from ...switches import READ_ONLY_ENV
 from ...write_body import IDENTITY_FIELDS, require_unmasked_fields, require_update_fields
+from .network_services_proxy import _setting_state
 from .schemas import (  # the family's shapes (family-owned layout)
     _CERTS,
     _ID_FIELDS,
@@ -489,6 +496,283 @@ async def update_ips_signatures(
     return await client.post(v2_site(host_id, slug, "/settings/ips/suricata-upgrade"), key=key)
 
 
+# ------------------------------------------------------------------------ IPS suppressions
+#
+# Classic ``/rest/setting/ips`` holds ``suppression: {alerts: [...], whitelist: [...]}``. An
+# ``alerts`` entry is ``{gid, id, type, tracking}``: ``type: "all"`` silences the signature
+# everywhere, ``type: "track"`` only for the ``tracking`` items ``{direction, mode, value}``.
+# The tools below read the setting, change ONE alert entry and PUT only ``{"suppression": ...}``
+# (``alerts``, ``whitelist`` and any unknown sibling key preserved); the controller answers 200
+# even when it silently drops a value, so every write is confirmed by a read-after.
+
+_IPS_SETTING = "/setting/ips"
+_IPS_DIRECTIONS = ("both", "src", "dest")
+
+
+def _ips_refusal(message: str) -> NoReturn:
+    """Raise an IPS-suppression argument refusal (``ips-suppression-argument`` in ``refusals.py``)."""
+    raise ValueError(message)
+
+
+def _positive_int(value: Any, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        _ips_refusal(f"{name} must be a positive integer; got {describe_shape(value)}")
+    return value
+
+
+def _suppression_args(
+    signature_id: Any, gid: Any, ip_or_cidr: Any, direction: Any
+) -> tuple[int, int, dict[str, str] | None]:
+    """Validated ``(signature_id, gid, tracking item or None)``; refused before any request."""
+    sid = _positive_int(signature_id, "signature_id")
+    group = _positive_int(gid, "gid")
+    if not isinstance(direction, str) or direction not in _IPS_DIRECTIONS:
+        _ips_refusal(f"direction must be one of {list(_IPS_DIRECTIONS)}; got {direction!r}")
+    if ip_or_cidr is None:
+        if direction != "both":
+            _ips_refusal(
+                f"direction applies only with ip_or_cidr; got direction={direction!r} "
+                "without ip_or_cidr"
+            )
+        return sid, group, None
+    text = ip_or_cidr.strip() if isinstance(ip_or_cidr, str) else ""
+    mode = None
+    try:
+        if "/" in text:
+            ipaddress.ip_network(text, strict=False)
+            mode = "subnet"
+        else:
+            ipaddress.ip_address(text)
+            mode = "ip"
+    except ValueError:
+        pass
+    # Raised outside the handler: the parser's message quotes the input and would be chained.
+    if mode is None:
+        _ips_refusal(
+            f"ip_or_cidr must be an IPv4 address, an IPv6 address or a CIDR network; "
+            f"got {describe_shape(ip_or_cidr)}"
+        )
+    return sid, group, {"direction": direction, "mode": mode, "value": text}
+
+
+def _ips_alerts(state: dict[str, Any]) -> list[Any]:
+    suppression = state.get("suppression")
+    alerts = suppression.get("alerts") if isinstance(suppression, dict) else None
+    return alerts if isinstance(alerts, list) else []
+
+
+def _is_entry(entry: Any, sid: int, gid: int) -> bool:
+    return (
+        isinstance(entry, dict)
+        and leaf_equal(entry.get("id"), sid)
+        and leaf_equal(entry.get("gid"), gid)
+    )
+
+
+def _same_item(stored: Any, item: dict[str, str]) -> bool:
+    return isinstance(stored, dict) and all(leaf_equal(stored.get(k), v) for k, v in item.items())
+
+
+def _has_suppression(
+    state: dict[str, Any], sid: int, gid: int, item: dict[str, str] | None
+) -> bool:
+    """Whether ``state`` suppresses the signature (``item`` None: globally; else for ``item``)."""
+    for entry in _ips_alerts(state):
+        if not _is_entry(entry, sid, gid):
+            continue
+        if entry.get("type") == "all":
+            return True  # a global suppression also covers any scoped one
+        if item is not None and any(_same_item(t, item) for t in entry.get("tracking") or []):
+            return True
+    return False
+
+
+def _suppression_summary(alerts: list[Any]) -> list[dict[str, Any]]:
+    return [
+        {
+            "signature_id": a.get("id"),
+            "gid": a.get("gid"),
+            "type": a.get("type"),
+            "tracking": a.get("tracking") if isinstance(a.get("tracking"), list) else [],
+        }
+        for a in alerts
+        if isinstance(a, dict)
+    ]
+
+
+async def _read_ips(client: UniFiClient, url: str, key: APIKeyConfig | None) -> tuple[Any, dict]:
+    response = await client.get(url, key=key)
+    return response, _setting_state(response, url)
+
+
+async def list_ips_suppressions(
+    client: UniFiClient, registry: Registry, host: str, site: str
+) -> Any:
+    key, host_id, slug = await _site(registry, host, site)
+    url = classic_rest(host_id, slug, _IPS_SETTING)
+    response = await client.get(url, key=key)
+    if not isinstance(response, dict):
+        raise UniFiConnectionError(
+            f"Unexpected response shape for GET {url}: expected a JSON object, got "
+            f"{describe_shape(response)}"
+        )
+    data = response.get("data")
+    record = next((r for r in data if isinstance(r, dict)), {}) if isinstance(data, list) else {}
+    summary = _suppression_summary(_ips_alerts(record))
+    return with_context(response, {"_suppressions": summary})
+
+
+def _ips_write_result(
+    result: dict[str, Any], after: Any, error: str | None, check: Any, note: str
+) -> dict[str, Any]:
+    verified, reason = read_after_verdict(after, error, check)
+    context: dict[str, Any] = {VERIFIED_KEY: verified}
+    if verified is False:
+        mode = after.get("ips_mode") if isinstance(after, dict) else None
+        if mode == "disabled":
+            context["_verificationNote"] = (
+                f"{note} was sent but the read-after of /setting/ips does not show it: IPS is "
+                'disabled on this site (ips_mode="disabled"), and the controller answers 200 '
+                "but silently drops suppression writes while IPS is off. Enable IPS on the "
+                "site first, then retry."
+            )
+        else:
+            context["_verificationNote"] = (
+                f"{note} was sent but the read-after of /setting/ips does not show it: the "
+                "controller answers 200 and silently drops a value it does not accept. Call "
+                "list_ips_suppressions to see what is stored."
+            )
+    return with_read_after_error(with_context(result, context), reason, additive=True)
+
+
+async def create_ips_suppression(
+    client: UniFiClient,
+    registry: Registry,
+    host: str,
+    site: str,
+    signature_id: int,
+    gid: int = 1,
+    ip_or_cidr: str | None = None,
+    direction: str = "both",
+) -> Any:
+    sid, group, item = _suppression_args(signature_id, gid, ip_or_cidr, direction)
+    _write_gate(client, "create_ips_suppression")
+    key, host_id, slug = await _site(registry, host, site)
+    url = classic_rest(host_id, slug, _IPS_SETTING)
+    before, state = await _read_ips(client, url, key)
+    stored = state.get("suppression")
+    current = {} if stored is None else stored
+    # The PUT replaces the whole suppression object: never overwrite one of an unknown shape.
+    if not isinstance(current, dict) or not isinstance(current.get("alerts") or [], list):
+        raise UniFiConnectionError(
+            f"Unexpected suppression setting in GET {url}: expected an object with an "
+            f"'alerts' array, got {describe_shape(stored)}. No write was sent."
+        )
+    updated: dict[str, Any] = copy.deepcopy(current)
+    alerts = updated["alerts"] = updated.get("alerts") or []
+    entry = next((a for a in alerts if _is_entry(a, sid, group)), None)
+    if item is None:  # a global suppression replaces any scoped entry of the signature
+        if entry is None:
+            alerts.append({"gid": group, "id": sid, "type": "all"})
+        elif entry.get("type") != "all":
+            entry["type"] = "all"
+            entry.pop("tracking", None)
+    elif entry is None:
+        alerts.append({"gid": group, "id": sid, "type": "track", "tracking": [item]})
+    elif entry.get("type") != "all" and not any(
+        _same_item(t, item) for t in entry.get("tracking") or []
+    ):
+        entry["type"] = "track"
+        entry["tracking"] = [*(entry.get("tracking") or []), item]
+    if short_circuit_no_op(client, _has_suppression(state, sid, group, item)):
+        return with_context(before, {"_note": "no change needed", "_verified": True})
+    response = await client.put(url, key=key, json={"suppression": updated})
+    if is_dry_run_preview(response):
+        return response
+
+    async def read_after() -> dict[str, Any]:
+        return (await _read_ips(client, url, key))[1]
+
+    after, error = await safe_read_after(read_after)
+    return _ips_write_result(
+        response if isinstance(response, dict) else {"response": response},
+        after,
+        error,
+        lambda actual: _has_suppression(actual, sid, group, item),
+        "The suppression",
+    )
+
+
+async def delete_ips_suppression(
+    client: UniFiClient,
+    registry: Registry,
+    host: str,
+    site: str,
+    signature_id: int,
+    gid: int = 1,
+    ip_or_cidr: str | None = None,
+    direction: str = "both",
+) -> Any:
+    sid, group, item = _suppression_args(signature_id, gid, ip_or_cidr, direction)
+    _write_gate(client, "delete_ips_suppression")
+    key, host_id, slug = await _site(registry, host, site)
+    url = classic_rest(host_id, slug, _IPS_SETTING)
+    _before, state = await _read_ips(client, url, key)
+    updated: dict[str, Any] = copy.deepcopy(state.get("suppression") or {})
+    alerts = _ips_alerts({"suppression": updated})  # every stored entry is written back
+    entry = next((a for a in alerts if _is_entry(a, sid, group)), None)
+    what = f"signature {group}:{sid}" + (f" for {item['value']}" if item else " (global)")
+    stored_items = (entry or {}).get("tracking") or []
+    if entry is None or (item is None and entry.get("type") != "all"):
+        found = (
+            f"only a scoped suppression exists; pass ip_or_cidr to remove one of its "
+            f"{len(stored_items)} tracking item(s)"
+            if entry is not None
+            else "no such suppression exists"
+        )
+        raise ValueError(f"IPS suppression for {what} not found: {found}. No write was sent.")
+    if item is not None:
+        remaining = [t for t in stored_items if not _same_item(t, item)]
+        if entry.get("type") == "all" or len(remaining) == len(stored_items):
+            raise ValueError(f"IPS suppression for {what} not found. No write was sent.")
+        if remaining:
+            entry["tracking"] = remaining
+            kept = alerts
+        else:
+            kept = [a for a in alerts if a is not entry]
+    else:
+        kept = [a for a in alerts if a is not entry]
+    updated["alerts"] = kept
+    response = await client.put(url, key=key, json={"suppression": updated})
+    if is_dry_run_preview(response):
+        return deletion_result(f"IPS suppression for {what} deleted", response)
+
+    async def read_after() -> dict[str, Any]:
+        return (await _read_ips(client, url, key))[1]
+
+    after, error = await safe_read_after(read_after)
+    return _ips_write_result(
+        deletion_result(f"IPS suppression for {what} deleted", response),
+        after,
+        error,
+        lambda actual: not _still_stored(actual, sid, group, item),
+        "The deletion",
+    )
+
+
+def _still_stored(state: dict[str, Any], sid: int, gid: int, item: dict[str, str] | None) -> bool:
+    """Whether the targeted suppression is still stored (a delete is verified when it is not)."""
+    for entry in _ips_alerts(state):
+        if not _is_entry(entry, sid, gid):
+            continue
+        if item is None:
+            if entry.get("type") == "all":
+                return True
+        elif any(_same_item(t, item) for t in entry.get("tracking") or []):
+            return True
+    return False
+
+
 # ------------------------------------------------------------------------ system log
 
 
@@ -558,9 +842,13 @@ async def control_packet_capture(
         suffix, body = "/pcap-start", {**(extra or {}), "cmd": "pcap-start"}
     else:
         if capture_id is None:
-            _grammar("capture_id is required for action='stop'; read it from the start result")
+            _grammar(
+                "capture_id is required for action='stop'; it is the adopted gateway's "
+                "MAC address (lowercase, colon-separated)"
+            )
         if extra:
             _grammar("options is for action='start' only; pcap-stop sends only cmd='pcap-stop'")
+        check_selector("capture_id", capture_id)
         segment = path_segment(capture_id, "capture_id")
         suffix, body = f"/pcap-stop/{segment}", {"cmd": "pcap-stop"}
     _write_gate(client, "control_packet_capture")
@@ -572,8 +860,28 @@ async def control_packet_capture(
 async def get_packet_capture_status(
     client: UniFiClient, registry: Registry, host: str, site: str, capture_id: str
 ) -> Any:
+    check_selector("capture_id", capture_id)
     segment = path_segment(capture_id, "capture_id")
     return await _get(client, registry, host, site, f"/pcap-status/{segment}")
+
+
+async def download_packet_capture(
+    client: UniFiClient, registry: Registry, host: str, site: str, capture_id: str
+) -> Any:
+    """GET ``/pcap-get/{capture_id}``: the capture file's exact bytes, base64-encoded."""
+    check_selector("host", host)
+    check_selector("site", site)
+    check_selector("capture_id", capture_id)
+    segment = path_segment(capture_id, "capture_id")
+    key, host_id, slug = await _site(registry, host, site)
+    raw, content_type = await client.get_binary(
+        v2_site(host_id, slug, f"/pcap-get/{segment}"), key=key
+    )
+    return {
+        "contentType": content_type,
+        "sizeBytes": len(raw),
+        "bodyBase64": base64.b64encode(raw).decode(),
+    }
 
 
 async def control_ping_test(

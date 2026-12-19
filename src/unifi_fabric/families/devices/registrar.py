@@ -26,7 +26,7 @@ from . import (
     switch_port_overrides,
     wifi_diagnosis,
 )
-from .schemas import PortOverrideChange, RadioChanges
+from .schemas import DeviceNetworkConfig, PortOverrideChange, RadioChanges
 
 
 def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
@@ -980,11 +980,12 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             radios: Changes keyed by band ng, na or 6e, e.g. {"na": {"channel": 44, "ht": 40},
                 "ng": {"tx_power_mode": "medium"}}. Set only fields to change: channel (auto
                 or a primary channel number), ht (MHz, device capabilities), tx_power_mode,
-                tx_power (dBm, reported min/max), min_rssi_enabled or min_rssi (dBm).
+                tx_power (dBm, reported min/max), min_rssi_enabled, min_rssi (dBm),
+                antenna_gain (dBi) or antenna_id.
                 Shape: {ng?:RADIO,na?:RADIO,'6e'?:RADIO}; RADIO keys the server reads:
                 {channel?:integer|'auto',ht?:integer,
                 tx_power_mode?:'auto'|'low'|'medium'|'high'|'custom',tx_power?:integer,
-                min_rssi_enabled?:boolean,min_rssi?:integer}
+                min_rssi_enabled?:boolean,min_rssi?:integer,antenna_gain?:integer,antenna_id?:integer}
             dry_run: Preview the exact full-table PUT body and diff without writing, e.g. true.
                 dry-run policy also previews; read-only and write opt-outs still apply.
         """
@@ -997,6 +998,70 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             device,
             {str(band): change for band, change in radios.items()},
             dry_run=dry_run,
+        )
+
+    @mcp.tool(annotations=WRITE)
+    async def set_ap_outdoor_mode(
+        host: str,
+        site: str,
+        device: str,
+        outdoor_mode_override: str,
+        dry_run: bool = False,
+    ) -> dict[str, Any]:
+        """Set an AP's outdoor_mode_override. Read stat/device by MAC, PUT only this field to rest/device, then read back. The AP may reprovision and drop clients, and the allowed channels and power can change. Returns readBefore/readAfter, changed, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the field; readAfterError makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried.
+
+        Under dry-run policy nothing is sent; returns {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params, body}}.
+
+        Dry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.
+
+        Raw read-back is included as _readAfterResponse.
+
+        Args:
+            host: Console name or id from list_hosts, e.g. "my-console".
+            site: Network site name or UUID from list_local_sites, e.g. "Default".
+            device: AP MAC, e.g. "02:00:5e:00:00:a1", or Classic _id from list_device_stats.
+                Unknown or ambiguous devices fail listing choices; Integration ids differ.
+            outdoor_mode_override: Controller value, sent as given, e.g. "off". Read the
+                current one with get_device_radios (_device.outdoor_mode_override). No
+                closed list of values is published.
+            dry_run: Preview the PUT body and diff without writing, e.g. true.
+        """
+        client, registry = deps_fn()
+        return await device_radios._set_ap_outdoor_mode(
+            client, registry, host, site, device, outdoor_mode_override, dry_run=dry_run
+        )
+
+    @mcp.tool(annotations=WRITE)
+    async def update_device_ip_settings(
+        host: str,
+        site: str,
+        device: str,
+        config_network: DeviceNetworkConfig,
+        dry_run: bool = False,
+    ) -> dict[str, Any]:
+        """Set a device's management IP settings (DHCP or static). WARNING: a wrong static address, mask or gateway can strand the device off the network until it is factory reset; preview with dry_run first. Read stat/device by MAC, merge the given keys into config_network, PUT the whole object to rest/device, then read back. Stored keys you do not give are kept. Returns readBefore/readAfter, changed by field, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the whole object; readAfterError (likely if the address moved) makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried; read back after an unknown timeout.
+
+        Under dry-run policy nothing is sent; returns {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params, body}}.
+
+        Dry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.
+
+        Raw read-back is included as _readAfterResponse.
+
+        Args:
+            host: Console name or id from list_hosts, e.g. "my-console".
+            site: Network site name or UUID from list_local_sites, e.g. "Default".
+            device: Device MAC, e.g. "02:00:5e:00:00:a1", or Classic _id from
+                list_device_stats. Unknown or ambiguous devices fail listing choices.
+            config_network: Settings to apply, e.g. {"type": "static", "ip": "192.0.2.10",
+                "netmask": "255.255.255.0", "gateway": "192.0.2.1", "dns1": "192.0.2.53"} or
+                {"type": "dhcp"}. static requires ip, netmask and gateway.
+                Shape: {type:'dhcp'|'static',ip?:string,netmask?:string,gateway?:string,
+                dns1?:string,dns2?:string,dnssuffix?:string,bonding_enabled?:boolean}
+            dry_run: Preview the merged object, PUT body and diff without writing, e.g. true.
+        """
+        client, registry = deps_fn()
+        return await device_radios._update_device_ip_settings(
+            client, registry, host, site, device, config_network, dry_run=dry_run
         )
 
 
@@ -1046,7 +1111,7 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 "aggregate_num_ports": 2}]. Each needs port_idx (integer, 1-based) and at
                 least one native port_overrides field to set; null values are refused (omit a
                 field to keep it). native_networkconf_id or voice_networkconf_id "" clears that
-                network, as the controller stores it. Free-form native fields; no published
+                network, as the controller stores it. The controller ignores tagged_networkconf_ids on port_overrides; to restrict tagged VLANs on a port, use excluded_networkconf_ids with tagged_vlan_mgmt "custom". Free-form native fields; no published
                 schema.
             remove_ports: Port numbers whose override to delete so they revert to
                 defaults, e.g. [3, 4]. A port must currently have an override and cannot

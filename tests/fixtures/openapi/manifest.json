@@ -32,19 +32,19 @@
     "transform": "example/examples annotation keywords removed; description MAC samples sanitized"
   },
   "protect": {
-    "version": "7.4.114",
-    "source_url": "https://developer.ui.com/protect/v7.4.114/openapi.json",
+    "version": "7.4.119",
+    "source_url": "https://developer.ui.com/protect/v7.4.119/openapi.json",
     "source_sha256": "2126c05c89968e1ae49eac6d93b48b8ae5c57eccb5f6a9901baa7ce502014a76",
-    "file": "protect-7.4.114.json",
+    "file": "protect-7.4.119.json",
     "file_sha256": "6811f285aedddbf8038a55659c8cfc26d035a39f5bb9e64872b71cb1f0716cda",
     "transform": "example/examples annotation keywords removed"
   },
   "site-manager": {
     "version": "1.0.0",
     "source_url": "https://developer.ui.com/site-manager/v1.0.0/openapi.json",
-    "source_sha256": "16daa37f17c9489a6f579d88611bd5827232f65be603125e3c707bb4ef30ad9f",
+    "source_sha256": "bd780d49e00ddd114871e69ec1cabdd31c2fd2963a37386be0a1f9809d25ac7a",
     "file": "site-manager-1.0.0.json",
-    "file_sha256": "1469cc371f5c1e72b01a800a519081211f1483573d0021aec28b9cd8dbabf517",
+    "file_sha256": "2d5e174d5d9ee83be39e75a957d4893abd70f94d4a8d62fea14f697a1a339b6e",
     "transform": "example/examples annotation keywords removed"
   }
 }

@@ -4,9 +4,13 @@ The controller treats a PUT of ``port_overrides`` as a full replacement of the a
 port missing from it reverts to its defaults. This editor reads the current array, merges
 the requested fields into each named port's entry by ``port_idx`` (other ports and other
 fields stay exactly as read), drops only the ports named for removal, PUTs the complete
-array once and reads it back. Each switch's read, merge, write and read-back run under one
-lock in this server process. Callers that do not take that lock (the UniFi UI, other API
+array once and reads it back. The exception is applying a different port profile to a port:
+the controller clears that port's custom settings, so they are not resent (see ``_overlay``).
+Each switch's read, merge, write and read-back run under one lock in this server process.
+Callers that do not take that lock (the UniFi UI, other API
 clients, ``fabric_connector_put``, another server process) are not serialized against it.
+
+The controller ignores ``tagged_networkconf_ids`` on ``port_overrides``; it honors ``excluded_networkconf_ids`` with ``tagged_vlan_mgmt="custom"`` instead.
 
 Design credit: the merge-by-``port_idx`` and per-device serialization approach follows the
 switch-port tools of sirkirby/unifi-mcp (MIT License, Copyright (c) 2025 Chris Kirby). No
@@ -34,6 +38,7 @@ from ...client import (
 )
 from ...config import APIKeyConfig
 from ...macs import is_mac
+from ...matching import find_by_id, same_id
 from ...read_only import ReadOnlyModeError, guard_action, is_write_denied, mark_write_denied
 from ...registry import Registry
 from ...shared_shapes._classic_objects import classic_rest, resolve_site_slug
@@ -180,6 +185,29 @@ def _device_ports(record: dict[str, Any], current: list[dict[str, Any]]) -> list
     return sorted(ports)
 
 
+# What an entry keeps when a different port profile is applied to it, and what it also keeps
+# while its op_mode stays something other than plain switching.
+_PROFILE_KEPT = ("port_idx", "name", "poe_mode", "setting_preference", "portconf_id")
+_OP_MODE_KEPT = ("op_mode", _SPAN_PORT_FIELD, "aggregate_num_ports", "aggregate_members")
+
+
+def _overlay(row: dict[str, Any], sent: dict[str, Any]) -> dict[str, Any]:
+    """The entry to write: the request laid over the port's current override.
+
+    Applying a different port profile clears the port's custom settings on the controller, so
+    resending them would read back as a false mismatch: only the fields above are carried over.
+    Port monitoring and aggregation are carried too, so that the write does not undo them.
+    """
+    profile = sent.get("portconf_id")
+    if profile and profile != row.get("portconf_id"):
+        kept: tuple[str, ...] = _PROFILE_KEPT
+        mode = row.get("op_mode")
+        if mode not in (None, "switch") and sent.get("op_mode", mode) == mode:
+            kept += _OP_MODE_KEPT
+        row = {field: value for field, value in row.items() if field in kept}
+    return deepcopy({**row, **sent})
+
+
 def _check_against_device(
     updates: dict[int, dict[str, Any]],
     removed: list[int],
@@ -191,11 +219,11 @@ def _check_against_device(
     for port in updates:
         if port not in valid:
             raise ValueError(f"Unknown port_idx {port} on this switch; valid ports: {valid}")
-        # Judge the row that will be written (the existing override with the request laid over
-        # it), not only the fields the caller sent: a stale aggregate size or monitored-port key
-        # already on the row takes effect as soon as the request switches the mode.
+        # Judge the row that will be written (see _overlay), not only the fields the caller
+        # sent: a stale aggregate size or monitored-port key already on the row takes effect as
+        # soon as the request switches the mode.
         sent = updates[port]
-        row = {**rows.get(port, {}), **sent}
+        row = _overlay(rows.get(port, {}), sent)
         if _SPAN_PORT_FIELD in sent or (
             row.get("op_mode") == _SPAN_MODE and _SPAN_PORT_FIELD in row
         ):
@@ -253,9 +281,7 @@ def _merge(
             plan["removed"].append(port)
             continue
         if port in updates:
-            entry = deepcopy(row)
-            entry.update(deepcopy(updates[port]))
-            merged.append(entry)
+            merged.append(_overlay(row, updates[port]))
             plan["changed"].append(port)
         else:
             merged.append(deepcopy(row))
@@ -402,14 +428,41 @@ async def _profiles(
 
 async def _networks(
     client: UniFiClient, host_id: str, site_slug: str, key: APIKeyConfig | None
-) -> dict[str, str]:
+) -> tuple[dict[str, str], list[dict[str, Any]]]:
     path = classic_rest(host_id, site_slug, "/networkconf")
     response = await client.get(path, key=key)
     require_classic_success(response, path)
     rows = object_records(
         response.get("data") if isinstance(response, dict) else response, "/rest/networkconf data"
     )
-    return _named_ids(rows, "/rest/networkconf")
+    return _named_ids(rows, "/rest/networkconf"), rows
+
+
+def _respell_legacy_networks(
+    updates: dict[int, dict[str, Any]],
+    networks: dict[str, str],
+    rows: list[dict[str, Any]],
+) -> None:
+    """Re-spell each pre-Network 11 network id in ``updates`` as the network's ``_id``."""
+
+    def native(value: str) -> str:
+        if value in networks:
+            return value
+        match = find_by_id(rows, value, "_id", "legacy_id")
+        if match is None or not same_id(value, match.get("legacy_id")):
+            return value
+        return str(match["_id"])
+
+    for fields in updates.values():
+        for name in _NETWORK_SCALARS:
+            if isinstance(fields.get(name), str):
+                fields[name] = native(fields[name])
+        for name in _NETWORK_LISTS:
+            value = fields.get(name)
+            if isinstance(value, list) and all(isinstance(v, str) for v in value):
+                respelt = [native(v) for v in value]
+                if respelt != value:
+                    fields[name] = list(dict.fromkeys(respelt))
 
 
 def _check_networks(
@@ -605,7 +658,10 @@ async def _edit_switch_port_overrides(
                     f"{port}; valid port profiles from list_port_profiles: {choices}"
                 )
     if any(name in f for f in updates.values() for name in (*_NETWORK_SCALARS, *_NETWORK_LISTS)):
-        _check_networks(updates, await _networks(client, host_id, site_slug, key), client)
+        networks, rows = await _networks(client, host_id, site_slug, key)
+        if precondition is None:  # an admitted port probe keeps its exact ids
+            _respell_legacy_networks(updates, networks, rows)
+        _check_networks(updates, networks, client)
     path = classic_rest(host_id, site_slug, f"/device/{classic_id}")
 
     async with switch_lock(client, host_id, site_slug, classic_id):

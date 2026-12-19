@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import yaml
+from tests.workflow_yaml import load_workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON_DIRS = ("src/", "tests/", "scripts/", ".github/scripts/", "tools/", ".github/codeql/")
 
 
 def test_ci_lint_and_format_cover_every_python_tree():
-    lint = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]["lint"]
+    lint = load_workflow("ci.yml")["jobs"]["lint"]
     runs = [step.get("run", "") for step in lint["steps"]]
     for command in ("ruff check", "ruff format --check"):
         (run,) = [r for r in runs if r.startswith(command + " ")]

@@ -210,6 +210,40 @@ def _object_body(body: Any, method: str, path: str) -> dict[str, Any]:
     return body
 
 
+async def get_api_key_access(
+    client: UniFiClient,
+    *,
+    key_label: str | None = None,
+) -> dict[str, Any]:
+    """``GET /v1/whoami``: each covered API key's own metadata, grants and per-surface reach.
+
+    One key: the upstream body verbatim (plus ``_key_labels`` when ``key_label`` picked it
+    out of several). Several keys: each verbatim body under ``byKey[<label>]``.
+    """
+    path = "/v1/whoami"
+
+    async def _fetch(key: APIKeyConfig | None) -> dict[str, Any]:
+        return _object_body(await client.get(path, key=key), "GET", path)
+
+    results, errors, multi = await fan_out(client, key_label, _fetch)
+    if not multi:
+        label, body = results[0]
+        return _single_key_result(body, label if len(client.list_key_labels()) > 1 else None)
+    merged = [
+        {**body["data"], "_keyLabel": label}
+        if isinstance(body.get("data"), dict)
+        else body.get("data")
+        for label, body in results
+        if "data" in body
+    ]
+    return report_keys(
+        {"data": merged, "byKey": dict(results)},
+        [label for label, _ in results],
+        errors,
+        multi=True,
+    )
+
+
 async def list_sites(
     client: UniFiClient,
     registry: Registry,
