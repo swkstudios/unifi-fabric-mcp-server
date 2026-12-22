@@ -274,6 +274,7 @@ REASON_CODES = (
     "protect_target_mismatch",
     "protect_tamper_clear_unproven",
     "write_denied",
+    "mtls_identity_rejected",
     OTHER_REASON,
 )
 

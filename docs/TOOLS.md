@@ -18375,7 +18375,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 | `host` | `string` | yes |  | Console name, MAC or id from list_hosts: reportedState.hostname/name or data[].id. |
 | `site` | `string` | yes |  | Network site name or UUID from list_local_sites. |
 | `device_id` | `string` | yes |  | Adopted Network device UUID or MAC from list_site_devices; not a Protect id. |
-| `destination_site_id` | `string` | yes |  | Destination Classic site _id from the controller self/sites endpoint, typically 24 hexadecimal characters. This is not an Integration UUID or site slug. Read it with fabric_connector_get, path "network/api/self/sites" (data[]._id). |
+| `destination_site_id` | `string` | yes |  | Destination Classic site _id from the controller self/sites endpoint. On Network 11 that _id is a UUID and the 24-hex id is the site's legacy_id; earlier consoles return the 24-hex id as _id. Send the _id as read. This is not an Integration UUID or site slug. Read it with fabric_connector_get, path "network/api/self/sites" (data[]._id, data[].legacy_id). |
 
 **Return type**
 
@@ -18902,7 +18902,7 @@ Set UNIFI_WRITE_POLICY=dry-run.
 
 ### `query_traffic_flows`
 
-Query v2 traffic flows through a read-POST, allowed in read-only and dry-run modes. Body keys override typed selectors; window becomes epoch-millisecond timestampFrom/timestampTo, and direction, action, risk and threat_signature become lists. Without pageSize, drain from pageNumber (default 0). pageSize above 5000 is sent as 5000 per page; smaller values pass unchanged. There is no window or page-count cap, so large queries may strain the controller. _nextPage {offset, pageSize} resumes at the first unreturned record; pass it as body.pageNumber, optionally changing body.pageSize. _pageSize reports requested, sent, effective and returned. Returns: single pages pass through; multi-page returns the last envelope with gathered data and _pages. Repeated/empty pages claiming more add incomplete/incompleteReason; later failures name page, status and upstream error.
+Query v2 traffic flows through a read-POST, allowed in read-only and dry-run modes. Body keys override typed selectors; window becomes epoch-millisecond timestampFrom/timestampTo, and direction, action, risk and threat_signature become lists. Without pageSize, drain from pageNumber (default 0). pageSize above 5000 is sent as 5000 per page; smaller values pass unchanged. There is no window or page-count cap, so large queries may strain the controller. _nextPage {offset, pageSize} resumes at the first unreturned record; pass it as body.pageNumber, optionally changing body.pageSize. _pageSize reports requested, sent, effective and returned. Returns: single pages pass through; multi-page returns the last envelope with gathered data and _pages. Repeated/empty pages claiming more add incomplete/incompleteReason; later failures name page, status and upstream error. A window ending now moves while pages are read, so the same flow can come back on a later page; records are not de-duplicated, so de-duplicate by flow id or fix timestampTo.
 
 Required arguments: host, site.
 

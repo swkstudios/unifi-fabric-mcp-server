@@ -57,7 +57,7 @@ from .contracts import (
     credentials_index,
     require_selected_credential,
 )
-from .secret_scrub import add_log_secrets, request_secret_scope
+from .secret_scrub import add_log_secrets, add_transport_secrets, request_secret_scope
 from .selector_syntax import selector_reason
 
 logger = logging.getLogger(__name__)
@@ -75,6 +75,9 @@ LOG_SCRUB_LABEL_MIN = 16
 
 #: The credential cache bound: credential identities held at once.
 MAX_CREDENTIAL_IDENTITIES = 256
+
+#: A tool call can pin at most this many identities from its header.
+MAX_KEYS_PER_REQUEST = 16
 
 # The pre-dispatch codes this module returns (closed list).
 INVALID_API_KEY_HEADER = "invalid_api_key_header"
@@ -224,6 +227,8 @@ def parse_api_key_header(values: Sequence[str]) -> tuple[tuple[str, str], ...]:
             INVALID_API_KEY_HEADER,
             "X-UniFi-Api-Key is an empty object; send at least one label and key.",
         )
+    if len(parsed) > MAX_KEYS_PER_REQUEST:
+        raise _too_many_keys()
     out: list[tuple[str, str]] = []
     for index, (label, key) in enumerate(parsed.items()):
         # Messages name the member position only: a swapped pair would put a key in
@@ -249,6 +254,12 @@ def parse_api_key_header(values: Sequence[str]) -> tuple[tuple[str, str], ...]:
             )
         out.append((label, key))
     return tuple(out)
+
+
+def _too_many_keys() -> PreDispatchRefusal:
+    return PreDispatchRefusal(
+        INVALID_API_KEY_HEADER, f"X-UniFi-Api-Key accepts at most {MAX_KEYS_PER_REQUEST} keys."
+    )
 
 
 # --------------------------------------------------------------------------- transport
@@ -532,6 +543,8 @@ class CredentialCache:
     async def acquire(self, identities: Sequence[Identity]) -> list[Identity]:
         """Pin ``identities`` (deduplicated); refuse with saturation before allocating."""
         wanted = list(dict.fromkeys(identities))
+        if len(wanted) > MAX_KEYS_PER_REQUEST:
+            raise _too_many_keys()
         async with self._lock:
             new = [i for i in wanted if i not in self._entries]
             evictable = [i for i, e in self._entries.items() if e.pins == 0 and i not in wanted]
@@ -657,6 +670,7 @@ def evaluate_call(
     header_mode: bool,
     headers: HeaderSource,
     environment_configs: Callable[[], list[APIKeyConfig]],
+    request_id: str | None = None,
 ) -> tuple[RequestContext, CredentialTransport]:
     """Ingress for one tools/call: the ingress refusals in the closed order, then the context.
 
@@ -672,6 +686,8 @@ def evaluate_call(
     if header_mode:
         if key_values:
             pairs = parse_api_key_header(key_values)
+            # Keep valid header secrets scrubbed even if a later ingress check refuses.
+            add_transport_secrets(key for _, key in pairs)
     elif key_values:
         raise PreDispatchRefusal(
             INVALID_API_KEY_HEADER,
@@ -721,7 +737,7 @@ def evaluate_call(
         credentials_by_label=credentials_index(handles),
         selected_credential=None,
         effective_policy=tightened[0] if tightened is not None else effective_policy(),
-        request_id=new_request_id(),
+        request_id=request_id or new_request_id(),
         ignored_loosening=tightened[1] if tightened is not None else (),
     )
     return context, transport
@@ -737,7 +753,8 @@ def bind_request(
     rid_token = _request_id.set(context.request_id)
     try:
         if header_mode:
-            with request_secret_scope(transport.secret_values()):
+            with request_secret_scope():
+                add_transport_secrets(transport.secret_values())
                 # A key sent in the label slot by mistake: key-length labels are also
                 # scrubbed from log records (results to the caller keep their labels).
                 add_log_secrets(
@@ -789,13 +806,30 @@ class HeaderCredentialMiddleware(Middleware):
     async def on_call_tool(
         self, context: MiddlewareContext[Any], call_next: CallNext[Any, Any]
     ) -> Any:
-        if _active.get() is not None:
-            # A nested dispatch inside a request keeps the request's credentials.
-            return await call_next(context)
         message = context.message
         name = getattr(message, "name", "") or ""
         arguments = getattr(message, "arguments", None) or {}
+        if (active := _active.get()) is not None:
+            if active.header_mode and _key_label_present(name, arguments):
+                refusal = PreDispatchRefusal(
+                    KEY_LABEL_NOT_ALLOWED,
+                    "key_label is not accepted in header mode; send only the key(s) this call "
+                    "should use in X-UniFi-Api-Key and omit key_label.",
+                )
+                if self._on_refusal is not None:
+                    try:
+                        await self._on_refusal(context, refusal.code)
+                    except Exception:  # noqa: BLE001 - the audit never changes the caller's refusal
+                        logger.warning("header-ingress refusal audit failed; refusal unchanged")
+                raise refusal.tool_error() from None
+            # A nested dispatch inside a request keeps the request's credentials.
+            return await call_next(context)
+        from .audit import note_header_request
+
         header_mode = (self._header_mode or header_mode_enabled)()
+        request_id = new_request_id()
+        if header_mode:
+            note_header_request(request_id)
         try:
             request_context, transport = evaluate_call(
                 tool_name=name,
@@ -803,6 +837,7 @@ class HeaderCredentialMiddleware(Middleware):
                 header_mode=header_mode,
                 headers=self._header_source(),
                 environment_configs=self._environment_configs,
+                request_id=request_id,
             )
         except PreDispatchRefusal as refusal:
             if self._on_refusal is not None:
@@ -815,6 +850,8 @@ class HeaderCredentialMiddleware(Middleware):
             raise refusal.tool_error() from None
         except NoCredentials:
             return await call_next(context)
+        if header_mode and len(request_context.credentials) == 1:
+            note_header_request(request_id, request_context.credentials[0].key_fingerprint)
         with bind_request(request_context, transport, header_mode=header_mode):
             return await call_next(context)
 

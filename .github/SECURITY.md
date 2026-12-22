@@ -46,20 +46,23 @@ Pick the mode that matches where the server is reachable from:
 | Mode     | Use when                                                                 | Boundary it provides                                                              |
 |----------|--------------------------------------------------------------------------|----------------------------------------------------------------------------------|
 | `none`   | Local loopback / single-user development only.                           | None. Anyone who can reach the port can call every tool.                          |
-| `bearer` | A trusted private network (LAN / VPN), or behind a TLS-terminating authenticating reverse proxy. | A single shared secret. No per-client identity, no scopes, no expiry, no rotation. |
+| `bearer` | A trusted private network (LAN / VPN), or behind a TLS-terminating authenticating reverse proxy. | Shared secret (`MCP_BEARER_TOKEN`, plus optional `MCP_BEARER_TOKEN_SECONDARY` for zero-downtime rotation). No per-client identity, no scopes, no expiry. |
 | `oauth`  | Internet-exposed or multi-tenant deployments.                            | Per-client identity via signed, audience-scoped, expiring tokens from an issuer.  |
 
 Tool responses include all upstream API fields, including credential fields (WLAN
 passphrases, RADIUS secrets, DDNS passwords), GPS coordinates, and Protect recognition data.
 The server always replaces its own configured secrets (its API keys, `MCP_BEARER_TOKEN`,
-`MCP_TLS_KEY_PASSWORD`), and in header mode the keys a call sends, with `***` wherever a
+`MCP_BEARER_TOKEN_SECONDARY`, `MCP_TLS_KEY_PASSWORD`), and in header mode the keys a call sends, with `***` wherever a
 response, error or log line echoes them;
 masking upstream credential fields (with `***REDACTED***`) is off by default and opt-in with `UNIFI_REDACT_SECRETS`. Authentication controls admission, not field visibility. Transport security is therefore load-bearing: an inadequately secured
 listener exposes complete network credentials and sensitive data, not just network visibility.
 
 The HTTP transports also check the `Host` and `Origin` headers by default, as a defence against DNS
 rebinding and cross-site requests: a browser request from an origin that is not loopback, the origin
-of `MCP_OAUTH_BASE_URL` or listed in `MCP_ALLOWED_ORIGINS` is refused. Unauthenticated loopback binds keep FastMCP’s automatic Host protection.
+of `MCP_OAUTH_BASE_URL` or listed in `MCP_ALLOWED_ORIGINS` is refused (except `GET`, `HEAD`, and
+`OPTIONS` to RFC 9728 `/.well-known/oauth-protected-resource*` discovery routes). Allowed browser
+origins receive CORS preflight and `Access-Control-Expose-Headers: Mcp-Session-Id, WWW-Authenticate`
+headers. Unauthenticated loopback binds keep FastMCP’s automatic Host protection.
 Bearer/OAuth authentication in automatic mode accepts proxy Host values unless an explicit
 allowlist is configured; strict FastMCP protection preserves its Host checks.
 `MCP_ALLOWED_HOSTS` adds allowed names to FastMCP’s Host policy. Origin checks still apply
@@ -80,14 +83,17 @@ development. Never expose a `none`-mode listener beyond the local host.
 
 ### `bearer`
 
-Every request must present `Authorization: Bearer <token>`, where `<token>` matches
-the single shared secret in `MCP_BEARER_TOKEN`. Requests with a missing, empty, or
-non-matching token are rejected with `401 Unauthorized` before any tool is invoked.
+Every request must present a single `Authorization: Bearer <token>` header matching
+`MCP_BEARER_TOKEN` or (during rotation) `MCP_BEARER_TOKEN_SECONDARY`. Requests with a
+missing, duplicated, empty, or non-matching token are rejected with `401 Unauthorized`
+before any tool is invoked. Setting `MCP_AUTH_MODE=none` or `MCP_AUTH_MODE=oauth` while
+either bearer token variable is configured fails closed at startup.
 
-Bearer mode is a shared-secret check, not an identity system: there is one secret for
-all callers, with no per-client identity, no scopes, no built-in expiry, and no
-rotation mechanism. Treat the token as a high-value credential -- inject it from a
-secret store, never commit it, and rotate it if it may have been exposed.
+Bearer mode is a shared-secret check, not an identity system: there is no per-client
+identity, no scopes, and no built-in expiry. Use `MCP_BEARER_TOKEN_SECONDARY` for
+zero-downtime rotation without breaking active sessions. Treat each token as a
+high-value credential -- inject it from a secret store, never commit it, and rotate it
+if it may have been exposed.
 
 > **Bearer auth is not a standalone public-internet boundary.** A single static
 > shared secret carried in a header is vulnerable to leakage, replay, and brute force,
@@ -116,6 +122,8 @@ them. In the default key mode every client also uses the deployment's configured
 instance with no write path at all, run it with `UNIFI_WRITE_POLICY=deny`; use separate instances and
 keys when callers need different UniFi permissions.
 See [Scopes and write access](../docs/AUTH-OAUTH.md#scopes-and-write-access).
+
+When paired with `MCP_TLS_MODE=mtls`, the OAuth verifier enforces RFC 8705 certificate-bound tokens (`cnf.x5t#S256`) whenever the claim is present, and `MCP_OAUTH_REQUIRE_MTLS_BINDING=true` requires every token to be bound to the presented client certificate. In native mTLS mode, always restrict accepted peers with `MCP_TLS_ALLOWED_CNS`, `MCP_TLS_ALLOWED_SANS`, or `MCP_TLS_ALLOWED_FINGERPRINTS` (never rely solely on a shared CA), and optionally supply `MCP_TLS_CRL_FILE` for leaf revocation checking. In-server TLS enforces TLS 1.2+ (`MCP_TLS_MIN_VERSION=1.3` for TLS 1.3 only) with `OP_NO_RENEGOTIATION` and `SIGHUP` hot reload; see [TLS documentation](../docs/TLS.md).
 
 ### Header key mode
 

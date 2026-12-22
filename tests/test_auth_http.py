@@ -62,6 +62,7 @@ _GOOD_TOKEN = "phase1-test-secret"  # noqa: S105 -- test-only value, not a crede
 _OWNED_ENV = (
     "MCP_AUTH_MODE",
     "MCP_BEARER_TOKEN",
+    "MCP_BEARER_TOKEN_SECONDARY",
     "FASTMCP_TRANSPORT",
     "UNIFI_API_KEY",
     "UNIFI_TOOL_MODE",

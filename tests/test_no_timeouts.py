@@ -8,7 +8,6 @@ import pytest
 
 from scripts.check_no_timeouts import (
     ALLOWLIST,
-    AWAIT_PATH,
     check_allowlist,
     repository_findings,
     scan_text,
@@ -20,16 +19,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_allowlist_contains_only_the_approved_entries():
     entries = json.loads((ROOT / ALLOWLIST).read_text())
-    # The release approval await (a source-repository workflow) raises GitHub's 360-minute
-    # job default; its one entry names that workflow and is skipped where it is absent.
-    conditional = {e["path"] for e in entries if e["class"] == "platform-default-raised"}
-    assert conditional <= {AWAIT_PATH}
     assert {entry["path"] for entry in entries} == {
         "Dockerfile",
         "docs/TLS.md",
         "src/unifi_fabric/code_mode.py",
         "src/unifi_fabric/client.py",
-        *conditional,
     }
     assert [e["class"] for e in entries].count("sandbox-interpreter-cpu") == 1
     assert [e["class"] for e in entries].count("console-pre-handoff-capacity") == 1
@@ -41,21 +35,10 @@ def test_allowlist_contains_only_the_approved_entries():
 
 
 def _write_allowlist_tree(root, entries):
-    """Write ``entries`` as the allowlist of a scratch tree.
-
-    The release-await workflow is created only when its entry is listed, because that
-    entry is approved only while the workflow exists. The tree otherwise holds nothing,
-    so a failing ``check_allowlist`` can only come from the entries themselves.
-    """
+    """Write the allowlist of a scratch tree."""
     target = root / ALLOWLIST
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(entries))
-    workflow = root / AWAIT_PATH
-    if any(entry.get("path") == AWAIT_PATH for entry in entries):
-        workflow.parent.mkdir(parents=True, exist_ok=True)
-        workflow.write_text("jobs: {}\n")
-    elif workflow.exists():
-        workflow.unlink()
 
 
 def test_allowlist_rejects_unrecognized_verdict_on_every_entry(tmp_path):
@@ -82,15 +65,8 @@ def test_allowlist_rejects_unrecognized_verdict_on_every_entry(tmp_path):
 
 def test_allowlist_rejects_stale_or_malformed_exceptions(tmp_path):
     (tmp_path / "docs").mkdir()
-    # The await exception is approved only while its workflow exists; this tree has none,
-    # so it carries the unconditional entries.
-    entries = [
-        e
-        for e in json.loads((ROOT / ALLOWLIST).read_text())
-        if e["class"] != "platform-default-raised"
-    ]
-    (tmp_path / ALLOWLIST).parent.mkdir(parents=True, exist_ok=True)
-    (tmp_path / ALLOWLIST).write_text(json.dumps(entries))
+    entries = json.loads((ROOT / ALLOWLIST).read_text())
+    _write_allowlist_tree(tmp_path, entries)
     (tmp_path / "Dockerfile").write_text(
         "HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 CMD true\n"
     )

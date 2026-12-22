@@ -4,11 +4,20 @@ How to protect the HTTP transports (`streamable-http` and `sse`): a shared beare
 
 ## HTTP request bounds and access records
 
-All HTTP transports disable Uvicorn's built-in access logger and unused WebSocket
-upgrades. MCP exposes no WebSocket routes; disabling upgrades also prevents
-Uvicorn's pre-authentication WebSocket error logger from logging request targets.
-The server's outermost ASGI access logger writes records to `unifi_fabric.access` with the client, method,
-target, HTTP version, and response status. It never logs request headers. The logged
+All HTTP transports disable Uvicorn's built-in access logger, `Server` response
+header (`server_header=False`), and unused WebSocket upgrades. MCP exposes no
+WebSocket routes; disabling upgrades also prevents Uvicorn's pre-authentication
+WebSocket error logger from logging request targets. Uvicorn concurrency is
+bounded by `MCP_HTTP_MAX_CONCURRENCY` (default `256`), and active SSE streams
+on the SSE transport are bounded by `MCP_SSE_MAX_CONNECTIONS` (default `64`,
+returning HTTP `503` when full). Every HTTP response sets
+`Cache-Control: no-store` and `X-Content-Type-Options: nosniff`; when
+`MCP_TLS_MODE` is `https` or `mtls`, responses also set
+`Strict-Transport-Security: max-age=31536000; includeSubDomains` (omitted when
+`MCP_TLS_MODE=none`). The server's outermost ASGI access logger writes records
+to `unifi_fabric.access` with the sanitized client address (escaping control
+characters, non-ASCII bytes, spaces, and double quotes), method, target, HTTP
+version, and response status. It never logs request headers. The logged
 target is the ASGI `scope["raw_path"]`, followed by `?***` when a query string is
 present: the whole query string is replaced by `***`, because query names and bare tokens
 can be credentials too. No parameter name or value is kept. Targets within
@@ -38,39 +47,47 @@ transport and parser state.
 
 ## Bearer Token Authentication (Optional)
 
-Set `MCP_BEARER_TOKEN` (with `MCP_AUTH_MODE=bearer`, or with `MCP_AUTH_MODE` unset) to require all incoming MCP requests to include an `Authorization: Bearer <token>` header. Requests with a missing or incorrect token receive a 401 response. The token is compared in constant time. It must be printable ASCII with no whitespace or control character; otherwise startup fails with a message naming the variable (the value is never shown). The token alone enables bearer authentication only when `MCP_AUTH_MODE` is unset; an explicit `MCP_AUTH_MODE` always wins, so `MCP_AUTH_MODE=none` with a token set runs without bearer authentication.
+Set `MCP_BEARER_TOKEN` (with `MCP_AUTH_MODE=bearer`, or with `MCP_AUTH_MODE` unset) to require all incoming MCP requests to include an `Authorization: Bearer <token>` header. Requests with a missing, invalid, or duplicated `Authorization` header receive a `401` response with a static-bearer `WWW-Authenticate` header (`Bearer` when missing; `Bearer error="invalid_token", error_description="..."` when invalid or duplicated). Configured tokens are compared in constant time across all configured slots without short-circuiting. Each token must be printable ASCII with no whitespace or control character; otherwise startup fails with a message naming the variable (the value is never shown). Setting `MCP_AUTH_MODE=none` or `MCP_AUTH_MODE=oauth` while `MCP_BEARER_TOKEN` or `MCP_BEARER_TOKEN_SECONDARY` is set fails closed at startup so a configured token is never silently ignored.
+
+For zero-downtime token rotation, set `MCP_BEARER_TOKEN_SECONDARY` alongside `MCP_BEARER_TOKEN`:
+
+1. Set `MCP_BEARER_TOKEN_SECONDARY` to the newly generated token and restart the server (both tokens are accepted and share the same session `client_id`, so active stateful HTTP sessions survive the switch).
+2. Update clients to send the new token.
+3. Promote the new token to `MCP_BEARER_TOKEN`, unset `MCP_BEARER_TOKEN_SECONDARY`, and restart the server.
+
+`MCP_BEARER_TOKEN_SECONDARY` cannot be used without a non-empty `MCP_BEARER_TOKEN`.
 
 Generate the token rather than choosing one, and give the same value to the server and to your MCP clients:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-auth-tls-1 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 openssl rand -hex 32
 ```
 
-`my-secret-token` in the examples below stands for that value. In bearer mode on an HTTP transport, a token shorter than 32 characters is accepted but prints a startup `WARNING` (see [Startup warnings](#startup-warnings)); stdio has no HTTP listener and prints no startup warnings, and other auth modes do not check the token length.
+`my-secret-token` in the examples below stands for that value. In bearer mode on an HTTP transport, a token shorter than 32 characters in either `MCP_BEARER_TOKEN` or `MCP_BEARER_TOKEN_SECONDARY` is accepted but prints a startup `WARNING` naming that variable (see [Startup warnings](#startup-warnings)); stdio has no HTTP listener and prints no startup warnings, and other auth modes reject bearer token variables at startup.
 
 > **Note:** For new deployments, prefer setting `MCP_AUTH_MODE=bearer` explicitly alongside `MCP_BEARER_TOKEN`. Setting only `MCP_BEARER_TOKEN` (without `MCP_AUTH_MODE`) is supported for backward compatibility — the server automatically resolves to bearer mode when `MCP_BEARER_TOKEN` is non-empty and `MCP_AUTH_MODE` is unset — but explicit `MCP_AUTH_MODE=bearer` is the preferred selector going forward.
 
 When unset (the default), the server runs without transport-layer authentication — the same behavior as previous versions. Serving HTTP that way on a non-loopback address (the Docker image binds `0.0.0.0`) prints a startup `WARNING`: anyone who can reach the port can call every tool, writes included.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-auth-tls-2 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-1 -->
 ```bash
 # Docker: with UNIFI_API_KEY and MCP_BEARER_TOKEN exported, -e NAME with no value passes each from your shell
-docker run -e UNIFI_API_KEY -e MCP_AUTH_MODE=bearer -e MCP_BEARER_TOKEN -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5
+docker run -e UNIFI_API_KEY -e MCP_AUTH_MODE=bearer -e MCP_BEARER_TOKEN -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.6
 ```
 <!-- END GENERATED -->
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-auth-tls-3 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-2 -->
 ```yaml
 # Docker Compose
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.6
     environment:
       UNIFI_API_KEY: your-api-key-here
       MCP_AUTH_MODE: bearer
@@ -82,7 +99,7 @@ services:
 
 **Client configuration with bearer auth:**
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-auth-tls-4 mode=non-executable reason=deployment-or-client-interaction -->
 ```json
 {
@@ -98,7 +115,7 @@ services:
 
 For `FASTMCP_TRANSPORT=sse`, use the `sse` client type pointing at the `/sse` endpoint with the same `Authorization` header:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-auth-tls-5 mode=non-executable reason=deployment-or-client-interaction -->
 ```json
 {
@@ -118,7 +135,7 @@ This uses FastMCP's `StaticTokenVerifier` — a single shared-secret pattern des
 
 Combine `MCP_BEARER_TOKEN` with `MCP_TLS_MODE=https` to add transport encryption on top of the shared-secret check — this is the recommended posture for private-network deployments:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-auth-tls-6 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-3 -->
 ```bash
@@ -132,18 +149,18 @@ docker run \
   -e MCP_TLS_KEYFILE=/certs/key.pem \
   -v /path/to/certs:/certs:ro \
   -p 3000:3000 \
-  ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5
+  ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.6
 ```
 <!-- END GENERATED -->
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-auth-tls-7 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-4 -->
 ```yaml
 # Docker Compose — bearer auth with in-server HTTPS
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.6
     environment:
       UNIFI_API_KEY: your-api-key-here
       MCP_AUTH_MODE: bearer
@@ -158,13 +175,13 @@ services:
 ```
 <!-- END GENERATED -->
 
-**Key file ownership in Docker.** The image runs as the `mcp` user, uid 10001 (`USER mcp` in the `Dockerfile`), and the server opens the key file as that user. A key created by your own account with mode `0600` is unreadable there: the container exits at startup with a `PermissionError` traceback naming the key file. Before starting the container, give the key to uid 10001 and keep it private, for example `sudo chown 10001:10001 /path/to/certs/key.pem && sudo chmod 0400 /path/to/certs/key.pem`. Mode `0640` with the group set to 10001 also works. The certificate file and the CA bundle are public, so mode `0644` is fine for them. The same applies to the key in the mutual-TLS commands below.
+**Key file ownership in Docker.** The image runs as the `mcp` user, uid 10001 (`USER mcp` in the `Dockerfile`), and the server opens the key file as that user. A key created by your own account with mode `0600` is unreadable there: the container exits cleanly at startup (status 1) with an error naming `MCP_TLS_KEYFILE` and the permission fix (no raw `PermissionError` traceback). Before starting the container, give the key to uid 10001 and keep it private, for example `sudo chown 10001:10001 /path/to/certs/key.pem && sudo chmod 0400 /path/to/certs/key.pem`. Mode `0640` with the group set to 10001 also works. The certificate file and the CA bundle are public, so mode `0644` is fine for them. The same applies to the key in the mutual-TLS commands below.
 
 **Client configuration for bearer + HTTPS** — the URL must use `https://`:
 
 `streamable-http` transport:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-auth-tls-8 mode=non-executable reason=deployment-or-client-interaction -->
 ```json
 {
@@ -180,7 +197,7 @@ services:
 
 `sse` transport (`FASTMCP_TRANSPORT=sse`):
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-auth-tls-9 mode=non-executable reason=deployment-or-client-interaction -->
 ```json
 {
@@ -200,7 +217,7 @@ See [`docs/TLS.md`](TLS.md) for certificate generation and the HEALTHCHECK requi
 
 Combine `MCP_BEARER_TOKEN` with `MCP_TLS_MODE=mtls` for mutual transport identity on top of the shared-secret check. The server requires every client to present a certificate issued by your CA:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-auth-tls-10 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-5 -->
 ```bash
@@ -215,7 +232,7 @@ docker run \
   -e MCP_TLS_CA_CERTS=/certs/ca-cert.pem \
   -v /path/to/certs:/certs:ro \
   -p 3000:3000 \
-  ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5
+  ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.6
 ```
 <!-- END GENERATED -->
 
@@ -223,7 +240,7 @@ The server key (`server-key.pem` here) must be readable by uid 10001; see [Key f
 
 Most MCP clients cannot present a client certificate directly. The recommended pattern is a TLS-terminating reverse proxy that presents the client certificate toward the server; downstream MCP clients connect to the proxy over standard HTTPS with the bearer token in the `Authorization` header:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-auth-tls-11 mode=non-executable reason=deployment-or-client-interaction -->
 ```json
 {
@@ -243,7 +260,7 @@ Replace `https://proxy.example.com/mcp` with the proxy's public HTTPS address. S
 
 The HTTP transports check two request headers before authentication or any MCP handling. This blocks DNS rebinding and cross-site requests from a browser page:
 
-- **Origin.** A request with no `Origin` header passes; desktop, CLI and server-side MCP clients send none. A request with an `Origin` header passes only when the origin is loopback (`localhost` and its subdomains, or any loopback IP literal including `127.0.0.0/8` and `[::1]`, over HTTP or HTTPS on any port), the origin of `MCP_OAUTH_BASE_URL`, or listed in `MCP_ALLOWED_ORIGINS`. Anything else, `Origin: null` included, gets `403` with a body naming `MCP_ALLOWED_ORIGINS` and `MCP_HOST_ORIGIN_PROTECTION`.
+- **Origin and browser CORS.** A request with no `Origin` header passes; desktop, CLI and server-side MCP clients send none. A request with an `Origin` header passes only when the origin is loopback (`localhost` and its subdomains, or any loopback IP literal including `127.0.0.0/8` and `[::1]`, over HTTP or HTTPS on any port), the origin of `MCP_OAUTH_BASE_URL`, or listed in `MCP_ALLOWED_ORIGINS`. Anything else, `Origin: null` included, gets `403` with a body naming `MCP_ALLOWED_ORIGINS` and `MCP_HOST_ORIGIN_PROTECTION`. For allowed origins, the HTTP app answers `OPTIONS` CORS preflights before authentication (allowing `GET`, `POST`, `DELETE`, `OPTIONS` and the headers `Authorization`, `Content-Type`, `Accept`, `MCP-Protocol-Version`, `Mcp-Session-Id`, `Last-Event-ID`, `X-UniFi-Api-Key`, `X-UniFi-Write-Policy`, `X-UniFi-Family-Allow`, `X-UniFi-Exclude`), echoes the allowed `Origin`, and sets `Access-Control-Expose-Headers: Mcp-Session-Id, WWW-Authenticate`. `GET`, `HEAD`, and `OPTIONS` requests to RFC 9728 `/.well-known/oauth-protected-resource` routes are exempted from the Origin guard and pass through to the SDK's `Access-Control-Allow-Origin: *` discovery handler so browser OAuth clients can discover metadata from any origin.
 - **Host.** FastMCP 4.2.10 rejects a non-loopback Host with `421` on an unauthenticated loopback server. With bearer or OAuth authentication, or native mTLS that requires a client certificate (`MCP_TLS_MODE=mtls` with `MCP_TLS_CERT_REQS` unset or `required`), and no explicit allowlist, proxy Host values are accepted on every bind address. The required token or client certificate protects the MCP endpoint against unauthenticated browser access, while the Origin check above still rejects cross-site browser requests. Without authentication, or with `MCP_TLS_CERT_REQS=optional` and `MCP_AUTH_MODE=none`, `auto` mode requires a loopback Host on a loopback bind. A loopback server behind a reverse proxy or an external mTLS sidecar such as Ghostunnel terminates the client certificate outside the server, so it counts as unauthenticated: list the Host name the proxy forwards in `MCP_ALLOWED_HOSTS`. Setting `MCP_ALLOWED_HOSTS` restricts Host to loopback, the address the server is bound to (unless it is `0.0.0.0` or `::`) and the listed values on every bind and in every authentication mode. The check compares the host name only: a port in the `Host` header or in a list entry is ignored, so `mcp.example.com:3000` and `mcp.example.com:8443` both match `mcp.example.com`, and `MCP_ALLOWED_HOSTS` cannot be used to restrict the port. A rejected Host gets `421 Misdirected Request`. An unauthenticated `0.0.0.0` listener with no allowlist accepts any Host; configure authentication and an allowlist when exposing it.
 
 | Env var | Default | Description |
@@ -262,8 +279,9 @@ The server never refuses to start over these postures, but prints one `WARNING` 
 |---|---|
 | HTTP transport on a non-loopback `FASTMCP_HOST` with `MCP_AUTH_MODE=none` | Set `MCP_AUTH_MODE=bearer` and `MCP_BEARER_TOKEN` (`openssl rand -hex 32`), or `oauth`; or bind `FASTMCP_HOST=127.0.0.1`. |
 | `MCP_TLS_MODE=mtls` with `MCP_TLS_CERT_REQS=optional` and `MCP_AUTH_MODE=none`: a client without a certificate gets in unauthenticated | Set `MCP_TLS_CERT_REQS=required` (or unset it), or add `bearer` / `oauth`. |
-| `MCP_AUTH_MODE=bearer` on an HTTP transport with `MCP_BEARER_TOKEN` shorter than 32 characters | Generate one with `openssl rand -hex 32`. |
-| `MCP_OAUTH_JWKS_URI` on plain `http://` to a host that is not loopback: anyone on the path can substitute the signing keys | Use the identity provider's `https://` JWKS URI. |
+| `MCP_TLS_MODE=mtls` with no client identity allowlist configured: any certificate signed by `MCP_TLS_CA_CERTS` is admitted | Set `MCP_TLS_ALLOWED_CNS`, `MCP_TLS_ALLOWED_SANS`, or `MCP_TLS_ALLOWED_FINGERPRINTS`. |
+| `MCP_AUTH_MODE=bearer` on an HTTP transport with `MCP_BEARER_TOKEN` or `MCP_BEARER_TOKEN_SECONDARY` shorter than 32 characters | Generate one with `openssl rand -hex 32`. |
+| `UNIFI_KEY_MODE=header` on a non-loopback HTTP transport with `MCP_AUTH_MODE=none` and `MCP_TLS_MODE=none` | Enable TLS (`MCP_TLS_MODE=https` or a TLS-terminating proxy) and set `MCP_AUTH_MODE=bearer` or `oauth`, or bind `FASTMCP_HOST=127.0.0.1`. |
 
 ## Auth × TLS Deployment Matrix
 
@@ -306,16 +324,19 @@ in cleartext. Header mode does not authenticate the caller, so pair it with `bea
 
 | Env var | Default | Description |
 |---|---|---|
-| `MCP_AUTH_MODE` | _(unset)_ | `none`, `bearer`, or `oauth`. Unset resolves to `bearer` when `MCP_BEARER_TOKEN` is set, else `none`. |
-| `MCP_BEARER_TOKEN` | `""` | Shared secret for `bearer` mode. Generate it with `openssl rand -hex 32`; under 32 characters prints a startup warning. Compared in constant time. |
+| `MCP_AUTH_MODE` | _(unset)_ | `none`, `bearer`, or `oauth`. Unset resolves to `bearer` when `MCP_BEARER_TOKEN` or `MCP_BEARER_TOKEN_SECONDARY` is set, else `none`. Explicit `none` or `oauth` with bearer token variables set fails closed at startup. |
+| `MCP_BEARER_TOKEN` | `""` | Primary shared secret for `bearer` mode. Generate it with `openssl rand -hex 32`; under 32 characters prints a startup warning. Compared in constant time. |
+| `MCP_BEARER_TOKEN_FILE` | _(unset)_ | Absolute path of a file holding the bearer token, read once at startup (trailing line breaks removed). Mutually exclusive with `MCP_BEARER_TOKEN`. |
+| `MCP_BEARER_TOKEN_SECONDARY` | `""` | Optional secondary shared secret for zero-downtime bearer-token rotation in `bearer` mode (requires `MCP_BEARER_TOKEN`). Under 32 characters prints a startup warning. Compared in constant time alongside `MCP_BEARER_TOKEN`. |
 | `MCP_OAUTH_ISSUER` | `""` | OAuth issuer URL (absolute `http(s)`). Required for `oauth`. |
-| `MCP_OAUTH_JWKS_URI` | `""` | JWKS URI for signature verification. Required for `oauth`. Use `https://`; plain `http://` to a non-loopback host prints a startup warning. A JWKS document over 1 MiB is refused. |
+| `MCP_OAUTH_JWKS_URI` | `""` | JWKS URI for signature verification. Required for `oauth`. Use `https://`; plain `http://` is accepted only for loopback hosts and rejected at startup for non-loopback hosts. A JWKS document over 1 MiB is refused. |
 | `MCP_OAUTH_AUDIENCE` | `""` | Expected token audience, preserved exactly including spaces. Required for `oauth`. |
 | `MCP_OAUTH_BASE_URL` | `""` | Public base URL of this resource server. Required for `oauth`. |
 | `MCP_OAUTH_REQUIRED_SCOPES` | `""` | Comma-separated non-empty scopes a token must carry; an empty setting means no required scopes. |
 | `MCP_OAUTH_ALGORITHM` | `RS256` | JWT signing algorithm to accept: `RS256`/`RS384`/`RS512`, `ES256`/`ES384`/`ES512`, `PS256`/`PS384`/`PS512`, `EdDSA`, `Ed25519` or `Ed448` (case-sensitive; HS* needs a shared secret, which a JWKS never holds). |
 | `MCP_OAUTH_AUTHORIZATION_SERVERS` | _(issuer)_ | Comma-separated authorization-server URLs. Defaults to `[MCP_OAUTH_ISSUER]`. |
 | `MCP_OAUTH_WRITE_SCOPE` | `""` | One scope a token must also carry to call write tools. Unset: every accepted token can call every tool. Set with another auth mode, startup fails. See [AUTH-OAUTH.md](AUTH-OAUTH.md#scopes-and-write-access). |
+| `MCP_OAUTH_REQUIRE_MTLS_BINDING` | `false` | Require RFC 8705 `cnf.x5t#S256` certificate-bound OAuth tokens. Applies only with `MCP_AUTH_MODE=oauth` and `MCP_TLS_MODE=mtls`. |
 
 **TLS selectors**
 
@@ -326,7 +347,21 @@ in cleartext. Header mode does not authenticate the caller, so pair it with `bea
 | `MCP_TLS_KEYFILE` | `""` | Server private key path. Required for `https`/`mtls`. |
 | `MCP_TLS_CA_CERTS` | `""` | Client CA bundle for verifying client certs. Required for `mtls`. |
 | `MCP_TLS_KEY_PASSWORD` | `""` | Password for an encrypted private key. Optional. |
+| `MCP_TLS_KEY_PASSWORD_FILE` | _(unset)_ | Absolute path of a file holding the TLS private-key password, read once at startup (trailing line breaks removed). Mutually exclusive with `MCP_TLS_KEY_PASSWORD`. |
 | `MCP_TLS_CERT_REQS` | `required` under `mtls` | `required` demands a trusted certificate; `optional` verifies one if supplied but allows clients without one (with `MCP_AUTH_MODE=none` that prints a startup warning). `none` is rejected under `mtls`. Ignored under `https`. |
+| `MCP_TLS_MIN_VERSION` | `1.2` | Minimum TLS version (`1.2` or `1.3`). Rejected when `MCP_TLS_MODE=none`. `OP_NO_RENEGOTIATION` and `OP_NO_COMPRESSION` are always enabled. |
+| `MCP_TLS_CRL_FILE` | `""` | Optional PEM CRL file for leaf certificate revocation checking (`mtls` only). Reloaded on `SIGHUP`. |
+| `MCP_TLS_ALLOWED_CNS` | `""` | Comma-separated allowlist of exact client certificate Subject Common Names (`mtls` only). |
+| `MCP_TLS_ALLOWED_SANS` | `""` | Comma-separated allowlist of typed SAN entries (`DNS:`, `URI:`, `IP:`, `email:`; `mtls` only). |
+| `MCP_TLS_ALLOWED_FINGERPRINTS` | `""` | Comma-separated SHA-256 client certificate fingerprints in hex or base64url `x5t#S256` (`mtls` only). |
+| `MCP_HEALTH_PORT` | _(unset)_ | Optional loopback-only (`127.0.0.1`) plain HTTP port serving only `GET /health`. Requires `MCP_HEALTH_ROUTE=on` and an HTTP transport. |
+
+**HTTP / SSE concurrency bounds**
+
+| Env var | Default | Description |
+|---|---|---|
+| `MCP_HTTP_MAX_CONCURRENCY` | `256` | Maximum concurrent HTTP requests accepted by Uvicorn (positive integer, `1` or greater). |
+| `MCP_SSE_MAX_CONNECTIONS` | `64` | Maximum concurrent SSE stream connections accepted by the SSE transport (positive integer, `1` or greater; returns `503` when full). |
 
 **Fail-closed validation:** `https`/`mtls` require a cert + key (`mtls` also a CA
 bundle); `oauth` requires issuer + JWKS URI + audience + base URL; `bearer` requires

@@ -1,0 +1,551 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: public-release
+  queue: max
+
+env:
+  IMAGE: ghcr.io/swkstudios/unifi-fabric-mcp-server
+
+jobs:
+  plan:
+    if: github.repository == 'swkstudios/unifi-fabric-mcp-server'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Select a new clean release version
+        id: version
+        env:
+          RELEASE_GIT_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Ignoring non-release version $VERSION."
+            exit 0
+          fi
+          TAG="v$VERSION"
+          BASIC_AUTH=$(printf 'x-access-token:%s' "$RELEASE_GIT_TOKEN" | base64 -w0)
+          echo "::add-mask::$BASIC_AUTH"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader
+          export GIT_CONFIG_VALUE_0="Authorization: Basic $BASIC_AUTH"
+          export GIT_TERMINAL_PROMPT=0
+          # ls-remote distinguishes a missing ref (2) from a transport error.
+          if git ls-remote --exit-code origin "refs/tags/$TAG"; then
+            echo "$TAG already exists. To recover a failed release, rerun its failed jobs."
+            exit 0
+          else
+            status=$?
+            if [ "$status" != 2 ]; then exit "$status"; fi
+          fi
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: .github/publish-pypi-requirements.txt
+
+      - name: Install build tooling
+        # Build, twine and hatchling (and every dependency) are installed by exact version
+        # AND hash from a committed lock, wheels only: an unpinned install would build the
+        # published artifact with whatever PyPI serves next. Regenerate the lock as its
+        # header describes.
+        run: |
+          pip install --require-hashes --only-binary :all: \
+            -r .github/publish-pypi-requirements.txt
+
+      - name: Materialize runtime generated artifacts if absent
+        run: |
+          set -euo pipefail
+          if [ ! -f src/unifi_fabric/_generated/catalog.json ]; then
+            python -m venv "$RUNNER_TEMP/pypi-gen"
+            "$RUNNER_TEMP/pypi-gen/bin/python" -m pip install --require-hashes --only-binary :all: -r requirements.lock
+            "$RUNNER_TEMP/pypi-gen/bin/python" -m pip install --no-deps --no-build-isolation -e .
+            "$RUNNER_TEMP/pypi-gen/bin/python" scripts/regen_docs.py --build
+            rm -rf "$RUNNER_TEMP/pypi-gen"
+          fi
+
+      # PyPI renders the long description outside the repository: make README.md's
+      # relative links and banner absolute (main branch) in this build workspace only.
+      - name: Absolute links in the PyPI long description
+        run: |
+          python scripts/pypi_readme.py README.md
+          python scripts/pypi_readme.py --check README.md
+
+      - name: Build sdist and wheel
+        # --no-isolation: build with the hash-pinned hatchling installed above; an isolated
+        # build would fetch the backend from PyPI unpinned.
+        run: python -m build --no-isolation
+
+      - name: Validate artifacts (twine check --strict)
+        run: twine check --strict dist/*
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+      # Claude Desktop bundle. Built OUTSIDE dist/ so the PyPI upload never sees it.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Pack and validate the Claude Desktop bundle (.mcpb)
+        env:
+          MCPB: "@anthropic-ai/mcpb@2.1.2"
+        run: |
+          set -euo pipefail
+          VERSION="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          MANIFEST_VERSION="$(python -c 'import json; print(json.load(open("plugins/claude-desktop/manifest.json"))["version"])')"
+          if [ "${MANIFEST_VERSION}" != "${VERSION}" ]; then
+            echo "::error::plugins/claude-desktop/manifest.json version ${MANIFEST_VERSION} != ${VERSION}"
+            exit 1
+          fi
+          npm ci --ignore-scripts --prefix tools/mcpb
+          tools/mcpb/node_modules/.bin/mcpb validate plugins/claude-desktop/manifest.json
+          mkdir -p mcpb
+          tools/mcpb/node_modules/.bin/mcpb pack plugins/claude-desktop "mcpb/unifi-fabric-${VERSION}.mcpb"
+          # The bundle carries exactly the manifest, README and the icons the manifest names, manifest unchanged.
+          python - "mcpb/unifi-fabric-${VERSION}.mcpb" <<'PY'
+          import json, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as bundle:
+              names = sorted(bundle.namelist())
+              packed = json.loads(bundle.read("manifest.json"))
+          assert names == [
+              "README.md",
+              "icon-128.png",
+              "icon-16.png",
+              "icon-256.png",
+              "icon-32.png",
+              "icon-64.png",
+              "icon-light-128.png",
+              "icon-light-16.png",
+              "icon-light-256.png",
+              "icon-light-32.png",
+              "icon-light-64.png",
+              "icon-light.png",
+              "icon.png",
+              "manifest.json",
+          ], names
+          assert packed == json.load(open("plugins/claude-desktop/manifest.json")), "manifest changed"
+          PY
+          (cd mcpb && sha256sum "unifi-fabric-${VERSION}.mcpb" > "unifi-fabric-${VERSION}.mcpb.sha256")
+          cat "mcpb/unifi-fabric-${VERSION}.mcpb.sha256"
+
+      - name: Scan the packed Claude Desktop bundle for secrets
+        run: |
+          set -euo pipefail
+          VERSION="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          scan_dir="$(mktemp -d)"
+          trap 'rm -rf -- "${scan_dir:?}"' EXIT
+          bash scripts/install_gitleaks.sh --dest "${scan_dir}"
+          mkdir "${scan_dir}/contents"
+          python -m zipfile -e "mcpb/unifi-fabric-${VERSION}.mcpb" "${scan_dir}/contents"
+          "${scan_dir}/gitleaks" detect --no-git --source "${scan_dir}/contents" --redact --exit-code 1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mcpb
+          path: mcpb/
+          if-no-files-found: error
+
+  # Creates the git tag only; GitHub Release publication runs separately after this
+  # workflow finishes so releases are not attributed to the workflow bot token.
+  tag:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Create the release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          awk -v prefix="## [$VERSION]" '
+            /^## \[/ {
+              if (found) exit
+              if (index($0, prefix) == 1) found = 1
+              next
+            }
+            found { print }
+          ' CHANGELOG.md > "$NOTES"
+          grep -q '[^[:space:]]' "$NOTES"
+
+          # Bind a fresh tag or a retry to the exact reviewed public push.
+          REF=$(git ls-remote origin "refs/tags/$TAG")
+          if [ -z "$REF" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
+          elif [ "${REF%%$'\t'*}" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG is already bound to a different commit."
+            exit 1
+          fi
+
+  image-amd64:
+    needs: plan
+    if: needs.plan.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      ARCH: amd64
+      PLATFORM: linux/amd64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+      - name: Build the image for this platform
+        # Built on a runner of the target architecture; the Dockerfile needs no emulation.
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ env.PLATFORM }}
+          load: true
+          labels: ${{ steps.meta.outputs.labels }}
+          tags: unifi-fabric-mcp-server:publish-${{ env.ARCH }}
+          cache-from: type=gha,scope=publish-${{ env.ARCH }}
+          cache-to: type=gha,mode=max,ignore-error=true,scope=publish-${{ env.ARCH }}
+      - name: Boot the image and send the README initialize call
+        # Every leg boots its own image natively, on a runner of the same architecture.
+        run: bash scripts/smoke_image.sh "unifi-fabric-mcp-server:publish-${ARCH}" "${PLATFORM}"
+      - name: Push the image by digest
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ env.PLATFORM }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=publish-${{ env.ARCH }}
+      - name: Record the platform digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/digests"
+          touch "${RUNNER_TEMP}/digests/${DIGEST#sha256:}"
+      - name: Upload the platform digest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-${{ env.ARCH }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+
+  image-arm64:
+    needs: plan
+    if: needs.plan.outputs.tag != ''
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+    env:
+      ARCH: arm64
+      PLATFORM: linux/arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+      - name: Build the image for this platform
+        # Built on a runner of the target architecture; the Dockerfile needs no emulation.
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ env.PLATFORM }}
+          load: true
+          labels: ${{ steps.meta.outputs.labels }}
+          tags: unifi-fabric-mcp-server:publish-${{ env.ARCH }}
+          cache-from: type=gha,scope=publish-${{ env.ARCH }}
+          cache-to: type=gha,mode=max,ignore-error=true,scope=publish-${{ env.ARCH }}
+      - name: Boot the image and send the README initialize call
+        # Every leg boots its own image natively, on a runner of the same architecture.
+        run: bash scripts/smoke_image.sh "unifi-fabric-mcp-server:publish-${ARCH}" "${PLATFORM}"
+      - name: Push the image by digest
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ env.PLATFORM }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=publish-${{ env.ARCH }}
+      - name: Record the platform digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/digests"
+          touch "${RUNNER_TEMP}/digests/${DIGEST#sha256:}"
+      - name: Upload the platform digest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-${{ env.ARCH }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+
+  ghcr:
+    needs: [plan, image-amd64, image-arm64]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Download the platform digests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digests-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/digests
+      - name: Create and verify the image index
+        id: image
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          RELEASE_GIT_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sources=()
+          for digest in "$RUNNER_TEMP"/digests/*; do
+            sources+=("$IMAGE@sha256:$(basename "$digest")")
+          done
+          tags=(--tag "$IMAGE:$VERSION" --tag "$IMAGE:$TAG")
+          (
+            BASIC_AUTH=$(printf 'x-access-token:%s' "$RELEASE_GIT_TOKEN" | base64 -w0)
+            echo "::add-mask::$BASIC_AUTH"
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader
+            export GIT_CONFIG_VALUE_0="Authorization: Basic $BASIC_AUTH"
+            export GIT_TERMINAL_PROMPT=0
+            git fetch --no-tags --depth=1 origin main
+          )
+          unset RELEASE_GIT_TOKEN
+          MAIN_VERSION=$(git show FETCH_HEAD:pyproject.toml | python -c \
+            'import sys, tomllib; print(tomllib.loads(sys.stdin.read())["project"]["version"])')
+          # A rerun of an older release may repair its version tags, but must
+          # not replace the current version's aliases.
+          if [ "$MAIN_VERSION" = "$VERSION" ]; then
+            tags+=(--tag "$IMAGE:${VERSION%.*}" --tag "$IMAGE:latest")
+          fi
+          docker buildx imagetools create "${tags[@]}" "${sources[@]}"
+          DIGEST=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$IMAGE:$VERSION")
+          bash scripts/check_image_platforms.sh "$IMAGE@$DIGEST" linux/amd64 linux/arm64
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Generate SPDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.image.outputs.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+      - name: Keylessly sign image and attest SBOM
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          cosign sign --yes "${IMAGE}@${DIGEST}"
+          cosign attest --yes --predicate sbom.spdx.json --type spdxjson "${IMAGE}@${DIGEST}"
+      # GitHub does not provide artifact attestations for user-owned private repositories.
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+
+  pypi:
+    needs: [build, tag]
+    runs-on: ubuntu-latest
+    environment: pypi-upload
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish to PyPI (Trusted Publishing)
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true
+
+  mcp-registry:
+    needs: [plan, ghcr, pypi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # mcp-publisher is pinned to an exact release and verified by sha256 before it
+      # runs next to the OIDC token. Bump both together, from the release's
+      # registry_<version>_checksums.txt.
+      MCP_PUBLISHER_VERSION: "1.8.1"
+      MCP_PUBLISHER_SHA256: "a06c9096dcb9727c13555b6be26c7effa707b01f06a4c561ba7a3635443cf2cc"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Resolve the release tag and the image server.json names
+        id: release
+        env:
+          INPUT_TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG}"
+          VERSION="${TAG#v}"
+          python3 - "${VERSION}" <<'PY'
+          import json, os, sys, tomllib
+          def fail(msg):
+              print(f"::error::{msg}")
+              sys.exit(1)
+          version = sys.argv[1]
+          data = json.load(open("server.json"))
+          if data.get("version") != version:
+              fail(f"server.json version {data.get('version')!r} does not match tag v{version}")
+          oci = [p for p in data.get("packages", []) if p.get("registryType") == "oci"]
+          if len(oci) != 1:
+              fail(f"server.json must name exactly one OCI package, found {len(oci)}")
+          ident = oci[0]["identifier"]
+          expected = f"ghcr.io/swkstudios/unifi-fabric-mcp-server:{version}"
+          if ident != expected:
+              fail(f"OCI identifier {ident!r} does not match {expected!r}")
+          pypi = [p for p in data.get("packages", []) if p.get("registryType") == "pypi"]
+          if len(pypi) != 1:
+              fail(f"server.json must name exactly one PyPI package, found {len(pypi)}")
+          if pypi[0].get("version") != version:
+              fail(f"server.json PyPI version {pypi[0].get('version')!r} does not match tag v{version}")
+          with open("pyproject.toml", "rb") as fh:
+              project_name = tomllib.load(fh)["project"]["name"]
+          if pypi[0].get("identifier") != project_name:
+              fail(f"server.json PyPI identifier {pypi[0].get('identifier')!r} is not the pyproject.toml name {project_name!r}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"tag=v{version}\nimage={ident}\npypi_package={project_name}\npypi_version={version}\n")
+          PY
+      - name: Wait for the release version on PyPI
+        # server.json also advertises the PyPI package, and the registry resolves it at
+        # publish time, so publishing before PyPI serves the exact version races the
+        # upload. Like the GHCR wait this has no wall-clock bound (repo no-timeout
+        # policy): it polls until PyPI answers 200 for the exact version, and a manual
+        # cancel is the stop.
+        env:
+          PYPI_PACKAGE: ${{ steps.release.outputs.pypi_package }}
+          PYPI_VERSION: ${{ steps.release.outputs.pypi_version }}
+        run: |
+          set -euo pipefail
+          URL="https://pypi.org/pypi/${PYPI_PACKAGE}/${PYPI_VERSION}/json"
+          while :; do
+            CODE=$(curl -s -o "${RUNNER_TEMP}/pypi-release.json" -w "%{http_code}" "${URL}" || true)
+            if [ "${CODE}" = "200" ]; then
+              SERVED=$(jq -r '.info.version // empty' "${RUNNER_TEMP}/pypi-release.json" || true)
+              if [ "${SERVED}" = "${PYPI_VERSION}" ]; then
+                echo "${PYPI_PACKAGE} ${PYPI_VERSION} is published on PyPI."
+                break
+              fi
+              echo "PyPI served version ${SERVED:-<none>} for ${PYPI_PACKAGE} ${PYPI_VERSION}; retrying in 30s."
+            else
+              echo "${PYPI_PACKAGE} ${PYPI_VERSION} not on PyPI yet (HTTP ${CODE}); retrying in 30s."
+            fi
+            sleep 30
+          done
+      - name: Install mcp-publisher (pinned, sha256-verified)
+        run: |
+          set -euo pipefail
+          if [ "$(uname -s)-$(uname -m)" != "Linux-x86_64" ]; then
+            echo "::error::the pinned mcp-publisher digest is for linux/amd64; this runner is $(uname -s)-$(uname -m)"
+            exit 1
+          fi
+          ASSET="mcp-publisher_linux_amd64.tar.gz"
+          curl -fsSL -o "${RUNNER_TEMP}/${ASSET}" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v${MCP_PUBLISHER_VERSION}/${ASSET}"
+          echo "${MCP_PUBLISHER_SHA256}  ${RUNNER_TEMP}/${ASSET}" | sha256sum -c -
+          tar -xzf "${RUNNER_TEMP}/${ASSET}" -C "${RUNNER_TEMP}" mcp-publisher
+          "${RUNNER_TEMP}/mcp-publisher" --version || true
+      - name: Authenticate to MCP Registry (GitHub OIDC)
+        run: '"${RUNNER_TEMP}/mcp-publisher" login github-oidc'
+      - name: Publish server.json to MCP Registry
+        run: '"${RUNNER_TEMP}/mcp-publisher" publish'

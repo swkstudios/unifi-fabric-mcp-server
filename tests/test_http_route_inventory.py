@@ -44,6 +44,7 @@ def test_all_inbound_http_routes_have_fourfold_margin(monkeypatch, transport, au
             expected.add("/messages")
             targets.add("/messages?session_id=" + "0" * 32)
         if auth_mode == "oauth":
+            expected.add("/.well-known/oauth-protected-resource")
             expected.add("/.well-known/oauth-protected-resource" + endpoint)
         assert paths == expected
         targets.update(paths)

@@ -73,6 +73,8 @@ EVENT_DROPPED = "audit_remote_dropped"
 EVENT_RECOVERED = "audit_remote_recovered"
 #: The smallest ``UNIFI_AUDIT_REMOTE_BATCH_MAX_BYTES``: every transport record fits.
 MIN_BATCH_BYTES = 1024
+#: Maximum collector response body bytes drained per attempt before closing the socket.
+MAX_RESPONSE_DRAIN_BYTES = 64 * 1024
 
 H_SCHEMA = "X-Audit-Schema-Version"
 H_STREAM = "X-Audit-Stream-Id"
@@ -384,6 +386,7 @@ class RemoteSender:
 
     # -- delivery
     def _materialize_drops_locked(self) -> None:
+        materialized: list[str] = []
         for reason, pend in self._pending.items():  # first-drop order
             record: dict[str, Any] = {
                 "schema_version": SCHEMA_VERSION,
@@ -395,8 +398,24 @@ class RemoteSender:
             if pend.first_seq is not None:
                 record["first_seq"] = pend.first_seq
                 record["last_seq"] = pend.last_seq
-            self._enqueue_locked(wire_line(record))  # exempt from the buffer limits
-        self._pending.clear()
+            line = wire_line(record)
+            size = len(line) + 1
+            fits_buffer = (
+                len(self._buf) < self.config.buffer_max_records
+                and self._buf_bytes + size <= self.config.buffer_max_bytes
+            )
+            fits_next_batch = (
+                len(self._buf) < self.config.batch_max_records
+                and self._buf_bytes + size <= self.config.batch_max_bytes
+            )
+            if not (fits_buffer or fits_next_batch) and self._buf:
+                break
+            self._enqueue_locked(line)
+            materialized.append(reason)
+            if not (fits_buffer or fits_next_batch):
+                break
+        for reason in materialized:
+            del self._pending[reason]
 
     def _take_batch_locked(self) -> list[tuple[int, bytes]]:
         batch: list[tuple[int, bytes]] = []
@@ -449,8 +468,12 @@ class RemoteSender:
         try:
             conn.request("POST", target, body=body, headers=headers)
             response = conn.getresponse()
-            while response.read(65536):  # drained, never kept or logged
-                pass
+            remaining = MAX_RESPONSE_DRAIN_BYTES
+            while remaining > 0:  # bounded drain, never kept or logged
+                chunk = response.read(min(65536, remaining))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
             return response.status
         finally:
             conn.close()

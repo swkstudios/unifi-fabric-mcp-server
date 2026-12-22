@@ -568,8 +568,10 @@ _BAD_SETTINGS: dict[str, tuple[str, str]] = {
     "audit_calls": ("UNIFI_AUDIT_CALLS", "maybe"),
     "audit_log_mode": ("UNIFI_AUDIT_LOG_MODE", "0644"),
     "audit_hmac_key": ("UNIFI_AUDIT_HMAC_KEY", "invalid"),
+    "audit_hmac_key_file": ("UNIFI_AUDIT_HMAC_KEY_FILE", "relative/hmac.key"),
     "audit_chain": ("UNIFI_AUDIT_CHAIN", "maybe"),
     "audit_chain_key": ("UNIFI_AUDIT_CHAIN_KEY", "invalid"),
+    "audit_chain_key_file": ("UNIFI_AUDIT_CHAIN_KEY_FILE", "relative/chain.key"),
     "tool_mode": ("UNIFI_TOOL_MODE", "discovery,full"),
     "preload": ("UNIFI_PRELOAD", "sometimes"),
     "background_tasks": ("UNIFI_BACKGROUND_TASKS", "sometimes"),
@@ -579,6 +581,8 @@ _BAD_SETTINGS: dict[str, tuple[str, str]] = {
     "exclude": ("UNIFI_EXCLUDE", "netwrk"),
     # MCPTransportSettings (MCP_*; cache_ttl is UNIFI_MCP_CACHE_TTL)
     "bearer_token": ("MCP_BEARER_TOKEN", "a b"),
+    "bearer_token_file": ("MCP_BEARER_TOKEN_FILE", "relative/bearer.txt"),
+    "bearer_token_secondary": ("MCP_BEARER_TOKEN_SECONDARY", "a b"),
     "auth_mode": ("MCP_AUTH_MODE", "basic"),
     "oauth_issuer": ("MCP_OAUTH_ISSUER", "auth.example.com"),
     "oauth_jwks_uri": ("MCP_OAUTH_JWKS_URI", "https://user:pw@auth.example.com/jwks"),
@@ -592,6 +596,7 @@ _BAD_SETTINGS: dict[str, tuple[str, str]] = {
     "tls_keyfile": ("MCP_TLS_KEYFILE", "/k.pem\t"),
     "tls_ca_certs": ("MCP_TLS_CA_CERTS", "/ca\x7f.pem"),
     "tls_key_password": ("MCP_TLS_KEY_PASSWORD", "pw\n"),
+    "tls_key_password_file": ("MCP_TLS_KEY_PASSWORD_FILE", "relative/tls-pw.txt"),
     "tls_cert_reqs": ("MCP_TLS_CERT_REQS", "always"),
     "cache_ttl": ("UNIFI_MCP_CACHE_TTL", "-5"),
     "host_origin_protection": ("MCP_HOST_ORIGIN_PROTECTION", "maybe"),
@@ -599,6 +604,15 @@ _BAD_SETTINGS: dict[str, tuple[str, str]] = {
     "allowed_hosts": ("MCP_ALLOWED_HOSTS", "https://not-a-host.example"),
     "allowed_origins": ("MCP_ALLOWED_ORIGINS", "not-an-origin"),
     "oauth_write_scope": ("MCP_OAUTH_WRITE_SCOPE", "two scopes"),
+    "http_max_concurrency": ("MCP_HTTP_MAX_CONCURRENCY", "0"),
+    "sse_max_connections": ("MCP_SSE_MAX_CONNECTIONS", "0"),
+    "tls_min_version": ("MCP_TLS_MIN_VERSION", "1.1"),
+    "tls_crl_file": ("MCP_TLS_CRL_FILE", " /crl.pem"),
+    "tls_allowed_cns": ("MCP_TLS_ALLOWED_CNS", "bad\ncn"),
+    "tls_allowed_sans": ("MCP_TLS_ALLOWED_SANS", "not-a-san"),
+    "tls_allowed_fingerprints": ("MCP_TLS_ALLOWED_FINGERPRINTS", "not-a-fingerprint"),
+    "oauth_require_mtls_binding": ("MCP_OAUTH_REQUIRE_MTLS_BINDING", "maybe"),
+    "health_port": ("MCP_HEALTH_PORT", "99999"),
 }
 
 

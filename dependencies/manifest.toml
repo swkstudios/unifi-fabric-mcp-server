@@ -31,7 +31,7 @@ docker_base = "python:3.12-slim-bookworm"
 homebrew_python = "python@3.12"
 # Workflows whose setup-python version must equal python above.
 python_workflows = [
-    ".github/workflows/publish-pypi.yml",
+    ".github/workflows/release.yml",
     ".github/workflows/install-smoke.yml",
     ".github/workflows/dependency-refresh.yml",
 ]

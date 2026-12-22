@@ -28,6 +28,7 @@ SECRET_SETTINGS: dict[str, str] = {
     "UNIFI_AUDIT_HMAC_KEY": "hmac",
     "UNIFI_AUDIT_CHAIN_KEY": "chain_key",
     "MCP_BEARER_TOKEN": "bearer",
+    "MCP_BEARER_TOKEN_SECONDARY": "bearer_secondary",
     "MCP_TLS_KEY_PASSWORD": "tls_password",
 }
 

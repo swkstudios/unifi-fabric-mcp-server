@@ -262,7 +262,7 @@ def _check_final_charset(final_path: str) -> None:
             f"Unresolved placeholder in resolved path {final_path!r} — a '{{site}}'/'{{site_id}}' "
             "token remained after resolution"
         )
-    if ".." in final_path or "//" in final_path.strip("/"):
+    if ".." in final_path or "." in final_path.split("/") or "//" in final_path.strip("/"):
         raise ValueError(f"Invalid resolved path {final_path!r}: traversal or empty segment")
     if not _FINAL_PATH_RE.match(final_path):
         raise ValueError(
@@ -963,7 +963,7 @@ async def connector_get(
     its own status. Set raise_on_error to raise with the original error text before
     decoding a JSON response body.
     """
-    route_class = _validate_relay_path(path, scope)
+    route_class = _validate_relay_path(path, scope, client=client)
     if is_write_request("GET", path):
         try:
             guard_action("GET")
@@ -1079,7 +1079,7 @@ async def connector_write(
         raise
     # 1) Path/namespace/scope validation and 2) gating happen with NO network calls,
     #    so a rejected mutation never touches the console or resolves a key.
-    route_class = _validate_relay_path(path, scope)
+    route_class = _validate_relay_path(path, scope, client=client, method=method_u)
     if not write_enabled:
         _audit_refusal(client, method_u, path, CONNECTOR_WRITE_ENV)
         raise mark_write_denied(ValueError(connector_write_refusal(method_u)))

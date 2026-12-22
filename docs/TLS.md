@@ -26,14 +26,21 @@ to start (fail-closed) — stdio has no socket to wrap.
 
 ## Environment variables
 
-| Variable               | Required when            | Purpose                                                   |
-| ---------------------- | ------------------------ | --------------------------------------------------------- |
-| `MCP_TLS_MODE`         | always (to enable)       | `none` \| `https` \| `mtls`                               |
-| `MCP_TLS_CERTFILE`     | `https`, `mtls`          | Path to the server certificate (PEM).                     |
-| `MCP_TLS_KEYFILE`      | `https`, `mtls`          | Path to the server private key (PEM).                     |
-| `MCP_TLS_KEY_PASSWORD` | optional                 | Password for an encrypted private key.                    |
-| `MCP_TLS_CA_CERTS`     | `mtls`                   | Client CA bundle used to verify client certificates.      |
-| `MCP_TLS_CERT_REQS`    | optional (`mtls` only)   | `none` \| `optional` \| `required` client-cert checking.  |
+| Variable                         | Required when                           | Purpose                                                                           |
+| -------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------- |
+| `MCP_TLS_MODE`                   | always (to enable)                      | `none` \| `https` \| `mtls`                                                       |
+| `MCP_TLS_CERTFILE`               | `https`, `mtls`                         | Path to the server certificate (PEM).                                             |
+| `MCP_TLS_KEYFILE`                | `https`, `mtls`                         | Path to the server private key (PEM).                                             |
+| `MCP_TLS_KEY_PASSWORD`           | optional                                | Password for an encrypted private key.                                            |
+| `MCP_TLS_MIN_VERSION`            | optional (`https`, `mtls`)              | Minimum TLS version: `1.2` (default) or `1.3`. Rejected when `MCP_TLS_MODE=none`. |
+| `MCP_TLS_CA_CERTS`               | `mtls`                                  | Client CA bundle used to verify client certificates.                              |
+| `MCP_TLS_CERT_REQS`              | optional (`mtls` only)                  | `none` \| `optional` \| `required` client-cert checking (`none` rejected).        |
+| `MCP_TLS_CRL_FILE`               | optional (`mtls` only)                  | Path to a PEM-encoded CRL for leaf revocation checking (`VERIFY_CRL_CHECK_LEAF`). |
+| `MCP_TLS_ALLOWED_CNS`            | optional (`mtls` only)                  | Comma-separated allowlist of exact client certificate Subject Common Names.       |
+| `MCP_TLS_ALLOWED_SANS`           | optional (`mtls` only)                  | Comma-separated typed SAN allowlist (`DNS:`, `URI:`, `IP:`, `email:`).            |
+| `MCP_TLS_ALLOWED_FINGERPRINTS`   | optional (`mtls` only)                  | Comma-separated SHA-256 cert fingerprints (hex or base64url `x5t#S256`).          |
+| `MCP_OAUTH_REQUIRE_MTLS_BINDING` | optional (`oauth` + `mtls`)             | `true` requires RFC 8705 `cnf.x5t#S256` certificate-bound OAuth access tokens.    |
+| `MCP_HEALTH_PORT`                | optional (HTTP + `MCP_HEALTH_ROUTE=on`) | Loopback-only (`127.0.0.1`) plain HTTP port serving only `GET /health`.           |
 
 ### `MCP_TLS_CERT_REQS` (mTLS only)
 
@@ -51,12 +58,50 @@ only applies to `mtls`:
 Under `MCP_TLS_MODE=https` the server never requests a client certificate (the
 effective level is `CERT_NONE`); the selector is ignored.
 
+### Protocol hardening (TLS 1.2+ floor and renegotiation)
+
+When `MCP_TLS_MODE` is `https` or `mtls`, the server builds a hardened
+`ssl.SSLContext` instead of using default protocol settings:
+
+- **Minimum TLS version (`MCP_TLS_MIN_VERSION`):** defaults to TLS 1.2 (`1.2`),
+  rejecting TLS 1.0 and TLS 1.1. Set `MCP_TLS_MIN_VERSION=1.3` to require TLS 1.3
+  only. Setting `MCP_TLS_MIN_VERSION` when `MCP_TLS_MODE=none` is rejected at
+  startup.
+- **No renegotiation or compression:** sets `ssl.OP_NO_RENEGOTIATION` and
+  `ssl.OP_NO_COMPRESSION`.
+- **Cipher suites:** restricts TLS 1.2 ciphers to forward-secret AEAD suites
+  (`ECDHE+AESGCM:ECDHE+CHACHA20:DHE+AESGCM:!aNULL:!eNULL:!MD5:!DSS:!RC4:!3DES`).
+
+### Docker UID `10001` (`mcp:mcp`) key file permissions
+
+The container image runs as non-root user `mcp` (UID `10001`, GID `10001`). A
+private key created on the host with mode `0600` owned by root or another user
+cannot be opened by the server process.
+
+Before starting the container, grant read access to UID `10001` while keeping
+the key private:
+
+<!-- doc-provenance: source=file:src/unifi_fabric/tls.py@sha256:8718b9cebd03fde4fb2dae79bf4b84f811ae84af000f19248437c6af9c6f0a26 citation=file:src/unifi_fabric/tls.py@sha256:8718b9cebd03fde4fb2dae79bf4b84f811ae84af000f19248437c6af9c6f0a26 -->
+<!-- install-case: docs-tls-uid-10001 mode=non-executable reason=deployment-or-client-interaction -->
+```sh
+sudo chown 10001:10001 /path/to/certs/server-key.pem
+sudo chmod 0400 /path/to/certs/server-key.pem
+```
+
+If another local process must share read access, set group `10001` with mode
+`0440` (or `0640`). Certificate files (`MCP_TLS_CERTFILE`), CA bundles
+(`MCP_TLS_CA_CERTS`), and CRL files (`MCP_TLS_CRL_FILE`) contain public data and
+may use mode `0444` or `0644`. If any configured TLS file is missing, is a
+directory, or is unreadable by UID `10001`, the server exits cleanly with status
+`1` and an actionable error naming the variable and permission fix (no raw
+`PermissionError` traceback and no key password logged).
+
 ## Generate a self-signed cert/key for dev/testing
 
 A single self-signed certificate (no separate CA) is enough to exercise
 `https` locally. Generate one valid for `localhost` / `127.0.0.1`:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-tls-1 mode=non-executable reason=deployment-or-client-interaction -->
 ```sh
 openssl req -x509 -newkey rsa:2048 -nodes \
@@ -78,7 +123,7 @@ both out of version control (they are dev throwaways).
 
 ## Run with in-server HTTPS
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-tls-2 mode=non-executable reason=deployment-or-client-interaction -->
 ```sh
 export FASTMCP_TRANSPORT=streamable-http
@@ -96,7 +141,7 @@ The server now listens for HTTPS on the configured host/port. Because the
 certificate is self-signed, clients must trust it explicitly — point the client
 at the certificate (or its issuing CA) rather than disabling verification:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-tls-3 mode=non-executable reason=deployment-or-client-interaction -->
 ```sh
 # Smoke-test the TLS handshake against the MCP endpoint.
@@ -137,7 +182,7 @@ Example override (adjust the port to your `FASTMCP_PORT`). A sessionless GET to
 above). Use a TLS handshake probe to verify certificate trust and listener availability
 without depending on MCP session state. In non-dev deployments replace `'127.0.0.1'` with the DNS name your cert was issued for (e.g. `'mcp.example.com'`):
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-tls-4 mode=non-executable reason=deployment-or-client-interaction -->
 ```dockerfile
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
@@ -168,14 +213,89 @@ certificate signed by an untrusted CA. By default the client-cert check is
 `required` (see [`MCP_TLS_CERT_REQS`](#mcp_tls_cert_reqs-mtls-only) above);
 `MCP_TLS_CERT_REQS=none` is rejected fail-closed under `mtls`.
 
-> **mTLS is a network / transport boundary, not an application identity.** A
-> verified client certificate proves the connection terminates at a peer holding
-> a key your CA signed — it does **not** tell the application *which user* is
-> calling, and this server does not map the certificate subject to any app-level
-> principal. If you need application identity (per-caller authorization, audit,
-> scopes), **pair mTLS with `MCP_AUTH_MODE=oauth`**; `MCP_AUTH_MODE=bearer` adds one
-> shared secret, so every bearer caller is the same identity. The two compose: mTLS
-> gates the transport, app-auth gates the request.
+> **Never rely on CA-only checks under a shared internal CA.** Verifying only
+> that a client certificate chains to `MCP_TLS_CA_CERTS` admits *every* leaf
+> certificate signed by that CA. Always configure at least one peer identity
+> allowlist (`MCP_TLS_ALLOWED_CNS`, `MCP_TLS_ALLOWED_SANS`, or
+> `MCP_TLS_ALLOWED_FINGERPRINTS`) in production. When `MCP_TLS_MODE=mtls` starts
+> without an identity allowlist, the server prints a startup warning. Combine
+> `mtls` with `MCP_AUTH_MODE=oauth` and RFC 8705 certificate binding
+> (`MCP_OAUTH_REQUIRE_MTLS_BINDING=true`) when you also need per-user scopes and
+> token expiry (see [`docs/AUTH-TLS.md`](AUTH-TLS.md#auth--tls-deployment-matrix)).
+
+### Client certificate identity enforcement
+
+After OpenSSL verifies the client certificate chain against `MCP_TLS_CA_CERTS`
+(and optional `MCP_TLS_CRL_FILE`), the server extracts the peer certificate's
+Subject Common Names, Subject Alternative Names, and SHA-256 thumbprint and
+enforces any configured allowlists fail-closed:
+
+- `MCP_TLS_ALLOWED_CNS` — comma-separated exact Subject Common Names (for
+  example `MCP_TLS_ALLOWED_CNS=gateway-a,gateway-b`).
+- `MCP_TLS_ALLOWED_SANS` — comma-separated typed SAN entries using explicit
+  prefixes: `DNS:<host>`, `URI:<uri>` (including SPIFFE IDs such as
+  `URI:spiffe://example.org/ns/default/sa/gateway`), `IP:<addr>` (canonicalized),
+  or `email:<addr>`.
+- `MCP_TLS_ALLOWED_FINGERPRINTS` — comma-separated SHA-256 fingerprints of the
+  DER certificate in 64-character hex (optional `sha256:` prefix and/or `:`
+  separators) or 43-character unpadded base64url RFC 8705 `x5t#S256` form,
+  compared in constant time.
+
+When more than one allowlist variable is set, a certificate is admitted if it
+matches **any** configured entry (OR semantics). A certificate signed by the
+trusted CA that does not match any configured allowlist entry — or a request
+missing a verified client certificate when any allowlist is set or
+`MCP_TLS_CERT_REQS=required` — is rejected with HTTP `403`
+(`{"error": "mtls_identity_rejected", ...}`), logged as a warning, and recorded
+in the audit stream when audit logging is enabled.
+
+When audit logging is active, requests over mTLS attach `auth_mode`,
+`mtls_subject` (the certificate Subject DN), and `mtls_fingerprint` (the
+base64url `x5t#S256` thumbprint) to `audit`, `call`, and `error` records. Raw
+certificates and private keys are never logged.
+
+### Certificate revocation (`MCP_TLS_CRL_FILE`)
+
+Set `MCP_TLS_CRL_FILE` (only valid with `MCP_TLS_MODE=mtls`) to a PEM-encoded
+Certificate Revocation List signed by the client CA. The server loads the CRL
+into the verification store and enables `ssl.VERIFY_CRL_CHECK_LEAF`, rejecting
+revoked leaf certificates during the TLS handshake while unrevoked sibling
+certificates continue to succeed.
+
+### Zero-downtime hot reload (`SIGHUP`)
+
+The server registers a POSIX `SIGHUP` handler on the running event loop when
+`MCP_TLS_MODE` is `https` or `mtls`. After atomically replacing certificate,
+key, CA bundle, or CRL files on disk, send `SIGHUP` to reload them without
+restarting the process or dropping active connections:
+
+<!-- doc-provenance: source=file:src/unifi_fabric/tls.py@sha256:8718b9cebd03fde4fb2dae79bf4b84f811ae84af000f19248437c6af9c6f0a26 citation=file:src/unifi_fabric/tls.py@sha256:8718b9cebd03fde4fb2dae79bf4b84f811ae84af000f19248437c6af9c6f0a26 -->
+<!-- install-case: docs-tls-sighup mode=non-executable reason=deployment-or-client-interaction -->
+```sh
+kill -HUP <pid>
+# or in Docker:
+docker kill --signal=HUP <container>
+```
+
+The new `SSLContext` takes effect on the next TLS handshake (including
+connections to IP literals without an SNI hostname). If any file is missing,
+unreadable, or invalid during reload, the server logs a warning and keeps the
+previous `SSLContext` active.
+
+### RFC 8705 certificate-bound OAuth tokens
+
+When `MCP_AUTH_MODE=oauth` is combined with `MCP_TLS_MODE=mtls`, the JWT
+verifier inspects the RFC 8705 confirmation claim (`cnf.x5t#S256`):
+
+- If a verified access token contains `cnf.x5t#S256`, the server compares it in
+  constant time against the presented client certificate's SHA-256 thumbprint
+  (`base64url(sha256(cert_der))`, unpadded). A mismatch — or presenting a
+  certificate-bound token without a verified client certificate — fails with
+  HTTP `401 invalid_token`.
+- By default, tokens without a `cnf` claim remain accepted. Set
+  `MCP_OAUTH_REQUIRE_MTLS_BINDING=true` (valid only with `MCP_AUTH_MODE=oauth`
+  and `MCP_TLS_MODE=mtls`) to fail closed and reject any token that omits
+  `cnf.x5t#S256`.
 
 ## Generate a CA + server cert + client cert for dev/testing
 
@@ -185,7 +305,7 @@ commands below mint a throwaway local CA and issue a server cert (for
 locally. Nothing here is committed; keep every `*.pem`, `*.csr`, and `*.srl`
 file out of version control.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-tls-5 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 # These commands use <(...) process substitution, supported by bash and zsh.
@@ -224,7 +344,7 @@ different CAs — split them as needed.
 
 ## Run with in-server mTLS
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-tls-6 mode=non-executable reason=deployment-or-client-interaction -->
 ```sh
 export FASTMCP_TRANSPORT=streamable-http
@@ -242,7 +362,7 @@ unifi-fabric-mcp
 The server now demands a client certificate during the TLS handshake. A client
 must present its cert/key **and** trust the server CA:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-tls-7 mode=non-executable reason=deployment-or-client-interaction -->
 ```sh
 # Succeeds: presents a client cert that chains to MCP_TLS_CA_CERTS.
@@ -282,7 +402,7 @@ container will be marked unhealthy while the server is fine. A sessionless GET t
 use a TLS handshake probe that presents the client cert without issuing any HTTP
 request. The handshake probe must present a trusted client certificate. In non-dev deployments replace `'127.0.0.1'` with the DNS name your server cert was issued for (e.g. `'mcp.example.com'`):
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-tls-8 mode=non-executable reason=deployment-or-client-interaction -->
 ```dockerfile
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
@@ -301,10 +421,25 @@ accepted) without making an HTTP request.
 [Docker controls the healthcheck runtime](https://docs.docker.com/reference/dockerfile/#healthcheck);
 the probe itself adds no socket deadline.
 
+**Dedicated loopback health port (`MCP_HEALTH_PORT`).** If you want an HTTP
+`GET /health` liveness probe (checking lifespan state and audit sink writability)
+without giving the container healthcheck a client certificate, set both
+`MCP_HEALTH_ROUTE=on` and `MCP_HEALTH_PORT=8081` (any unused port `1..65535`).
+The server starts a minimal secondary plain-HTTP listener bound strictly to
+`127.0.0.1:<MCP_HEALTH_PORT>` that serves **only** `GET /health`, while the main
+listener keeps `MCP_TLS_CERT_REQS=required` and full peer identity enforcement:
+
+<!-- doc-provenance: source=file:src/unifi_fabric/health.py@sha256:4a25fc6b44829eac63cb03d0aa15dabd5000f499019f781e38d0a019deeee0ba citation=file:src/unifi_fabric/health.py@sha256:4a25fc6b44829eac63cb03d0aa15dabd5000f499019f781e38d0a019deeee0ba -->
+<!-- install-case: docs-tls-health-port mode=non-executable reason=deployment-or-client-interaction -->
+```dockerfile
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
+  CMD python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health')" || exit 1
+```
+
 As with HTTPS, the default `Dockerfile` is left on the TCP probe and is not
-changed by enabling `mtls`. Either keep the TCP probe (no client cert needed), or
-use an mTLS handshake probe as above — switching the healthcheck is the operator's
-responsibility.
+changed by enabling `mtls`. Either keep the TCP probe, enable `MCP_HEALTH_PORT`
+on loopback, or use an mTLS handshake probe as above — switching the healthcheck
+is the operator's responsibility.
 
 ## MCP client configuration when TLS is enabled
 
@@ -314,7 +449,7 @@ Once in-server HTTPS is active, the client URL must change from `http://` to `ht
 
 `streamable-http` transport:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-tls-9 mode=non-executable reason=deployment-or-client-interaction -->
 ```json
 {
@@ -329,7 +464,7 @@ Once in-server HTTPS is active, the client URL must change from `http://` to `ht
 
 `sse` transport (`FASTMCP_TRANSPORT=sse`):
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-tls-10 mode=non-executable reason=deployment-or-client-interaction -->
 ```json
 {
@@ -373,7 +508,7 @@ supply a client certificate. In practice this means:
 If your MCP client does support custom TLS configuration (e.g. a programmatic client), it
 must supply both the client certificate/key and trust the server certificate:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be citation=file:src/unifi_fabric/transport_security.py@sha256:18fb155ac0ba5a963ac06797b933e4950f4dc761397ec8d390903dedc7bf69be -->
+<!-- doc-provenance: source=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d citation=file:src/unifi_fabric/transport_security.py@sha256:1a78077a9b897c9e347f6b750e1c51c25d3cc1104bbb0cdbd19b86e36706de2d -->
 <!-- install-case: docs-tls-11 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 # curl equivalent of what a properly configured client would do

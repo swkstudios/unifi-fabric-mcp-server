@@ -47,7 +47,7 @@ ZERO_MAC = "0" * 64
 #: The chain head is logged at INFO at chain start, then every this many records.
 HEAD_EVERY = 100
 #: The startup read of the existing file's tail is bounded to this many bytes.
-TAIL_BYTES = 65536
+TAIL_BYTES = 256 * 1024
 #: The four fields a chained record adds.
 CHAIN_FIELDS = ("chain", "seq", "prev", "mac")
 CHAIN_START_EVENT = "audit.chain_start"

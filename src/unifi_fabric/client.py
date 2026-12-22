@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import codecs
 import gzip
+import importlib
 import inspect
 import io
 import json
@@ -17,7 +18,7 @@ import re
 import time
 import zlib
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import ExitStack, asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
@@ -51,7 +52,13 @@ from ._stagel import (
 from .audit import AuditStream, audit_ref, close_audit_stream, configure_audit_stream
 from .audit_vocabulary import MASKED_BODY, UNSAFE_PATH
 from .config import APIKeyConfig, Settings
-from .header_credentials import CredentialCache, header_mode_enabled, request_key_configs
+from .header_credentials import (
+    CredentialCache,
+    full_key_digest,
+    header_mode_enabled,
+    key_fingerprint,
+    request_key_configs,
+)
 from .lane import current_lane, read_post_scope
 from .policy import note_upstream_call
 from .read_only import (
@@ -93,6 +100,7 @@ from .secret_scrub import (
 )
 from .selector_args import unknown_key_label_problem
 from .switches import READ_ONLY_ENV, dry_run_active
+from .transport_security import MAX_LENGTH_DIGITS, length_digits
 from .write_body import require_unmasked_fields
 
 _logger = logging.getLogger(__name__)
@@ -280,6 +288,295 @@ def _with_content(resp: httpx.Response, content: bytes) -> httpx.Response:
     )
 
 
+#: Most decoded bytes an upstream HTTP response body may produce.
+MAX_RESPONSE_BYTES: int = 64 * 1024 * 1024
+#: Framing allowance above :data:`MAX_RESPONSE_BYTES` on raw wire bytes before decoding.
+_RESPONSE_WIRE_OVERHEAD_BYTES: int = 1024 * 1024
+
+
+class _ResponseTooLarge(Exception):
+    """An upstream HTTP response exceeds :data:`MAX_RESPONSE_BYTES` (or its wire cap)."""
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+class _BoundedDecoder:
+    """Incremental Content-Encoding decoder with a hard output-byte cap."""
+
+    def feed(self, data: bytes, remaining: int, *, status_code: int, cap: int) -> bytes:
+        raise NotImplementedError
+
+    def finish(self, remaining: int, *, status_code: int, cap: int) -> bytes:
+        return b""
+
+
+class _ZlibBoundedDecoder(_BoundedDecoder):
+    def __init__(self, *, gzip_mode: bool) -> None:
+        self._gzip_mode = gzip_mode
+        self._first = True
+        self._dec = zlib.decompressobj(16 + zlib.MAX_WBITS if gzip_mode else zlib.MAX_WBITS)
+
+    def feed(self, data: bytes, remaining: int, *, status_code: int, cap: int) -> bytes:
+        if not data:
+            return b""
+        out = bytearray()
+        chunk = data
+        while chunk:
+            budget = (remaining - len(out)) + 1
+            try:
+                piece = self._dec.decompress(chunk, budget)
+            except zlib.error as exc:
+                if not self._gzip_mode and self._first:
+                    self._first = False
+                    self._dec = zlib.decompressobj(-zlib.MAX_WBITS)
+                    continue
+                raise httpx.DecodingError(str(exc)) from exc
+            self._first = False
+            out.extend(piece)
+            if len(out) > remaining:
+                raise _ResponseTooLarge(status_code, f"inflates past {cap} bytes")
+            tail = self._dec.unconsumed_tail
+            if tail:
+                if not piece and len(tail) == len(chunk):
+                    raise httpx.DecodingError("compressed stream made no forward progress")
+                chunk = tail
+            elif self._gzip_mode and self._dec.eof and self._dec.unused_data:
+                chunk = self._dec.unused_data
+                self._dec = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            else:
+                chunk = b""
+        return bytes(out)
+
+    def finish(self, remaining: int, *, status_code: int, cap: int) -> bytes:
+        try:
+            piece = self._dec.flush(max(1, remaining + 1))
+        except zlib.error as exc:
+            raise httpx.DecodingError(str(exc)) from exc
+        if len(piece) > remaining:
+            raise _ResponseTooLarge(status_code, f"inflates past {cap} bytes")
+        return piece
+
+
+class _BrotliBoundedDecoder(_BoundedDecoder):
+    def __init__(self, brotli_mod: Any) -> None:
+        self._dec = brotli_mod.Decompressor()
+        self._error = brotli_mod.error
+
+    def feed(self, data: bytes, remaining: int, *, status_code: int, cap: int) -> bytes:
+        if not data:
+            return b""
+        out = bytearray()
+        chunk = data
+        try:
+            while True:
+                budget = (remaining - len(out)) + 1
+                piece = self._dec.process(chunk, output_buffer_limit=budget)
+                out.extend(piece)
+                if len(out) > remaining:
+                    raise _ResponseTooLarge(status_code, f"inflates past {cap} bytes")
+                if self._dec.can_accept_more_data():
+                    break
+                chunk = b""
+                if not piece:
+                    break
+        except self._error as exc:
+            raise httpx.DecodingError(str(exc)) from exc
+        return bytes(out)
+
+    def finish(self, remaining: int, *, status_code: int, cap: int) -> bytes:
+        out = bytearray()
+        try:
+            while not self._dec.is_finished():
+                budget = (remaining - len(out)) + 1
+                piece = self._dec.process(b"", output_buffer_limit=budget)
+                out.extend(piece)
+                if len(out) > remaining:
+                    raise _ResponseTooLarge(status_code, f"inflates past {cap} bytes")
+                if not piece:
+                    break
+        except self._error as exc:
+            raise httpx.DecodingError(str(exc)) from exc
+        return bytes(out)
+
+
+class _ZstdBoundedDecoder(_BoundedDecoder):
+    def __init__(self, zstd_mod: Any) -> None:
+        self._zstd = zstd_mod
+        self._error = zstd_mod.ZstdError
+        self._in_buf = bytearray()
+        self._reader = zstd_mod.ZstdDecompressor().stream_reader(
+            self, read_across_frames=True, closefd=False
+        )
+
+    def read(self, size: int = -1) -> bytes:
+        if not self._in_buf:
+            return b""
+        if size < 0 or size >= len(self._in_buf):
+            data = bytes(self._in_buf)
+            self._in_buf.clear()
+            return data
+        data = bytes(self._in_buf[:size])
+        del self._in_buf[:size]
+        return data
+
+    def feed(self, data: bytes, remaining: int, *, status_code: int, cap: int) -> bytes:
+        if not data:
+            return b""
+        self._in_buf.extend(data)
+        out = bytearray()
+        try:
+            while True:
+                budget = (remaining - len(out)) + 1
+                piece = self._reader.read(budget)
+                if not piece:
+                    break
+                out.extend(piece)
+                if len(out) > remaining:
+                    raise _ResponseTooLarge(status_code, f"inflates past {cap} bytes")
+        except self._error as exc:
+            raise httpx.DecodingError(str(exc)) from exc
+        return bytes(out)
+
+    def finish(self, remaining: int, *, status_code: int, cap: int) -> bytes:
+        out = bytearray()
+        try:
+            while True:
+                budget = (remaining - len(out)) + 1
+                piece = self._reader.read(budget)
+                if not piece:
+                    break
+                out.extend(piece)
+                if len(out) > remaining:
+                    raise _ResponseTooLarge(status_code, f"inflates past {cap} bytes")
+        except self._error as exc:
+            raise httpx.DecodingError(str(exc)) from exc
+        finally:
+            self._reader.close()
+        return bytes(out)
+
+
+def _content_encodings(headers: httpx.Headers) -> list[str]:
+    return [
+        token.strip().lower()
+        for value in headers.get_list("content-encoding")
+        for token in value.split(",")
+        if token.strip()
+    ]
+
+
+def _make_bounded_decoder(encoding: str) -> _BoundedDecoder | None:
+    if encoding in ("gzip", "x-gzip"):
+        return _ZlibBoundedDecoder(gzip_mode=True)
+    if encoding == "deflate":
+        return _ZlibBoundedDecoder(gzip_mode=False)
+    if encoding == "br":
+        try:
+            brotli = importlib.import_module("brotli")
+        except ImportError:
+            return None
+        return _BrotliBoundedDecoder(brotli)
+    if encoding == "zstd":
+        try:
+            zstandard = importlib.import_module("zstandard")
+        except ImportError:
+            return None
+        return _ZstdBoundedDecoder(zstandard)
+    return None
+
+
+async def _read_bounded_response(sent: httpx.Response) -> httpx.Response:
+    """Stream ``sent`` into a materialized response bounded by :data:`MAX_RESPONSE_BYTES`."""
+    cap = MAX_RESPONSE_BYTES
+    wire_cap = cap + _RESPONSE_WIRE_OVERHEAD_BYTES
+    status_code = sent.status_code
+    encodings = _content_encodings(sent.headers)
+    non_identity = [e for e in encodings if e != "identity"]
+
+    decoders: list[_BoundedDecoder] = []
+    if non_identity:
+        for enc in reversed(non_identity):
+            dec = _make_bounded_decoder(enc)
+            if dec is None:
+                # Unknown or unsupported encoding: keep raw bytes subject to the byte cap.
+                decoders = []
+                break
+            decoders.append(dec)
+
+    decoded_any = bool(decoders)
+    length_cap = wire_cap if decoded_any else cap
+    for raw_len in sent.headers.get_list("content-length"):
+        digits = length_digits(raw_len.strip())
+        if digits is not None and (len(digits) > MAX_LENGTH_DIGITS or int(digits) > length_cap):
+            raise _ResponseTooLarge(
+                status_code,
+                f"Content-Length exceeds {length_cap} bytes",
+            )
+
+    # Pre-materialized responses (e.g. httpx.Response(200, json=...) from MockTransport/respx)
+    # already populated ``_content`` and marked the stream consumed; enforce the cap directly.
+    if hasattr(sent, "_content"):
+        if len(sent.content) > cap:
+            raise _ResponseTooLarge(status_code, f"exceeds {cap} bytes")
+        return readable_response(sent)
+
+    wire_total = 0
+    if not decoded_any:
+        raw_out = bytearray()
+        async for chunk in sent.aiter_raw():
+            wire_total += len(chunk)
+            if wire_total > cap:
+                raise _ResponseTooLarge(status_code, f"exceeds {cap} bytes")
+            raw_out.extend(chunk)
+        return readable_response(
+            httpx.Response(
+                status_code,
+                headers=list(sent.headers.raw),
+                content=bytes(raw_out),
+                request=sent.request,
+                extensions=sent.extensions,
+                history=sent.history,
+            )
+        )
+
+    stage_totals = [0] * len(decoders)
+    decoded_out = bytearray()
+    async for chunk in sent.aiter_raw():
+        wire_total += len(chunk)
+        if wire_total > wire_cap:
+            raise _ResponseTooLarge(status_code, f"exceeds {wire_cap} wire bytes")
+        data = chunk
+        for idx, dec in enumerate(decoders):
+            remaining = cap - stage_totals[idx]
+            data = dec.feed(data, remaining, status_code=status_code, cap=cap)
+            stage_totals[idx] += len(data)
+            if not data:
+                break
+        if data:
+            decoded_out.extend(data)
+    if wire_total > 0:
+        for idx, dec in enumerate(decoders):
+            remaining = cap - stage_totals[idx]
+            tail = dec.finish(remaining, status_code=status_code, cap=cap)
+            stage_totals[idx] += len(tail)
+            if not tail:
+                continue
+            data = tail
+            for next_idx in range(idx + 1, len(decoders)):
+                next_rem = cap - stage_totals[next_idx]
+                data = decoders[next_idx].feed(data, next_rem, status_code=status_code, cap=cap)
+                stage_totals[next_idx] += len(data)
+                if not data:
+                    break
+            if data:
+                decoded_out.extend(data)
+    rebuilt = _with_content(sent, bytes(decoded_out))
+    rebuilt.extensions["unifi_decoded_content_encoding"] = True
+    return rebuilt
+
+
 #: Most bytes a gzip body sent without ``Content-Encoding`` may inflate to.
 MAX_UNDECLARED_GZIP_BYTES: int = 32 * 1024 * 1024
 
@@ -294,7 +591,11 @@ def _inflate_undeclared_gzip(resp: httpx.Response) -> httpx.Response:
     The Site Manager connector can drop that header. Anything that is not a complete,
     valid gzip stream is returned unchanged, never partly inflated.
     """
-    if "content-encoding" in resp.headers or not resp.content.startswith(b"\x1f\x8b"):
+    if (
+        "content-encoding" in resp.headers
+        or resp.extensions.get("unifi_decoded_content_encoding")
+        or not resp.content.startswith(b"\x1f\x8b")
+    ):
         return resp
     media = resp.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if not (
@@ -787,7 +1088,7 @@ def _starts_with_scheme(value: str) -> bool:
 _UNSAFE_CONTROL_RE = re.compile(r"[\x00\r\n]")
 
 
-def _decoded_dot_segment(path: str) -> bool:
+def has_dot_segment(path: str) -> bool:
     """True when ``path`` (query dropped), or any percent-decoding of it, holds a ``.`` /
     ``..`` segment (``/`` or ``\\`` separated); fail-closed when it is still changing after
     as many rounds as :func:`~unifi_fabric.read_only.decoded_path` undoes, one more than
@@ -830,11 +1131,7 @@ def unsafe_path_reason(path: Any) -> str | None:
     decoded = decoded_path(path)
     if path.startswith("//") or decoded.startswith("//") or "://" in decoded:
         return "is (or decodes to) a URL with a host ('//host'); pass a path starting with one '/'"
-    if (
-        _UNSAFE_PATH_RE.search(path)
-        or _UNSAFE_CONTROL_RE.search(decoded)
-        or _decoded_dot_segment(path)
-    ):
+    if _UNSAFE_PATH_RE.search(path) or _UNSAFE_CONTROL_RE.search(decoded) or has_dot_segment(path):
         return "contains traversal sequences or control characters (percent-encoded included)"
     return None
 
@@ -2160,11 +2457,16 @@ class UniFiClient:
         ``UNIFI_REDACT_SECRETS``, whichever tool (typed or the generic relay) sent the
         request; a standalone request gets its own scope.
         """
-        with request_secret_scope(), write_redaction_scope(self._settings.redact_secrets):
+        with (
+            request_secret_scope(),
+            write_redaction_scope(self._settings.redact_secrets),
+            ExitStack() as pacing_lease,
+        ):
             route_secrets.bind_request(method, path, json, params)
             return await self._request(
                 method,
                 path,
+                pacing_lease=pacing_lease,
                 key=key,
                 params=params,
                 json=json,
@@ -2184,6 +2486,7 @@ class UniFiClient:
         method: str,
         path: str,
         *,
+        pacing_lease: ExitStack,
         key: APIKeyConfig | None = None,
         params: dict[str, Any] | None = None,
         json: Any = None,
@@ -2274,7 +2577,9 @@ class UniFiClient:
             if is_write:
                 # The audited reason is a closed code: the record's ``path`` field holds
                 # the cut path, and the raised message is the caller's own input.
-                self._audit_write(method, path, "refused", None, reason=UNSAFE_PATH, body=json)
+                self._audit_write(
+                    method, path, "refused", None, reason=UNSAFE_PATH, key=key, body=json
+                )
             raise ValueError(message)
         verb = method.strip().upper()
         # HTTPX appends relative request paths to the configured base path.
@@ -2310,7 +2615,9 @@ class UniFiClient:
         try:
             guard_request(method, policy_path, always_write=is_write, body=json)
         except ReadOnlyModeError:
-            self._audit_write(method, path, "refused", None, reason=READ_ONLY_ENV, body=json)
+            self._audit_write(
+                method, path, "refused", None, reason=READ_ONLY_ENV, key=key, body=json
+            )
             raise
         # Per-area write opt-outs (family:network=deny, family:protect=deny,
         # family:mobility=deny, family:carrier=deny,
@@ -2325,7 +2632,7 @@ class UniFiClient:
             # tool:<name>=deny), so no deny exception is weaker at the chokepoint.
             guard_tool_write(method, policy_path, always_write=is_write, body=json)
         except AreaOptOutError as exc:
-            self._audit_write(method, path, "refused", None, reason=exc.env, body=json)
+            self._audit_write(method, path, "refused", None, reason=exc.env, key=key, body=json)
             raise
         if verb != "GET" or is_write:
             # Only reads via GET may retry, whatever the caller passes: a write, an action
@@ -2343,7 +2650,9 @@ class UniFiClient:
             try:
                 require_unmasked_fields(json, f"{verb} body")
             except ValueError:
-                self._audit_write(method, path, "refused", None, reason=MASKED_BODY, body=json)
+                self._audit_write(
+                    method, path, "refused", None, reason=MASKED_BODY, key=key, body=json
+                )
                 raise
             json = drop_and_note_masked_fields(json)
         from .request_policy import request_dry_run_active
@@ -2353,9 +2662,9 @@ class UniFiClient:
         ):
             # Opt-in dry-run: no upstream write is sent; return a labeled preview. It names
             # the key the write would use when one is configured; a preview needs no key.
-            self._audit_write(method, path, "dry_run", None, body=json)
             configs = self._key_configs()
             preview_key = key or (configs[0] if configs else None)
+            self._audit_write(method, path, "dry_run", None, key=preview_key, body=json)
             return self._dry_run_response(method, path, json, params, files, key=preview_key)
         key = key or self._default_key()
         client = await self._get_client(key)
@@ -2376,17 +2685,20 @@ class UniFiClient:
         ):
             raise ValueError("Send validation requires a read on the same console and task")
         limiter = (
-            pacing.limiter_for(console, self._settings.connector_max_rpm)
+            pacing.limiter_for(console, self._settings.connector_max_rpm, lease=pacing_lease)
             if console is not None
             else None
         )
-        # Every other /v1 route and every /ea route draws on its own process-wide bucket.
+        # Site Manager backoff follows the key even when the caller changes its label.
         bucket = (
             pacing.CONNECTOR
             if console is not None
             else (pacing.bucket_for(url.raw_path.decode("ascii")) or pacing.bucket_for(path))
         )
-        send_limiter = limiter if bucket == pacing.CONNECTOR else pacing.process_limiter(bucket)
+        send_limiter = limiter
+        if limiter is None:
+            digest = full_key_digest(key.key) if header_mode_enabled() else None
+            send_limiter = pacing.process_limiter(bucket, key_digest=digest, lease=pacing_lease)
         stagel_counted = bucket not in _STAGEL_UNCOUNTED_BUCKETS
         slept = 0.0
         if _stagel.send_state_path() is not None or os.environ.get(_B15_OBSERVE_ENV) == "1":
@@ -2519,7 +2831,7 @@ class UniFiClient:
                     # the request log marks a POST the classifier judged a read
                     # (READ_POST_MARK), so a read command is told from a write by its body.
                     with read_post_scope(verb == "POST" and not is_write):
-                        sent = await client.request(
+                        req = client.build_request(
                             method,
                             path,
                             params=params,
@@ -2546,28 +2858,32 @@ class UniFiClient:
                                 handoff=handoff,
                             ),
                         )
-                    resp = readable_response(sent)
-                    record_send()
-                    writer_admitted()
-                    response_fence = None
+                        sent = await client.send(req, stream=True)
                     try:
-                        if boundary is not None and mock_transport:
-                            if not boundary.response_observed:
-                                response_fence = _stagel._stagel_response_fence(
-                                    shared_state,
-                                    boundary.run_id,
-                                    lock_identity=boundary.lock_identity,
-                                )
-                            boundary.confirm_send()
+                        record_send()
+                        writer_admitted()
+                        response_fence = None
+                        try:
+                            if boundary is not None and mock_transport:
+                                if not boundary.response_observed:
+                                    response_fence = _stagel._stagel_response_fence(
+                                        shared_state,
+                                        boundary.run_id,
+                                        lock_identity=boundary.lock_identity,
+                                    )
+                                boundary.confirm_send()
+                        finally:
+                            if handoff is not None:
+                                handoff.headers_complete()
+                                handoff.observe_response(sent.status_code)
+                        response_received = True
+                        resp = await _read_bounded_response(sent)
                     finally:
-                        if handoff is not None:
-                            handoff.headers_complete()
-                            handoff.observe_response(resp.status_code)
+                        await sent.aclose()
                     if validating is not None and resp.is_success:
                         validating.read_seen = True
                         if boundary is not None:
                             validating.stage_version = boundary.mutation_version
-                    response_received = True
                 except asyncio.CancelledError:
                     if handoff is not None and handoff.started:
                         if boundary is not None and boundary._state is not None:
@@ -2820,7 +3136,7 @@ class UniFiClient:
                     if handoff is None or guard is None or not guard.scope.expired():
                         raise
                     if handoff.started:
-                        self._audit_write(method, path, "error", None, body=json)
+                        self._audit_write(method, path, "error", None, key=key, body=json)
                         raise UniFiConnectionError(
                             self._scrub(
                                 f"Console header handoff expired: {verb} {path}"
@@ -2831,8 +3147,20 @@ class UniFiClient:
                         ) from None
                     raise guard.refusal() from None
             except WriteNotSentError:
-                self._audit_write(method, path, "refused", None, body=json)
+                self._audit_write(method, path, "refused", None, key=key, body=json)
                 raise
+            except _ResponseTooLarge as exc:
+                if is_write:
+                    self._audit_write(method, path, "error", exc.status_code, key=key, body=json)
+                raise UniFiConnectionError(
+                    self._scrub(
+                        f"Response from {verb} {path} {exc.detail}"
+                        + (unknown_outcome_hint(path) if is_write else ""),
+                        key,
+                    ),
+                    request_sent=True,
+                    status=exc.status_code,
+                ) from None
             except httpx.HTTPError as exc:
                 # Every transport failure (timeout, connect/TLS/DNS, protocol, read/write,
                 # proxy, ...) is wrapped with method, path and the cause, and every write
@@ -2841,7 +3169,7 @@ class UniFiClient:
                 # The cause text is scrubbed: httpx quotes an illegal header value (an API
                 # key with a newline, NUL or trailing space) in its message.
                 if is_write:
-                    self._audit_write(method, path, "error", None, body=json)
+                    self._audit_write(method, path, "error", None, key=key, body=json)
                 # A failure before the request left (connect, pool, local protocol) never
                 # reached the controller; anything later may have (never auto-retried).
                 left = record_send.counted or (
@@ -2880,7 +3208,9 @@ class UniFiClient:
                         resp = _inflate_undeclared_gzip(resp)
                     except _UndeclaredGzipTooLarge:
                         if is_write:
-                            self._audit_write(method, path, "error", resp.status_code, body=json)
+                            self._audit_write(
+                                method, path, "error", resp.status_code, key=key, body=json
+                            )
                         raise UniFiConnectionError(
                             self._scrub(
                                 f"Undeclared gzip response from {verb} {path} inflates past "
@@ -2969,6 +3299,7 @@ class UniFiClient:
                         if v2_error is not None
                         else _outcome_label(resp.status_code),
                         resp.status_code,
+                        key=key,
                         body=json,
                         upstream_error=resp.text if not resp.is_success else None,
                     )
@@ -3063,7 +3394,7 @@ class UniFiClient:
                 send_limiter.note_429()
             if attempt == max_retries:
                 if is_write:
-                    self._audit_write(method, path, "rate_limited", 429, body=json)
+                    self._audit_write(method, path, "rate_limited", 429, key=key, body=json)
                 body = error_body_text(
                     resp.text, redact_secrets=bool(self._settings.redact_secrets)
                 )
@@ -3174,6 +3505,7 @@ class UniFiClient:
         outcome: str,
         status: int | None,
         *,
+        key: APIKeyConfig | None = None,
         reason: str | None = None,
         body: Any = None,
         upstream_error: str | None = None,
@@ -3206,6 +3538,7 @@ class UniFiClient:
                 status=status,
                 reason=self._scrub(reason) if reason is not None else None,
                 body=body,
+                key_fingerprint=key_fingerprint(key.key) if key and header_mode_enabled() else None,
             )
 
     def audit_refusal(

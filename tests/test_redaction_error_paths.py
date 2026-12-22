@@ -353,6 +353,8 @@ REPR_ALLOWLIST = {
     ("families/network/network_dpi_policy.py", "not_attempted + ids[index + 1:] or 'none'"),
     ("credential_providers.py", "var"),  # Operator provider setting name (UNIFI_API_KEY*).
     ("credential_providers.py", "names[-1]"),  # Operator provider setting names.
+    ("credential_providers.py", "spec.direct_var"),  # Operator secret setting name.
+    ("credential_providers.py", "spec.file_var"),  # Operator *_FILE secret setting name.
     ("shared_shapes/_incident_document.py", "source.source_id"),  # Server-defined source constant.
     ("shared_shapes/_incident_document.py", "bounds['start']"),  # Integer already range-checked.
     ("shared_shapes/_incident_document.py", "bounds['end']"),  # Integer already range-checked.

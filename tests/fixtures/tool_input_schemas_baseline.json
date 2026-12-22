@@ -19459,7 +19459,7 @@
       "additionalProperties": false,
       "properties": {
         "destination_site_id": {
-          "description": "Destination Classic site _id from the controller self/sites\nendpoint, typically 24 hexadecimal characters. This is not an Integration UUID\nor site slug. Read it with fabric_connector_get, path\n\"network/api/self/sites\" (data[]._id).",
+          "description": "Destination Classic site _id from the controller self/sites\nendpoint. On Network 11 that _id is a UUID and the 24-hex id is the site's\nlegacy_id; earlier consoles return the 24-hex id as _id. Send the _id as read.\nThis is not an Integration UUID or site slug. Read it with fabric_connector_get,\npath \"network/api/self/sites\" (data[]._id, data[].legacy_id).",
           "type": "string"
         },
         "device_id": {

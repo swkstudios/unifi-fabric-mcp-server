@@ -1122,3 +1122,174 @@ async def test_leak_matrix_through_mcp_stack(
         assert secret not in blob
         assert secret not in log_blob
     assert label_leak not in log_blob
+
+
+async def test_header_key_limit_precedes_cache_lease(
+    header_mode: None, monkeypatch: pytest.MonkeyPatch, upstream: Upstream
+) -> None:
+    from fastmcp import Client
+
+    pairs = [(f"tenant-{i}", f"synthetic-header-key-{i}") for i in range(17)]
+    raw = json.dumps(dict(pairs))
+    assert hc.MAX_KEYS_PER_REQUEST == 16
+    assert hc.parse_api_key_header([json.dumps(dict(pairs[:16]))]) == tuple(pairs[:16])
+
+    server = _server_mcp()
+    monkeypatch.setattr(hc, "_raw_header_values", _headers([(hc.API_KEY_HEADER, raw)]))
+    async with Client(server.mcp) as client:
+        result = await client.call_tool("list_hosts", {}, raise_on_error=False)
+        assert result.is_error
+        assert json.loads(result.content[0].text)["error"]["code"] == hc.INVALID_API_KEY_HEADER
+        assert server._client._credential_cache.identities() == []
+        assert upstream.calls == []
+
+    cache = hc.CredentialCache()
+    with pytest.raises(hc.PreDispatchRefusal) as exc:
+        await cache.acquire([_ident(i) for i in range(len(pairs))])
+    assert exc.value.code == hc.INVALID_API_KEY_HEADER
+    assert len(cache) == 0
+
+
+@pytest.mark.parametrize("status", [200, 400])
+async def test_upstream_echo_of_every_header_key_is_scrubbed_with_redaction_disabled(
+    header_mode: None, upstream: Upstream, monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    def echo(req: httpx.Request) -> httpx.Response:
+        assert req.headers["X-API-KEY"] == KEY_A
+        return httpx.Response(
+            status, json={"message": f"{KEY_A} and {KEY_B}", "password": "upstream-value"}
+        )
+
+    monkeypatch.setenv("UNIFI_REDACT_SECRETS", "false")
+    monkeypatch.setattr(upstream, "handler", echo)
+    context, transport = _ingress([(hc.API_KEY_HEADER, _hdr({"first": KEY_A, "second": KEY_B}))])
+    client = _client()
+    try:
+        with hc.bind_request(context, transport, header_mode=True):
+            if status == 200:
+                response = await client.request("GET", "/v1/hosts")
+                assert response.json() == {"message": "*** and ***", "password": "upstream-value"}
+            else:
+                from unifi_fabric.client import UniFiConnectionError
+
+                with pytest.raises(UniFiConnectionError, match=r"\*\*\* and \*\*\*") as exc:
+                    await client.get("/v1/hosts")
+                assert KEY_A not in str(exc.value) and KEY_B not in str(exc.value)
+    finally:
+        await client.close()
+
+
+async def test_diagnostic_bundle_counts_only_the_request_keys(
+    header_mode: None, monkeypatch: pytest.MonkeyPatch, upstream: Upstream
+) -> None:
+    from fastmcp import Client
+
+    key_a = APIKeyConfig(label="same-label", key=KEY_A)
+    key_b = APIKeyConfig(label="same-label", key=KEY_B)
+    server = _server_mcp()
+    monkeypatch.setattr(
+        hc, "_raw_header_values", _headers([(hc.API_KEY_HEADER, _hdr({key_a.label: KEY_A}))])
+    )
+    async with Client(server.mcp) as client:
+        registry = server._registry
+        await registry.set_hosts([{"id": "host-a"}], key=key_a)
+        await registry.set_hosts([{"id": "host-b"}, {"id": "host-c"}], key=key_b)
+        await registry.set_ea_sites([{"siteId": "site-b"}], key=key_b)
+        await registry.set_sites("host-b", [{"id": "console-site-b"}], key=key_b)
+        result = await client.call_tool("get_server_diagnostic_bundle", {})
+        sections = result.structured_content["sections"]
+        assert sections["cache"]["data"] == {
+            "hostListsCached": 1,
+            "hostsCached": 1,
+            "siteListsCached": 0,
+            "sitesCached": 0,
+            "consoleSiteListsCached": 0,
+            "consoleSitesCached": 0,
+            "ttlSeconds": int(registry._ttl),
+        }
+        assert upstream.calls == []
+
+
+@pytest.mark.parametrize("segment", [".", "%2e", "%252E"])
+async def test_dot_segment_relay_refusal_is_audited_before_resolution(
+    header_mode: None,
+    monkeypatch: pytest.MonkeyPatch,
+    upstream: Upstream,
+    tmp_path: Path,
+    segment: str,
+) -> None:
+    from fastmcp import Client
+
+    log = tmp_path / "audit.jsonl"
+    monkeypatch.setenv("UNIFI_AUDIT_LOG", str(log))
+    monkeypatch.setenv("UNIFI_AUDIT_CALLS", "true")
+    monkeypatch.setenv("UNIFI_AUDIT_LEVEL", "debug")
+    monkeypatch.setenv("UNIFI_REDACT_SECRETS", "false")
+    monkeypatch.setattr(
+        hc, "_raw_header_values", _headers([(hc.API_KEY_HEADER, _hdr({"tenant": KEY_A}))])
+    )
+    path = f"protect/api/{segment}/cameras/{KEY_A}/enable-control"
+    async with Client(_server_mcp().mcp) as client:
+        result = await client.call_tool(
+            "fabric_connector_get", {"host": KEY_A, "path": path}, raise_on_error=False
+        )
+        assert result.is_error
+        assert "Invalid connector path" in result.content[0].text
+        assert KEY_A not in result.content[0].text
+    assert upstream.calls == []
+    blob = log.read_text()
+    assert KEY_A not in blob
+    records = [json.loads(line) for line in blob.splitlines()]
+    refusals = [r for r in records if r["event"] == "audit"]
+    assert len(refusals) == 1
+    assert (record := refusals[0])["outcome"] == "refused"
+    assert record["reason"] == "unsafe_path"
+    assert record["key_fingerprint"] == hc.key_fingerprint(KEY_A)
+    error = next(r for r in records if r["event"] == "error")
+    assert record["request_id"] == error["request_id"] == record["ref"] == error["ref"]
+    assert error["key_fingerprint"] == record["key_fingerprint"]
+
+
+async def test_write_audit_names_selected_key_from_multi_key_request(
+    header_mode: None, upstream: Upstream, tmp_path: Path
+) -> None:
+    from unifi_fabric.audit_identifiers import IdentifierHasher
+
+    key_a = APIKeyConfig(label="first", key=KEY_A)
+    key_b = APIKeyConfig(label="second", key=KEY_B)
+    log = tmp_path / "audit.jsonl"
+    client = UniFiClient(Settings(audit_log=str(log)))
+    assert client.audit_stream is not None
+    hasher = IdentifierHasher(bytes(range(32)))
+    client.audit_stream.identifiers = hasher
+    context, transport = _ingress(
+        [(hc.API_KEY_HEADER, _hdr({key_a.label: KEY_A, key_b.label: KEY_B}))]
+    )
+    try:
+        with hc.bind_request(context, transport, header_mode=True):
+            await client.post("/v1/example", key=key_b, json={"name": "synthetic"})
+    finally:
+        await client.close()
+    [record] = [json.loads(line) for line in log.read_text().splitlines()]
+    assert record["request_id"] == context.request_id
+    assert record["key_fingerprint"] == hasher.token("key_fingerprint", hc.key_fingerprint(KEY_B))
+    assert upstream.keys_used() == [KEY_B]
+
+
+async def test_mcp_result_scrubs_a_key_echoed_by_a_tool_created_field(
+    header_mode: None, monkeypatch: pytest.MonkeyPatch, upstream: Upstream
+) -> None:
+    from fastmcp import Client
+
+    upstream.hosts_by_key = {KEY_A: [{"id": "host-a"}], KEY_B: [{"id": "host-b"}]}
+    monkeypatch.setenv("UNIFI_REDACT_SECRETS", "false")
+    monkeypatch.setattr(
+        hc,
+        "_raw_header_values",
+        _headers([(hc.API_KEY_HEADER, _hdr({KEY_B: KEY_A, "other": KEY_B}))]),
+    )
+    async with Client(_server_mcp().mcp) as client:
+        result = await client.call_tool("list_hosts", {})
+    assert upstream.keys_used() == [KEY_A, KEY_B]
+    for output in (json.dumps(result.structured_content), result.content[0].text):
+        assert KEY_A not in output and KEY_B not in output

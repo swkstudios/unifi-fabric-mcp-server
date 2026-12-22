@@ -267,3 +267,32 @@ def test_oversized_window_is_kept_whole_and_alone(monkeypatch):
         (0, 300),
         (301, 304),
     ]
+
+
+def test_primary_and_secondary_bearer_tokens_are_scrubbed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unifi_fabric.config import MCPTransportSettings
+
+    primary = "primary-bearer-secret-value-0001"  # noqa: S105 -- test-only value
+    secondary = "secondary-bearer-secret-value-02"  # noqa: S105 -- test-only value
+    monkeypatch.setenv("FASTMCP_TRANSPORT", "streamable-http")
+    monkeypatch.setenv("MCP_AUTH_MODE", "bearer")
+    monkeypatch.setenv("MCP_BEARER_TOKEN", primary)
+    monkeypatch.setenv("MCP_BEARER_TOKEN_SECONDARY", secondary)
+
+    env_values = configured_secrets()
+    assert primary in env_values
+    assert secondary in env_values
+
+    transport = MCPTransportSettings()
+    monkeypatch.delenv("MCP_BEARER_TOKEN")
+    monkeypatch.delenv("MCP_BEARER_TOKEN_SECONDARY")
+    settings_values = configured_secrets(transport=transport)
+    assert primary in settings_values
+    assert secondary in settings_values
+
+    scrubbed = scrub(f"leak {primary} and {secondary}", settings_values)
+    assert primary not in scrubbed
+    assert secondary not in scrubbed
+    assert scrubbed == "leak *** and ***"

@@ -45,7 +45,7 @@ async def test_proxy_host_over_real_http(monkeypatch, stateless, auth_mode):
     _server_app(
         monkeypatch,
         auth_mode=auth_mode,
-        env={"MCP_BEARER_TOKEN": _TOKEN},
+        env={"MCP_BEARER_TOKEN": _TOKEN} if auth_mode == "bearer" else None,
     )
     # http_app defaults come from the singleton FastMCP settings, not env reloads.
     # Build with the session mode explicitly, as run_http_async does.
@@ -211,6 +211,17 @@ async def test_run_http_async_host_policy_on_loopback_bind(monkeypatch, case, re
     # mTLS need live material), and the listener stays plain HTTP without an auth provider.
     monkeypatch.setattr(server, "_mcp_transport", MCPTransportSettings.model_construct(**fields))
     monkeypatch.setattr(server, "build_uvicorn_config", lambda _settings: {})
+    if case == "required-mtls":
+        from unifi_fabric import tls
+
+        class _PassthroughMTLS:
+            def __init__(self, app, **_kwargs):
+                self.app = app
+
+            async def __call__(self, scope, receive, send):
+                await self.app(scope, receive, send)
+
+        monkeypatch.setattr(tls, "MTLSIdentityMiddleware", _PassthroughMTLS)
     monkeypatch.setattr(
         fastmcp.settings,
         "http_allowed_hosts",

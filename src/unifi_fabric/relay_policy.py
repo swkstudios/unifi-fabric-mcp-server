@@ -23,8 +23,8 @@ from typing import Any
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 
 from . import switches
-from .audit_vocabulary import mask_path
-from .client import UniFiClient
+from .audit_vocabulary import UNSAFE_PATH, mask_path
+from .client import UniFiClient, has_dot_segment
 from .read_only import is_write_request, mark_write_denied
 from .route_secrets import request_path_secrets
 from .secret_scrub import configured_secrets, scrub
@@ -332,6 +332,10 @@ def unclassified_dry_run(method: str, route_class: str) -> bool:
     )
 
 
+class _RelayDotSegment(ValueError):
+    """A dot segment that HTTP clients or upstream routing may normalize."""
+
+
 def _check_raw_charset(path: str) -> None:
     """Positive-charset validation on the caller-supplied path template.
 
@@ -344,6 +348,12 @@ def _check_raw_charset(path: str) -> None:
         )
     if ".." in path:
         raise ValueError(f"Invalid connector path {path!r}: path traversal ('..') is not allowed")
+    if has_dot_segment(path):
+        if "%" in path:
+            detail = "percent-encoding is not allowed (pass a plain, already-decoded path)"
+        else:
+            detail = "path traversal ('.' or '..' segments) is not allowed"
+        raise _RelayDotSegment(f"Invalid connector path {path!r}: {detail}")
     if "%" in path:
         raise ValueError(
             f"Invalid connector path {path!r}: percent-encoding is not allowed "
@@ -436,11 +446,17 @@ def _check_placeholders(path: str) -> None:
         )
 
 
-def _validate_relay_path(path: str, scope: str | None) -> str:
+def _validate_relay_path(
+    path: str, scope: str | None, *, client: UniFiClient | None = None, method: str = "GET"
+) -> str:
     """Full pre-network validation of the path. Returns the resolved routeClass."""
     if not path or not path.strip():
         raise ValueError("'path' must not be empty")
-    _check_raw_charset(path)
+    try:
+        _check_raw_charset(path)
+    except _RelayDotSegment:
+        _audit_refusal(client, method, path, UNSAFE_PATH)
+        raise
     _check_placeholders(path)
     normalized = path.strip().strip("/")
     route_class = _match_namespace(normalized)

@@ -963,3 +963,94 @@ def test_generated_reference_labels_the_numeric_remote_settings() -> None:
     for name in ("RETRY_BACKOFF_SECONDS", "FLUSH_INTERVAL_SECONDS"):
         assert rows[f"UNIFI_AUDIT_REMOTE_{name}"].strip() == "number above 0"
     assert "audit HMAC key (Code Mode argument audit and pseudonymised audit identifiers)" in text
+
+
+def test_post_bounds_collector_response_drain_and_closes_socket(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A collector sending a huge/tarpit response body is drained up to MAX_RESPONSE_DRAIN_BYTES
+    and its per-attempt socket is closed."""
+    from unifi_fabric import audit_remote
+
+    monkeypatch.setattr(audit_remote, "MAX_RESPONSE_DRAIN_BYTES", 4096)
+
+    class _FakeResponse:
+        status = 200
+
+        def __init__(self) -> None:
+            self.bytes_read = 0
+
+        def read(self, amt: int = 65536) -> bytes:
+            # Simulate an unbounded stream that keeps returning chunks forever.
+            chunk = b"x" * amt
+            self.bytes_read += len(chunk)
+            return chunk
+
+    class _FakeConn:
+        def __init__(self) -> None:
+            self.response = _FakeResponse()
+            self.closed = False
+
+        def request(self, *_args: Any, **_kwargs: Any) -> None:
+            pass
+
+        def getresponse(self) -> _FakeResponse:
+            return self.response
+
+        def close(self) -> None:
+            self.closed = True
+
+    conn = _FakeConn()
+    sender = RemoteSender(
+        RemoteConfig(url="http://127.0.0.1:9/a", plaintext=True, max_attempts=1),
+        sleep=lambda _: None,
+    )
+    monkeypatch.setattr(sender, "_connection", lambda: conn)
+    sender.emit(_record())
+    assert sender.pump() is True
+    assert conn.response.bytes_read == 4096
+    assert conn.closed is True
+
+
+@pytest.mark.parametrize("buffer_max_records", [1, 5])
+def test_batch_max_records_1_bounds_buffer_during_outage_and_recovers(
+    buffer_max_records: int,
+) -> None:
+    """With batch_max_records=1 during an extended outage and continuous emits, synthetic
+    drop records never grow _buf past buffer_max_records / buffer_max_bytes, and pending
+    drop counts are preserved and delivered when the collector recovers."""
+    with _Collector(status=503) as collector:
+        cfg = RemoteConfig(
+            url=f"http://127.0.0.1:{collector.port}/a",
+            plaintext=True,
+            max_attempts=1,
+            batch_max_records=1,
+            buffer_max_records=buffer_max_records,
+            buffer_max_bytes=4096,
+        )
+        sender = RemoteSender(cfg, sleep=lambda _: None)
+
+        # Simulate an extended outage with continuous emits causing both buffer_full and
+        # attempts_exhausted drops on every round.
+        for i in range(40):
+            sender.emit(_record(event=f"ev_{i}_a"))
+            sender.emit(_record(event=f"ev_{i}_b"))
+            assert sender.pump() is False
+            with sender._lock:
+                assert len(sender._buf) <= cfg.buffer_max_records
+                assert sender._buf_bytes <= cfg.buffer_max_bytes
+
+        # Collector recovers: all remaining buffered records and coalesced drop summaries ship.
+        collector.status = 200
+        assert sender.pump() is True
+        assert sender.buffered() == 0
+        assert sender._pending == {}
+
+    delivered = collector.records()
+    dropped_by_reason: dict[str, int] = {}
+    for rec in delivered:
+        if rec.get("event") == "audit_remote_dropped":
+            reason = rec["reason"]
+            dropped_by_reason[reason] = dropped_by_reason.get(reason, 0) + rec["dropped_count"]
+    assert dropped_by_reason.get("attempts_exhausted", 0) > 0
+    assert dropped_by_reason.get("buffer_full", 0) > 0

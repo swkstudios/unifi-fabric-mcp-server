@@ -26,7 +26,7 @@ PATH = "/v1/connector/consoles/test/proxy/network/api/s/default/cmd/devmgr"
 )
 async def test_transport_error_has_one_write_notice_and_send_tag(method, error_type, sent):
     client = UniFiClient(Settings(api_key="synthetic-closure-api-key"))
-    transport = MagicMock(request=AsyncMock(side_effect=error_type("synthetic failure")))
+    transport = MagicMock(send=AsyncMock(side_effect=error_type("synthetic failure")))
     client._get_client = AsyncMock(return_value=transport)
     try:
         with pytest.raises(UniFiConnectionError) as raised:
@@ -37,7 +37,7 @@ async def test_transport_error_has_one_write_notice_and_send_tag(method, error_t
         expected = method == "POST" and sent
         assert message.count("outcome unknown") == int(expected)
         assert raised.value.request_sent is sent
-        transport.request.assert_awaited_once()
+        transport.send.assert_awaited_once()
     finally:
         await client.close()
 
@@ -46,7 +46,7 @@ async def test_transport_error_has_one_write_notice_and_send_tag(method, error_t
 async def test_adv_adopt_relay_error_follows_explicit_redaction_choice(redact, caplog):
     password = "synthetic-adopt-password-closure-sentinel"
     client = UniFiClient(Settings(api_key="synthetic-closure-api-key", redact_secrets=redact))
-    transport = MagicMock(request=AsyncMock(side_effect=httpx.ReadError(password)))
+    transport = MagicMock(send=AsyncMock(side_effect=httpx.ReadError(password)))
     client._get_client = AsyncMock(return_value=transport)
     try:
         with pytest.raises(UniFiConnectionError) as raised:

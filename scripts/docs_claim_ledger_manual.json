@@ -35,8 +35,8 @@
   {
     "claim_id": "auth-tls-bearer-mode",
     "doc": "docs/AUTH-TLS.md",
-    "find": "The token alone enables bearer authentication only when",
-    "claim": "Auth mode is derived from the bearer token only when MCP_AUTH_MODE is unset; an explicit MCP_AUTH_MODE=none wins",
+    "find": "Setting `MCP_AUTH_MODE=none` or `MCP_AUTH_MODE=oauth` while `MCP_BEARER_TOKEN` or `MCP_BEARER_TOKEN_SECONDARY` is set fails closed at startup",
+    "claim": "Auth mode is derived from configured bearer tokens only when MCP_AUTH_MODE is unset; setting MCP_AUTH_MODE=none or oauth with MCP_BEARER_TOKEN or MCP_BEARER_TOKEN_SECONDARY fails closed at startup",
     "kind": "default",
     "source": "src/unifi_fabric/config.py",
     "disposition": "corrected",
@@ -47,18 +47,18 @@
     "claim_id": "auth-tls-short-token",
     "doc": "docs/AUTH-TLS.md",
     "find": "In bearer mode on an HTTP transport, a token shorter than 32 characters",
-    "claim": "Short-token warning: threshold 32, HTTP transports only, bearer mode only",
+    "claim": "Short-token warning: threshold 32 for MCP_BEARER_TOKEN and MCP_BEARER_TOKEN_SECONDARY, HTTP transports only, bearer mode only",
     "kind": "count",
     "source": "src/unifi_fabric/transport_security.py",
     "disposition": "corrected",
     "reviewer": "maintainer",
-    "source_find": "len(s.bearer_token) < MIN_BEARER_TOKEN_LENGTH"
+    "source_find": "len(token_value) < MIN_BEARER_TOKEN_LENGTH"
   },
   {
     "claim_id": "auth-tls-warning-table",
     "doc": "docs/AUTH-TLS.md",
-    "find": "| `MCP_AUTH_MODE=bearer` on an HTTP transport with `MCP_BEARER_TOKEN` shorter than 32",
-    "claim": "Startup-warning table row for the short bearer token carries both conditions",
+    "find": "| `MCP_AUTH_MODE=bearer` on an HTTP transport with `MCP_BEARER_TOKEN` or `MCP_BEARER_TOKEN_SECONDARY` shorter than 32",
+    "claim": "Startup-warning table row for short bearer tokens covers MCP_BEARER_TOKEN and MCP_BEARER_TOKEN_SECONDARY",
     "kind": "manual",
     "source": "src/unifi_fabric/transport_security.py",
     "disposition": "corrected",

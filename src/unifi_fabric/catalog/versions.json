@@ -60,7 +60,7 @@
 "devices.list_site_devices": "1.3.0 3d2dd2ce878dd122",
 "devices.locate_device": "1.0.0 3ed11826b0fd2b42",
 "devices.migrate_device": "1.0.0 5941eaf088955acb",
-"devices.move_device_to_site": "1.1.0 1712eda68b625ad9",
+"devices.move_device_to_site": "1.2.0 209023940f3f2789",
 "devices.provision_device": "1.0.0 b6afa0ada2921f0e",
 "devices.restart_device": "1.0.0 969f6e967ed2044a",
 "devices.run_speedtest": "1.0.0 d166f43c11744845",

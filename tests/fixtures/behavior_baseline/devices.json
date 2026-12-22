@@ -1301,7 +1301,7 @@
      },
      "destination_site_id": {
       "type": "string",
-      "description": "Destination Classic site _id from the controller self/sites\nendpoint, typically 24 hexadecimal characters. This is not an Integration UUID\nor site slug. Read it with fabric_connector_get, path\n\"network/api/self/sites\" (data[]._id)."
+      "description": "Destination Classic site _id from the controller self/sites\nendpoint. On Network 11 that _id is a UUID and the 24-hex id is the site's\nlegacy_id; earlier consoles return the 24-hex id as _id. Send the _id as read.\nThis is not an Integration UUID or site slug. Read it with fabric_connector_get,\npath \"network/api/self/sites\" (data[]._id, data[].legacy_id)."
      }
     },
     "required": [
@@ -3761,7 +3761,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"move_device_to_site\",\"title\":\"Move Device To Site\",\"description\":\"Move a device into another controller site. Consequence: destination\\n    configuration is provisioned and connectivity may be interrupted.\\n\\nReturns the upstream body verbatim. Never automatically retried. Under dry-run policy\\nnothing is sent; returns {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview:\\n{method, path, params, body}, _consequence}.\\n\\nExample: docs/TOOL-USAGE.md#move_device_to_site.\\n\\nRequired arguments: host, site, device_id, destination_site_id.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID from list_local_sites.\"},\"device_id\":{\"type\":\"string\",\"description\":\"Adopted Network device UUID or MAC from list_site_devices; not a Protect id.\"},\"destination_site_id\":{\"type\":\"string\",\"description\":\"Destination Classic site _id from the controller self/sites\\nendpoint, typically 24 hexadecimal characters. This is not an Integration UUID\\nor site slug. Read it with fabric_connector_get, path\\n\\\"network/api/self/sites\\\" (data[]._id).\"}},\"required\":[\"host\",\"site\",\"device_id\",\"destination_site_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"move_device_to_site\",\"title\":\"Move Device To Site\",\"description\":\"Move a device into another controller site. Consequence: destination\\n    configuration is provisioned and connectivity may be interrupted.\\n\\nReturns the upstream body verbatim. Never automatically retried. Under dry-run policy\\nnothing is sent; returns {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview:\\n{method, path, params, body}, _consequence}.\\n\\nExample: docs/TOOL-USAGE.md#move_device_to_site.\\n\\nRequired arguments: host, site, device_id, destination_site_id.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name, MAC or id from list_hosts: reportedState.hostname/name or data[].id.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID from list_local_sites.\"},\"device_id\":{\"type\":\"string\",\"description\":\"Adopted Network device UUID or MAC from list_site_devices; not a Protect id.\"},\"destination_site_id\":{\"type\":\"string\",\"description\":\"Destination Classic site _id from the controller self/sites\\nendpoint. On Network 11 that _id is a UUID and the 24-hex id is the site's\\nlegacy_id; earlier consoles return the 24-hex id as _id. Send the _id as read.\\nThis is not an Integration UUID or site slug. Read it with fabric_connector_get,\\npath \\\"network/api/self/sites\\\" (data[]._id, data[].legacy_id).\"}},\"required\":[\"host\",\"site\",\"device_id\",\"destination_site_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -3785,7 +3785,7 @@
       },
       "destination_site_id": {
        "type": "string",
-       "description": "Destination Classic site _id from the controller self/sites\nendpoint, typically 24 hexadecimal characters. This is not an Integration UUID\nor site slug. Read it with fabric_connector_get, path\n\"network/api/self/sites\" (data[]._id)."
+       "description": "Destination Classic site _id from the controller self/sites\nendpoint. On Network 11 that _id is a UUID and the 24-hex id is the site's\nlegacy_id; earlier consoles return the 24-hex id as _id. Send the _id as read.\nThis is not an Integration UUID or site slug. Read it with fabric_connector_get,\npath \"network/api/self/sites\" (data[]._id, data[].legacy_id)."
       }
      },
      "required": [

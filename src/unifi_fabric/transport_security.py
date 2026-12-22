@@ -3,14 +3,16 @@
 Everything here applies to the HTTP transports (``streamable-http``, ``sse``) only:
 
 - :func:`startup_warnings` lists the risky-but-allowed postures the server starts with
-  (no auth on a non-loopback bind, mTLS ``optional`` without auth, a short bearer token,
-  a plain-http JWKS URI). Each warning names the variables and a fix; none refuses.
+  (no auth on a non-loopback bind, mTLS ``optional`` without auth, a short bearer token).
+  Each warning names the variables and a fix; none refuses.
 - :class:`OriginGuardMiddleware` rejects a browser request whose ``Origin`` is not
   allowed (DNS-rebinding and cross-site defence); FastMCP's own guard checks ``Host``.
 - :class:`ConstantTimeTokenVerifier` checks ``MCP_BEARER_TOKEN`` with
   :func:`hmac.compare_digest`.
-- :class:`StrictJWTVerifier` requires ``exp`` and checks ``nbf`` / ``iat`` (60 s leeway)
-  on top of FastMCP's checks, and downloads the JWKS with a 1 MiB cap;
+- :class:`StrictJWTVerifier` verifies JWTs directly against the configured JWKS via
+  ``joserfc`` and ``httpx2`` with RFC 7517 key filtering, single-pass claims and time
+  checks (mandatory ``exp``, strict ``exp <= now`` and ``exp <= nbf``, 60 s leeway for
+  ``nbf`` / ``iat``), and a 1 MiB capped, non-redirecting download;
   :class:`ClaimRejectionMiddleware` makes the 401 name the rejected claim.
 - :class:`WriteScopeMiddleware` enforces the opt-in ``MCP_OAUTH_WRITE_SCOPE`` on write
   tools.
@@ -20,7 +22,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import contextlib
 import hmac
 import ipaddress
 import json
@@ -29,20 +30,33 @@ import math
 import time
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextvars import ContextVar
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 
 import fastmcp
 import httpx2
 from fastmcp.exceptions import NotFoundError, ToolError
-from fastmcp.server.auth import AccessToken, RemoteAuthProvider
-from fastmcp.server.auth.providers.jwt import JWTVerifier, StaticTokenVerifier
+from fastmcp.server.auth import (
+    AccessToken,
+    RemoteAuthProvider,
+    StaticTokenVerifier,
+    TokenVerifier,
+)
 from fastmcp.server.http import HostOriginGuardMiddleware
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
+from joserfc import jwk, jwt
+from joserfc.errors import JoseError
+from joserfc.jws import JWSRegistry
+from pydantic import AnyHttpUrl
 from starlette.applications import Starlette
+from starlette.authentication import AuthenticationBackend
 from starlette.datastructures import Headers
 from starlette.middleware import Middleware as ASGIMiddleware
+from starlette.middleware.cors import CORSMiddleware
+from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from .config import OAUTH_ALGORITHMS
 
 if TYPE_CHECKING:
     from .config import MCPTransportSettings
@@ -98,11 +112,21 @@ def is_loopback_host(host: str) -> bool:
 # --- Startup warnings ---------------------------------------------------------------
 
 
-def startup_warnings(s: MCPTransportSettings, transport: str, host: str, port: int) -> list[str]:
+def startup_warnings(
+    s: MCPTransportSettings,
+    transport: str,
+    host: str,
+    port: int,
+    *,
+    key_mode: str | None = None,
+) -> list[str]:
     """The startup WARNING lines for ``s`` (empty for a safe posture). Never a value of a
     secret; every line names the variables involved and a fix."""
     if transport not in HTTP_TRANSPORTS:
         return []
+    from .header_credentials import is_header_mode
+
+    header_mode = key_mode == "header" if key_mode is not None else is_header_mode()
     out: list[str] = []
     if s.auth_mode == "none" and not is_loopback_host(host):
         out.append(
@@ -113,6 +137,19 @@ def startup_warnings(s: MCPTransportSettings, transport: str, host: str, port: i
             f"(`{TOKEN_COMMAND}`), or MCP_AUTH_MODE=oauth; or bind FASTMCP_HOST=127.0.0.1. "
             "See docs/AUTH-TLS.md."
         )
+    if (
+        header_mode
+        and s.auth_mode == "none"
+        and s.tls_mode == "none"
+        and not is_loopback_host(host)
+    ):
+        out.append(
+            f"WARNING: UNIFI_KEY_MODE=header is active on {transport} with FASTMCP_HOST={host} "
+            "(not loopback), MCP_AUTH_MODE=none and MCP_TLS_MODE=none: caller UniFi API keys "
+            "travel in plaintext X-UniFi-Api-Key headers without transport authentication. "
+            "Fix: enable TLS (MCP_TLS_MODE=https or a TLS-terminating proxy) and set "
+            "MCP_AUTH_MODE=bearer or oauth; or bind FASTMCP_HOST=127.0.0.1. See docs/AUTH-TLS.md."
+        )
     if s.tls_mode == "mtls" and s.tls_cert_reqs == "optional" and s.auth_mode == "none":
         out.append(
             "WARNING: MCP_TLS_MODE=mtls with MCP_TLS_CERT_REQS=optional and MCP_AUTH_MODE=none "
@@ -120,21 +157,26 @@ def startup_warnings(s: MCPTransportSettings, transport: str, host: str, port: i
             "MCP_TLS_CERT_REQS=required (or unset it), or set MCP_AUTH_MODE=bearer or oauth. "
             "See docs/AUTH-TLS.md."
         )
-    if s.auth_mode == "bearer" and len(s.bearer_token) < MIN_BEARER_TOKEN_LENGTH:
+    if s.tls_mode == "mtls" and not (
+        s.tls_allowed_cns or s.tls_allowed_sans or s.tls_allowed_fingerprints
+    ):
         out.append(
-            f"WARNING: MCP_BEARER_TOKEN is shorter than {MIN_BEARER_TOKEN_LENGTH} characters, "
-            f"so it can be guessed. Fix: generate one with `{TOKEN_COMMAND}`, set it as "
-            "MCP_BEARER_TOKEN and in your clients' Authorization header. See docs/AUTH-TLS.md."
+            "WARNING: MCP_TLS_MODE=mtls has no client identity allowlist configured: any "
+            "certificate signed by MCP_TLS_CA_CERTS is admitted. Fix: set "
+            "MCP_TLS_ALLOWED_CNS, MCP_TLS_ALLOWED_SANS, or MCP_TLS_ALLOWED_FINGERPRINTS. "
+            "See docs/TLS.md."
         )
-    if s.auth_mode == "oauth":
-        parts = urlsplit(s.oauth_jwks_uri)
-        if parts.scheme.lower() == "http" and not is_loopback_host(parts.hostname or ""):
-            out.append(
-                "WARNING: MCP_OAUTH_JWKS_URI uses plain http:// to a host that is not loopback, "
-                "so anyone on the network path can substitute the signing keys and mint tokens "
-                "this server accepts. Fix: use the identity provider's https:// JWKS URI. "
-                "See docs/AUTH-OAUTH.md."
-            )
+    if s.auth_mode == "bearer":
+        for env_name, token_value in (
+            ("MCP_BEARER_TOKEN", s.bearer_token),
+            ("MCP_BEARER_TOKEN_SECONDARY", s.bearer_token_secondary),
+        ):
+            if token_value and len(token_value) < MIN_BEARER_TOKEN_LENGTH:
+                out.append(
+                    f"WARNING: {env_name} is shorter than {MIN_BEARER_TOKEN_LENGTH} characters, "
+                    f"so it can be guessed. Fix: generate one with `{TOKEN_COMMAND}`, set it as "
+                    f"{env_name} and in your clients' Authorization header. See docs/AUTH-TLS.md."
+                )
     return out
 
 
@@ -198,11 +240,40 @@ _ORIGIN_REFUSAL = (
 ).encode()
 
 
+#: Browser CORS policy for MCP endpoints (excluding RFC 9728 well-known discovery).
+MCP_CORS_ALLOW_METHODS: tuple[str, ...] = ("GET", "POST", "DELETE", "OPTIONS")
+MCP_CORS_ALLOW_HEADERS: tuple[str, ...] = (
+    "Authorization",
+    "Content-Type",
+    "Accept",
+    "MCP-Protocol-Version",
+    "Mcp-Session-Id",
+    "Last-Event-ID",
+    "X-UniFi-Api-Key",
+    "X-UniFi-Write-Policy",
+    "X-UniFi-Family-Allow",
+    "X-UniFi-Exclude",
+)
+MCP_CORS_EXPOSE_HEADERS: tuple[str, ...] = ("Mcp-Session-Id", "WWW-Authenticate")
+
+
+def _is_well_known_protected_resource(path: str) -> bool:
+    """True for RFC 9728 protected-resource metadata paths without parent traversal."""
+    if path == "/.well-known/oauth-protected-resource":
+        return True
+    if not path.startswith("/.well-known/oauth-protected-resource/"):
+        return False
+    return ".." not in path.split("/")
+
+
 class OriginGuardMiddleware:
     """Refuse (403) an HTTP request whose ``Origin`` is not allowed.
 
     No ``Origin`` header passes (non-browser clients send none). ``Origin: null`` and
     any malformed or unlisted origin are refused, and the body names the variables.
+    ``GET``, ``HEAD`` and ``OPTIONS`` requests to RFC 9728
+    ``/.well-known/oauth-protected-resource`` routes are exempted so browser OAuth
+    clients can perform discovery from any origin.
     """
 
     def __init__(self, app: ASGIApp, allowed: Sequence[str] = ()) -> None:
@@ -211,21 +282,67 @@ class OriginGuardMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http":
-            origins = Headers(scope=scope).getlist("origin")
-            if origins and not all(origin_allowed(o, self.allowed) for o in origins):
-                await send(
-                    {
-                        "type": "http.response.start",
-                        "status": 403,
-                        "headers": [
-                            (b"content-type", b"text/plain; charset=utf-8"),
-                            (b"content-length", str(len(_ORIGIN_REFUSAL)).encode()),
-                        ],
-                    }
-                )
-                await send({"type": "http.response.body", "body": _ORIGIN_REFUSAL})
-                return
+            method = str(scope.get("method", "")).upper()
+            path = str(scope.get("path", ""))
+            if not (
+                method in ("GET", "HEAD", "OPTIONS") and _is_well_known_protected_resource(path)
+            ):
+                origins = Headers(scope=scope).getlist("origin")
+                if origins and not all(origin_allowed(o, self.allowed) for o in origins):
+                    await send(
+                        {
+                            "type": "http.response.start",
+                            "status": 403,
+                            "headers": [
+                                (b"content-type", b"text/plain; charset=utf-8"),
+                                (b"content-length", str(len(_ORIGIN_REFUSAL)).encode()),
+                            ],
+                        }
+                    )
+                    await send({"type": "http.response.body", "body": _ORIGIN_REFUSAL})
+                    return
         await self.app(scope, receive, send)
+
+
+class MCPCORSMiddleware(CORSMiddleware):
+    """Browser CORS middleware aligned with :func:`origin_allowed`.
+
+    Passes RFC 9728 ``/.well-known/oauth-protected-resource*`` routes straight through
+    to the MCP SDK's own ``allow_origins="*"`` handler so discovery never emits
+    duplicate CORS headers or rejects unlisted browser origins.
+    """
+
+    def __init__(self, app: ASGIApp, allowed: Sequence[str] = ()) -> None:
+        self._allowed_origins = tuple(allowed)
+        super().__init__(
+            app,
+            allow_origins=(),
+            allow_methods=MCP_CORS_ALLOW_METHODS,
+            allow_headers=MCP_CORS_ALLOW_HEADERS,
+            allow_credentials=False,
+            expose_headers=MCP_CORS_EXPOSE_HEADERS,
+        )
+
+    def is_allowed_origin(self, origin: str) -> bool:
+        return origin_allowed(origin, self._allowed_origins)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        if _is_well_known_protected_resource(str(scope.get("path", ""))):
+            await self.app(scope, receive, send)
+            return
+        headers = Headers(scope=scope)
+        origins = headers.getlist("origin")
+        if len(origins) > 1:
+            if scope.get("method") == "OPTIONS" and "access-control-request-method" in headers:
+                response = PlainTextResponse("Disallowed CORS origin", status_code=400)
+                await response(scope, receive, send)
+                return
+            await self.app(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
 
 
 class HostRefusalHintMiddleware:
@@ -332,17 +449,110 @@ def http_app_options(s: MCPTransportSettings, options: dict[str, Any]) -> dict[s
 # --- Bearer token ---------------------------------------------------------------------
 
 
-class ConstantTimeTokenVerifier(StaticTokenVerifier):
-    """The ``MCP_BEARER_TOKEN`` check, compared in constant time (:func:`hmac.compare_digest`)
-    rather than by FastMCP's dictionary lookup."""
+class _SingleHeaderBearerAuthBackend(AuthenticationBackend):
+    """Wrap MCP's ``BearerAuthBackend`` so multiple ``Authorization`` headers never authenticate."""
 
-    def __init__(self, token: str) -> None:
-        super().__init__(tokens={token: {"client_id": "mcp", "scopes": []}})
-        self._expected = token.encode("utf-8", "surrogatepass")
+    def __init__(self, token_verifier: ConstantTimeTokenVerifier) -> None:
+        from mcp.server.auth.middleware.bearer_auth import BearerAuthBackend
+
+        self._inner = BearerAuthBackend(token_verifier)
+
+    async def authenticate(self, conn: Any) -> Any:
+        if len(conn.headers.getlist("authorization")) != 1:
+            return None
+        return await self._inner.authenticate(conn)
+
+
+class _StaticBearerAuthMiddleware:
+    """Return RFC 6750 static-bearer 401 responses without OAuth re-registration text.
+
+    Runs after ``AuthenticationMiddleware`` and ``AuthContextMiddleware`` and before
+    route handlers, leaving ``/health`` and ``/.well-known/*`` accessible.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
+
+        path = str(scope.get("path", ""))
+        if (
+            isinstance(scope.get("user"), AuthenticatedUser)
+            or path == "/health"
+            or path.startswith("/.well-known/")
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        auth_headers = Headers(scope=scope).getlist("authorization")
+        if not auth_headers or (
+            len(auth_headers) == 1 and not auth_headers[0].lower().startswith("bearer ")
+        ):
+            description = "Authentication required. Provide an Authorization: Bearer header."
+            body = json.dumps({"error": "invalid_token", "error_description": description}).encode()
+            www_authenticate = "Bearer"
+        elif len(auth_headers) > 1:
+            description = "Multiple Authorization headers are not allowed."
+            body = json.dumps({"error": "invalid_token", "error_description": description}).encode()
+            www_authenticate = f'Bearer error="invalid_token", error_description="{description}"'
+        else:
+            description = "The bearer token is invalid."
+            body = json.dumps({"error": "invalid_token", "error_description": description}).encode()
+            www_authenticate = f'Bearer error="invalid_token", error_description="{description}"'
+
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 401,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(body)).encode()),
+                    (b"www-authenticate", www_authenticate.encode()),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": body})
+
+
+class ConstantTimeTokenVerifier(StaticTokenVerifier):
+    """The ``MCP_BEARER_TOKEN`` (and optional ``MCP_BEARER_TOKEN_SECONDARY``) check,
+    compared in constant time (:func:`hmac.compare_digest`) rather than by FastMCP's
+    dictionary lookup."""
+
+    def __init__(self, tokens: str | Sequence[str]) -> None:
+        raw = [tokens] if isinstance(tokens, str) else list(tokens)
+        unique: list[str] = []
+        for token in raw:
+            if token and token not in unique:
+                unique.append(token)
+        super().__init__(tokens={token: {"client_id": "mcp", "scopes": []} for token in unique})
+        self._expected = tuple(token.encode("utf-8", "surrogatepass") for token in unique)
+
+    def get_middleware(self) -> list:
+        from mcp.server.auth.middleware.auth_context import AuthContextMiddleware
+        from starlette.middleware.authentication import AuthenticationMiddleware
+
+        return [
+            ASGIMiddleware(
+                AuthenticationMiddleware,
+                backend=_SingleHeaderBearerAuthBackend(self),
+            ),
+            ASGIMiddleware(AuthContextMiddleware),
+            ASGIMiddleware(_StaticBearerAuthMiddleware),
+        ]
 
     async def verify_token(self, token: str) -> AccessToken | None:
         offered = token.encode("utf-8", "surrogatepass")
-        if not offered or not hmac.compare_digest(offered, self._expected):
+        if not offered or not self._expected:
+            return None
+        matched = False
+        for candidate in self._expected:
+            matched |= hmac.compare_digest(offered, candidate)
+        if not matched:
             return None
         return AccessToken(token=token, client_id="mcp", scopes=[], expires_at=None)
 
@@ -386,27 +596,39 @@ def _numeric_date(claims: dict[str, Any], name: str) -> float | None | str:
 def jwt_time_claim_problem(claims: dict[str, Any], now: float) -> str | None:
     """What is wrong with a verified token's time claims, naming the claim, or None.
 
-    ``exp`` is required; ``nbf`` and ``iat`` may not lie in the future beyond
-    :data:`JWT_LEEWAY_SECONDS`. (An ``exp`` in the past is FastMCP's own check.)
+    ``exp`` is required and strictly enforced (``exp <= now`` is rejected per RFC 7519
+    §4.1.4); ``nbf`` and ``iat`` may not lie in the future beyond
+    :data:`JWT_LEEWAY_SECONDS`, and an impossible validity window (``exp <= nbf``) is
+    rejected.
     """
-
     exp = _numeric_date(claims, "exp")
     if exp is None:
         return "claim 'exp' is required (a token without an expiry never expires)"
     if isinstance(exp, str):
         return exp
-    if exp < now:
+    if exp <= now:
         return "claim 'exp' is in the past (the token has expired)"
-    for name, what in (("nbf", "not valid yet"), ("iat", "issued in the future")):
-        value = _numeric_date(claims, name)
-        if isinstance(value, str):
-            return value
-        if value is not None and value > now + JWT_LEEWAY_SECONDS:
+    nbf = _numeric_date(claims, "nbf")
+    if isinstance(nbf, str):
+        return nbf
+    if nbf is not None:
+        if nbf > now + JWT_LEEWAY_SECONDS:
             return (
-                f"claim '{name}' is more than {JWT_LEEWAY_SECONDS} s in the future "
-                f"(the token is {what}; check the clocks of this server and the identity "
+                f"claim 'nbf' is more than {JWT_LEEWAY_SECONDS} s in the future "
+                "(the token is not valid yet; check the clocks of this server and the identity "
                 "provider)"
             )
+        if exp <= nbf:
+            return "claim 'exp' must be greater than claim 'nbf' (impossible validity window)"
+    iat = _numeric_date(claims, "iat")
+    if isinstance(iat, str):
+        return iat
+    if iat is not None and iat > now + JWT_LEEWAY_SECONDS:
+        return (
+            f"claim 'iat' is more than {JWT_LEEWAY_SECONDS} s in the future "
+            "(the token is issued in the future; check the clocks of this server and the identity "
+            "provider)"
+        )
     return None
 
 
@@ -478,12 +700,15 @@ class _CappedTransport(httpx2.AsyncBaseTransport):
 def capped_jwks_client(inner: httpx2.AsyncBaseTransport | None = None) -> httpx2.AsyncClient:
     """Await JWKS completion or cancellation while preserving the 1 MiB byte cap.
 
-    ``inner`` replaces the network transport (tests). No elapsed-time deadline is set: a
-    download that never answers is left waiting, and :class:`StrictJWTVerifier` keeps
-    every other authentication independent of it (see :data:`JWKS_MAX_PENDING_DOWNLOADS`).
+    ``inner`` replaces the network transport (tests). Redirects are disabled
+    (``follow_redirects=False``), and no elapsed-time deadline is set: a download that
+    never answers is left waiting, while :class:`StrictJWTVerifier` bounds both open
+    downloads (:data:`JWKS_MAX_PENDING_DOWNLOADS`) and waiting callers
+    (:data:`JWKS_MAX_WAITERS`).
     """
     return httpx2.AsyncClient(
         timeout=None,  # noqa: S113 -- retain byte safety, not an elapsed-time cap
+        follow_redirects=False,
         transport=_CappedTransport(inner),
     )
 
@@ -497,25 +722,26 @@ def capped_jwks_client(inner: httpx2.AsyncBaseTransport | None = None) -> httpx2
 #: rest.
 JWKS_MAX_PENDING_DOWNLOADS = 4
 
+#: Maximum callers allowed to wait concurrently on an in-flight JWKS refresh round.
+#: Additional callers fail fast (401) while the identity provider is stalled so a hang
+#: cannot exhaust tasks or file descriptors.
+JWKS_MAX_WAITERS = 64
+
+#: Known non-access-token JWT ``typ`` values (normalized lowercase without an optional
+#: ``application/`` prefix) rejected by default per RFC 9068 / RFC 8417 / OIDC Back-Channel.
+_REJECTED_TOKEN_TYPES = frozenset({"secevent+jwt", "logout+jwt", "id_token", "id+jwt"})
+
 
 class _JWKSRound:
     """The callers waiting for the next JWKS download to finish, and its outcome."""
 
-    __slots__ = ("document", "error", "settled")
+    __slots__ = ("document", "error", "settled", "waiters")
 
     def __init__(self) -> None:
         self.settled = asyncio.Event()
         self.document: dict[str, Any] | None = None
         self.error: Exception | None = None
-
-
-#: A settled download that FastMCP's key processing reads through
-#: :meth:`StrictJWTVerifier._fetch_jwks` (the download task's own cache fill).
-_settled_jwks: ContextVar[_JWKSRound | None] = ContextVar("unifi_fabric_settled_jwks", default=None)
-#: Whether FastMCP asked for a download during this caller's key lookup.
-_jwks_download_requested: ContextVar[bool] = ContextVar(
-    "unifi_fabric_jwks_download_requested", default=False
-)
+        self.waiters: int = 0
 
 
 #: What parsing an untrusted token can raise on hostile input: a missing segment
@@ -528,64 +754,253 @@ _jwks_download_requested: ContextVar[bool] = ContextVar(
 UNTRUSTED_TOKEN_ERRORS: tuple[type[Exception], ...] = (IndexError, ValueError, RecursionError)
 
 
-class StrictJWTVerifier(JWTVerifier):
-    """FastMCP's :class:`JWTVerifier` plus the time-claim checks of
-    :func:`jwt_time_claim_problem`, run after the signature and the issuer, audience and
-    scope checks pass. A rejection is logged and recorded for the 401 response.
+def _key_type_for_algorithm(algorithm: str) -> Literal["RSA", "EC", "OKP"]:
+    if algorithm.startswith(("RS", "PS")):
+        return "RSA"
+    if algorithm.startswith("ES"):
+        return "EC"
+    if algorithm in {"EdDSA", "Ed25519", "Ed448"}:
+        return "OKP"
+    raise ValueError(f"Unsupported asymmetric JWT algorithm: {algorithm!r}")
 
-    JWKS refreshes hold no lock across the download. FastMCP's verifier keeps one refresh
-    lock for the whole download; as the download has no deadline, an identity provider
-    that accepted the connection and never answered kept the lock, and every later
-    authentication that needed a refresh (an unknown ``kid``, or any token once the cached
-    key set aged out) waited behind it until a restart, even after the provider recovered.
-    Here that lock is a no-op and each download runs as its own task: callers wait for the
-    next download to finish without holding anything, a caller that goes away leaves the
-    download to the others, and a refresh due under FastMCP's ``jwks_refresh_interval``
-    starts a new download beside a stalled one. FastMCP's own code still decides when the
-    cached keys are fresh and when a refresh is due, and processes and selects the keys.
+
+def _decode_jwt_segment(segment: str, *, parse_int: Callable[[str], Any] | None = None) -> Any:
+    raw_ascii = segment.encode("ascii")
+    decoded = base64.urlsafe_b64decode(raw_ascii + b"=" * (-len(raw_ascii) % 4))
+    text = decoded.decode("utf-8")
+    return json.loads(text, parse_int=parse_int) if parse_int is not None else json.loads(text)
+
+
+def _parse_scope_claim(raw: object) -> list[str] | None:
+    """Parse a ``scope`` or ``scp`` claim value; return None if malformed."""
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        return raw.split()
+    if isinstance(raw, list):
+        if not all(isinstance(item, str) for item in raw):
+            return None
+        out: list[str] = []
+        for item in raw:
+            out.extend(item.split())
+        return out
+    return None
+
+
+def _extract_scopes(claims: dict[str, Any]) -> list[str] | None:
+    """Extract OAuth scopes from ``scope`` with fallback to ``scp``.
+
+    When ``scope`` is absent, None, empty/whitespace-only, or an empty list, fall through
+    to ``scp`` (Entra ID / Okta / Cognito). Returns None if a present scope claim carries
+    non-string values so callers reject the token safely instead of raising 500.
+    """
+    if "scope" in claims and claims["scope"] is not None:
+        parsed = _parse_scope_claim(claims["scope"])
+        if parsed is None:
+            return None
+        if parsed:
+            return parsed
+    if "scp" in claims and claims["scp"] is not None:
+        return _parse_scope_claim(claims["scp"])
+    return []
+
+
+def _normalize_required_scopes(scopes: str | Sequence[str] | None) -> list[str] | None:
+    if scopes is None:
+        return None
+    if isinstance(scopes, str):
+        return scopes.split()
+    return [str(s) for s in scopes if str(s)]
+
+
+def _header_problem(header: Any, *, algorithm: str, require_at_jwt_typ: bool) -> str | None:
+    """Validate the untrusted JWT protected header before key lookup/signature verify."""
+    if not isinstance(header, dict):
+        return "JWT header must be a JSON object"
+    if header.get("alg") != algorithm:
+        return f"JWT alg {header.get('alg')!r} does not match configured {algorithm!r}"
+    if "crit" in header:
+        return "JWT carries unsupported critical header extension(s)"
+    if header.get("b64") is False:
+        return "JWT unencoded payload (b64=false) is not allowed"
+    typ = header.get("typ")
+    if typ is not None:
+        if not isinstance(typ, str):
+            return "JWT typ header must be a string"
+        norm_typ = typ.strip().lower()
+        if norm_typ.startswith("application/"):
+            norm_typ = norm_typ[len("application/") :]
+        if norm_typ in _REJECTED_TOKEN_TYPES:
+            return f"JWT typ {typ!r} is not an access token"
+        if require_at_jwt_typ and norm_typ != "at+jwt":
+            return f"JWT typ {typ!r} does not match required RFC 9068 at+jwt"
+    elif require_at_jwt_typ:
+        return "JWT typ header is required (at+jwt)"
+    kid = header.get("kid")
+    if kid is not None and not isinstance(kid, str):
+        return "JWT kid header must be a string"
+    return None
+
+
+class StrictJWTVerifier(TokenVerifier):
+    """Self-contained OAuth 2.0 JWT verifier built on public :class:`TokenVerifier`,
+    ``joserfc``, and ``httpx2``.
+
+    Enforces:
+
+    - Pinned asymmetric algorithm (no symmetric ``HS*`` or ``none``).
+    - Exclusively operator-configured JWKS key resolution (embedded ``jku``/``x5u``/``jwk``
+      headers are ignored) with RFC 7517 filtering (``kty``, ``use="sig"``,
+      ``key_ops`` containing ``"verify"``, and ``alg`` matching the configured algorithm).
+    - Rejection of unknown ``crit`` headers and known non-access-token ``typ`` values
+      (``secevent+jwt``, ``logout+jwt``, ``id_token``, ``id+jwt``), with optional strict
+      RFC 9068 ``at+jwt`` enforcement.
+    - Single-pass signature and claims verification (``iss``, ``aud``, ``scope``/``scp``,
+      required ``exp``, strict ``exp <= now``, ``exp <= nbf``, and consistent 60 s leeway
+      for ``nbf`` and ``iat``).
+    - Bounded single-flight JWKS refresh (:data:`JWKS_MAX_PENDING_DOWNLOADS` and
+      :data:`JWKS_MAX_WAITERS`) over a 1 MiB capped, non-redirecting client.
     """
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        if not hasattr(self, "_shared_jwks_refresh_lock"):
-            raise RuntimeError(
-                "FastMCP's JWTVerifier no longer has _shared_jwks_refresh_lock; "
-                "StrictJWTVerifier's JWKS refresh must be revisited for this FastMCP version"
+    def __init__(
+        self,
+        *,
+        jwks_uri: str,
+        issuer: str | list[str] | None = None,
+        audience: str | list[str] | None = None,
+        algorithm: str = "RS256",
+        required_scopes: str | Sequence[str] | None = None,
+        base_url: AnyHttpUrl | str | None = None,
+        http_client: httpx2.AsyncClient | None = None,
+        jwks_refresh_interval: float = 30.0,
+        jwks_cache_ttl: float = 3600.0,
+        jwks_max_waiters: int = JWKS_MAX_WAITERS,
+        require_at_jwt_typ: bool = False,
+        mtls_enabled: bool = False,
+        require_mtls_binding: bool = False,
+    ) -> None:
+        if not jwks_uri or not isinstance(jwks_uri, str):
+            raise ValueError("jwks_uri must be a non-empty URL string")
+        algo = algorithm or "RS256"
+        if algo not in OAUTH_ALGORITHMS:
+            raise ValueError(
+                f"Unsupported algorithm: {algo!r}. Expected one of {', '.join(OAUTH_ALGORITHMS)}."
             )
-        # FastMCP's checks between the cache test and the download contain no await, so
-        # on one event loop they stay atomic without the lock.
-        self._shared_jwks_refresh_lock = contextlib.nullcontext()  # type: ignore[assignment]
+        if not math.isfinite(jwks_refresh_interval) or jwks_refresh_interval < 0:
+            raise ValueError("jwks_refresh_interval must be finite and non-negative")
+        if not math.isfinite(jwks_cache_ttl) or jwks_cache_ttl < 0:
+            raise ValueError("jwks_cache_ttl must be finite and non-negative")
+        if not isinstance(jwks_max_waiters, int) or jwks_max_waiters < 1:
+            raise ValueError("jwks_max_waiters must be a positive integer")
+
+        super().__init__(
+            base_url=base_url,
+            required_scopes=_normalize_required_scopes(required_scopes),
+        )
+        self.jwks_uri = jwks_uri
+        self.issuer = issuer
+        self.audience = audience
+        self.algorithm = algo
+        self.require_at_jwt_typ = require_at_jwt_typ
+        self.mtls_enabled = mtls_enabled
+        self.require_mtls_binding = require_mtls_binding
+        self._http_client = http_client if http_client is not None else capped_jwks_client()
+        self._jwks_refresh_interval = jwks_refresh_interval
+        self._jwks_cache_ttl = jwks_cache_ttl
+        self._jwks_max_waiters = jwks_max_waiters
+        self._jwks_cache_by_kid: dict[str, Any] = {}
+        self._jwks_cache_all: list[Any] = []
+        self._jwks_cache_time: float | None = None
+        self._jwks_last_refresh_attempt: float | None = None
         self._jwks_round = _JWKSRound()
         self._jwks_downloads: list[asyncio.Task[None]] = []
 
-    async def _get_jwks_key(self, kid: str | None) -> str:
-        reset = _jwks_download_requested.set(False)
-        try:
-            return await super()._get_jwks_key(kid)
-        except ValueError:
-            # FastMCP refused before downloading (a refresh ran inside the refresh
-            # interval). Its lock used to make this caller wait for that refresh; wait
-            # for the download in flight instead, then let FastMCP answer from its cache.
-            if _jwks_download_requested.get() or not self._jwks_downloads:
-                raise
-        finally:
-            _jwks_download_requested.reset(reset)
-        await self._jwks_round.settled.wait()
-        return await super()._get_jwks_key(kid)
+    @property
+    def http_client(self) -> httpx2.AsyncClient:
+        """The capped, non-redirecting ``httpx2.AsyncClient`` used for JWKS fetches."""
+        return self._http_client
+
+    async def aclose(self) -> None:
+        """Cancel any in-flight JWKS downloads and close the verifier's HTTP client."""
+        pending = list(self._jwks_downloads)
+        self._jwks_downloads.clear()
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        await self._http_client.aclose()
+
+    def _validate_issuer(self, iss: Any) -> bool:
+        if not self.issuer:
+            return True
+        if not isinstance(iss, str):
+            return False
+        if isinstance(self.issuer, list):
+            return iss in self.issuer
+        return iss == self.issuer
+
+    def _validate_audience(self, aud: Any) -> bool:
+        if not self.audience:
+            return True
+        expected = self.audience if isinstance(self.audience, list) else [self.audience]
+        if isinstance(aud, str):
+            return aud in expected
+        if isinstance(aud, list):
+            return any(isinstance(item, str) and item in expected for item in aud)
+        return False
+
+    def _parse_jwks(self, document: dict[str, Any]) -> tuple[dict[str, Any], list[Any]]:
+        raw_keys = document.get("keys")
+        if not isinstance(raw_keys, list):
+            raise ValueError("JWKS document must contain a 'keys' list")
+        expected_kty = _key_type_for_algorithm(self.algorithm)
+        keys_by_kid: dict[str, Any] = {}
+        keys_all: list[Any] = []
+        for entry in raw_keys:
+            if not isinstance(entry, dict):
+                _logger.debug("Skipping non-object JWKS entry")
+                continue
+            if entry.get("kty") != expected_kty:
+                continue
+            use = entry.get("use")
+            if use is not None and use != "sig":
+                _logger.debug("Skipping JWKS key with use=%r (expected 'sig')", use)
+                continue
+            key_ops = entry.get("key_ops")
+            if key_ops is not None:
+                if not isinstance(key_ops, list) or "verify" not in key_ops:
+                    _logger.debug("Skipping JWKS key without 'verify' in key_ops")
+                    continue
+            key_alg = entry.get("alg")
+            if key_alg is not None and key_alg != self.algorithm:
+                _logger.debug(
+                    "Skipping JWKS key with alg=%r (expected %r)", key_alg, self.algorithm
+                )
+                continue
+            try:
+                imported = jwk.import_key(entry, expected_kty)
+            except (JoseError, TypeError, KeyError, ValueError) as exc:
+                _logger.debug("Skipping unusable JWKS key: %s", exc)
+                continue
+            keys_all.append(imported)
+            kid = entry.get("kid")
+            if isinstance(kid, str) and kid:
+                keys_by_kid[kid] = imported
+        return keys_by_kid, keys_all
 
     async def _fetch_jwks(self) -> dict[str, Any]:
-        """The document of the next JWKS download to finish (FastMCP processes it)."""
-        settled = _settled_jwks.get()
-        if settled is None:
-            _jwks_download_requested.set(True)
-            self._start_jwks_download()
-            settled = self._jwks_round
-            await settled.settled.wait()
-        if settled.error is not None:
-            raise settled.error
-        if settled.document is None:  # pragma: no cover - a settled round has one or the other
-            raise ValueError("JWKS download settled without a document")
-        return settled.document
+        """Fetch and decode the raw JWKS JSON document from ``self.jwks_uri``."""
+        response = await self._http_client.get(self.jwks_uri)
+        if response.status_code != 200:
+            from .client import upstream_error_value
+
+            raise ValueError(
+                f"JWKS endpoint returned HTTP {upstream_error_value(response.status_code)}"
+            )
+        document = response.json()
+        if not isinstance(document, dict):
+            raise ValueError("JWKS document must be a JSON object")
+        return document
 
     def _start_jwks_download(self) -> None:
         if len(self._jwks_downloads) >= JWKS_MAX_PENDING_DOWNLOADS:
@@ -612,11 +1027,12 @@ class StrictJWTVerifier(JWTVerifier):
         cancelled = False
         try:
             try:
-                outcome.document = await JWTVerifier._fetch_jwks(self)
+                document = await self._fetch_jwks()
+                keys_by_kid, keys_all = self._parse_jwks(document)
             except asyncio.CancelledError:
                 cancelled = True
                 raise
-            except Exception as exc:  # handed to the waiting callers; FastMCP maps it
+            except Exception as exc:
                 outcome.error = exc
             else:
                 # Take the siblings out of the in-flight list before cancelling them: one
@@ -627,15 +1043,10 @@ class StrictJWTVerifier(JWTVerifier):
                 self._jwks_downloads[:] = [task for task in self._jwks_downloads if task is me]
                 for other in siblings:
                     other.cancel()
-                # Fill FastMCP's cache before waking anyone, so a caller arriving next
-                # finds it. A document FastMCP cannot process is reported to each waiting
-                # caller by its own processing, so nothing is lost here.
-                reset = _settled_jwks.set(outcome)
-                try:
-                    with contextlib.suppress(Exception):
-                        await self._refresh_jwks_key(None)
-                finally:
-                    _settled_jwks.reset(reset)
+                self._jwks_cache_by_kid = keys_by_kid
+                self._jwks_cache_all = keys_all
+                self._jwks_cache_time = time.monotonic()
+                outcome.document = document
         finally:
             if me in self._jwks_downloads:
                 self._jwks_downloads.remove(me)
@@ -644,107 +1055,253 @@ class StrictJWTVerifier(JWTVerifier):
                 waiting.document, waiting.error = outcome.document, outcome.error
                 waiting.settled.set()
 
-    async def _signature_and_claims_match(self, token: str, claims: dict[str, Any]) -> bool:
+    def _lookup_cached_key(self, kid: str | None) -> Any | None:
+        if self._jwks_cache_time is None:
+            return None
+        age = time.monotonic() - self._jwks_cache_time
+        if age >= self._jwks_cache_ttl:
+            return None
+        if kid is not None:
+            return self._jwks_cache_by_kid.get(kid)
+        return self._jwks_cache_all[0] if len(self._jwks_cache_all) == 1 else None
+
+    def _select_key_from_cache(self, kid: str | None) -> Any:
+        if kid is not None:
+            if kid in self._jwks_cache_by_kid:
+                return self._jwks_cache_by_kid[kid]
+            raise ValueError(f"Key ID {kid!r} not found in JWKS")
+        if len(self._jwks_cache_all) == 1:
+            return self._jwks_cache_all[0]
+        if len(self._jwks_cache_all) > 1:
+            raise ValueError("Multiple keys in JWKS but no key ID (kid) in token")
+        raise ValueError("No usable keys found in JWKS")
+
+    async def _get_jwks_key(self, kid: str | None) -> Any:
+        cached = self._lookup_cached_key(kid)
+        if cached is not None:
+            return cached
+
+        now = time.monotonic()
+        can_refresh = (
+            self._jwks_last_refresh_attempt is None
+            or now - self._jwks_last_refresh_attempt >= self._jwks_refresh_interval
+        )
+        if not can_refresh and not self._jwks_downloads:
+            raise ValueError("No matching fresh JWKS key; refresh available shortly")
+
+        if can_refresh:
+            self._jwks_last_refresh_attempt = now
+            self._start_jwks_download()
+
+        waiting = self._jwks_round
+        if waiting.waiters >= self._jwks_max_waiters:
+            _logger.warning(
+                "JWKS refresh saturated (%d waiting callers); failing fast", waiting.waiters
+            )
+            raise ValueError("JWKS refresh queue saturated")
+
+        waiting.waiters += 1
         try:
-            from fastmcp.server.auth.providers.jwt import (
-                JWSRegistry,
-                _has_unsupported_critical_headers,
-                _import_key_for_algorithm,
-                decode_jwt_header,
-                jwt,
-            )
+            await waiting.settled.wait()
+        finally:
+            waiting.waiters -= 1
 
-            key = _import_key_for_algorithm(await self._get_verification_key(token), self.algorithm)
-            if _has_unsupported_critical_headers(decode_jwt_header(token)):
-                return False
-            jwt.decode(
-                token,
-                key,
-                algorithms=[self.algorithm],
-                registry=JWSRegistry(algorithms=[self.algorithm], strict_check_header=False),
-            )
-            if self.issuer and not self._validate_issuer(claims.get("iss")):
-                return False
-            if self.audience:
-                aud = claims.get("aud")
-                expected = self.audience if isinstance(self.audience, list) else [self.audience]
-                actual = aud if isinstance(aud, list) else [aud]
-                if not any(item in actual for item in expected):
-                    return False
-            if self.required_scopes and not set(self.required_scopes).issubset(
-                self._extract_scopes(claims)
-            ):
-                return False
-            return True
-        except Exception:
-            return False
+        if waiting.error is not None:
+            raise waiting.error
+        return self._select_key_from_cache(kid)
 
-    async def load_access_token(self, token: str) -> AccessToken | None:
+    def _decode_signed_jwt(self, token: str, key: Any) -> dict[str, Any]:
+        decoded = jwt.decode(
+            token,
+            key,
+            algorithms=[self.algorithm],
+            registry=JWSRegistry(algorithms=[self.algorithm], strict_check_header=False),
+        )
+        if not isinstance(decoded.claims, dict):
+            raise ValueError("JWT payload must be a JSON object")
+        return decoded.claims
+
+    async def verify_token(self, token: str) -> AccessToken | None:
         _claim_rejection.set(None)
-        # FastMCP converts exp to int before returning AccessToken; NaN/inf can
-        # therefore fail there, before our post-verification check. Preflight ONLY
-        # numeric syntax/range to reject malformed input, never to grant access.
-        # All accepted tokens still pass FastMCP's signature/issuer/audience checks.
+        if not isinstance(token, str) or not token:
+            return None
+        parts = token.split(".")
+        if len(parts) != 3:
+            _logger.debug("Bearer token rejected: expected 3 compact JWS segments")
+            return None
+
+        # Decode untrusted header and payload safely. Preflight payload ONLY checks
+        # numeric syntax/range so oversized or non-finite NumericDates yield a
+        # claim-specific 401 before joserfc's JSON parser rejects them; it never admits.
         try:
-            payload = token.split(".")[1]
-            claims = json.loads(
-                base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)),
-                parse_int=_parse_json_int,
-            )
-        except UNTRUSTED_TOKEN_ERRORS:
-            claims = None
-        if isinstance(claims, dict):
-            for name in ("exp", "nbf", "iat"):
-                value = _numeric_date(claims, name)
-                if isinstance(value, str):
-                    _claim_rejection.set(value)
-                    return None
-        try:
-            access = await super().load_access_token(token)
+            header = _decode_jwt_segment(parts[0])
+            raw_claims = _decode_jwt_segment(parts[1], parse_int=_parse_json_int)
         except (RecursionError, IndexError):
-            # FastMCP can let decoder errors escape. Keep them visible without
-            # token content, exception text or a traceback.
             _logger.warning("Bearer token rejected: a token segment could not be parsed")
             return None
         except ValueError:
-            # Other malformed input is an ordinary token rejection.
             _logger.debug("Bearer token rejected: a token segment could not be parsed")
             return None
-        if access is None:
-            if (
-                isinstance(claims, dict)
-                and isinstance(nbf := _numeric_date(claims, "nbf"), float)
-                and nbf > time.time() + JWT_LEEWAY_SECONDS
-                and await self._signature_and_claims_match(token, claims)
-            ):
-                problem = jwt_time_claim_problem(claims, time.time())
-                if problem is not None:
-                    _claim_rejection.set(problem)
+
+        if isinstance(raw_claims, dict):
+            for name in ("exp", "nbf", "iat"):
+                value = _numeric_date(raw_claims, name)
+                if isinstance(value, str):
+                    _claim_rejection.set(value)
+                    return None
+
+        header_err = _header_problem(
+            header,
+            algorithm=self.algorithm,
+            require_at_jwt_typ=self.require_at_jwt_typ,
+        )
+        if header_err is not None:
+            _logger.debug("Bearer token rejected: %s", header_err)
             return None
-        problem = jwt_time_claim_problem(dict(access.claims or {}), time.time())
+
+        kid = header.get("kid")
+        try:
+            key = await self._get_jwks_key(kid)
+        except (ValueError, JoseError, httpx2.HTTPError) as exc:
+            _logger.debug("Bearer token rejected during JWKS lookup: %s", exc)
+            return None
+
+        try:
+            claims = self._decode_signed_jwt(token, key)
+        except (RecursionError, IndexError):
+            _logger.warning("Bearer token rejected: a token segment could not be parsed")
+            return None
+        except (JoseError, ValueError, TypeError):
+            _logger.debug("Bearer token rejected: JWT signature or payload invalid")
+            return None
+
+        raw_client_id = (
+            claims.get("client_id") or claims.get("azp") or claims.get("sub") or "unknown"
+        )
+        client_id = str(raw_client_id)
+
+        if not self._validate_issuer(claims.get("iss")):
+            _logger.warning("Bearer token rejected for client %s: issuer mismatch", client_id)
+            return None
+
+        if not self._validate_audience(claims.get("aud")):
+            _logger.warning("Bearer token rejected for client %s: audience mismatch", client_id)
+            return None
+
+        scopes = _extract_scopes(claims)
+        if scopes is None:
+            _logger.warning("Bearer token rejected for client %s: malformed scope claim", client_id)
+            return None
+
+        if self.required_scopes and not set(self.required_scopes).issubset(scopes):
+            _logger.warning(
+                "Bearer token rejected for client %s: missing required scopes", client_id
+            )
+            return None
+
+        problem = jwt_time_claim_problem(claims, time.time())
         if problem is not None:
-            _logger.warning("Bearer token rejected for client %s: %s", access.client_id, problem)
+            _logger.warning("Bearer token rejected for client %s: %s", client_id, problem)
             _claim_rejection.set(problem)
             return None
-        return access
+
+        binding_problem = self._check_mtls_binding(claims)
+        if binding_problem is not None:
+            _logger.warning("Bearer token rejected for client %s: %s", client_id, binding_problem)
+            _claim_rejection.set(binding_problem)
+            return None
+
+        exp = _numeric_date(claims, "exp")
+        if not isinstance(exp, float):
+            return None
+        raw_sub = claims.get("sub")
+        return AccessToken(
+            token=token,
+            client_id=client_id,
+            scopes=scopes,
+            expires_at=int(exp),
+            subject=raw_sub if isinstance(raw_sub, str) else None,
+            claims=claims,
+        )
+
+    def _check_mtls_binding(self, claims: dict[str, Any]) -> str | None:
+        """Enforce RFC 8705 cnf.x5t#S256 certificate-bound access tokens."""
+        from .tls import current_peer_cert
+
+        peer = current_peer_cert()
+        if "cnf" in claims:
+            cnf = claims["cnf"]
+            if not isinstance(cnf, dict):
+                return "cnf claim must be a JSON object"
+            if "x5t#S256" in cnf:
+                expected = cnf["x5t#S256"]
+                if not isinstance(expected, str) or not expected:
+                    return "cnf.x5t#S256 claim must be a non-empty string"
+                if peer is None:
+                    return (
+                        "token requires mTLS certificate binding (cnf.x5t#S256) "
+                        "but no verified client certificate was presented"
+                    )
+                if not hmac.compare_digest(
+                    expected.encode("utf-8", "surrogatepass"),
+                    peer.thumbprint_s256.encode("ascii"),
+                ):
+                    return (
+                        "token cnf.x5t#S256 thumbprint does not match the presented "
+                        "client certificate"
+                    )
+                return None
+
+        if self.require_mtls_binding:
+            if peer is None:
+                return (
+                    "mTLS certificate-bound token required (MCP_OAUTH_REQUIRE_MTLS_BINDING) "
+                    "but no verified client certificate was presented"
+                )
+            return (
+                "token is missing required RFC 8705 cnf.x5t#S256 certificate binding "
+                "(MCP_OAUTH_REQUIRE_MTLS_BINDING)"
+            )
+        return None
+
+    async def load_access_token(self, token: str) -> AccessToken | None:
+        """Alias of :meth:`verify_token` kept for direct callers and tests."""
+        return await self.verify_token(token)
+
+
+#: Default cap when buffering a POST body for write-scope step-up inspection (4 MiB,
+#: matching the MCP SDK default ``max_request_body_size``).
+DEFAULT_STEP_UP_MAX_BODY_BYTES = 4 * 1024 * 1024
+
+
+def _quote_rfc6750(value: str) -> str:
+    """Escape a parameter value for an RFC 6750 ``WWW-Authenticate`` quoted-string."""
+    sanitized = value.replace("\r", " ").replace("\n", " ")
+    return sanitized.replace("\\", "\\\\").replace('"', '\\"')
 
 
 class ClaimRejectionMiddleware:
     """Answer a request whose JWT failed :class:`StrictJWTVerifier`'s claim check with a
     401 naming the claim (FastMCP's own 401 says only that the token is invalid)."""
 
-    def __init__(self, app: ASGIApp, provider: RemoteAuthProvider) -> None:
+    def __init__(self, app: ASGIApp, provider: StrictRemoteAuthProvider) -> None:
         self.app = app
         self.provider = provider
 
     def _challenge(self, description: str) -> str:
         from mcp.server.auth.routes import build_resource_metadata_url
 
-        parts = ['error="invalid_token"', f'error_description="{description}"']
-        mcp_path = getattr(self.provider, "_mcp_path", None)
-        resource = self.provider._get_resource_url(mcp_path) if mcp_path else None
+        parts = [
+            'error="invalid_token"',
+            f'error_description="{_quote_rfc6750(description)}"',
+        ]
+        scopes = list(self.provider.challenge_scopes or self.provider.required_scopes or [])
+        if scopes:
+            parts.append(f'scope="{_quote_rfc6750(" ".join(scopes))}"')
+        resource = self.provider.resource_url()
         if resource is not None:
-            parts.append(f'resource_metadata="{build_resource_metadata_url(resource)}"')
+            meta_url = str(build_resource_metadata_url(resource))
+            parts.append(f'resource_metadata="{_quote_rfc6750(meta_url)}"')
         return "Bearer " + ", ".join(parts)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -757,10 +1314,13 @@ class ClaimRejectionMiddleware:
 
         user = scope.get("user")
         path = str(scope.get("path", ""))
+        method = str(scope.get("method", "")).upper()
         if (
             problem is None
             or isinstance(user, AuthenticatedUser)
             or path.startswith("/.well-known/")
+            or path == "/health"
+            or method == "OPTIONS"
         ):
             await self.app(scope, receive, send)
             return
@@ -781,13 +1341,229 @@ class ClaimRejectionMiddleware:
 
 
 class StrictRemoteAuthProvider(RemoteAuthProvider):
-    """:class:`RemoteAuthProvider` whose middleware adds :class:`ClaimRejectionMiddleware`."""
+    """:class:`RemoteAuthProvider` whose middleware adds :class:`ClaimRejectionMiddleware`
+    and whose discovery routes publish both path-aware and bare RFC 9728 endpoints."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.mcp_path: str | None = None
+
+    def set_mcp_path(self, mcp_path: str | None) -> None:
+        super().set_mcp_path(mcp_path)
+        self.mcp_path = mcp_path
+
+    def resource_url(self) -> AnyHttpUrl | None:
+        if not self.mcp_path:
+            return None
+        base = self.resource_base_url or self.base_url
+        if base is None:
+            return None
+        return AnyHttpUrl(f"{str(base).rstrip('/')}/{self.mcp_path.lstrip('/')}")
+
+    def get_challenge_scopes(self, required_scopes: list[str] | None = None) -> list[str]:
+        if required_scopes is None:
+            if self._challenge_scopes is not None:
+                return list(self._challenge_scopes)
+            return list(self.required_scopes)
+        return list(required_scopes)
+
+    def get_routes(self, mcp_path: str | None = None) -> list[Any]:
+        from starlette.routing import Route
+
+        routes = super().get_routes(mcp_path=mcp_path)
+        bare_path = "/.well-known/oauth-protected-resource"
+        if routes and not any(isinstance(r, Route) and r.path == bare_path for r in routes):
+            primary = next((r for r in routes if isinstance(r, Route)), None)
+            if primary is not None:
+                routes.append(
+                    Route(
+                        bare_path,
+                        endpoint=primary.endpoint,
+                        methods=["GET", "OPTIONS"],
+                    )
+                )
+        return routes
 
     def get_middleware(self) -> list:
         return [*super().get_middleware(), ASGIMiddleware(ClaimRejectionMiddleware, provider=self)]
 
 
 # --- Opt-in write scope -----------------------------------------------------------------
+
+
+async def _classify_write_tool_call(server: Any, raw_name: str, raw_args: Any) -> tuple[bool, str]:
+    """Resolve discovery dispatchers and return ``(is_write, target_name)``."""
+    from .read_only_tools import dispatch_target, is_write_tool_call
+
+    target_name, target_args = dispatch_target(raw_name, raw_args)
+    try:
+        tool = await server.get_tool(target_name)
+    except NotFoundError:
+        tool = None
+    if tool is None and target_name != raw_name:
+        try:
+            tool = await server.get_tool(raw_name)
+        except NotFoundError:
+            tool = None
+    if tool is not None:
+        return is_write_tool_call(tool, target_name, target_args), target_name
+    if target_name == "fabric_connector_get":
+        return is_write_tool_call(None, target_name, target_args), target_name
+    return False, target_name
+
+
+class WriteScopeStepUpMiddleware:
+    """HTTP 403 ``insufficient_scope`` step-up for ``POST`` JSON-RPC write tool calls.
+
+    Installed strictly inside ``RequireAuthMiddleware`` on protected MCP endpoints so
+    unauthenticated requests still receive 401 and missing admission scopes still receive
+    403 with admission scopes first.
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        server: Any,
+        write_scope: Callable[[], str],
+        required_scopes: Sequence[str] = (),
+        resource_metadata_url: AnyHttpUrl | str | None = None,
+        audit: Callable[[str, str], None] | None = None,
+        max_body_bytes: int = DEFAULT_STEP_UP_MAX_BODY_BYTES,
+    ) -> None:
+        self.app = app
+        self._server = server
+        self._write_scope = write_scope
+        self._required_scopes = tuple(required_scopes)
+        self._resource_metadata_url = (
+            str(resource_metadata_url) if resource_metadata_url is not None else None
+        )
+        self._audit = audit
+        self._max_body_bytes = max_body_bytes
+
+    def _challenge(self, description: str, write_scope: str) -> str:
+        step_up_scopes = list(dict.fromkeys([*self._required_scopes, write_scope]))
+        parts = [
+            'error="insufficient_scope"',
+            f'error_description="{_quote_rfc6750(description)}"',
+            f'scope="{_quote_rfc6750(" ".join(step_up_scopes))}"',
+        ]
+        if self._resource_metadata_url:
+            parts.append(f'resource_metadata="{_quote_rfc6750(self._resource_metadata_url)}"')
+        return "Bearer " + ", ".join(parts)
+
+    def _record_refusal(self, user: Any, target_name: str) -> None:
+        if self._audit is None:
+            return
+        from mcp.server.auth.middleware.auth_context import auth_context_var
+
+        from .audit import audit_call
+
+        with audit_call(target_name):
+            if auth_context_var.get() is None:
+                token = auth_context_var.set(user)
+                try:
+                    self._audit(target_name, WRITE_SCOPE_ENV)
+                finally:
+                    auth_context_var.reset(token)
+            else:
+                self._audit(target_name, WRITE_SCOPE_ENV)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or str(scope.get("method", "")).upper() != "POST":
+            await self.app(scope, receive, send)
+            return
+        wscope = self._write_scope()
+        if not wscope:
+            await self.app(scope, receive, send)
+            return
+        from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
+
+        user = scope.get("user")
+        if not isinstance(user, AuthenticatedUser):
+            await self.app(scope, receive, send)
+            return
+        if wscope in user.access_token.scopes:
+            await self.app(scope, receive, send)
+            return
+
+        chunks: list[Message] = []
+        body_parts: list[bytes] = []
+        total = 0
+        exceeded = False
+        while True:
+            message = await receive()
+            chunks.append(message)
+            if message.get("type") != "http.request":
+                break
+            chunk = message.get("body", b"")
+            if chunk:
+                total += len(chunk)
+                if total > self._max_body_bytes:
+                    exceeded = True
+                    break
+                body_parts.append(chunk)
+            if not message.get("more_body", False):
+                break
+
+        if not exceeded and body_parts:
+            try:
+                payload = json.loads(b"".join(body_parts).decode("utf-8"))
+            except (UnicodeDecodeError, ValueError, RecursionError):
+                payload = None
+            entries = (
+                payload if isinstance(payload, list) else ([payload] if payload is not None else [])
+            )
+            for entry in entries:
+                if not isinstance(entry, dict) or entry.get("method") != "tools/call":
+                    continue
+                params = entry.get("params")
+                if not isinstance(params, dict):
+                    continue
+                raw_name = params.get("name")
+                if not isinstance(raw_name, str) or not raw_name:
+                    continue
+                try:
+                    is_write, target_name = await _classify_write_tool_call(
+                        self._server, raw_name, params.get("arguments")
+                    )
+                except ToolError:
+                    break
+                if is_write:
+                    self._record_refusal(user, target_name)
+                    description = (
+                        f"Write tool {target_name!r} requires OAuth scope {wscope!r} "
+                        f"({WRITE_SCOPE_ENV})."
+                    )
+                    body = json.dumps(
+                        {"error": "insufficient_scope", "error_description": description}
+                    ).encode()
+                    await send(
+                        {
+                            "type": "http.response.start",
+                            "status": 403,
+                            "headers": [
+                                (b"content-type", b"application/json"),
+                                (b"content-length", str(len(body)).encode()),
+                                (
+                                    b"www-authenticate",
+                                    self._challenge(description, wscope).encode(),
+                                ),
+                            ],
+                        }
+                    )
+                    await send({"type": "http.response.body", "body": body})
+                    return
+
+        replay_iter = iter(chunks)
+
+        async def replay_receive() -> Message:
+            try:
+                return next(replay_iter)
+            except StopIteration:
+                return await receive()
+
+        await self.app(scope, replay_receive, send)
 
 
 class WriteScopeMiddleware(Middleware):
@@ -815,25 +1591,119 @@ class WriteScopeMiddleware(Middleware):
         if scope:
             from fastmcp.server.dependencies import get_access_token
 
-            from .read_only_tools import is_write_tool_call
-
             name = str(getattr(context.message, "name", ""))
-            try:
-                tool = await self._server.get_tool(name)
-            except NotFoundError:  # unknown tool: the framework reports it
-                tool = None
-            if tool is not None and is_write_tool_call(
-                tool, name, getattr(context.message, "arguments", None)
-            ):
+            is_write, target_name = await _classify_write_tool_call(
+                self._server, name, getattr(context.message, "arguments", None)
+            )
+            if is_write:
                 token = get_access_token()
                 scopes = list(token.scopes) if token is not None else []
                 if scope not in scopes:
                     if self._audit is not None:
-                        self._audit(name, WRITE_SCOPE_ENV)
+                        self._audit(target_name, WRITE_SCOPE_ENV)
                     raise ToolError(
-                        f"{name} refused: write tools need the OAuth scope {scope!r} "
+                        f"{target_name} refused: write tools need the OAuth scope {scope!r} "
                         f"({WRITE_SCOPE_ENV}), and this access token carries "
                         f"{sorted(scopes) or 'no scopes'}. Ask your identity provider for a "
                         "token with that scope, or use read tools only."
                     )
         return await call_next(context)
+
+
+_SECURITY_HEADERS_BASE: tuple[tuple[bytes, bytes], ...] = (
+    (b"cache-control", b"no-store"),
+    (b"x-content-type-options", b"nosniff"),
+)
+_HSTS_HEADER: tuple[bytes, bytes] = (
+    b"strict-transport-security",
+    b"max-age=31536000; includeSubDomains",
+)
+_SSE_LIMIT_BODY = b"Too many active SSE connections\n"
+
+
+def _normalize_http_path(path: str) -> str:
+    if not path.startswith("/"):
+        path = "/" + path
+    return path.rstrip("/") or "/"
+
+
+def apply_security_headers(
+    headers: Sequence[tuple[bytes, bytes]], *, enable_hsts: bool
+) -> list[tuple[bytes, bytes]]:
+    """Return ``headers`` with HTTP security response headers ensured without duplicates."""
+    required = _SECURITY_HEADERS_BASE + ((_HSTS_HEADER,) if enable_hsts else ())
+    required_names = {name for name, _ in required}
+    out = [(k, v) for k, v in headers if k.lower() not in required_names]
+    out.extend(required)
+    return out
+
+
+class SecurityHeadersMiddleware:
+    """ASGI middleware setting security response headers on every HTTP response."""
+
+    def __init__(self, app: ASGIApp, *, enable_hsts: bool = False) -> None:
+        self.app = app
+        self.enable_hsts = enable_hsts
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.app, name)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                message = {
+                    **message,
+                    "headers": apply_security_headers(
+                        message.get("headers", ()), enable_hsts=self.enable_hsts
+                    ),
+                }
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+class SseConnectionLimitMiddleware:
+    """ASGI middleware capping concurrent GET requests on the SSE stream endpoint."""
+
+    def __init__(self, app: ASGIApp, *, max_connections: int, sse_path: str) -> None:
+        if max_connections < 1:
+            raise ValueError("max_connections must be at least 1")
+        self.app = app
+        self.max_connections = max_connections
+        self.sse_path = _normalize_http_path(sse_path)
+        self._active = 0
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.app, name)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        method = str(scope.get("method", "")).upper()
+        req_path = _normalize_http_path(str(scope.get("path", "")))
+        if method != "GET" or req_path != self.sse_path:
+            await self.app(scope, receive, send)
+            return
+        if self._active >= self.max_connections:
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 503,
+                    "headers": [
+                        (b"content-type", b"text/plain; charset=utf-8"),
+                        (b"content-length", str(len(_SSE_LIMIT_BODY)).encode("ascii")),
+                    ],
+                }
+            )
+            await send({"type": "http.response.body", "body": _SSE_LIMIT_BODY})
+            return
+        self._active += 1
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            self._active -= 1

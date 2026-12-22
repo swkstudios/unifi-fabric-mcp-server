@@ -533,8 +533,9 @@ def test_tail_read_skips_a_file_of_another_owner(tmp_path, monkeypatch):
 def test_tail_read_is_bounded_and_fails_open(tmp_path, monkeypatch):
     stream, log, _key = chained(tmp_path)
     stream.record(method="POST", path="/x", outcome="success", status=200)
+    legacy_line = b'{"event":"legacy"}\n'
     with log.open("ab") as fh:
-        fh.write(b'{"event":"legacy"}\n' * 8000)  # > 64 KiB after the chained record
+        fh.write(legacy_line * (audit_chain.TAIL_BYTES // len(legacy_line) + 100))
     assert read_tail_link(str(log)) is None  # outside the window: no link, no error
     stream.record(method="POST", path="/y", outcome="success", status=200)
     sizes: list[int] = []
@@ -549,6 +550,35 @@ def test_tail_read_is_bounded_and_fails_open(tmp_path, monkeypatch):
     assert link is not None and link[1] == 2
     assert sizes == [audit_chain.TAIL_BYTES]
     assert read_tail_link(str(tmp_path / "missing")) is None
+
+
+def test_tail_read_preserves_continuity_for_max_size_debug_record(tmp_path):
+    """A chained log ending in a max-size debug record (> 64 KiB) links across restart."""
+    from unifi_fabric.audit import DEBUG_VALUE_MAX_BYTES
+
+    stream1, log, key = chained(tmp_path, level="debug")
+    big_body = {"payload": "x" * (DEBUG_VALUE_MAX_BYTES - 32)}
+    stream1.record(method="POST", path="/v1/big", outcome="success", status=200, body=big_body)
+    lines1 = log.read_bytes().splitlines()
+    assert len(lines1[-1]) > 65536
+    assert len(lines1[-1]) < audit_chain.TAIL_BYTES
+
+    # Restart: a second AuditStream on the same log file must link to the big debug record.
+    stream2, _, _ = chained(tmp_path, key=key, level="debug")
+    stream2.record(method="POST", path="/v1/after", outcome="success", status=200)
+
+    link = read_tail_link(str(log))
+    assert link is not None
+    recs = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line]
+    starts = [r for r in recs if r.get("event") == audit_chain.CHAIN_START_EVENT]
+    assert len(starts) == 2
+    assert starts[1]["prev_chain"] == recs[1]["chain"]
+    assert starts[1]["prev_seq"] == recs[1]["seq"]
+    assert starts[1]["prev_mac"] == recs[1]["mac"]
+
+    report = verify([log], key)
+    assert report.exit_code == 0
+    assert report.findings == []
 
 
 # ------------------------------------------------------------- settings (cond. 4/5)

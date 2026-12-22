@@ -120,6 +120,7 @@ SECRET_ENV_VARS = (
     "UNIFI_AUDIT_HMAC_KEY",
     "UNIFI_AUDIT_CHAIN_KEY",
     "MCP_BEARER_TOKEN",
+    "MCP_BEARER_TOKEN_SECONDARY",
     "MCP_TLS_KEY_PASSWORD",
 )
 #: Environment variable holding a JSON list of ``{"key": ...}`` objects.
@@ -173,7 +174,7 @@ def _otlp_header_values() -> list[str]:
 
 def _env_secrets() -> list[str]:
     values = [os.environ.get(name, "") for name in SECRET_ENV_VARS]
-    # Keys read from UNIFI_API_KEY(S)_FILE / _COMMAND at startup are configured secrets too.
+    # Secrets read from *_FILE / *_COMMAND providers at startup are configured secrets too.
     values.extend(resolved_secret_values())
     values.extend(_otlp_header_values())
     raw = os.environ.get(KEYS_ENV_VAR, "")
@@ -218,6 +219,7 @@ def _env_secrets() -> list[str]:
 class _CallSecrets:
     values: tuple[str, ...] = ()
     log_values: tuple[str, ...] = ()
+    transport_values: tuple[str, ...] = ()
     text_cache: dict[tuple[str, tuple[str, ...]], str] = field(default_factory=dict)
     derived_cache: dict[tuple[Any, ...], Any] = field(default_factory=dict)
     outcomes: OrderedDict[Any, tuple[bool, str | None]] = field(default_factory=OrderedDict)
@@ -254,7 +256,19 @@ def _secret_cache(maxsize: int) -> Callable[..., Any]:
 def call_secret_values() -> tuple[str, ...]:
     """The secrets bound to the current call scope (empty outside a scope)."""
     state = _call_secrets.get()
-    return state.values if state is not None else ()
+    if state is None:
+        return ()
+    return (
+        _bound_values((*state.values, *state.transport_values))
+        if state.transport_values
+        else state.values
+    )
+
+
+def transport_secret_values() -> tuple[str, ...]:
+    """The request credentials that must be scrubbed even with opt-in masking off."""
+    state = _call_secrets.get()
+    return state.transport_values if state is not None else ()
 
 
 def _bound_values(values: Iterable[str]) -> tuple[str, ...]:
@@ -269,8 +283,11 @@ def secret_scope(values: Iterable[str] = ()) -> Iterator[None]:
     Reset only this context on exit: surviving children still need their inherited
     secrets. Nested explicit scopes restore the enclosing scope on exit.
     """
+    parent = _call_secrets.get()
     state = _CallSecrets(
-        _bound_values((*call_secret_values(), *values)), log_values=log_secret_values()
+        _bound_values((*(parent.values if parent else ()), *values)),
+        log_values=log_secret_values(),
+        transport_values=parent.transport_values if parent else (),
     )
     token = _call_secrets.set(state)
     try:
@@ -311,6 +328,13 @@ def add_call_secrets(values: Iterable[str]) -> None:
         state.text_cache.clear()
 
 
+def add_transport_secrets(values: Iterable[str]) -> None:
+    """Keep request header credentials in the always-scrubbed part of the call scope."""
+    state = _call_secrets.get()
+    if state is not None:
+        state.transport_values = _bound_values((*state.transport_values, *values))
+
+
 def add_log_secrets(values: Iterable[str]) -> None:
     """Bind values to logging only, preserving structured response data."""
     state = _call_secrets.get()
@@ -321,6 +345,25 @@ def add_log_secrets(values: Iterable[str]) -> None:
 def log_secret_values() -> tuple[str, ...]:
     state = _call_secrets.get()
     return state.log_values if state is not None else ()
+
+
+def server_secret_values(
+    settings: Settings | None = None, transport: MCPTransportSettings | None = None
+) -> list[str]:
+    """Process configuration only, for long-lived consumers such as the audit sink."""
+    values: list[str] = _env_secrets()
+    if settings is not None:
+        values.append(settings.api_key)
+        values.extend(cfg.key for cfg in settings.api_keys)
+        if settings.audit_hmac_key is not None:
+            values.append(settings.audit_hmac_key.get_secret_value())
+        if settings.audit_chain_key is not None:
+            values.append(settings.audit_chain_key.get_secret_value())
+    if transport is not None:
+        values.extend(
+            (transport.bearer_token, transport.bearer_token_secondary, transport.tls_key_password)
+        )
+    return [v for v in values if isinstance(v, str) and v.strip()]
 
 
 def configured_secrets(
@@ -334,21 +377,16 @@ def configured_secrets(
 
     ``include_call`` adds the secrets bound to the current call (:func:`secret_scope`).
     Message and audit sinks include call-bound values; result and error-data paths
-    pass an explicit opt-in policy. Configured server secrets are always included.
+    pass an explicit opt-in policy. Configured server and request transport credentials
+    are always included.
     """
-    values: list[str] = _env_secrets()
-    if settings is not None:
-        values.append(settings.api_key)
-        values.extend(cfg.key for cfg in settings.api_keys)
-        if settings.audit_hmac_key is not None:
-            values.append(settings.audit_hmac_key.get_secret_value())
-        if settings.audit_chain_key is not None:
-            values.append(settings.audit_chain_key.get_secret_value())
-    if transport is not None:
-        values.extend((transport.bearer_token, transport.tls_key_password))
+    values = server_secret_values(settings, transport)
     values.extend(extra)
-    if include_call:
-        values.extend(call_secret_values())
+    state = _call_secrets.get()
+    if state is not None:
+        values.extend(state.transport_values)
+        if include_call:
+            values.extend(state.values)
     return tuple(sorted({v for v in values if isinstance(v, str) and v.strip()}))
 
 

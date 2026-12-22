@@ -416,6 +416,50 @@ def test_http_date_retry_after():
     nap.assert_called_once_with(10)
 
 
+def test_transient_403_is_retried_with_backoff_and_then_passes():
+    url = "https://example.test/license"
+    ok = _response(url)
+    with (
+        patch.object(links, "urlopen", side_effect=[_http_error(url, 403), ok]) as opener,
+        patch.object(links.time, "sleep") as nap,
+    ):
+        result = links.probe(url, retries=2)
+    assert result["ok"] is True and result["status"] == 200
+    assert opener.call_count == 2
+    nap.assert_called_once_with(1.0)
+
+
+def test_repeated_403_still_fails_after_bounded_attempts(capsys):
+    url = "https://example.test/blocked"
+    with (
+        patch.object(links, "urlopen", side_effect=_http_error(url, 403)) as opener,
+        patch.object(links.time, "sleep") as nap,
+    ):
+        result = links.probe(url, retries=2)
+    assert opener.call_count == 3
+    assert [call.args[0] for call in nap.call_args_list] == [1.0, 2.0]
+    assert result == {"url": url, "status": 403, "ok": False, "moved": False}
+    assert "not_tested" not in result
+    with (
+        patch.object(links, "discovery", return_value=([url], [])),
+        patch.object(links, "check", return_value=[result]),
+    ):
+        assert links.main(["--external"]) == 1
+    assert f"broken external link: {url} (status 403)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("status", [401, 404, 410])
+def test_other_client_errors_are_still_not_retried(status):
+    url = "https://example.test/x"
+    with (
+        patch.object(links, "urlopen", side_effect=_http_error(url, status)) as opener,
+        patch.object(links.time, "sleep") as nap,
+    ):
+        assert links.probe(url, retries=2)["status"] == status
+    assert opener.call_count == 1
+    nap.assert_not_called()
+
+
 def test_permanent_error_is_not_retried():
     error = HTTPError("https://example.test", 404, "gone", {}, None)
     with (

@@ -382,8 +382,8 @@ Examples by scope; the `required` list in each tool schema is authoritative.
 
 ## Pre-Network 11 ids
 
-Network 11 gives network and site records new 24-hex `_id` values and keeps the earlier one
-as `legacy_id`. Tools that look a network or site up still accept the earlier id, after `_id`
+On Network 11 a network or site `_id` is a UUID, and the earlier 24-hex id is its `legacy_id`;
+consoles before Network 11 return the 24-hex id as `_id`. Tools that look a network or site up still accept the earlier id, after `_id`
 and `external_id`, and writes are addressed with the current `_id`. Port profiles that still
 reference a network by its earlier id are reported against that network. A site id of this kind
 is looked up in the console's Classic `self/sites` list, one extra read made only when nothing
@@ -470,6 +470,10 @@ For example, for a Classic LAN with `purpose: "corporate"`, `ip_subnet: "192.168
 
 `list_remote_user_vpn_sessions(host, site)` returns the connected remote-access VPN sessions as
 the console sends them (`{meta, data}`); an empty `data` list means nobody is connected.
+
+`query_traffic_flows` can return the same flow twice. A window ending now (`window`, or no
+`timestampTo`) moves while the pages are read, so a flow can reappear on a later page. Records are
+not de-duplicated: de-duplicate by flow id, or fix `timestampTo` to make the window stable.
 
 `get_traffic_flow(host, site, flow_id)` returns one flow record, verbatim. Take the id from
 `query_traffic_flows`.

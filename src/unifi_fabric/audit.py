@@ -86,7 +86,7 @@ from .audit_vocabulary import mask_path, reason_code, route_template
 from .lane import current_lane
 from .redaction import REDACTION_MASK, mask_error_text, redact_credentials
 from .refusal_audit import note_refused_record
-from .secret_scrub import configured_secrets, scrub, scrub_json_strings
+from .secret_scrub import configured_secrets, scrub, scrub_json_strings, server_secret_values
 
 if TYPE_CHECKING:
     from .audit_identifiers import IdentifierHasher
@@ -127,6 +127,14 @@ OUTCOME_HTTP = r"http_[1-5][0-9][0-9]"
 CALL_OUTCOMES = ("ok", "error")
 
 _ENVELOPE = ("schema_version", "event", "timestamp_utc")
+_HEADER_ATTRIBUTION = ("request_id", "key_fingerprint")
+_TRANSPORT_ATTRIBUTION = (
+    "auth_mode",
+    "mtls_subject",
+    "mtls_fingerprint",
+    "oauth_sub",
+    "oauth_client_id",
+)
 #: Field set of each event. ``optional`` fields are present only when they have a value.
 EVENT_FIELDS: dict[str, dict[str, tuple[str, ...]]] = {
     "startup": {
@@ -146,15 +154,17 @@ EVENT_FIELDS: dict[str, dict[str, tuple[str, ...]]] = {
             "body",
             "via",
             "lane",
+            *_HEADER_ATTRIBUTION,
+            *_TRANSPORT_ATTRIBUTION,
         ),
     },
     "call": {
         "required": (*_ENVELOPE, "tool", "outcome", "duration_ms"),
-        "optional": ("arguments", "ref"),
+        "optional": ("arguments", "ref", *_HEADER_ATTRIBUTION, *_TRANSPORT_ATTRIBUTION),
     },
     "error": {
         "required": (*_ENVELOPE, "tool", "error_type", "duration_ms"),
-        "optional": ("message", "ref"),
+        "optional": ("message", "ref", *_HEADER_ATTRIBUTION, *_TRANSPORT_ATTRIBUTION),
     },
     "audit.recovered": {
         "required": (*_ENVELOPE, "lost_records", "fault"),
@@ -190,6 +200,49 @@ _AUDIT_HOST: ContextVar[str | None] = ContextVar("audit_host", default=None)
 _AUDIT_SITE: ContextVar[str | None] = ContextVar("audit_site", default=None)
 _AUDIT_START: ContextVar[float | None] = ContextVar("audit_start", default=None)
 _AUDIT_REF: ContextVar[str | None] = ContextVar("audit_ref", default=None)
+_AUDIT_HEADER: ContextVar[tuple[str, str | None] | None] = ContextVar("audit_header", default=None)
+
+
+def note_header_request(request_id: str, fingerprint: str | None = None) -> None:
+    """Retain ingress attribution for call and error records emitted after dispatch."""
+    if _AUDIT_START.get() is not None:
+        _AUDIT_HEADER.set((request_id, fingerprint))
+
+
+def _transport_attribution() -> dict[str, str]:
+    from .tls import current_auth_mode, current_peer_cert
+
+    peer = current_peer_cert()
+    mode = current_auth_mode()
+    fields: dict[str, str] = {}
+    if peer is not None:
+        fields["auth_mode"] = mode or "mtls"
+        fields["mtls_subject"] = peer.subject_dn
+        fields["mtls_fingerprint"] = peer.thumbprint_s256
+    elif mode is not None:
+        fields["auth_mode"] = mode
+    return fields
+
+
+def _header_attribution(fingerprint: str | None = None) -> dict[str, str]:
+    from .header_credentials import active_request
+
+    active = active_request()
+    if active is not None and active.header_mode:
+        context = active.context
+        handle = context.selected_credential
+        if handle is None and len(context.credentials) == 1:
+            handle = context.credentials[0]
+        request_id = context.request_id
+        fallback = handle.key_fingerprint if handle is not None else None
+    elif (header := _AUDIT_HEADER.get()) is not None:
+        request_id, fallback = header
+    else:
+        return {}
+    fields = {"request_id": request_id}
+    if selected := fingerprint or fallback:
+        fields["key_fingerprint"] = selected
+    return fields
 
 
 @contextmanager
@@ -205,10 +258,12 @@ def audit_call(tool: str | None):
         _AUDIT_SITE.set(None),
         _AUDIT_START.set(perf_counter()),
         _AUDIT_REF.set(None),
+        _AUDIT_HEADER.set(None),
     )
     try:
         yield
     finally:
+        _AUDIT_HEADER.reset(tokens[5])
         _AUDIT_REF.reset(tokens[4])
         _AUDIT_START.reset(tokens[3])
         _AUDIT_SITE.reset(tokens[2])
@@ -239,9 +294,57 @@ def audit_ref() -> str:
     if ref is None:
         from .header_credentials import current_request_id
 
-        ref = current_request_id() or uuid.uuid4().hex
+        ref = current_request_id() or _header_attribution().get("request_id") or uuid.uuid4().hex
         _AUDIT_REF.set(ref)
     return ref
+
+
+def _active_auth_mode() -> str | None:
+    try:
+        from . import server as _server
+
+        transport = getattr(_server, "_mcp_transport", None)
+        mode = getattr(transport, "auth_mode", None)
+        return mode if isinstance(mode, str) and mode else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _oauth_attribution() -> dict[str, str]:
+    """OAuth caller identity for the active request, or empty outside OAuth context.
+
+    Never reads or logs ``token.token`` (the raw bearer JWT).
+    """
+    from .tls import current_auth_mode
+
+    mode = current_auth_mode() or _active_auth_mode()
+    try:
+        from fastmcp.server.dependencies import get_access_token
+
+        token = get_access_token()
+    except Exception:  # noqa: BLE001
+        token = None
+    if token is None:
+        return {}
+    if mode is not None and mode not in ("oauth", "oauth+mtls"):
+        return {}
+    out: dict[str, str] = {"auth_mode": mode or "oauth"}
+    sub = getattr(token, "subject", None)
+    if not isinstance(sub, str) or not sub:
+        claims = getattr(token, "claims", None)
+        raw_sub = claims.get("sub") if isinstance(claims, dict) else None
+        sub = raw_sub if isinstance(raw_sub, str) and raw_sub else None
+    if sub:
+        out["oauth_sub"] = sub
+    client_id = getattr(token, "client_id", None)
+    if isinstance(client_id, str) and client_id:
+        out["oauth_client_id"] = client_id
+    return out
+
+
+def _principal_attribution() -> dict[str, str]:
+    """Combine OAuth and transport/mTLS caller attribution for the active request."""
+    return {**_oauth_attribution(), **_transport_attribution()}
 
 
 def elapsed_ms() -> float | None:
@@ -589,6 +692,7 @@ class AuditStream:
         tool: str | None = None,
         reason: str | None = None,
         body: Any = None,
+        key_fingerprint: str | None = None,
     ) -> None:
         """One ``audit`` record for a write attempt. ``body`` is written at debug only."""
         if outcome == "refused":
@@ -604,6 +708,7 @@ class AuditStream:
             tool=tool or _AUDIT_TOOL.get(),
             reason=reason,
             body=body,
+            key_fingerprint=key_fingerprint,
         )
 
     def call(self, tool: str | None, arguments: Any = None) -> None:
@@ -657,7 +762,9 @@ class AuditStream:
             rec["identifiers"] = "hmac"
         self._emit("startup", rec)
 
-    def _record(self, *, method, path, outcome, status, tool, reason, body) -> None:  # noqa: ANN001
+    def _record(  # noqa: ANN001
+        self, *, method, path, outcome, status, tool, reason, body, key_fingerprint
+    ) -> None:
         secrets = self._secrets()
         rec: dict[str, Any] = {
             "method": method,
@@ -687,6 +794,8 @@ class AuditStream:
             "duration_ms": elapsed_ms(),
         }
         rec.update({k: v for k, v in optional.items() if v is not None})
+        rec.update(_header_attribution(key_fingerprint))
+        rec.update(_principal_attribution())
         if self.level == "debug" and body is not None:
             rec["body"] = self._scrub_object(body, secrets)
         self._emit("audit", rec, secrets=secrets)
@@ -698,6 +807,8 @@ class AuditStream:
             "outcome": "ok",
             "duration_ms": elapsed_ms(),
             "ref": audit_ref(),
+            **_header_attribution(),
+            **_principal_attribution(),
         }
         if self.level == "debug" and arguments is not None:
             rec["arguments"] = self._scrub_object(arguments, secrets)
@@ -710,6 +821,8 @@ class AuditStream:
             "error_type": type(exc).__name__,
             "duration_ms": elapsed_ms(),
             "ref": audit_ref(),
+            **_header_attribution(),
+            **_principal_attribution(),
         }
         if self.level == "debug":
             rec["message"] = _cap_text(_safe_reason(str(exc), secrets))
@@ -751,6 +864,10 @@ class AuditStream:
             return
         if self.identifiers is not None and event != "startup":
             fields = self.identifiers.record_fields(fields)
+            if "key_fingerprint" in fields:
+                fields["key_fingerprint"] = self.identifiers.token(
+                    "key_fingerprint", fields["key_fingerprint"]
+                )
         secrets = secrets or self._secrets()
         ts = datetime.now(UTC).isoformat()
         if self.fmt == "json":
@@ -1011,7 +1128,7 @@ def build_audit_stream(settings: Settings) -> AuditStream | None:
     fmt = (settings.audit_log_format or "json").strip().lower()
     level = (getattr(settings, "audit_level", "normal") or "normal").strip().lower()
     calls = bool(getattr(settings, "audit_calls", False))
-    secrets = configured_secrets(settings)
+    secrets = tuple(sorted(set(server_secret_values(settings))))
     sink: Sink | RemoteSink
     remote_copy: RemoteSink | None = None
     path = (settings.audit_log or "").strip()
