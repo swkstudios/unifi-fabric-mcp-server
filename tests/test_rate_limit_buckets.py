@@ -10,15 +10,16 @@ from __future__ import annotations
 
 import json
 import time
+from contextlib import ExitStack
 from typing import Any
 
 import httpx
 import pytest
 
-from unifi_fabric import _stagel, pacing
+from unifi_fabric import _stagel, header_credentials, pacing
 from unifi_fabric import client as sdk
 from unifi_fabric.client import RateLimitError, UniFiClient
-from unifi_fabric.config import Settings
+from unifi_fabric.config import APIKeyConfig, Settings
 
 CONSOLE = "AABBCCDDEEFF:1"
 CONSOLE_ROUTE = f"/v1/connector/consoles/{CONSOLE}/proxy/network/integration/v1/sites"
@@ -375,3 +376,72 @@ def test_stagel_counts_an_unclassified_path_as_before(
     assert not sdk._StageLSendBoundary(state, "v1", "GET", "/v1/hosts").counted
     assert not sdk._StageLSendBoundary(state, "ea", "GET", "/ea/hosts?x=1").counted
     assert sdk._StageLSendBoundary(state, "c", "GET", CONSOLE_ROUTE).counted
+
+
+@pytest.mark.parametrize(("path", "bucket"), [("/v1/hosts", pacing.V1), ("/ea/hosts", pacing.EA)])
+async def test_tenant_backoff_survives_cache_pressure_without_delaying_other_keys(
+    path: str, bucket: str, fake: FakeTime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastmcp.exceptions import ToolError
+
+    monkeypatch.setenv("UNIFI_KEY_MODE", "header")
+    monkeypatch.setattr(pacing, "MAX_TENANT_LIMITERS", 2)
+    a = APIKeyConfig(label="same", key="synthetic-tenant-a")
+    b = APIKeyConfig(label="same", key="synthetic-tenant-b")
+    client = UniFiClient(Settings())
+
+    def make_client(key: APIKeyConfig) -> httpx.AsyncClient:
+        def handle(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(429 if key.key == a.key else 200, json={})
+
+        return httpx.AsyncClient(
+            base_url=client._settings.api_base_url, transport=httpx.MockTransport(handle)
+        )
+
+    monkeypatch.setattr(client, "_new_http_client", make_client)
+
+    def limiter(key: APIKeyConfig) -> pacing.ConsoleLimiter:
+        state = pacing.process_limiter(
+            bucket, key_digest=header_credentials.full_key_digest(key.key)
+        )
+        assert state is not None
+        return state
+
+    try:
+        await client.request("GET", path, key=b, max_retries=0)
+        tenant_b = limiter(b)
+        with pytest.raises(RateLimitError):
+            await client.request("GET", path, key=a, max_retries=0)
+        tenant_a = limiter(a)
+        # The same key under a different label still has its own original backoff.
+        alias = APIKeyConfig(label="alias", key=a.key)
+        assert limiter(alias) is tenant_a
+        assert tenant_a.counters.throttled_429 == 1
+        assert tenant_b.counters.throttled_429 == 0
+        c = APIKeyConfig(label="third", key="synthetic-new-identity")
+        with pytest.raises(ToolError, match="pacing is at capacity"):
+            await client.request("GET", path, key=c, max_retries=0)
+        await client.request("GET", path, key=b, max_retries=0)
+        assert limiter(b) is tenant_b
+        assert tenant_b.count() == 2
+        assert fake.slept == []
+        fake.now += pacing.WINDOW_SECONDS
+        await client.request("GET", path, key=c, max_retries=0)
+        assert limiter(a) is tenant_a
+    finally:
+        await client.close()
+
+
+def test_console_lru_evicts_idle_entries_and_keeps_borrowed_state(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(pacing, "MAX_CONSOLE_LIMITERS", 3)
+    with ExitStack() as lease:
+        borrowed = pacing.limiter_for("a", lease=lease)
+        old = pacing.limiter_for("b")
+        recent = pacing.limiter_for("c")
+        assert pacing.limiter_for("B") is old
+        pacing.limiter_for("d")
+        assert pacing.limiter_for("a") is borrowed
+        assert pacing.limiter_for("b") is old
+        assert pacing.limiter_for("c") is not recent

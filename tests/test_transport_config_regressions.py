@@ -43,6 +43,32 @@ def test_oauth_audience_preserves_opaque_whitespace(monkeypatch, audience):
         oauth_audience=audience,
     )
     assert settings.oauth_audience == audience
+    assert settings.oauth_audiences() == audience
+
+
+def test_oauth_audience_comma_separated_list(monkeypatch):
+    monkeypatch.setenv("FASTMCP_TRANSPORT", "streamable-http")
+    settings = MCPTransportSettings(
+        auth_mode="oauth",
+        oauth_issuer="https://idp.example.com/",
+        oauth_jwks_uri="https://idp.example.com/jwks",
+        oauth_base_url="https://mcp.example.com",
+        oauth_audience="https://mcp.example.com/mcp, unifi-fabric-mcp",
+    )
+    assert settings.oauth_audiences() == ["https://mcp.example.com/mcp", "unifi-fabric-mcp"]
+
+
+@pytest.mark.parametrize("audience", ["a,,b", "a,", ",b", "a, ,b", ","])
+def test_oauth_audience_comma_separated_rejects_empty_segments(monkeypatch, audience):
+    monkeypatch.setenv("FASTMCP_TRANSPORT", "streamable-http")
+    with pytest.raises(ValueError, match="MCP_OAUTH_AUDIENCE"):
+        MCPTransportSettings(
+            auth_mode="oauth",
+            oauth_issuer="https://idp.example.com/",
+            oauth_jwks_uri="https://idp.example.com/jwks",
+            oauth_base_url="https://mcp.example.com",
+            oauth_audience=audience,
+        )
 
 
 def test_settings_reference_documents_every_field():

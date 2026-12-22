@@ -678,7 +678,9 @@ def docker_launcher(wheel: Path, work: Path) -> tuple[list[str], str]:
 
 #: Credentials a documented command line must never carry as a value: a `-e NAME=value`
 #: argument is visible to every local user in the process list and lands in shell history.
-ARGV_CREDENTIALS = frozenset({"UNIFI_API_KEY", "UNIFI_API_KEYS", "MCP_BEARER_TOKEN"})
+ARGV_CREDENTIALS = frozenset(
+    {"UNIFI_API_KEY", "UNIFI_API_KEYS", "MCP_BEARER_TOKEN", "MCP_BEARER_TOKEN_SECONDARY"}
+)
 #: The documented prompt that fills UNIFI_API_KEY without echoing it or writing it to history.
 KEY_PROMPT = re.compile(r"(?m)^printf [^\n]*; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY$")
 

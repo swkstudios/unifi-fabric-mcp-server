@@ -320,9 +320,10 @@ async def move_device_to_site(
         site: Network site name or UUID from list_local_sites; for example Default.
         device_id: Adopted device UUID or MAC from list_site_devices.
         destination_site_id: Destination Classic site _id from the controller self/sites
-            endpoint, typically 24 hexadecimal characters. This is not an Integration UUID or
-            site slug. Read it with fabric_connector_get, path "network/api/self/sites"
-            (data[]._id).
+            endpoint. On Network 11 that _id is a UUID and the 24-hex id is the site's
+            legacy_id; earlier consoles return the 24-hex id as _id. Send the _id as read.
+            This is not an Integration UUID or site slug. Read it with fabric_connector_get,
+            path "network/api/self/sites" (data[]._id, data[].legacy_id).
     """
     # Body-only value: only the server's own selector syntax is checked (non-empty, no
     # control character, no surrounding whitespace); the controller judges the rest.

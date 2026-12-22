@@ -737,3 +737,68 @@ async def test_error_response_carries_the_notice_while_the_sink_fails(monkeypatc
     }
     with pytest.raises(ToolError, match=r"\[audit_unavailable\]"):
         await _call(monkeypatch, sorted(WRITE_TOOLS)[0], uh.FakeUpstream(), env=env)
+
+
+def test_transport_attribution_fields_are_declared_and_optional(tmp_path):
+    """auth_mode, mtls_subject, mtls_fingerprint are declared optional on audit/call/error
+    and omitted for non-HTTP/stdio records (keeping them byte-identical)."""
+    for event in ("audit", "call", "error"):
+        optional = set(EVENT_FIELDS[event]["optional"])
+        assert {"auth_mode", "mtls_subject", "mtls_fingerprint"} <= optional
+    stream, log = _stream(tmp_path, level="normal")
+    _every_event(stream)
+    for line in _lines(log):
+        rec = json.loads(line)
+        assert "auth_mode" not in rec
+        assert "mtls_subject" not in rec
+        assert "mtls_fingerprint" not in rec
+
+
+def test_oauth_principal_attribution_recorded_without_raw_token(tmp_path):
+    """OAuth audit, call and error records include auth_mode, oauth_sub and oauth_client_id
+    without ever logging the raw bearer token."""
+    from fastmcp.server.auth import AccessToken
+    from mcp.server.auth.middleware.auth_context import auth_context_var
+    from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
+
+    for ev in ("audit", "call", "error"):
+        for field in ("auth_mode", "oauth_sub", "oauth_client_id"):
+            assert field in EVENT_FIELDS[ev]["optional"]
+
+    stream, path = _stream(tmp_path, calls=True)
+    raw_secret_token = "synthetic-raw-oauth-token-must-never-appear-in-audit"
+    access_token = AccessToken(
+        token=raw_secret_token,
+        client_id="client-app-42",
+        scopes=["fabric:read"],
+        subject="user-sub-99",
+        claims={"sub": "user-sub-99", "client_id": "client-app-42"},
+    )
+    ctx_token = auth_context_var.set(AuthenticatedUser(access_token))
+    try:
+        with audit_call("delete_network"):
+            stream.record(
+                method=None,
+                path=None,
+                outcome="refused",
+                status=None,
+                tool="delete_network",
+                reason="MCP_OAUTH_WRITE_SCOPE",
+            )
+            stream.call("list_tool_families", {})
+            stream.error("list_tool_families", RuntimeError("boom"))
+    finally:
+        auth_context_var.reset(ctx_token)
+
+    raw_text = path.read_text(encoding="utf-8")
+    assert raw_secret_token not in raw_text
+
+    records = [json.loads(line) for line in raw_text.splitlines()]
+    by_event = {rec["event"]: rec for rec in records if rec["event"] in ("audit", "call", "error")}
+    assert set(by_event) == {"audit", "call", "error"}
+    for ev, rec in by_event.items():
+        assert rec["auth_mode"] == "oauth", ev
+        assert rec["oauth_sub"] == "user-sub-99", ev
+        assert rec["oauth_client_id"] == "client-app-42", ev
+        spec = EVENT_FIELDS[ev]
+        assert set(rec) <= set(spec["required"]) | set(spec["optional"])

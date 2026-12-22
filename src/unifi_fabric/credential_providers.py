@@ -49,7 +49,7 @@ import shutil
 import stat
 import subprocess
 import threading
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -158,6 +158,8 @@ def _present(data: Mapping[str, Any], field: str) -> bool:
     value = data.get(field)
     if value is None:
         return False
+    if hasattr(value, "get_secret_value"):
+        value = value.get_secret_value()
     if isinstance(value, str):
         return bool(value.strip())
     if isinstance(value, list):
@@ -266,14 +268,67 @@ def _parse(var: str, text: str, family: _Family) -> Any:
                 f"{API_KEYS} format, a JSON list of key objects. The content is not shown"
             )
         return parsed
+    return _parse_single_line(var, text, label="API key")
+
+
+@dataclass(frozen=True)
+class FileSecretSpec:
+    """Pair of a direct secret setting and its ``*_FILE`` sibling."""
+
+    direct_var: str
+    file_var: str
+    direct_field: str
+    file_field: str
+
+
+def resolve_file_secrets(data: dict[str, Any], specs: Sequence[FileSecretSpec]) -> None:
+    """Resolve configured single-value ``*_FILE`` secrets into their direct fields in place.
+
+    Checks mutual exclusion for every pair before reading any file. Raises
+    :class:`ProviderError` naming only variable names (never values or paths).
+    """
+    problems: list[str] = []
+    for spec in specs:
+        if _present(data, spec.direct_field) and _present(data, spec.file_field):
+            problems.append(
+                f"{spec.direct_var} and {spec.file_var} are set together; "
+                f"set exactly one of {spec.direct_var} or {spec.file_var}"
+            )
+    if problems:
+        raise ProviderError("; ".join(problems))
+    for spec in specs:
+        if not _present(data, spec.file_field):
+            continue
+        setting = data[spec.file_field]
+        if not isinstance(setting, str):
+            raise ProviderError(f"{spec.file_var} must be text")
+        data[spec.direct_field] = _resolve_single_file(spec.file_var, setting)
+
+
+def _resolve_single_file(var: str, setting: str) -> str:
+    memo_key = (var, setting)
+    with _lock:
+        if memo_key in _resolved:
+            return _resolved[memo_key]
+    text = _read_file(var, setting)
+    value = _parse_single_line(var, text, label="secret")
+    with _lock:
+        _resolved[memo_key] = value
+        _secret_values.append(value)
+    return value
+
+
+def _parse_single_line(var: str, text: str, *, label: str = "secret") -> str:
+    if text.startswith(_BOM):
+        text = text[len(_BOM) :]
     value = text.rstrip("\r\n")
     if not value:
-        raise ProviderError(f"{var} produced an empty value; it must hold the API key on one line")
+        raise ProviderError(f"{var} produced an empty value; it must hold the {label} on one line")
     lines = value.splitlines()
     if len(lines) > 1:
         raise ProviderError(
-            f"{var} produced {len(lines)} lines; expected exactly one line holding the API "
-            "key (only trailing line breaks are removed). The content is not shown"
+            f"{var} produced {len(lines)} lines; expected exactly one line holding the {label} "
+            "(only trailing line breaks are removed). The content is not shown"
         )
     return value
 

@@ -21,7 +21,9 @@ from scripts import prepare_release  # noqa: E402
 
 #: Credentials that must never appear as a value on a documented command line: any local
 #: user can read a process's arguments, and an argument lands in shell history.
-CREDENTIALS = frozenset({"UNIFI_API_KEY", "UNIFI_API_KEYS", "MCP_BEARER_TOKEN"})
+CREDENTIALS = frozenset(
+    {"UNIFI_API_KEY", "UNIFI_API_KEYS", "MCP_BEARER_TOKEN", "MCP_BEARER_TOKEN_SECONDARY"}
+)
 PUBLIC = "https://github.com/swkstudios/unifi-fabric-mcp-server"
 
 

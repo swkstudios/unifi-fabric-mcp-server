@@ -108,7 +108,7 @@ def probe(url: str, retries: int = 2) -> dict[str, object]:
     stays the right one to link to; any other redirect (301, 302, 308, ...) is still reported.
     """
     target = url.split("#", 1)[0]
-    # no-timeouts: retry transient=transport,408,429,5xx attempts=retries+1 operation=urlopen; # noqa: E501
+    # no-timeouts: retry transient=transport,403,408,429,5xx attempts=retries+1 operation=urlopen; # noqa: E501
     for attempt in range(retries + 1):
         _hops.codes = []
         try:
@@ -137,7 +137,10 @@ def probe(url: str, retries: int = 2) -> dict[str, object]:
                     "moved": False,
                     "not_tested": f"rate limited (HTTP 429) on all {retries + 1} attempts",
                 }
-            if attempt < retries and (status == 0 or status in {408, 429} or status >= 500):
+            # A 403 can be a bot-protection answer to a runner address that clears on the next
+            # request; it gets the same bounded attempts and backoff, and a 403 on every attempt
+            # still fails the link (no exception, no not-tested outcome).
+            if attempt < retries and (status == 0 or status in {403, 408, 429} or status >= 500):
                 delay = float(attempt + 1)
                 header = (
                     error.headers.get("Retry-After")

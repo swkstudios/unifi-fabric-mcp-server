@@ -1,19 +1,19 @@
 {
  "docs/CATALOG.md": {
   "sha256":
-                                "f9f396b3-a839b24a-1213337b-7b6bea8d-afcf12a9-308d1683-5d29a14a-cc68d04e",
+                                "7a2d0fb1-963f088c-020f0014-a951f851-7fce6b4e-b906271a-f693c382-6e355c71",
   "sections": {},
   "cited_by": []
  },
  "docs/CONFIGURATION.md": {
   "sha256":
-                                "463bf4a2-cb2aacc7-8a9e1e08-163f5827-80274c5e-9655e188-9fc8af15-28fae866",
+                                "d1f2e920-fa1c3cb0-e1ebbb37-2f8b1a29-e041a132-efaf0851-77d2348d-709008d4",
   "sections": {},
   "cited_by": []
  },
  "docs/TOOL-USAGE.md": {
   "sha256":
-                                "a7f4b6ac-56da7d8d-3f3737a6-a439f90b-f3903383-1525a684-ca6efb88-06c69f3b",
+                                "e9112e7d-27adce71-62ae4bfd-ddff90e1-d2cbe614-1e0b55ed-b3bef579-b922e018",
   "sections": {
    "adopt_device":
                                 "c9d79cd9-8fbeb1f1-8f6ace80-c812471d-9c4188a1-cb38fafb-c1f269bc-ff5c757e",
@@ -183,7 +183,7 @@
  },
  "docs/TOOLS.md": {
   "sha256":
-                                "ce4850f5-e6deea8e-4332df2c-1ad00b16-5c4169c4-b6d88dbd-6214b8e9-23e4b9c9",
+                                "ffd53175-af6e0440-fe53a0c4-1449d15e-1a9299f2-a1da9104-1e256609-b52c6d90",
   "sections": {},
   "cited_by": []
  }

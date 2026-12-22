@@ -22,7 +22,7 @@ from .client import (
     validate_host_id,
     wrong_type_error,
 )
-from .header_credentials import cache_label, header_mode_enabled
+from .header_credentials import cache_label, header_mode_enabled, request_key_configs
 from .macs import is_mac, record_mac
 from .matching import id_key, name_keys, same_id, tiered_name_matches
 from .selector_args import check_selector
@@ -1042,11 +1042,18 @@ class Registry:
         """Counts of the live (unexpired) cache entries: local state, no request.
 
         Used by the diagnostic bundle; reports numbers only, never a cached record,
-        key label or console id.
+        key label or console id. In header mode, count only entries the caller can access.
         """
-        hosts = list(self._hosts.values())
-        ea_sites = list(self._ea_sites.values())
-        sites = list(self._sites.values())
+        configs = request_key_configs()
+        if configs is None:
+            hosts = list(self._hosts.values())
+            ea_sites = list(self._ea_sites.values())
+            sites = list(self._sites.values())
+        else:
+            labels = {self._key_label(key) for key in configs}
+            hosts = [items for label, items in self._hosts.items() if label in labels]
+            ea_sites = [items for label, items in self._ea_sites.items() if label in labels]
+            sites = [items for (label, _), items in self._sites.items() if label in labels]
         return {
             "hostListsCached": len(hosts),
             "hostsCached": sum(len(items) for items in hosts),

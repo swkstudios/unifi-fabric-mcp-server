@@ -19,7 +19,7 @@ be in any case, and a value may be double-quoted, single-quoted or unquoted.
 cannot read (an attribute it cannot parse, a tag with no closing ``>``). It therefore also
 fails on a relative image the rewrite would have missed.
 
-publish-pypi.yml (and the public-artifact dry run) run it on the build workspace right
+release.yml (and the public-artifact dry run) run it on the build workspace right
 before ``python -m build``; the repository's README itself keeps its relative links.
 
 Usage:

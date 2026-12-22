@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hmac
+import ipaddress
 import os
 import re
 import sys
@@ -12,7 +13,15 @@ import unicodedata
 from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, SecretStr, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    ModelWrapValidatorHandler,
+    SecretStr,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticUseDefault
 from pydantic_settings import (
@@ -167,7 +176,7 @@ def text_setting_problem(value: str) -> str | None:
 
 
 #: Accepted MCP_OAUTH_ALGORITHM values: the asymmetric JWT algorithms FastMCP's
-#: JWTVerifier verifies against a JWKS (MCP_OAUTH_JWKS_URI is required, and a JWKS never
+#: StrictJWTVerifier verifies against a JWKS (MCP_OAUTH_JWKS_URI is required, and a JWKS never
 #: holds an HS* shared secret, which FastMCP refuses with a JWKS URI).
 OAUTH_ALGORITHMS = (
     "RS256",
@@ -390,6 +399,100 @@ class APIKeyConfig(BaseModel):
         return f"APIKeyConfig(label={self.label!r}, key='***', is_org_key={self.is_org_key!r})"
 
 
+_PLAIN_HEX_SHA256_RE = re.compile(r"[0-9a-fA-F]{64}")
+_B64URL_SHA256_RE = re.compile(r"[A-Za-z0-9_-]{43}")
+_URI_SCHEME_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*")
+
+
+def normalize_sha256_fingerprint(raw: str) -> str | None:
+    """Normalize a SHA-256 certificate fingerprint to lowercase 64-hex, or None.
+
+    Accepts 64-character hex, colon-separated 32-byte hex (both with an optional
+    case-insensitive sha256: prefix), or a canonical 43-character unpadded
+    base64url RFC 8705 x5t#S256 thumbprint.
+    """
+    text = raw.strip()
+    if (
+        not text
+        or not _utf8_encodable(text)
+        or any(unicodedata.category(ch) == "Cc" for ch in text)
+    ):
+        return None
+    body = text[7:].strip() if text.lower().startswith("sha256:") else text
+    if ":" in body:
+        parts = body.split(":")
+        if len(parts) == 32 and all(len(part) == 2 for part in parts):
+            joined = "".join(parts)
+            if _PLAIN_HEX_SHA256_RE.fullmatch(joined):
+                return joined.lower()
+        return None
+    if _PLAIN_HEX_SHA256_RE.fullmatch(body):
+        return body.lower()
+    if _B64URL_SHA256_RE.fullmatch(body):
+        try:
+            raw_bytes = base64.urlsafe_b64decode(body + "=")
+        except (binascii.Error, ValueError):
+            return None
+        if len(raw_bytes) != 32:
+            return None
+        if base64.urlsafe_b64encode(raw_bytes).rstrip(b"=").decode("ascii") != body:
+            return None
+        return raw_bytes.hex()
+    return None
+
+
+def normalize_san_entry(raw: str) -> str | None:
+    """Normalize a typed SAN allowlist entry (DNS:, URI:, IP:, email:)."""
+    text = raw.strip()
+    if (
+        not text
+        or not _utf8_encodable(text)
+        or any(unicodedata.category(ch) == "Cc" for ch in text)
+    ):
+        return None
+    kind, sep, raw_value = text.partition(":")
+    if not sep:
+        return None
+    kind_lower = kind.strip().lower()
+    value = raw_value.strip()
+    if not value:
+        return None
+    if kind_lower == "dns":
+        if (
+            any(ch.isspace() or ch in "/@?#" or not ch.isprintable() for ch in value)
+            or value.startswith(".")
+            or value.endswith(".")
+            or ".." in value
+        ):
+            return None
+        return f"DNS:{value.lower()}"
+    if kind_lower == "uri":
+        from urllib.parse import urlsplit
+
+        if any(ch.isspace() or not ch.isprintable() for ch in value):
+            return None
+        scheme, uri_sep, rest = value.partition(":")
+        if not uri_sep or not rest or not _URI_SCHEME_RE.fullmatch(scheme):
+            return None
+        if not urlsplit(value).scheme:
+            return None
+        return f"URI:{scheme.lower()}:{rest}"
+    if kind_lower == "ip":
+        try:
+            canonical_ip = str(ipaddress.ip_address(value))
+        except ValueError:
+            return None
+        return f"IP:{canonical_ip}"
+    if kind_lower == "email":
+        if any(ch.isspace() or not ch.isprintable() for ch in value):
+            return None
+        local, at, domain = value.partition("@")
+        if not at or not local or not domain or "@" in domain:
+            return None
+        return f"email:{value.lower()}"
+    return None
+
+
 def _resolved_fastmcp_transport() -> str:
     """Resolve the effective FastMCP transport (the ``FASTMCP_*`` namespace).
 
@@ -409,6 +512,37 @@ def _resolved_fastmcp_transport() -> str:
         return "stdio"
     transport = getattr(_fastmcp_settings, "transport", None)
     return str(transport).strip().lower() if transport else "stdio"
+
+
+_TRANSPORT_FILE_SECRETS: tuple[credential_providers.FileSecretSpec, ...] = (
+    credential_providers.FileSecretSpec(
+        direct_var="MCP_BEARER_TOKEN",
+        file_var="MCP_BEARER_TOKEN_FILE",
+        direct_field="bearer_token",
+        file_field="bearer_token_file",
+    ),
+    credential_providers.FileSecretSpec(
+        direct_var="MCP_TLS_KEY_PASSWORD",
+        file_var="MCP_TLS_KEY_PASSWORD_FILE",
+        direct_field="tls_key_password",
+        file_field="tls_key_password_file",
+    ),
+)
+
+_AUDIT_FILE_SECRETS: tuple[credential_providers.FileSecretSpec, ...] = (
+    credential_providers.FileSecretSpec(
+        direct_var="UNIFI_AUDIT_HMAC_KEY",
+        file_var="UNIFI_AUDIT_HMAC_KEY_FILE",
+        direct_field="audit_hmac_key",
+        file_field="audit_hmac_key_file",
+    ),
+    credential_providers.FileSecretSpec(
+        direct_var="UNIFI_AUDIT_CHAIN_KEY",
+        file_var="UNIFI_AUDIT_CHAIN_KEY_FILE",
+        direct_field="audit_chain_key",
+        file_field="audit_chain_key_file",
+    ),
+)
 
 
 class MCPTransportSettings(BaseSettings):
@@ -461,6 +595,19 @@ class MCPTransportSettings(BaseSettings):
         "When empty (default), the server runs without transport auth. "
         "Deprecated in favour of the explicit MCP_AUTH_MODE selector, but still honoured.",
     )
+    bearer_token_file: str | None = Field(
+        default=None,
+        repr=False,
+        description="Absolute path of a file holding the bearer token (MCP_BEARER_TOKEN_FILE), "
+        "read once at startup; trailing line breaks are removed. Mutually exclusive with "
+        "MCP_BEARER_TOKEN.",
+    )
+    bearer_token_secondary: str = Field(
+        default="",
+        repr=False,
+        description="Optional secondary shared secret for zero-downtime bearer-token rotation "
+        "(MCP_BEARER_TOKEN_SECONDARY). Accepted alongside MCP_BEARER_TOKEN in bearer mode.",
+    )
 
     # --- Auth selector -------------------------------------------------------
     auth_mode: Literal["none", "bearer", "oauth"] | None = Field(
@@ -479,7 +626,8 @@ class MCPTransportSettings(BaseSettings):
     )
     oauth_audience: str = Field(
         default="",
-        description="Expected token audience (MCP_OAUTH_AUDIENCE). "
+        description="Expected token audience or comma-separated audiences "
+        "(MCP_OAUTH_AUDIENCE), e.g. the RFC 8707 resource URI. "
         "Required when auth_mode='oauth'.",
     )
     oauth_required_scopes: Annotated[list[str], NoDecode] = Field(
@@ -527,10 +675,50 @@ class MCPTransportSettings(BaseSettings):
         repr=False,
         description="Password for an encrypted private key (MCP_TLS_KEY_PASSWORD). Optional.",
     )
+    tls_key_password_file: str | None = Field(
+        default=None,
+        repr=False,
+        description="Absolute path of a file holding the TLS private-key password "
+        "(MCP_TLS_KEY_PASSWORD_FILE), read once at startup; trailing line breaks are removed. "
+        "Mutually exclusive with MCP_TLS_KEY_PASSWORD.",
+    )
     tls_cert_reqs: Literal["none", "optional", "required"] | None = Field(
         default=None,
         description="Client-certificate verification level for mTLS (MCP_TLS_CERT_REQS): "
         "one of 'none', 'optional', 'required'.",
+    )
+    tls_min_version: Literal["1.2", "1.3"] = Field(
+        default="1.2",
+        description="Minimum TLS protocol version (MCP_TLS_MIN_VERSION): '1.2' (default) "
+        "or '1.3'. Applies only when MCP_TLS_MODE is 'https' or 'mtls'.",
+    )
+    tls_crl_file: str = Field(
+        default="",
+        description="Path to a PEM-encoded Certificate Revocation List (MCP_TLS_CRL_FILE) "
+        "for leaf revocation checking under MCP_TLS_MODE=mtls. Optional.",
+    )
+    tls_allowed_cns: Annotated[list[str], NoDecode] = Field(
+        default_factory=list,
+        description="Comma-separated allowlist of exact client certificate Subject Common Names "
+        "(MCP_TLS_ALLOWED_CNS) enforced under MCP_TLS_MODE=mtls.",
+    )
+    tls_allowed_sans: Annotated[list[str], NoDecode] = Field(
+        default_factory=list,
+        description="Comma-separated allowlist of typed client certificate Subject Alternative "
+        "Names (MCP_TLS_ALLOWED_SANS): DNS:<host>, URI:<uri>, IP:<addr>, email:<addr>. "
+        "Enforced under MCP_TLS_MODE=mtls.",
+    )
+    tls_allowed_fingerprints: Annotated[list[str], NoDecode] = Field(
+        default_factory=list,
+        description="Comma-separated allowlist of SHA-256 client certificate fingerprints "
+        "(MCP_TLS_ALLOWED_FINGERPRINTS) in hex (with optional sha256: prefix/colons) or "
+        "base64url x5t#S256 form. Enforced under MCP_TLS_MODE=mtls.",
+    )
+    oauth_require_mtls_binding: bool = Field(
+        default=False,
+        description="Require RFC 8705 cnf.x5t#S256 certificate-bound OAuth access tokens "
+        "(MCP_OAUTH_REQUIRE_MTLS_BINDING). Applies only with MCP_AUTH_MODE=oauth and "
+        "MCP_TLS_MODE=mtls.",
     )
 
     # --- Opt-in liveness route ------------------------------------------------
@@ -539,6 +727,12 @@ class MCPTransportSettings(BaseSettings):
         description="Opt-in GET /health liveness route on the HTTP transports "
         "(MCP_HEALTH_ROUTE): off by default. When on, the route answers 'ok' or "
         "'degraded:<reason>' from local process state only; it never contacts a console.",
+    )
+    health_port: int | None = Field(
+        default=None,
+        description="Optional loopback-only (127.0.0.1) plain HTTP port serving only GET /health "
+        "(MCP_HEALTH_PORT), for container health probes when the main listener requires mTLS. "
+        "Requires MCP_HEALTH_ROUTE=on and an HTTP transport.",
     )
 
     # --- Host / Origin validation (DNS-rebinding and cross-site defence) -------
@@ -570,6 +764,20 @@ class MCPTransportSettings(BaseSettings):
         "(UNIFI_MCP_CACHE_TTL). Sent as a private cache hint to clients that negotiate MCP "
         "protocol 2026-07-28; older clients ignore it. Unset -> 300; 0 -> ttlMs 0 (do not "
         "reuse).",
+    )
+
+    # --- HTTP / SSE concurrency bounds ---------------------------------------
+    http_max_concurrency: int = Field(
+        default=256,
+        ge=1,
+        description="Maximum concurrent HTTP requests accepted by uvicorn "
+        "(MCP_HTTP_MAX_CONCURRENCY). Positive integer (1 or greater); defaults to 256.",
+    )
+    sse_max_connections: int = Field(
+        default=64,
+        ge=1,
+        description="Maximum concurrent SSE stream connections accepted by the SSE transport "
+        "(MCP_SSE_MAX_CONNECTIONS). Positive integer (1 or greater); defaults to 64.",
     )
 
     # --- Field-level normalisation / enum guards -----------------------------
@@ -687,6 +895,16 @@ class MCPTransportSettings(BaseSettings):
                 f"{env} must be an absolute http(s) URL such as https://auth.example.com/: "
                 f"it {problem}"
             )
+        if info.field_name == "oauth_jwks_uri":
+            from urllib.parse import urlsplit
+
+            parts = urlsplit(v)
+            if parts.scheme.lower() == "http" and not _is_loopback_host(parts.hostname or ""):
+                raise ValueError(
+                    "MCP_OAUTH_JWKS_URI must use https:// for non-loopback hosts "
+                    "(plain http:// is allowed only for loopback addresses such as "
+                    "127.0.0.1, localhost, or [::1])"
+                )
         return v
 
     @field_validator("oauth_algorithm", mode="before")
@@ -705,7 +923,8 @@ class MCPTransportSettings(BaseSettings):
     @field_validator("oauth_audience", mode="before")
     @classmethod
     def _audience_setting(cls, v: object) -> object:
-        """Keep the audience opaque, including spaces, as in 0.6.2."""
+        """Keep a single audience opaque (including spaces); for comma-separated
+        audiences, strip around commas and reject empty entries."""
         if v is None:
             return ""
         if not isinstance(v, str):
@@ -714,9 +933,19 @@ class MCPTransportSettings(BaseSettings):
             raise ValueError("MCP_OAUTH_AUDIENCE is not encodable as UTF-8")
         if any(unicodedata.category(ch) == "Cc" for ch in v):
             raise ValueError("MCP_OAUTH_AUDIENCE contains a control character")
+        if "," in v:
+            parts = [part.strip() for part in v.split(",")]
+            if any(not part for part in parts):
+                raise ValueError("MCP_OAUTH_AUDIENCE contains an empty entry")
         return v
 
-    @field_validator("tls_certfile", "tls_keyfile", "tls_ca_certs", mode="before")
+    def oauth_audiences(self) -> str | list[str]:
+        """Expected JWT audience(s): list when comma-separated, else the opaque string."""
+        if "," in self.oauth_audience:
+            return [part.strip() for part in self.oauth_audience.split(",")]
+        return self.oauth_audience
+
+    @field_validator("tls_certfile", "tls_keyfile", "tls_ca_certs", "tls_crl_file", mode="before")
     @classmethod
     def _text_setting(cls, v: object, info: ValidationInfo) -> object:
         """Empty means unset; otherwise UTF-8 text with no control character and no
@@ -785,6 +1014,154 @@ class MCPTransportSettings(BaseSettings):
             )
         return value
 
+    @field_validator("http_max_concurrency", "sse_max_connections", mode="before")
+    @classmethod
+    def _validate_positive_cap(cls, v: object, info: ValidationInfo) -> object:
+        default = 256 if info.field_name == "http_max_concurrency" else 64
+        env = f"MCP_{str(info.field_name).upper()}"
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return default
+        parsed = whole_number(v)
+        if parsed is None or parsed < 1:
+            raise ValueError(f"{env} must be a positive whole number (1 or greater)")
+        return parsed
+
+    @model_validator(mode="before")
+    @classmethod
+    def _resolve_file_secrets(cls, data: object) -> object:
+        """Resolve ``MCP_BEARER_TOKEN_FILE`` and ``MCP_TLS_KEY_PASSWORD_FILE`` once per process."""
+        if not isinstance(data, dict):
+            return data
+        resolved = dict(data)
+        credential_providers.resolve_file_secrets(resolved, _TRANSPORT_FILE_SECRETS)
+        return resolved
+
+    @property
+    def bearer_tokens(self) -> tuple[str, ...]:
+        """Configured non-empty bearer tokens, primary first."""
+        return tuple(t for t in (self.bearer_token, self.bearer_token_secondary) if t)
+
+    @field_validator("tls_min_version", mode="before")
+    @classmethod
+    def _validate_tls_min_version(cls, v: object) -> object:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return "1.2"
+        valid = ("1.2", "1.3")
+        value = v.strip().lower() if isinstance(v, str) else v
+        if value not in valid:
+            raise ValueError(
+                f"MCP_TLS_MIN_VERSION must be one of {', '.join(valid)} (case-insensitive)"
+            )
+        return value
+
+    @field_validator("tls_allowed_cns", mode="before")
+    @classmethod
+    def _validate_tls_allowed_cns(cls, v: object) -> object:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return []
+        items = [item.strip() for item in v.split(",")] if isinstance(v, str) else v
+        if not isinstance(items, list):
+            return items
+        out: list[str] = []
+        for index, item in enumerate(items):
+            if not isinstance(item, str):
+                raise ValueError(f"MCP_TLS_ALLOWED_CNS item {index} must be a string")
+            cleaned = item.strip()
+            if (
+                not cleaned
+                or not _utf8_encodable(cleaned)
+                or any(unicodedata.category(ch) == "Cc" for ch in cleaned)
+            ):
+                raise ValueError(
+                    f"MCP_TLS_ALLOWED_CNS item {index} must be a non-empty UTF-8 Common Name "
+                    "with no control characters"
+                )
+            out.append(cleaned)
+        return out
+
+    @field_validator("tls_allowed_sans", mode="before")
+    @classmethod
+    def _validate_tls_allowed_sans(cls, v: object) -> object:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return []
+        items = [item.strip() for item in v.split(",")] if isinstance(v, str) else v
+        if not isinstance(items, list):
+            return items
+        out: list[str] = []
+        for index, item in enumerate(items):
+            if not isinstance(item, str):
+                raise ValueError(f"MCP_TLS_ALLOWED_SANS item {index} must be a string")
+            normalized = normalize_san_entry(item)
+            if normalized is None:
+                raise ValueError(
+                    f"MCP_TLS_ALLOWED_SANS item {index} is invalid (the value is not shown here): "
+                    "use DNS:<host>, URI:<uri>, IP:<addr>, or email:<addr>"
+                )
+            out.append(normalized)
+        return out
+
+    @field_validator("tls_allowed_fingerprints", mode="before")
+    @classmethod
+    def _validate_tls_allowed_fingerprints(cls, v: object) -> object:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return []
+        items = [item.strip() for item in v.split(",")] if isinstance(v, str) else v
+        if not isinstance(items, list):
+            return items
+        out: list[str] = []
+        for index, item in enumerate(items):
+            if not isinstance(item, str):
+                raise ValueError(f"MCP_TLS_ALLOWED_FINGERPRINTS item {index} must be a string")
+            normalized = normalize_sha256_fingerprint(item)
+            if normalized is None:
+                raise ValueError(
+                    f"MCP_TLS_ALLOWED_FINGERPRINTS item {index} is not a valid SHA-256 "
+                    "fingerprint (the value is not shown here): use 64 hex chars (optional "
+                    "sha256: prefix or colons) or a 43-char base64url x5t#S256 thumbprint"
+                )
+            out.append(normalized)
+        return out
+
+    @field_validator("oauth_require_mtls_binding", mode="before")
+    @classmethod
+    def _validate_oauth_require_mtls_binding(cls, v: object) -> object:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return False
+        return parse_bool(v, "MCP_OAUTH_REQUIRE_MTLS_BINDING")
+
+    @field_validator("health_port", mode="before")
+    @classmethod
+    def _validate_health_port(cls, v: object) -> object:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return None
+        port = whole_number(v)
+        if port is None or port < 1 or port > 65535:
+            raise ValueError(
+                "MCP_HEALTH_PORT must be a whole TCP port number from 1 to 65535, "
+                "written with ASCII digits only"
+            )
+        return port
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _reject_explicit_tls_min_version_without_tls(
+        cls, data: Any, handler: ModelWrapValidatorHandler[MCPTransportSettings]
+    ) -> MCPTransportSettings:
+        explicit = False
+        if isinstance(data, dict):
+            for key in ("tls_min_version", "MCP_TLS_MIN_VERSION"):
+                if key in data:
+                    raw = data[key]
+                    if raw is not None and not (isinstance(raw, str) and not raw.strip()):
+                        explicit = True
+        obj = handler(data)
+        if explicit and obj.tls_mode == "none":
+            raise ValueError(
+                "MCP_TLS_MIN_VERSION applies only when MCP_TLS_MODE is 'https' or 'mtls' "
+                "(resolved tls_mode='none'); unset it, or set MCP_TLS_MODE=https or mtls"
+            )
+        return obj
+
     # --- Cross-field, fail-closed resolution + reconciliation ----------------
     @model_validator(mode="after")
     def _resolve_and_validate(self) -> MCPTransportSettings:
@@ -795,22 +1172,49 @@ class MCPTransportSettings(BaseSettings):
             problem = credential_problem(self.bearer_token, "header")
             if problem:
                 problems.append(_credential_error("MCP_BEARER_TOKEN", problem))
+        if self.bearer_token_secondary:
+            problem = credential_problem(self.bearer_token_secondary, "header")
+            if problem:
+                problems.append(_credential_error("MCP_BEARER_TOKEN_SECONDARY", problem))
         if self.tls_key_password:
             problem = credential_problem(self.tls_key_password, "password")
             if problem:
                 problems.append(_credential_error("MCP_TLS_KEY_PASSWORD", problem))
         if problems:
             raise ValueError("; ".join(problems))
-        # Backward-compat: resolve an unset auth_mode from the legacy bearer_token.
+        # Backward-compat: resolve an unset auth_mode from configured bearer tokens.
         if self.auth_mode is None:
-            self.auth_mode = "bearer" if self.bearer_token else "none"
+            self.auth_mode = (
+                "bearer" if (self.bearer_token or self.bearer_token_secondary) else "none"
+            )
 
-        # Bearer requires a non-empty shared secret (fail-closed: an empty token
-        # would build a verifier whose only valid credential is the empty string).
+        # Bearer requires a non-empty primary shared secret (fail-closed: an empty token
+        # would build a verifier whose only valid credential is the empty string, and a
+        # secondary token alone has no primary rotation anchor).
         if self.auth_mode == "bearer" and not self.bearer_token:
             raise ValueError(
                 "auth_mode='bearer' requires a non-empty MCP_BEARER_TOKEN shared secret"
             )
+
+        # Fail-closed: bearer token variables outside bearer mode (none or oauth) would
+        # silently ignore a configured credential while the operator believes bearer auth
+        # guards the listener.
+        if self.auth_mode != "bearer":
+            stray_bearer = [
+                env
+                for env, value in (
+                    ("MCP_BEARER_TOKEN", self.bearer_token),
+                    ("MCP_BEARER_TOKEN_SECONDARY", self.bearer_token_secondary),
+                )
+                if value
+            ]
+            if stray_bearer:
+                verb = "applies" if len(stray_bearer) == 1 else "apply"
+                pronoun = "it" if len(stray_bearer) == 1 else "them"
+                raise ValueError(
+                    f"{', '.join(stray_bearer)} {verb} only to MCP_AUTH_MODE=bearer (resolved "
+                    f"auth_mode={self.auth_mode!r}); set MCP_AUTH_MODE=bearer, or unset {pronoun}"
+                )
 
         # OAuth requires a complete resource-server descriptor (fail-closed).
         if self.auth_mode == "oauth":
@@ -892,10 +1296,48 @@ class MCPTransportSettings(BaseSettings):
                     "tls_mode='mtls' is incompatible with MCP_TLS_CERT_REQS='none' — "
                     "mTLS must verify client certificates; use 'optional' or 'required'"
                 )
+        else:
+            mtls_only = [
+                env
+                for env, value in (
+                    ("MCP_TLS_CRL_FILE", self.tls_crl_file),
+                    ("MCP_TLS_ALLOWED_CNS", self.tls_allowed_cns),
+                    ("MCP_TLS_ALLOWED_SANS", self.tls_allowed_sans),
+                    ("MCP_TLS_ALLOWED_FINGERPRINTS", self.tls_allowed_fingerprints),
+                )
+                if value
+            ]
+            if mtls_only:
+                raise ValueError(
+                    f"{', '.join(mtls_only)} apply only to MCP_TLS_MODE=mtls (resolved "
+                    f"tls_mode={self.tls_mode!r}); set MCP_TLS_MODE=mtls, or unset them"
+                )
+
+        if self.oauth_require_mtls_binding and (
+            self.auth_mode != "oauth" or self.tls_mode != "mtls"
+        ):
+            raise ValueError(
+                "MCP_OAUTH_REQUIRE_MTLS_BINDING requires MCP_AUTH_MODE=oauth and "
+                f"MCP_TLS_MODE=mtls (resolved auth_mode={self.auth_mode!r}, "
+                f"tls_mode={self.tls_mode!r})"
+            )
 
         # fail-closed: auth/TLS are HTTP-only. Reconcile the MCP_* selectors with the
         # FASTMCP_* transport namespace and fail closed on the stdio footgun.
         transport = _resolved_fastmcp_transport()
+        if self.health_port is not None:
+            if transport == "stdio":
+                raise ValueError(
+                    "FastMCP transport is 'stdio' but MCP_HEALTH_PORT is set. "
+                    "MCP_HEALTH_PORT applies to HTTP transports only — set "
+                    "FASTMCP_TRANSPORT=streamable-http (or sse), or unset MCP_HEALTH_PORT"
+                )
+            if not self.health_route:
+                raise ValueError(
+                    "MCP_HEALTH_PORT requires MCP_HEALTH_ROUTE=on; enable MCP_HEALTH_ROUTE "
+                    "or unset MCP_HEALTH_PORT"
+                )
+
         if transport == "stdio" and (self.auth_mode != "none" or self.tls_mode != "none"):
             active = [
                 f"{name}={value!r}"
@@ -907,7 +1349,7 @@ class MCPTransportSettings(BaseSettings):
                 f"{', '.join(active)} is set. "
                 "Auth and TLS apply to HTTP transports only — set "
                 "FASTMCP_TRANSPORT=streamable-http (or sse), or clear "
-                "MCP_AUTH_MODE/MCP_BEARER_TOKEN and MCP_TLS_MODE"
+                "MCP_AUTH_MODE/MCP_BEARER_TOKEN/MCP_BEARER_TOKEN_SECONDARY and MCP_TLS_MODE"
             )
         return self
 
@@ -1189,6 +1631,13 @@ class Settings(BaseSettings):
         "every replica in one installation "
         "must receive the same operator-provisioned key.",
     )
+    audit_hmac_key_file: str | None = Field(
+        default=None,
+        repr=False,
+        description="Absolute path of a file holding the audit HMAC key "
+        "(UNIFI_AUDIT_HMAC_KEY_FILE), read once at startup; trailing line breaks are removed. "
+        "Mutually exclusive with UNIFI_AUDIT_HMAC_KEY.",
+    )
     audit_chain: bool = Field(
         default=False,
         description="Opt-in tamper evidence for the JSON audit file. Env: UNIFI_AUDIT_CHAIN. "
@@ -1203,6 +1652,13 @@ class Settings(BaseSettings):
         description="Audit hash-chain key. Env: UNIFI_AUDIT_CHAIN_KEY. Canonical unpadded "
         "base64url encoding of exactly 32 bytes, distinct from UNIFI_AUDIT_HMAC_KEY. "
         "Operator-provisioned; the server never generates, persists or logs it.",
+    )
+    audit_chain_key_file: str | None = Field(
+        default=None,
+        repr=False,
+        description="Absolute path of a file holding the audit hash-chain key "
+        "(UNIFI_AUDIT_CHAIN_KEY_FILE), read once at startup; trailing line breaks are removed. "
+        "Mutually exclusive with UNIFI_AUDIT_CHAIN_KEY.",
     )
     tool_mode: Literal["full", "discovery", "codemode"] = Field(
         default="discovery",
@@ -1585,6 +2041,17 @@ class Settings(BaseSettings):
                 f"https://api.ui.com: it {problem} (unset or empty keeps that default)"
             )
         return url
+
+    @model_validator(mode="before")
+    @classmethod
+    def _resolve_audit_file_secrets(cls, data: object) -> object:
+        """Resolve ``UNIFI_AUDIT_HMAC_KEY_FILE`` and ``UNIFI_AUDIT_CHAIN_KEY_FILE`` once per
+        process, independent of ``UNIFI_KEY_MODE``."""
+        if not isinstance(data, dict):
+            return data
+        resolved = dict(data)
+        credential_providers.resolve_file_secrets(resolved, _AUDIT_FILE_SECRETS)
+        return resolved
 
     @model_validator(mode="before")
     @classmethod

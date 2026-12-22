@@ -22,12 +22,15 @@ from __future__ import annotations
 
 import asyncio
 import os
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 
+from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 from starlette.routing import Route
+from starlette.types import ASGIApp
 
 from .config import Settings
 
@@ -80,3 +83,77 @@ def health_route(state_provider: Callable[[], ServerState]) -> Route:
         return PlainTextResponse(f"degraded:{reason}\n", status_code=503)
 
     return Route(HEALTH_PATH, health, methods=["GET"], name="health")
+
+
+def build_health_app(state_provider: Callable[[], ServerState]) -> ASGIApp:
+    """Minimal ASGI app serving only GET /health for MCP_HEALTH_PORT."""
+    from .transport_security import SecurityHeadersMiddleware
+
+    return SecurityHeadersMiddleware(
+        Starlette(routes=[health_route(state_provider)]),
+        enable_hsts=False,
+    )
+
+
+@asynccontextmanager
+async def loopback_health_server(
+    port: int,
+    state_provider: Callable[[], ServerState],
+    *,
+    limit_concurrency: int = 64,
+) -> AsyncIterator[int]:
+    """Run a secondary loopback-only plain HTTP server on 127.0.0.1:<port> for GET /health."""
+    import uvicorn
+
+    started = asyncio.Event()
+    bound_port = port
+
+    class _HealthServer(uvicorn.Server):
+        @contextmanager
+        def capture_signals(self) -> Iterator[None]:
+            # Main server owns process signal handling.
+            yield
+
+        async def startup(self, sockets: list | None = None) -> None:
+            nonlocal bound_port
+            await super().startup(sockets=sockets)
+            if self.servers:
+                for srv in self.servers:
+                    if srv.sockets:
+                        bound_port = srv.sockets[0].getsockname()[1]
+                        break
+            started.set()
+
+    config = uvicorn.Config(
+        build_health_app(state_provider),
+        host="127.0.0.1",
+        port=port,
+        access_log=False,
+        ws="none",
+        server_header=False,
+        limit_concurrency=limit_concurrency,
+        log_level="warning",
+    )
+    server = _HealthServer(config)
+    task = asyncio.create_task(server.serve())
+
+    async def _wait_ready() -> None:
+        wait_started = asyncio.create_task(started.wait())
+        done, pending = await asyncio.wait(
+            {wait_started, task}, return_when=asyncio.FIRST_COMPLETED
+        )
+        for p in pending:
+            if p is wait_started:
+                p.cancel()
+        if task in done:
+            exc = task.exception()
+            if exc is not None:
+                raise exc
+            raise RuntimeError(f"loopback health server on 127.0.0.1:{port} exited during startup")
+
+    await _wait_ready()
+    try:
+        yield bound_port
+    finally:
+        server.should_exit = True
+        await task

@@ -224,12 +224,25 @@ def test_bearer_warning_threshold_and_conditions(monkeypatch: pytest.MonkeyPatch
     # HTTP-only: stdio prints no startup warning even for a short token.
     stdio = _warnings(monkeypatch, "stdio", MCP_BEARER_TOKEN=short, **bearer)
     assert stdio == []
-    # Bearer-only: with auth mode none the short token is not checked.
-    none = _warnings(monkeypatch, "streamable-http", MCP_BEARER_TOKEN=short, MCP_AUTH_MODE="none")
-    assert not [w for w in none if "MCP_BEARER_TOKEN is shorter" in w]
+    # Secondary bearer token also triggers the 32-character warning naming itself.
+    (sec_line,) = _warnings(
+        monkeypatch,
+        "streamable-http",
+        MCP_BEARER_TOKEN=exact,
+        MCP_BEARER_TOKEN_SECONDARY=short,
+        **bearer,
+    )
+    assert "MCP_BEARER_TOKEN_SECONDARY is shorter" in sec_line and short not in sec_line
+    # Bearer-only: auth mode none (with no bearer tokens) emits no short-token warning.
+    monkeypatch.delenv("MCP_BEARER_TOKEN", raising=False)
+    monkeypatch.delenv("MCP_BEARER_TOKEN_SECONDARY", raising=False)
+    none = _warnings(monkeypatch, "streamable-http", MCP_AUTH_MODE="none")
+    assert not [w for w in none if "MCP_BEARER_TOKEN" in w and "shorter" in w]
 
 
-def test_auth_mode_none_with_token_runs_without_bearer(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_auth_mode_none_with_token_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pydantic import ValidationError
+
     token = "t" * 40
     monkeypatch.setenv("FASTMCP_TRANSPORT", "streamable-http")
     monkeypatch.setenv("MCP_BEARER_TOKEN", token)
@@ -237,9 +250,8 @@ def test_auth_mode_none_with_token_runs_without_bearer(monkeypatch: pytest.Monke
     assert derived.auth_mode == "bearer"  # unset mode: derived from the token
     assert server.build_auth(derived) is not None
     monkeypatch.setenv("MCP_AUTH_MODE", "none")
-    explicit = MCPTransportSettings()
-    assert explicit.auth_mode == "none"  # an explicit mode wins over the token
-    assert server.build_auth(explicit) is None
+    with pytest.raises(ValidationError, match="MCP_BEARER_TOKEN"):
+        MCPTransportSettings()
 
 
 CHANGE_027 = [

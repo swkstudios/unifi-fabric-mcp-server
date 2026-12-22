@@ -40,7 +40,7 @@ class TestRelayWritesUnderDryRun:
 
         client = UniFiClient(Settings(api_key="sk-test"))
         sent = AsyncMock(return_value=httpx.Response(200, json={"data": []}))
-        monkeypatch.setattr(httpx.AsyncClient, "request", sent)
+        monkeypatch.setattr(httpx.AsyncClient, "send", sent)
         resp = await client.request("POST", _TYPED_SESSION, json={"type": "all"})
         await client.close()
         assert resp.json() == {"data": []}
@@ -55,7 +55,7 @@ class TestRelayWritesUnderDryRun:
 
         client = UniFiClient(Settings(api_key="sk-test"))
         sent = AsyncMock(return_value=httpx.Response(200, json={"ok": 1}))
-        monkeypatch.setattr(httpx.AsyncClient, "request", sent)
+        monkeypatch.setattr(httpx.AsyncClient, "send", sent)
         resp = await client.request("GET", _RELAY_STAT, always_write=True)
         await client.close()
         assert resp.json() == {"ok": 1}

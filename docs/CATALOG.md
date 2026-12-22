@@ -28,5 +28,5 @@ responses are loaded on demand; domain results are never truncated to meet a siz
 
 | `UNIFI_TOOL_MODE` | Advertised tools | Domain tools available | `tools/list` bytes | Size (1 KB = 1000 bytes) |
 |---|---:|---:|---:|---:|
-| `full` | 838 | 838 | 1515144 | ~1515 KB |
+| `full` | 838 | 838 | 1515444 | ~1515 KB |
 | `discovery` (default) | 5 | 838 | 6530 | ~7 KB |

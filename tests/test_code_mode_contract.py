@@ -1124,3 +1124,70 @@ def test_cpu_exception_is_the_one_reviewed_allowlist_entry():
     )
     assert any("sandbox duration limit" in f for f in flagged)
     assert any("sandbox duration argument" in f for f in flagged)
+
+
+async def test_codemode_header_mode_refuses_nested_key_label_with_zero_upstream_calls():
+    """In header mode, a Code Mode script passing key_label to call_tool is refused with
+    key_label_not_allowed before the tool runs, while omitting key_label succeeds."""
+    from unifi_fabric.discovery import apply_tool_mode
+    from unifi_fabric.header_credentials import (
+        API_KEY_HEADER,
+        KEY_LABEL_NOT_ALLOWED,
+        HeaderCredentialMiddleware,
+    )
+
+    app = FastMCP("code-mode-header-mode")
+    upstream: list[str] = []
+    refusals: list[tuple[str, str]] = []
+
+    @app.tool(annotations=for_tool(writes=False))
+    def list_things(key_label: str | None = None) -> dict[str, Any]:
+        """List things."""
+        upstream.append(f"list_things:{key_label}")
+        return {"data": ["a", "b"]}
+
+    async def on_refusal(ctx: Any, code: str) -> None:
+        refusals.append((getattr(ctx.message, "name", ""), code))
+
+    headers_map = {API_KEY_HEADER: [json.dumps({"alpha": "sk-test-header-key-123456"})]}
+    app.add_middleware(
+        HeaderCredentialMiddleware(
+            environment_configs=lambda: [],
+            headers=lambda name: headers_map.get(name.lower(), []),
+            header_mode=lambda: True,
+            on_refusal=on_refusal,
+        )
+    )
+    restore = await apply_tool_mode(app, "codemode", audit_hmac_key=TEST_AUDIT_HMAC_KEY)
+    try:
+        async with Client(app) as client:
+            refused_res = await client.call_tool(
+                "execute",
+                {
+                    "code": (
+                        "a = await call_tool('list_things', {'key_label': 'alpha'})\n"
+                        "b = await call_tool('list_things', {'key_label': None})\n"
+                        "return {'a': a, 'b': b}"
+                    )
+                },
+            )
+            refused = json.loads(refused_res.content[0].text)
+            assert upstream == []
+            assert refused["a"]["ok"] is False
+            assert refused["a"]["error"]["code"] == KEY_LABEL_NOT_ALLOWED
+            assert refused["b"]["ok"] is False
+            assert refused["b"]["error"]["code"] == KEY_LABEL_NOT_ALLOWED
+            assert refusals == [
+                ("list_things", KEY_LABEL_NOT_ALLOWED),
+                ("list_things", KEY_LABEL_NOT_ALLOWED),
+            ]
+
+            allowed_res = await client.call_tool(
+                "execute",
+                {"code": "return await call_tool('list_things', {})"},
+            )
+            allowed = json.loads(allowed_res.content[0].text)
+            assert allowed == {"ok": True, "result": {"data": ["a", "b"]}}
+            assert upstream == ["list_things:None"]
+    finally:
+        restore()

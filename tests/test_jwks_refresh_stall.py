@@ -220,10 +220,10 @@ async def test_a_sibling_cancelled_before_it_starts_leaves_no_download_in_flight
     remove itself. It must still leave the in-flight list, or a caller FastMCP refuses
     inside the refresh interval (an unknown ``kid``) waits on a round no download will
     settle, where it should get its 401 straight away."""
-    from fastmcp.server.auth.providers.jwt import JWTVerifier
     from joserfc import jwt
 
     from tests.test_transport_security import _KEY
+    from unifi_fabric.transport_security import StrictJWTVerifier
 
     release = asyncio.Event()
     calls = 0
@@ -238,7 +238,7 @@ async def test_a_sibling_cancelled_before_it_starts_leaves_no_download_in_flight
         verifier._start_jwks_download()
         return _jwks()
 
-    monkeypatch.setattr(JWTVerifier, "_fetch_jwks", fetch)
+    monkeypatch.setattr(StrictJWTVerifier, "_fetch_jwks", fetch)
     first = asyncio.create_task(verifier.verify_token(_jwt()))
     tasks.append(first)
     while calls == 0:
@@ -256,3 +256,97 @@ async def test_a_sibling_cancelled_before_it_starts_leaves_no_download_in_flight
     assert await _turns_until(refused), "an unknown kid waited on a download not in flight"
     assert refused.result() is None
     assert calls == 1
+
+
+async def test_stalled_idp_backpressure_fails_fast_when_waiters_saturated(tasks):
+    """When the IdP stalls and the refresh queue reaches jwks_max_waiters, additional
+    callers fail fast (None / 401) instead of piling up unbounded tasks or exhausting FDs,
+    and authentication recovers cleanly once the IdP answers."""
+    from unifi_fabric.transport_security import StrictJWTVerifier, capped_jwks_client
+
+    release = asyncio.Event()
+    calls = 0
+
+    async def handler(request: httpx2.Request) -> httpx2.Response:
+        nonlocal calls
+        calls += 1
+        await release.wait()
+        return httpx2.Response(200, json=_jwks())
+
+    verifier = StrictJWTVerifier(
+        jwks_uri="https://idp.test/jwks",
+        issuer=_ISSUER,
+        audience=_AUDIENCE,
+        http_client=capped_jwks_client(httpx2.MockTransport(handler)),
+        jwks_refresh_interval=3600,
+        jwks_max_waiters=2,
+    )
+    first = asyncio.create_task(verifier.verify_token(_jwt()))
+    second = asyncio.create_task(verifier.verify_token(_jwt()))
+    tasks.extend([first, second])
+    while calls == 0 or verifier._jwks_round.waiters < 2:  # noqa: SLF001
+        await asyncio.sleep(0)
+
+    # Third caller hits waiter saturation and fails fast without waiting on release.
+    overflow = asyncio.create_task(verifier.verify_token(_jwt()))
+    tasks.append(overflow)
+    assert await _turns_until(overflow), "saturated caller did not fail fast"
+    assert overflow.result() is None
+    assert calls == 1
+
+    # Once the IdP answers, waiting callers succeed and subsequent calls verify from cache.
+    release.set()
+    assert await _turns_until(first) and first.result() is not None
+    assert await _turns_until(second) and second.result() is not None
+    assert await verifier.verify_token(_jwt()) is not None
+    assert calls == 1
+
+
+async def test_saturated_waiters_recover_after_refresh_interval(tasks):
+    """When 64 callers fill the waiter cap on a stalled download that never answers,
+    and the IdP later recovers, an authentication past the refresh interval still starts
+    a recovery download (keeping waiters bounded), releases the held waiters, and
+    accepts a valid token without a restart."""
+    from unifi_fabric.transport_security import JWKS_MAX_WAITERS
+
+    async with _StalledIdP() as idp:
+        transport = _Routed(httpx2.AsyncHTTPTransport(), _answering())
+        verifier = _verifier(idp.url, transport, interval=30.0)
+
+        held = [asyncio.create_task(verifier.verify_token(_jwt())) for _ in range(JWKS_MAX_WAITERS)]
+        tasks.extend(held)
+        await idp.received.wait()
+        while verifier._jwks_round.waiters < JWKS_MAX_WAITERS:  # noqa: SLF001
+            await asyncio.sleep(0)
+        assert transport.calls == 1
+        assert verifier._jwks_round.waiters == JWKS_MAX_WAITERS  # noqa: SLF001
+
+        # Inside the refresh interval, an overflow caller fails fast without starting a download.
+        overflow = asyncio.create_task(verifier.verify_token(_jwt()))
+        tasks.append(overflow)
+        assert await _turns_until(overflow), "saturated caller did not fail fast"
+        assert overflow.result() is None
+        assert transport.calls == 1
+        assert verifier._jwks_round.waiters == JWKS_MAX_WAITERS  # noqa: SLF001
+
+        # Past the refresh interval, a later authentication triggers a recovery download
+        # even while waiters are at the cap; waiters remain bounded.
+        assert verifier._jwks_last_refresh_attempt is not None  # noqa: SLF001
+        verifier._jwks_last_refresh_attempt -= 31.0  # noqa: SLF001
+        trigger = asyncio.create_task(verifier.verify_token(_jwt()))
+        tasks.append(trigger)
+        assert await _turns_until(trigger), "saturated trigger did not fail fast"
+        assert trigger.result() is None
+        assert verifier._jwks_round.waiters <= JWKS_MAX_WAITERS  # noqa: SLF001
+
+        # The recovery download completes, releases all held waiters, and closes the stalled socket.
+        everyone = asyncio.gather(*held)
+        assert await _turns_until(everyone), "held waiters were not released after recovery"
+        assert all(result is not None for result in everyone.result())
+        await idp.closed.wait()
+        assert transport.calls == 2
+        assert verifier._jwks_round.waiters == 0  # noqa: SLF001
+
+        # A valid token is now accepted without restarting the verifier.
+        assert await verifier.verify_token(_jwt()) is not None
+        assert transport.calls == 2

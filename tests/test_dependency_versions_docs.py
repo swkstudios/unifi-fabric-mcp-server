@@ -218,8 +218,19 @@ def test_changelog_dependency_line_names_the_locked_versions():
     assert len(found) >= 5, found
 
 
+# The range the v0.7.0 tag declared; the frozen 0.7.0 text states it. 0.7.6 added the <3 cap.
+RELEASED_HTTPX2_RANGE = ">=2.13.1"
+
+
+def test_httpx2_spec_has_floor_and_major_cap():
+    spec = _declared("httpx2")
+    assert ">=2.13.1" in spec and "<3" in spec, spec
+    assert Version(HEAD["httpx2"]) >= Version("2.13.1")
+    assert Version(HEAD["httpx2"]) < Version("3")
+
+
 def test_change_080_names_the_declared_httpx2_floor_and_fastmcp_floor():
-    declared = f"`httpx2{_declared('httpx2')}`"
+    declared = f"`httpx2{RELEASED_HTTPX2_RANGE}`"
     assert _entry("change-080").startswith(f"- {declared} is a declared dependency")
     assert _changelog_line("change-080").startswith(f"- {declared} is a declared dependency")
     m = re.search(rf"fastmcp alone admits httpx2 ({_VER})", _entry("change-080"))

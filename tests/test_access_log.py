@@ -189,7 +189,16 @@ def test_cli_only_supplies_uvicorn_config_for_http(monkeypatch, transport):
     if transport == "stdio":
         assert calls == [{}]
     else:
-        assert calls == [{"uvicorn_config": {"access_log": False, "ws": "none"}}]
+        assert calls == [
+            {
+                "uvicorn_config": {
+                    "access_log": False,
+                    "ws": "none",
+                    "limit_concurrency": 256,
+                    "server_header": False,
+                }
+            }
+        ]
 
 
 async def test_running_server_has_own_access_record_and_no_uvicorn_access(caplog):

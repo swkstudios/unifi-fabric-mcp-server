@@ -8,7 +8,7 @@ import logging
 import os
 import re
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from hmac import compare_digest
@@ -192,9 +192,12 @@ def note_policy_audit_loss() -> None:
 class AuditCloseBarrier:
     """Drain the dedicated stateless JSON transport before sealing stderr."""
 
-    def __init__(self, app: ASGIApp, bearer: str, audit_available: Callable[[], bool]) -> None:
+    def __init__(
+        self, app: ASGIApp, bearer: str | Sequence[str], audit_available: Callable[[], bool]
+    ) -> None:
         self.app = app
-        self.authorization = b"Bearer " + bearer.encode()
+        tokens = [bearer] if isinstance(bearer, str) else list(bearer)
+        self.authorizations = tuple(b"Bearer " + t.encode() for t in tokens if t)
         self.audit_available = audit_available
         self.active = 0
         self.drained = asyncio.Event()
@@ -216,7 +219,11 @@ class AuditCloseBarrier:
             return
         if match:
             headers = [value for name, value in scope["headers"] if name == b"authorization"]
-            if len(headers) != 1 or not compare_digest(headers[0], self.authorization):
+            matched = False
+            if len(headers) == 1:
+                for expected in self.authorizations:
+                    matched |= compare_digest(headers[0], expected)
+            if not matched:
                 await Response(status_code=401)(scope, receive, send)
                 return
             self.closing = True

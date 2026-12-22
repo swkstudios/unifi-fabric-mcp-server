@@ -501,6 +501,7 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "audit.py:AuditStream._put": _CHAIN_STARTUP,
     "lane.py:LaneMiddleware.on_call_tool": _LANE_HEADER,
     "lane.py:parse_lane": _LANE_HEADER,
+    "pacing.py:_LimiterLRU.get": "transient pacing capacity exhaustion; retry later, not a policy refusal",
     "pacing.py:validate_max_rpm": "start-up settings validation of UNIFI_CONNECTOR_MAX_RPM (1-100)",
     "pacing.py:BucketLimits.validate": "construction-time check of a fixed process bucket cap (code, never user input)",
     "audit.py:_build_chain": _CHAIN_STARTUP,
@@ -513,9 +514,11 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "credential_providers.py:_check_conflicts": _PROVIDER_STARTUP,
     "credential_providers.py:_decode": _PROVIDER_STARTUP,
     "credential_providers.py:_parse": _PROVIDER_STARTUP,
+    "credential_providers.py:_parse_single_line": _PROVIDER_STARTUP,
     "credential_providers.py:_read_file": _PROVIDER_STARTUP,
     "credential_providers.py:_run_command": _PROVIDER_STARTUP,
     "credential_providers.py:parse_command": _PROVIDER_STARTUP,
+    "credential_providers.py:resolve_file_secrets": _PROVIDER_STARTUP,
     "credential_providers.py:resolve_into": _PROVIDER_STARTUP,
     "diagnostic_bundle.py:validate_probes": (
         "defence in depth: the live_probes schema enumerates the probes (Literal), so an "
@@ -709,14 +712,32 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "read_post_routes.py:post_read": "programming invariant: typed tools pass only "
     "allowlisted read-POST routes (unlisted routes go through client.post as writes)",
     "switches.py:parse_bool": "configuration (boolean environment variables)",
-    # transport authentication (the JWKS download behind MCP_AUTH_MODE=oauth): not a tool call
+    # transport authentication (the JWKS download and JWT verifier behind MCP_AUTH_MODE=oauth): not a tool call
     "transport_security.py:_CappedStream.__aiter__": "JWKS download over the 1 MiB cap",
     "transport_security.py:_CappedTransport.handle_async_request": "JWKS download over the "
     "1 MiB cap (declared Content-Length)",
-    "transport_security.py:StrictJWTVerifier.__init__": "server construction (the FastMCP "
-    "JWKS refresh internals this verifier replaces are missing)",
-    "transport_security.py:StrictJWTVerifier._fetch_jwks": "hands a shared JWKS download "
-    "failure to FastMCP, which rejects the token",
+    "transport_security.py:SseConnectionLimitMiddleware.__init__": "server construction "
+    "(invalid max_connections cap)",
+    "transport_security.py:_key_type_for_algorithm": "JWKS algorithm-to-key-type invariant "
+    "(unsupported asymmetric JWT algorithm)",
+    "transport_security.py:StrictJWTVerifier.__init__": "server construction (invalid OAuth "
+    "verifier configuration)",
+    "transport_security.py:StrictJWTVerifier._fetch_jwks": "JWKS HTTP or JSON decode failure "
+    "(caught in verify_token to reject the token)",
+    "transport_security.py:StrictJWTVerifier._parse_jwks": "malformed JWKS document "
+    "(caught in verify_token to reject the token)",
+    "transport_security.py:StrictJWTVerifier._select_key_from_cache": "no matching JWKS key "
+    "for the token (caught in verify_token to reject the token)",
+    "transport_security.py:StrictJWTVerifier._get_jwks_key": "JWKS refresh throttled, "
+    "saturated, or failed (caught in verify_token to reject the token)",
+    "transport_security.py:StrictJWTVerifier._decode_signed_jwt": "non-object JWT payload "
+    "(caught in verify_token to reject the token)",
+    "health.py:loopback_health_server._wait_ready": "startup failure of the loopback-only "
+    "MCP_HEALTH_PORT listener (never a tool call)",
+    "tls.py:_check_readable_file": "server startup / SIGHUP TLS file check "
+    "(missing or unreadable PEM material, never a tool call)",
+    "tls.py:build_ssl_context": "server startup / SIGHUP TLS context construction "
+    "(invalid cert, key, CA, CRL, or cipher config, never a tool call)",
     "list_results.py:install_structured_list_results": "server construction",
     "server.py:lifespan": "server start without an API key",
     "server.py:main": "process start: a missing or malformed API key exits before serving",
@@ -780,6 +801,14 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "families/innerspace/placement_snapshot.py:build_snapshot": "internal caller contract (aware datetime)",
     "client.py:gather_or_cancel": "re-raise concurrent upstream failure after cancellation",
     "client.py:_inflate_undeclared_gzip": "undecodable upstream response body",
+    "client.py:_BoundedDecoder.feed": "abstract bounded decoder interface",
+    "client.py:_ZlibBoundedDecoder.feed": "oversized or undecodable upstream response body",
+    "client.py:_ZlibBoundedDecoder.finish": "oversized or undecodable upstream response body",
+    "client.py:_BrotliBoundedDecoder.feed": "oversized or undecodable upstream response body",
+    "client.py:_BrotliBoundedDecoder.finish": "oversized or undecodable upstream response body",
+    "client.py:_ZstdBoundedDecoder.feed": "oversized or undecodable upstream response body",
+    "client.py:_ZstdBoundedDecoder.finish": "oversized or undecodable upstream response body",
+    "client.py:_read_bounded_response": "oversized upstream response body",
     "families/devices/device_radios.py:_read_device": "ambiguous or missing exact device evidence",
     "families/clients/client_records.py:_reserve_exact_fixed_ip.validate_send": (
         "fixed-IP network or owner evidence changed at send validation"

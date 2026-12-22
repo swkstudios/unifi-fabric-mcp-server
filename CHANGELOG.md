@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-21
+
+Highlights: 838 tools (0 added, 0 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.6/docs/TOOLS.md).
+
+### Added
+
+#### HTTP transport
+
+- **HTTP:** `MCP_BEARER_TOKEN_SECONDARY` enables zero-downtime bearer-token rotation while keeping active sessions alive, and conflicting `MCP_AUTH_MODE` values now fail closed at startup. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.6/docs/AUTH-TLS.md#bearer-token-authentication-optional)
+
+- **HTTP:** browser clients configured in `MCP_ALLOWED_ORIGINS` now pass CORS preflight, read exposed session and auth headers, and complete OAuth discovery. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.6/docs/AUTH-OAUTH.md#browser-clients-cors-and-rfc-9728-discovery)
+
+### Changed
+
+#### Authentication and transport
+
+- **OAuth:** Aligned OAuth handling with MCP 2025-11-25 (403 `insufficient_scope` step-up, bare/path-aware discovery, multi-audience RFC 8707) and added OAuth principal attribution to audit logs. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.6/docs/AUTH-OAUTH.md#scopes-and-write-access)
+
+### Removed
+
+### Fixed
+
+#### Network
+
+- **Docs:** the `devices` tools (`move_device_to_site`) and the ids guide say a Network 11 `_id` is a UUID, 24-hex is `legacy_id`; `query_traffic_flows` can repeat flows. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.6/docs/TOOL-USAGE.md#pre-network-11-ids)
+
+### Security
+
+#### Security
+
+- **Hardening:** Cap upstream response sizes, bound remote audit drain and drops, fix debug chain recovery, reject header-mode Code Mode key labels, and cap httpx2. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.6/docs/CONFIGURATION.md#audit-log)
+
+- **Header mode:** Always scrub request keys, limit keys per call, isolate Site Manager pacing and diagnostics, attribute audit records, and reject relay dot segments. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.6/docs/CONFIGURATION.md#header-key-mode-unifi_key_mode)
+
+- **HTTP transport:** Bound HTTP and SSE concurrency, add security response headers, omit the Server header, escape access-log clients, and support file-based secret loading. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.6/docs/AUTH-TLS.md#http-request-bounds-and-access-records)
+
+#### Authentication and transport
+
+- **mTLS:** Native mTLS now enforces CN/SAN/fingerprint allowlists, TLS 1.2+ with no renegotiation, CRL revocation, `SIGHUP` reload, RFC 8705 token binding, and peer-identity audit fields. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.6/docs/TLS.md#mutual-tls-mtls-require-a-client-certificate)
+
+- **OAuth:** JWT verification now enforces 60 s clock-skew leeway, strict key filtering, `scp` scope fallback, and HTTPS for non-loopback `MCP_OAUTH_JWKS_URI`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.6/docs/AUTH-OAUTH.md#configuration)
+
 ## [0.7.5] - 2026-12-18
 
 Highlights: 838 tools (17 added, 0 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.5/docs/TOOLS.md).

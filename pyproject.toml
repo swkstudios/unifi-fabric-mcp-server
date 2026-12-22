@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "unifi-fabric-mcp-server"
-version = "0.7.5"
+version = "0.7.6"
 description = "MCP server for UniFi Fabric: Network, Protect, Site Manager, InnerSpace, Carrier Fabric, Mobility."
 readme = "README.md"
 license = {text = "MIT"}
@@ -24,12 +24,13 @@ classifiers = [
 ]
 dependencies = [
     "cachetools>=5.3",
+    "cryptography>=42",
     "fastmcp>=4.1.1,<5.0",
     "httpx>=0.27",
     # Imported directly (JWKS download cap); the supported release has decoders that
     # yield bounded chunks, which the decoded-size cap relies on; requirements.lock pins
     # the tested release.
-    "httpx2>=2.13.1",
+    "httpx2>=2.13.1,<3",
     "pydantic>=2.0",
     # The Code Mode sandbox (UNIFI_TOOL_MODE=codemode, opt-in and experimental): imported
     # only when a script runs, so the default modes never start a worker.

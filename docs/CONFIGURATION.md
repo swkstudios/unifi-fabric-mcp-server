@@ -11,10 +11,10 @@ An empty or whitespace-only value counts as unset (the default) for settings (`U
 and `MCP_*`), with these exceptions. Five settings refuse a blank value instead, and startup fails naming
 the setting (the value is never shown): `UNIFI_WRITE_POLICY`, `UNIFI_WRITE_EXCEPTIONS`,
 `UNIFI_FAMILY_ALLOW`, `UNIFI_EXCLUDE` and `UNIFI_KEY_MODE`; unset them to get the default.
-`MCP_OAUTH_AUDIENCE` keeps the spaces of a value with other characters exactly, while an empty or whitespace-only value is still unset. A malformed value or one outside a setting's range fails startup with a message
+`MCP_OAUTH_AUDIENCE` keeps the spaces of a single value with other characters exactly, while comma-separated audiences trim whitespace around commas and refuse empty entries, and an empty or whitespace-only value is still unset. A malformed value or one outside a setting's range fails startup with a message
 naming the variable and the expected format or the valid choices. Boolean settings accept
 `1`/`true`/`yes`/`on`/`t`/`y` or `0`/`false`/`no`/`off`/`f`/`n` (case-insensitive).
-Credential values are checked as given, never stripped: an API key or `MCP_BEARER_TOKEN`
+Credential values are checked as given, never stripped: an API key, `MCP_BEARER_TOKEN`, or `MCP_BEARER_TOKEN_SECONDARY`
 must be printable ASCII with no whitespace (no space, tab or line break, no control or
 non-ASCII character), and `MCP_TLS_KEY_PASSWORD` must hold no control character; every
 credential must be encodable as UTF-8 (no lone surrogate from a non-UTF-8 byte); a bad
@@ -22,7 +22,7 @@ value fails startup naming the variable (or the `UNIFI_API_KEYS` entry and label
 showing the value. Every other `UNIFI_*` / `MCP_*` setting is checked at load too (URLs,
 file paths, scopes, `MCP_OAUTH_ALGORITHM`, `UNIFI_WRITE_POLICY`, `UNIFI_WRITE_EXCEPTIONS`,
 `UNIFI_FAMILY_ALLOW`, `UNIFI_EXCLUDE`), naming the variable. No
-configured secret (an API key, `MCP_BEARER_TOKEN`, `MCP_TLS_KEY_PASSWORD`, `UNIFI_AUDIT_HMAC_KEY`,
+configured secret (an API key, `MCP_BEARER_TOKEN`, `MCP_BEARER_TOKEN_SECONDARY`, `MCP_TLS_KEY_PASSWORD`, `UNIFI_AUDIT_HMAC_KEY`,
 `UNIFI_AUDIT_CHAIN_KEY` or an OTLP collector header credential) ever appears in
 an error message, the audit log or a log line: each is replaced by `***`. The scrubber covers
 error text, exception messages, logs, the audit log, and the body and headers of every
@@ -90,10 +90,17 @@ The generated [settings reference](#settings-reference-generated) below lists ev
 | `UNIFI_AUDIT_LOG_MODE` | No | `0600` | Permission bits of a new audit file: `0600` (owner only) or `0640` (owner and group read). An existing file keeps its mode. Earlier releases created it with the process umask (often `0644`). |
 | `UNIFI_AUDIT_CHAIN` | No | `false` | Opt-in tamper evidence for the JSON audit file: a keyed HMAC-SHA256 hash chain over every record, checked offline with `unifi-fabric-audit-verify`. Needs `UNIFI_AUDIT_LOG_FORMAT=json`, the file sink (`UNIFI_AUDIT_LOG`) and `UNIFI_AUDIT_CHAIN_KEY`; otherwise startup fails naming the setting. Off, the audit stream is byte-identical to earlier releases. Tamper-evident, not tamper-proof: see [Tamper evidence](#tamper-evidence-unifi_audit_chain). |
 | `UNIFI_AUDIT_CHAIN_KEY` | With `UNIFI_AUDIT_CHAIN` | unset | Operator-provisioned audit hash-chain key: canonical unpadded base64url for exactly 32 bytes, different from `UNIFI_AUDIT_HMAC_KEY` (startup refuses the same key, naming both settings). Every replica writing one audit file needs the same key. Keep it in the deployment's secret store; the server never generates, persists or logs it and scrubs it like every configured secret. Set while `UNIFI_AUDIT_CHAIN` is off it has no effect beyond a startup warning. |
+| `UNIFI_AUDIT_CHAIN_KEY_FILE` | No | unset | Absolute path of a file holding `UNIFI_AUDIT_CHAIN_KEY`, read once at startup (trailing line breaks removed; independent of `UNIFI_KEY_MODE`). Mutually exclusive with `UNIFI_AUDIT_CHAIN_KEY`. |
 | `UNIFI_AUDIT_HMAC_KEY` | Code Mode or `UNIFI_AUDIT_HMAC_IDENTIFIERS` | unset | Operator-provisioned per-installation key used to correlate Code Mode argument sets and (with `UNIFI_AUDIT_HMAC_IDENTIFIERS=true`) audit identifiers without recording them: canonical unpadded base64url for exactly 32 bytes. Required when `UNIFI_TOOL_MODE=codemode` or `UNIFI_AUDIT_HMAC_IDENTIFIERS=true`; every replica in one installation needs the same key. Keep it in the deployment's secret store, use a distinct key per installation, and rotate it to end correlation. The server never generates or persists this key. |
+| `UNIFI_AUDIT_HMAC_KEY_FILE` | No | unset | Absolute path of a file holding `UNIFI_AUDIT_HMAC_KEY`, read once at startup (trailing line breaks removed; independent of `UNIFI_KEY_MODE`). Mutually exclusive with `UNIFI_AUDIT_HMAC_KEY`. |
 | `FASTMCP_HOST` | No | `127.0.0.1` from source, `0.0.0.0` in the image | Address the HTTP transports bind to. A non-loopback address with `MCP_AUTH_MODE=none` prints a startup warning ([AUTH-TLS.md](AUTH-TLS.md#startup-warnings)). An unauthenticated loopback bind requires a loopback `Host` unless allowlisted; authenticated servers accept proxy hosts by default ([Host and Origin validation](AUTH-TLS.md#host-and-origin-validation)). |
 | `FASTMCP_PORT` | No | `8000` from source, `3000` in the image | Port the HTTP transports listen on. |
 | `MCP_HEALTH_ROUTE` | No | `off` | `on` adds an unauthenticated `GET /health` route to the HTTP transports that answers `ok` or `degraded:<reason>`. It never contacts a console. See [Health route](#health-route-mcp_health_route). |
+| `MCP_HTTP_MAX_CONCURRENCY` | No | `256` | Maximum concurrent HTTP requests accepted by Uvicorn (positive integer, `1` or greater). See [AUTH-TLS.md](AUTH-TLS.md#http-request-bounds-and-access-records). |
+| `MCP_SSE_MAX_CONNECTIONS` | No | `64` | Maximum concurrent SSE stream connections accepted by the SSE transport (positive integer, `1` or greater; returns `503` when full). See [AUTH-TLS.md](AUTH-TLS.md#http-request-bounds-and-access-records). |
+| `MCP_BEARER_TOKEN_FILE` | No | unset | Absolute path of a file holding `MCP_BEARER_TOKEN`, read once at startup (trailing line breaks removed). Mutually exclusive with `MCP_BEARER_TOKEN`. See [AUTH-TLS.md](AUTH-TLS.md). |
+| `MCP_TLS_KEY_PASSWORD_FILE` | No | unset | Absolute path of a file holding `MCP_TLS_KEY_PASSWORD`, read once at startup (trailing line breaks removed). Mutually exclusive with `MCP_TLS_KEY_PASSWORD`. See [AUTH-TLS.md](AUTH-TLS.md). |
+| `MCP_HEALTH_PORT` | No | unset | Optional loopback-only (`127.0.0.1`) plain HTTP port serving only `GET /health` when the main listener requires mTLS (`MCP_TLS_CERT_REQS=required`). Requires `MCP_HEALTH_ROUTE=on` and an HTTP transport. See [Health route](#health-route-mcp_health_route). |
 | `UNIFI_MCP_CACHE_TTL` | No | `300` | Seconds an MCP client may reuse `tools/list` (and the other list results) before fetching it again. Sent as a private cache hint (`ttlMs`, `cacheScope: private`) to clients that negotiate MCP protocol 2026-07-28; clients on older protocol revisions ignore it. The tool list can differ per request (the `X-UniFi-Write-Policy`, `X-UniFi-Family-Allow` and `X-UniFi-Exclude` headers narrow it), so a client may reuse its own copy and a shared cache must not serve it to another caller. Set `0` to send no cache hint; client caching behavior is not controlled by this setting. |
 
 ### Settings reference (generated)
@@ -139,8 +146,10 @@ Every setting read at startup, written from `unifi_fabric.config.Settings`; the 
 | `UNIFI_AUDIT_REMOTE_BUFFER_MAX_BYTES` | `16777216` | integer, 1 or more | Most unacknowledged remote audit bytes held in memory. |
 | `UNIFI_AUDIT_HMAC_IDENTIFIERS` | `false` | boolean | Pseudonymised identifiers in audit records. |
 | `UNIFI_AUDIT_HMAC_KEY` | unset | text | Per-installation audit HMAC key (Code Mode argument audit and pseudonymised audit identifiers). |
+| `UNIFI_AUDIT_HMAC_KEY_FILE` | unset | text | Absolute path of a file holding the audit HMAC key (UNIFI_AUDIT_HMAC_KEY_FILE), read once at startup; trailing line breaks are removed. |
 | `UNIFI_AUDIT_CHAIN` | `false` | boolean | Opt-in tamper evidence for the JSON audit file. |
 | `UNIFI_AUDIT_CHAIN_KEY` | unset | text | Audit hash-chain key. |
+| `UNIFI_AUDIT_CHAIN_KEY_FILE` | unset | text | Absolute path of a file holding the audit hash-chain key (UNIFI_AUDIT_CHAIN_KEY_FILE), read once at startup; trailing line breaks are removed. |
 | `UNIFI_TOOL_MODE` | `discovery` | `full` or `discovery` or `codemode` | Tool catalog mode (UNIFI_TOOL_MODE): full advertises every selected tool; discovery advertises compact search, describe and registered-dispatch meta-tools; codemode (experimental, read-only, opt-in) advertises search_tools, describe_tool and execute, which runs a sandboxed Python script over the read tools. |
 | `UNIFI_PRELOAD` | `none` | text | Tool families loaded at startup (UNIFI_PRELOAD): none (default) loads each family's tools on their first call; all loads every exposed family at startup; family:<id>[,<id>...] loads those families. |
 | `UNIFI_BACKGROUND_TASKS` | `off` | `off` or `on` | MCP background tasks (UNIFI_BACKGROUND_TASKS): off (default) or on. |
@@ -231,12 +240,12 @@ Set `UNIFI_WRITE_POLICY=deny` to hide write and action tools and refuse calls be
 
 For example, with Claude Code:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d citation=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
 <!-- install-case: docs-configuration-12 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-1 -->
 ```bash
 export UNIFI_API_KEY="your-api-key-here"
-claude mcp add unifi-fabric -e 'UNIFI_API_KEY=${UNIFI_API_KEY}' -e UNIFI_WRITE_POLICY=deny -- uvx --from unifi-fabric-mcp-server==0.7.5 unifi-fabric-mcp
+claude mcp add unifi-fabric -e 'UNIFI_API_KEY=${UNIFI_API_KEY}' -e UNIFI_WRITE_POLICY=deny -- uvx --from unifi-fabric-mcp-server==0.7.6 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
@@ -253,7 +262,7 @@ The command stores only a reference: Claude Code reads `UNIFI_API_KEY` from its 
    - **Other local (stdio) clients:** add `UNIFI_WRITE_POLICY=deny` to the server's `env` block in the client configuration, or pass `-e UNIFI_WRITE_POLICY=deny` to `claude mcp add` or `--env UNIFI_WRITE_POLICY=deny` to `codex mcp add`. Antigravity reads it from the shell that starts the client; Codex does so only when the variable is listed in the server's `env_vars` (as in the [Codex setup](CLIENT-SETUP.md#use-with-openai-codex)).
    - **Docker Compose:** set it in the service's `environment:` block, then recreate the container (if a sidecar shares this server's network namespace, restart the **whole compose group together**, as for the connector-write entries in [Write switches](#write-switches)), as in this service fragment:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d citation=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
 ```yaml
 services:
   unifi-fabric-mcp:
@@ -340,7 +349,7 @@ By default the server is a faithful pass-through: upstream responses are returne
 verbatim, including plaintext credential fields such as WLAN `x_passphrase`, Dynamic
 DNS `x_password`, RADIUS shared secrets, SSH passwords and VPN pre-shared keys. The one
 change made whatever this setting is: the server's own configured secrets (its API keys,
-`MCP_BEARER_TOKEN`, `MCP_TLS_KEY_PASSWORD`, the audit keys `UNIFI_AUDIT_HMAC_KEY` and
+`MCP_BEARER_TOKEN`, `MCP_BEARER_TOKEN_SECONDARY`, `MCP_TLS_KEY_PASSWORD`, the audit keys `UNIFI_AUDIT_HMAC_KEY` and
 `UNIFI_AUDIT_CHAIN_KEY`, and the credential values in the OTLP collector header variables
 `OTEL_EXPORTER_OTLP_HEADERS` and its per-signal forms, that is a value of 8 or more characters
 under a credential-named header such as `Authorization` or an API-key header) are replaced by `***`
@@ -354,7 +363,7 @@ fails with an error naming `UNIFI_REDACT_SECRETS`.
 Operators who prefer secrets masked can opt in by setting `UNIFI_REDACT_SECRETS` to
 a truthy value (`1`/`true`/`yes`/`on`/`t`/`y`, case-insensitive) in the environment of the process that starts the server (the client's server `env` block, a shell export, or a Compose service's `environment:` block):
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d citation=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
 <!-- install-case: docs-configuration-1 mode=non-executable reason=deployment-or-client-interaction -->
 ```yaml
 services:
@@ -486,7 +495,7 @@ The MCP server communicates with clients using the FastMCP transport protocol. B
 
 ### Health route (`MCP_HEALTH_ROUTE`)
 
-Off by default. With `MCP_HEALTH_ROUTE=on`, the `streamable-http` and `sse` transports serve `GET /health` on the same port as the MCP endpoint; `stdio` has no HTTP listener and serves nothing. The route reports this process only and returns one line: `ok` with status `200` when the server lifespan is running with its settings loaded and the audit file (`UNIFI_AUDIT_LOG`, when set) is writable, otherwise `degraded:config-not-loaded`, `degraded:server-not-started` or `degraded:audit-sink-unwritable` with status `503`. It never calls a UniFi console, uses no API key, and returns no counts or statistics; there is no `/metrics` route. The route needs no MCP token in any `MCP_AUTH_MODE`, including when the MCP endpoint requires one (a presented but invalid OAuth token is still rejected); the Host and Origin checks apply to it as they do to the MCP endpoint ([Host and Origin validation](AUTH-TLS.md#host-and-origin-validation)). Because `degraded:audit-sink-unwritable` tells any caller that audit logging is failing, expose `/health` only to the network that runs the probe, not publicly. "Writable" means the file permissions allow appending; a full disk still reads as `ok`. `server-not-started` means the server lifespan is not running.
+Off by default. With `MCP_HEALTH_ROUTE=on`, the `streamable-http` and `sse` transports serve `GET /health` on the same port as the MCP endpoint; `stdio` has no HTTP listener and serves nothing. The route reports this process only and returns one line: `ok` with status `200` when the server lifespan is running with its settings loaded and the audit file (`UNIFI_AUDIT_LOG`, when set) is writable, otherwise `degraded:config-not-loaded`, `degraded:server-not-started` or `degraded:audit-sink-unwritable` with status `503`. It never calls a UniFi console, uses no API key, and returns no counts or statistics; there is no `/metrics` route. The route needs no MCP token in any `MCP_AUTH_MODE`, including when the MCP endpoint requires one (a presented but invalid OAuth token is still rejected); the Host and Origin checks apply to it as they do to the MCP endpoint ([Host and Origin validation](AUTH-TLS.md#host-and-origin-validation)). Because `degraded:audit-sink-unwritable` tells any caller that audit logging is failing, expose `/health` only to the network that runs the probe, not publicly. "Writable" means the file permissions allow appending; a full disk still reads as `ok`. `server-not-started` means the server lifespan is not running. When the main listener enforces `MCP_TLS_MODE=mtls` with `MCP_TLS_CERT_REQS=required`, set `MCP_HEALTH_PORT` (with `MCP_HEALTH_ROUTE=on`) to expose `GET /health` on a dedicated loopback-only (`127.0.0.1:<port>`) plain HTTP socket so local container probes do not need a client certificate; `MCP_HEALTH_PORT` is rejected on `stdio` or when `MCP_HEALTH_ROUTE` is off.
 
 ### Reverse proxies and loopback sidecars
 
@@ -505,18 +514,18 @@ for the policy and browser-origin settings.
 
 To use a different transport, override the environment variable at runtime:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d citation=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
 <!-- install-case: docs-configuration-2 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-2 -->
 ```bash
 # SSE transport (UNIFI_API_KEY exported; -e with no value passes it from your shell)
-docker run -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=sse -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5
+docker run -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=sse -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.6
 ```
 <!-- END GENERATED -->
 
 MCP clients connect to the `/sse` endpoint — note the path differs from the streamable-http default (`/mcp`):
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d citation=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
 <!-- install-case: docs-configuration-3 mode=non-executable reason=deployment-or-client-interaction -->
 ```json
 {
@@ -531,7 +540,7 @@ MCP clients connect to the `/sse` endpoint — note the path differs from the st
 
 **Verify SSE is up:**
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d citation=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
 <!-- install-case: docs-configuration-4 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 curl --include --no-buffer --silent --show-error http://localhost:3000/sse
@@ -541,18 +550,18 @@ An `HTTP 200` response header and the initial SSE endpoint event confirm the ser
 The stream continues delivering events until the connection closes or you stop it with Ctrl-C
 after inspecting the response.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d citation=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
 <!-- install-case: docs-configuration-5 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-3 -->
 ```bash
 # Stdio transport (UNIFI_API_KEY exported; -e with no value passes it from your shell)
-docker run --no-healthcheck --rm -i -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=stdio ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5
+docker run --no-healthcheck --rm -i -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=stdio ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.6
 ```
 <!-- END GENERATED -->
 
 With stdio transport the MCP client must **spawn** the container as a subprocess (the same as [Track A](CLIENT-SETUP.md#track-a--local-stdio)), not connect over HTTP. Pass `--rm -i` so the container receives stdin and is removed on exit. The corresponding client config uses `command`/`args`, not `type`/`url`. The key sits in `env`, which the client hands to `docker`, and `-e UNIFI_API_KEY` with no value passes it on, so it is never part of the command line:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d citation=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
 <!-- install-case: docs-configuration-6 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-4 -->
 ```json
@@ -563,7 +572,7 @@ With stdio transport the MCP client must **spawn** the container as a subprocess
       "args": ["run", "--no-healthcheck", "--rm", "-i",
                "-e", "UNIFI_API_KEY",
                "-e", "FASTMCP_TRANSPORT=stdio",
-               "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5"],
+               "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.6"],
       "env": { "UNIFI_API_KEY": "your-api-key-here" }
     }
   }
@@ -575,13 +584,13 @@ With stdio transport the MCP client must **spawn** the container as a subprocess
 
 ### Override Transport in Docker Compose
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d citation=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
 <!-- install-case: docs-configuration-7 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-5 -->
 ```yaml
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.6
     environment:
       UNIFI_API_KEY: your-api-key-here
       FASTMCP_TRANSPORT: sse  # or stdio
@@ -592,7 +601,7 @@ services:
 
 **Note:** The server exposes port 3000 for `streamable-http` and `sse` transports. If using `stdio`, no port is exposed; the server communicates exclusively via stdin/stdout. When switching to `stdio`, remove the `ports:` mapping and disable the built-in TCP healthcheck (which will fail permanently when nothing binds port 3000) by adding:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d citation=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
 <!-- install-case: docs-configuration-8 mode=non-executable reason=deployment-or-client-interaction -->
 ```yaml
     healthcheck:
@@ -612,12 +621,12 @@ MCP protocol 2026-07-28 are stateless by design and work the same either way.
 
 To restore per-client sessions, override the variable:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d citation=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
 <!-- install-case: docs-configuration-9 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-6 -->
 ```bash
 # UNIFI_API_KEY exported; -e with no value passes it from your shell
-docker run -e UNIFI_API_KEY -e FASTMCP_STATELESS_HTTP=false -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.5
+docker run -e UNIFI_API_KEY -e FASTMCP_STATELESS_HTTP=false -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.6
 ```
 <!-- END GENERATED -->
 
@@ -627,7 +636,7 @@ applies (sessions on) unless you set the variable yourself.
 
 ## Single key setup
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d citation=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
 <!-- install-case: docs-configuration-10 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 export UNIFI_API_KEY="your-api-key-here"
@@ -635,7 +644,7 @@ export UNIFI_API_KEY="your-api-key-here"
 
 ## Multi-key MSP setup
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d citation=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
 <!-- install-case: docs-configuration-11 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 export UNIFI_API_KEYS='[{"key": "key-a", "label": "org-east", "is_org_key": true}, {"key": "key-b", "label": "org-west"}]'
@@ -666,7 +675,7 @@ these keys.
 | `UNIFI_API_KEY` | `UNIFI_API_KEY_FILE` | `UNIFI_API_KEY_COMMAND` |
 | `UNIFI_API_KEYS` | `UNIFI_API_KEYS_FILE` | `UNIFI_API_KEYS_COMMAND` |
 
-<!-- doc-provenance: source=file:src/unifi_fabric/credential_providers.py@sha256:0ff1ea9903123e2b88cc4ccc02fdf4d1ddb88607bf2fe73ed90180f71436ff6f citation=file:src/unifi_fabric/credential_providers.py@sha256:0ff1ea9903123e2b88cc4ccc02fdf4d1ddb88607bf2fe73ed90180f71436ff6f -->
+<!-- doc-provenance: source=file:src/unifi_fabric/credential_providers.py@sha256:bc04507321af86497ab69de767eca22a9d9ea84a514dd83364775899e5623373 citation=file:src/unifi_fabric/credential_providers.py@sha256:bc04507321af86497ab69de767eca22a9d9ea84a514dd83364775899e5623373 -->
 <!-- install-case: docs-configuration-key-providers mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 # A Docker or Kubernetes secret file holding one key
@@ -765,7 +774,7 @@ the port-profile writes (`update_port_profile`, `allow_network_on_port_profile`,
 `exclude_network_on_port_profile`) return the bare preview with none of their additive
 keys and no follow-up read.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d citation=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
 ```yaml
     environment:
       UNIFI_WRITE_POLICY: "dry-run"   # preview every write, never execute them
@@ -829,10 +838,10 @@ ignored, with a startup warning: no key file is read and no helper is run.
 - **HTTP transports only.** stdio carries no request headers, so `UNIFI_KEY_MODE=header` with the
   stdio transport fails at startup with `startup:UNIFI_KEY_MODE`, as does a blank or unknown value.
 - **The header.** Send it once; header names are case-insensitive, so two spellings are two
-  copies. Every label must be unique and pass the same rule as a `key_label` argument (non-empty,
-  no surrounding whitespace, no control character), and every key must be a non-empty ASCII string
-  with no surrounding whitespace or control character. A header that is repeated, not valid JSON,
-  not an object, empty, or has an invalid or repeated label or an invalid key is refused with
+  copies. Send at most 16 keys per call. Every label must be unique and follow the same rules
+  as a `key_label` argument. Every key must be a non-empty ASCII string, and neither labels nor
+  keys may contain surrounding whitespace or control characters. Repeated headers, invalid
+  objects, invalid members, and objects with more than 16 keys are refused with
   `invalid_api_key_header`. A `tools/call` without the header is refused with
   `missing_api_key_header`. `initialize`, `ping` and `tools/list` do not read it. A refusal
   names at most the position of the bad member, never the header value or a key.
@@ -848,9 +857,15 @@ ignored, with a startup warning: no key file is read and no helper is run.
   closed; when all 256 are serving calls, a call that brings a new key is refused with
   `credential_cache_saturated`. A key stays in process memory while its identity is held, and is
   discarded when the server stops; it is never written to disk.
-- **Secrets.** Like a configured key, a header key is replaced by `***` in that call's responses,
-  errors and logs, and never reaches the audit log. A write refused at the header check writes one
-  `outcome=refused` audit record whose reason is the refusal code.
+- **Secrets.** Header keys are scrubbed from responses, errors, and logs even with
+  `UNIFI_REDACT_SECRETS=false`. Header-mode audit records carry a `request_id` and, when a single
+  key can be attributed, its eight-hex `key_fingerprint`. Setting `UNIFI_AUDIT_HMAC_IDENTIFIERS`
+  pseudonymises the fingerprint as well. A write refused at the header check records the
+  refusal code, and relay dot segments are refused and audited before console resolution.
+- **Pacing and diagnostics.** Site Manager V1 and EA send budgets and backoff follow the key
+  value, including when the caller changes its label. Connector pacing remains shared per
+  physical console. Limiter maps are bounded and can retire idle entries. Diagnostic cache
+  counts include only the credentials on the current request.
 - **Default mode.** In `environment` mode a key is never taken from a request: a `tools/call` that
   sends `X-UniFi-Api-Key` is refused with `invalid_api_key_header`, and `tools/list` ignores it.
 - **Deployment.** Header mode does not authenticate the caller: whoever the transport admits can
@@ -1025,9 +1040,9 @@ Every record carries `schema_version` `1`; the fields of each event (rendered fr
 | Event | Required fields | Optional fields |
 |---|---|---|
 | `startup` | `schema_version`, `event`, `timestamp_utc`, `version`, `sink`, `level`, `format`, `calls` | `file_mode`, `remote_endpoint`, `identifiers` |
-| `audit` | `schema_version`, `event`, `timestamp_utc`, `method`, `path`, `outcome`, `status` | `tool`, `route_template`, `reason`, `ref`, `resolvedHost`, `resolvedSite`, `duration_ms`, `body`, `via`, `lane` |
-| `call` | `schema_version`, `event`, `timestamp_utc`, `tool`, `outcome`, `duration_ms` | `arguments`, `ref` |
-| `error` | `schema_version`, `event`, `timestamp_utc`, `tool`, `error_type`, `duration_ms` | `message`, `ref` |
+| `audit` | `schema_version`, `event`, `timestamp_utc`, `method`, `path`, `outcome`, `status` | `tool`, `route_template`, `reason`, `ref`, `resolvedHost`, `resolvedSite`, `duration_ms`, `body`, `via`, `lane`, `request_id`, `key_fingerprint`, `auth_mode`, `mtls_subject`, `mtls_fingerprint`, `oauth_sub`, `oauth_client_id` |
+| `call` | `schema_version`, `event`, `timestamp_utc`, `tool`, `outcome`, `duration_ms` | `arguments`, `ref`, `request_id`, `key_fingerprint`, `auth_mode`, `mtls_subject`, `mtls_fingerprint`, `oauth_sub`, `oauth_client_id` |
+| `error` | `schema_version`, `event`, `timestamp_utc`, `tool`, `error_type`, `duration_ms` | `message`, `ref`, `request_id`, `key_fingerprint`, `auth_mode`, `mtls_subject`, `mtls_fingerprint`, `oauth_sub`, `oauth_client_id` |
 | `audit.recovered` | `schema_version`, `event`, `timestamp_utc`, `lost_records`, `fault` | none |
 | `audit.chain_start` | `schema_version`, `event`, `timestamp_utc`, `kid`, `prev_chain`, `prev_seq`, `prev_mac`, `chain`, `seq`, `prev`, `mac` | none |
 | `audit.seal` | `schema_version`, `event`, `timestamp_utc`, `sealed_sha256`, `chain`, `seq`, `prev`, `mac` | none |
@@ -1035,7 +1050,7 @@ Every record carries `schema_version` `1`; the fields of each event (rendered fr
 The policy records `policy.startup`, `policy.refusal` share the stream. An `audit` record's `outcome` is one of `success`, `no_response`, `rate_limited`, `classic_rc_error`, `upstream_error_body`, `error`, `dry_run`, `refused`, or `http_<status>` for a non-2xx upstream status; a `call` record's is `ok`, `error`. `UNIFI_AUDIT_LOG_FORMAT`: `text`, `json`; `UNIFI_AUDIT_SINK`: `none`, `stderr`, `file`, `remote`; `UNIFI_AUDIT_LEVEL`: `off`, `normal`, `debug`; `UNIFI_AUDIT_LOG_MODE`: `0600`, `0640`.
 <!-- END GENERATED -->
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d citation=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
 ```yaml
     environment:
       UNIFI_AUDIT_LOG: "/var/log/unifi-fabric/audit.log"
@@ -1110,6 +1125,7 @@ Every value in an audit record comes from a fixed list or a validated shape, so 
 - `route_template` names the route of a known tool as `family.resource.verb`, for example `firewall.policies.create`. A tool the server does not know gets no template.
 - `reason` is a fixed code: a setting or gate name (`UNIFI_WRITE_POLICY`, `family:<id>=deny`, `tool:<name>=deny`), a refusal code (`empty_update`, `missing_api_key_header`, `unsafe_path`, `masked_body`), or `other`. The text of an `other` reason is not in the record; it goes to the server log.
 - `ref` is the request id, the same on every record of one call. The server log line carrying the matching detail (an `other` reason, or an upstream write error) is tagged `ref=<id>`.
+- `auth_mode`, `mtls_subject`, and `mtls_fingerprint` are optional transport attribution fields on `audit`, `call`, and `error` records. When an HTTP request runs with bearer, OAuth, or mTLS enabled, `auth_mode` records the active mode (`bearer`, `oauth`, `mtls`, `bearer+mtls`, or `oauth+mtls`); when a verified mTLS client certificate is present, `mtls_subject` carries its Subject DN and `mtls_fingerprint` carries its RFC 8705 `x5t#S256` thumbprint. Raw certificates and keys are never recorded. Non-HTTP (`stdio`) and unauthenticated HTTP records omit these fields. Rejected mTLS peer identities use the closed `reason` code `mtls_identity_rejected`.
 
 ### Remote audit sink (`UNIFI_AUDIT_SINK=remote`)
 
@@ -1123,7 +1139,7 @@ Every value in an audit record comes from a fixed list or a validated shape, so 
 
 **What never leaves.** Errors, log lines and records name the collector only as `scheme://host:port` (the startup record's `remote_endpoint`). They never include the URL path, the TLS file paths or contents, request bodies or collector responses. A configuration error names the setting, never its value.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d citation=file:src/unifi_fabric/config.py@sha256:b444c424b4e861c28fda328367e0a7123e5da85f171b2e5658ced2e02821f35d -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
 ```yaml
     environment:
       UNIFI_AUDIT_SINK: "remote"

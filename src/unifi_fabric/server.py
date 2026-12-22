@@ -11,6 +11,7 @@ if __name__ == "__main__":
     raise SystemExit
 
 import inspect
+import json
 import logging
 import os
 import re
@@ -29,6 +30,7 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AuthProvider
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from fastmcp.tools import ToolResult
+from mcp.types import TextContent
 
 from . import (
     background_tasks,
@@ -87,8 +89,10 @@ from .secret_scrub import (
     configured_secrets,
     install_log_scrubber,
     scrub,
+    scrub_json_strings,
     secret_scope,
     set_secret_provider,
+    transport_secret_values,
 )
 from .selector_args import SelectorArgumentMiddleware
 from .shared_shapes._shared import (  # noqa: F401  (re-exported for server-level callers)
@@ -101,10 +105,14 @@ from .tracing import configure_trace_export, register_component_names, shutdown_
 from .transport_security import (
     HTTP_TRANSPORTS,
     ConstantTimeTokenVerifier,
+    MCPCORSMiddleware,
     OriginGuardMiddleware,
+    SecurityHeadersMiddleware,
+    SseConnectionLimitMiddleware,
     StrictJWTVerifier,
     StrictRemoteAuthProvider,
     WriteScopeMiddleware,
+    WriteScopeStepUpMiddleware,
     allowed_origins,
     capped_jwks_client,
     http_app_options,
@@ -268,15 +276,13 @@ async def lifespan(app: FastMCP) -> AsyncIterator[None]:
             if isinstance(auth, StrictRemoteAuthProvider) and isinstance(
                 auth.token_verifier, StrictJWTVerifier
             ):
-                # The verifier borrows this server-owned client; FastMCP does not close it.
-                jwks_client = auth.token_verifier._http_client  # noqa: SLF001
-                if jwks_client is not None:
-                    try:
-                        await jwks_client.aclose()
-                    except BaseException as exc:
-                        if close_error is None:
-                            raise
-                        close_error.add_note(f"JWKS HTTP client cleanup also failed: {exc!r}")
+                # Cancel any in-flight JWKS downloads and close the server-owned client.
+                try:
+                    await auth.token_verifier.aclose()
+                except BaseException as exc:
+                    if close_error is None:
+                        raise
+                    close_error.add_note(f"JWKS HTTP client cleanup also failed: {exc!r}")
 
 
 INSTRUCTIONS = """UniFi: Site Manager/Fabric.
@@ -333,7 +339,7 @@ def build_auth(s: MCPTransportSettings) -> AuthProvider | None:
     if mode in (None, "none"):
         return None
     if mode == "bearer":
-        return ConstantTimeTokenVerifier(s.bearer_token)
+        return ConstantTimeTokenVerifier(s.bearer_tokens)
     if mode == "oauth":
         from pydantic import AnyHttpUrl
 
@@ -352,16 +358,26 @@ def build_auth(s: MCPTransportSettings) -> AuthProvider | None:
                 return self.configured
 
         # Token verifier: validate the JWT signature against the IdP's JWKS and
-        # enforce issuer / audience / required-scope claims, plus exp/nbf/iat. ssrf_safe
-        # defaults to False, which is appropriate for a JWKS URI supplied by the operator;
-        # the download is capped at 1 MiB by the client passed here.
+        # enforce issuer / audience claims, plus exp/nbf/iat. Admission scope checks
+        # are delegated to StrictRemoteAuthProvider / RequireAuthMiddleware so missing
+        # scopes produce HTTP 403 insufficient_scope (MCP 2025-11-25). The download is
+        # capped at 1 MiB and disables redirects via the client passed here.
         verifier = StrictJWTVerifier(
             jwks_uri=s.oauth_jwks_uri,
             issuer=s.oauth_issuer,
-            audience=s.oauth_audience,
-            required_scopes=s.oauth_required_scopes,
+            audience=s.oauth_audiences(),
             algorithm=s.oauth_algorithm,
             http_client=capped_jwks_client(),
+            mtls_enabled=s.tls_mode == "mtls",
+            require_mtls_binding=s.oauth_require_mtls_binding,
+        )
+        scopes_supported = list(
+            dict.fromkeys(
+                [
+                    *s.oauth_required_scopes,
+                    *([s.oauth_write_scope] if s.oauth_write_scope else []),
+                ]
+            )
         )
         # Resource-server wrapper: serves the protected-resource discovery document
         # naming the upstream authorization server(s). No client-redirect handling
@@ -370,6 +386,9 @@ def build_auth(s: MCPTransportSettings) -> AuthProvider | None:
             token_verifier=verifier,
             authorization_servers=[ExactIssuerUrl(u) for u in s.oauth_authorization_servers],
             base_url=s.oauth_base_url,
+            required_scopes=s.oauth_required_scopes,
+            challenge_scopes=s.oauth_required_scopes,
+            scopes_supported=scopes_supported,
         )
     # Unreachable: config validation restricts auth_mode to the values above.
     raise ValueError(f"Unsupported auth_mode: {mode!r}")
@@ -401,7 +420,12 @@ def build_uvicorn_config(s: MCPTransportSettings) -> dict[str, Any]:
       unset. ``none`` is rejected up-front by the fail-closed config validator,
       so it can never reach this builder under mTLS.
     """
-    config: dict[str, Any] = {"access_log": False, "ws": "none"}
+    config: dict[str, Any] = {
+        "access_log": False,
+        "ws": "none",
+        "limit_concurrency": s.http_max_concurrency,
+        "server_header": False,
+    }
     if s.tls_mode == "none":
         return config
     config.update(
@@ -414,6 +438,11 @@ def build_uvicorn_config(s: MCPTransportSettings) -> dict[str, Any]:
     if s.tls_mode == "mtls":
         config["ssl_ca_certs"] = s.tls_ca_certs
         config["ssl_cert_reqs"] = _CERT_REQS_MAP[s.tls_cert_reqs or "required"]
+    from .tls import TLSContextManager, TLSInfoHTTPProtocol
+
+    manager = TLSContextManager(s)
+    config["ssl_context_factory"] = manager.ssl_context_factory
+    config["http"] = TLSInfoHTTPProtocol
     return config
 
 
@@ -597,6 +626,26 @@ class FabricMCP(FastMCP):
         if b15:
             kwargs.update(stateless_http=True, json_response=True)
         app = super().http_app(*args, **http_app_options(transport, kwargs))
+        if transport.auth_mode == "oauth" and transport.oauth_write_scope:
+            from mcp.server.auth.middleware.bearer_auth import RequireAuthMiddleware
+
+            max_body = kwargs.get("max_request_body_size") or 4 * 1024 * 1024
+            for route in app.router.routes:
+                target = getattr(route, "app", None)
+                if not isinstance(target, RequireAuthMiddleware):
+                    target = getattr(route, "endpoint", None)
+                if isinstance(target, RequireAuthMiddleware) and not isinstance(
+                    target.app, WriteScopeStepUpMiddleware
+                ):
+                    target.app = WriteScopeStepUpMiddleware(
+                        target.app,
+                        server=self,
+                        write_scope=_oauth_write_scope,
+                        required_scopes=transport.oauth_required_scopes,
+                        resource_metadata_url=target.resource_metadata_url,
+                        audit=_audit_refusal,
+                        max_body_bytes=max_body,
+                    )
         if transport.health_route:
             # Ahead of the MCP mount so the path never reaches the MCP handler.
             from .health import ServerState, health_route
@@ -605,40 +654,118 @@ class FabricMCP(FastMCP):
                 0, health_route(lambda: ServerState(_settings, _client is not None))
             )
         install_host_refusal_hint(app)
+        origins = allowed_origins(transport)
+        app.add_middleware(MCPCORSMiddleware, allowed=origins)
         if transport.host_origin_protection:
-            app.add_middleware(OriginGuardMiddleware, allowed=allowed_origins(transport))
+            app.add_middleware(OriginGuardMiddleware, allowed=origins)
+        from .tls import (
+            AuthModeContextMiddleware,
+            MTLSIdentityMiddleware,
+            PeerCertIdentity,
+            effective_audit_auth_mode,
+        )
+
+        audit_auth_mode = effective_audit_auth_mode(transport.auth_mode, transport.tls_mode)
+        if transport.tls_mode == "mtls":
+
+            def _audit_mtls_reject(
+                method: str, path: str, _identity: PeerCertIdentity | None
+            ) -> None:
+                stream = _client.audit_stream if _client is not None else None
+                if stream is not None and stream.enabled:
+                    stream.record(
+                        method=method,
+                        path=path,
+                        outcome="refused",
+                        status=403,
+                        reason="mtls_identity_rejected",
+                    )
+
+            app.add_middleware(
+                MTLSIdentityMiddleware,
+                allowed_cns=tuple(transport.tls_allowed_cns),
+                allowed_sans=tuple(transport.tls_allowed_sans),
+                allowed_fingerprints=tuple(transport.tls_allowed_fingerprints),
+                cert_reqs=transport.tls_cert_reqs or "required",
+                auth_mode=audit_auth_mode,
+                audit_reject=_audit_mtls_reject,
+            )
+        elif audit_auth_mode is not None:
+            app.add_middleware(AuthModeContextMiddleware, auth_mode=audit_auth_mode)
         from .access_log import AccessLogMiddleware
 
+        asgi_app: Any = app
         if b15:
 
             def audit_available() -> bool:
                 stream = _client.audit_stream if _client is not None else None
                 return bool(stream and stream.enabled and not stream.unavailable)
 
-            return AccessLogMiddleware(
-                AuditCloseBarrier(app, transport.bearer_token, audit_available)
+            asgi_app = AuditCloseBarrier(asgi_app, transport.bearer_tokens, audit_available)
+
+        resolved_transport = args[4] if len(args) >= 5 else kwargs.get("transport", "http")
+        if resolved_transport == "sse":
+            import fastmcp
+
+            req_path = args[0] if len(args) >= 1 else kwargs.get("path")
+            sse_path = req_path if req_path is not None else fastmcp.settings.sse_path
+            asgi_app = SseConnectionLimitMiddleware(
+                asgi_app,
+                max_connections=transport.sse_max_connections,
+                sse_path=sse_path,
             )
-        return AccessLogMiddleware(app)
+
+        enable_hsts = transport.tls_mode != "none"
+        asgi_app = SecurityHeadersMiddleware(asgi_app, enable_hsts=enable_hsts)
+        return AccessLogMiddleware(asgi_app, enable_hsts=enable_hsts)
 
     async def run_http_async(self, *args: Any, **kwargs: Any) -> None:
         # Also cover direct/programmatic HTTP starts and every HTTP alias.
-        config = build_uvicorn_config(_transport_settings())
+        transport = _transport_settings()
+        config = build_uvicorn_config(transport)
         config.update(kwargs.pop("uvicorn_config", None) or {})
         config["access_log"] = False
         # MCP HTTP exposes no WebSocket routes; uvicorn logs upgrade targets
         # via uvicorn.error before the ASGI HTTP boundary can see them.
         config["ws"] = "none"
+        config["server_header"] = False
+        limit = config.get("limit_concurrency")
+        if limit is None or isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            config["limit_concurrency"] = transport.http_max_concurrency
         kwargs["uvicorn_config"] = config
         # On a loopback bind FastMCP turns an unset allowlist into [host] before it calls
         # http_app, which reads as an explicit list there and refuses proxy Host values. Apply
         # this server's policy first; every other outcome is left for FastMCP to resolve.
         options = http_app_options(
-            _transport_settings(),
+            transport,
             {k: kwargs.get(k) for k in ("host_origin_protection", "allowed_hosts")},
         )
         if options.get("allowed_hosts") == ["*"]:
             kwargs["allowed_hosts"] = ["*"]
-        await super().run_http_async(*args, **kwargs)
+
+        import asyncio
+        from contextlib import AsyncExitStack
+
+        from .health import ServerState, loopback_health_server
+        from .tls import TLSContextManager
+
+        tls_manager = getattr(config.get("ssl_context_factory"), "__self__", None)
+        sighup_installed = False
+        if isinstance(tls_manager, TLSContextManager):
+            sighup_installed = tls_manager.install_sighup_handler(asyncio.get_running_loop())
+        try:
+            async with AsyncExitStack() as stack:
+                if transport.health_port is not None:
+                    await stack.enter_async_context(
+                        loopback_health_server(
+                            transport.health_port,
+                            lambda: ServerState(_settings, _client is not None),
+                        )
+                    )
+                await super().run_http_async(*args, **kwargs)
+        finally:
+            if sighup_installed and isinstance(tls_manager, TLSContextManager):
+                tls_manager.remove_sighup_handler()
 
     async def run_async(self, *args: Any, **kwargs: Any) -> None:
         if _mcp_transport is None:
@@ -787,7 +914,8 @@ class SecretScrubMiddleware(Middleware):
         self, context: MiddlewareContext[Any], call_next: CallNext[Any, Any]
     ) -> Any:
         try:
-            return await call_next(context)
+            result = await call_next(context)
+            return _scrub_transport_result(result)
         except Exception as exc:
             text = str(exc)
             notes: list[str] = []
@@ -825,6 +953,37 @@ class SecretScrubMiddleware(Middleware):
             if clean == text and not notes:
                 raise
             raise ToolError(clean) from None
+
+
+def _scrub_transport_result(result: Any) -> Any:
+    # Tool-created fields (e.g., a label) can echo credentials after upstream scrubbing.
+    secrets = transport_secret_values()
+    if not secrets or not isinstance(result, ToolResult):
+        return result
+
+    def clean_text(block: TextContent) -> TextContent:
+        clean = scrub(block.text, secrets)
+        if clean == block.text:
+            return block
+        try:
+            plain = json.loads(block.text)
+        except (ValueError, RecursionError):
+            pass
+        else:
+            safe = scrub_json_strings(plain, secrets)
+            clean = block.text if safe == plain else json.dumps(safe, ensure_ascii=True)
+        return block.model_copy(update={"text": clean})
+
+    return result.model_copy(
+        update={
+            "content": [
+                clean_text(block) if isinstance(block, TextContent) else block
+                for block in result.content
+            ],
+            "structured_content": scrub_json_strings(result.structured_content, secrets),
+            "meta": scrub_json_strings(result.meta, secrets),
+        }
+    )
 
 
 class AuditContextMiddleware(Middleware):
@@ -903,6 +1062,32 @@ mcp.add_middleware(AuditContextMiddleware())
 mcp.add_middleware(ProtectPatchProvenanceMiddleware())
 
 
+def _audit_refusal(tool: str, reason: str) -> None:
+    """Audit a write tool call a middleware gate refused (``outcome=refused``, ``reason`` =
+    the gate) to the live client's opt-in audit log; a no-op before startup or when off."""
+    if _client is not None:
+        _client.audit_refusal(tool=tool, reason=reason)
+
+
+def _oauth_write_scope() -> str:
+    """The configured OAuth write scope (oauth mode only); validates the transport
+    settings on first use when the server was not started through :func:`main`."""
+    transport = _transport_settings()
+    return transport.oauth_write_scope if transport.auth_mode == "oauth" else ""
+
+
+# Opt-in OAuth write scope (MCP_OAUTH_WRITE_SCOPE, oauth mode only): defense-in-depth
+# ahead of HeaderCredentialMiddleware, ExposureMiddleware and ArgumentErrorMiddleware so
+# callers lacking write scope never receive header-mode or schema-hint errors.
+mcp.add_middleware(
+    WriteScopeMiddleware(
+        mcp,
+        _oauth_write_scope,
+        audit=_audit_refusal,
+    )
+)
+
+
 def _environment_key_configs() -> list[Any]:
     """Environment-mode credentials in configured order (the live client's settings)."""
     settings = _client._settings if _client is not None else get_settings()  # noqa: SLF001
@@ -963,36 +1148,10 @@ mcp.add_middleware(relay_policy.RelayBodyPresenceMiddleware())
 mcp.add_middleware(ArgumentErrorMiddleware(mcp))
 
 
-def _audit_refusal(tool: str, reason: str) -> None:
-    """Audit a write tool call a middleware gate refused (``outcome=refused``, ``reason`` =
-    the gate) to the live client's opt-in audit log; a no-op before startup or when off."""
-    if _client is not None:
-        _client.audit_refusal(tool=tool, reason=reason)
-
-
 # Opt-in read-only mode (UNIFI_WRITE_POLICY=deny): a tool not annotated readOnlyHint is refused
 # before its body runs, so a write tool's read-before step never reaches the console.
 # With the mode off the call passes straight through.
 mcp.add_middleware(ReadOnlyToolMiddleware(mcp, audit=_audit_refusal))
-
-
-def _oauth_write_scope() -> str:
-    """The configured OAuth write scope (oauth mode only); validates the transport
-    settings on first use when the server was not started through :func:`main`."""
-    transport = _transport_settings()
-    return transport.oauth_write_scope if transport.auth_mode == "oauth" else ""
-
-
-# Opt-in OAuth write scope (MCP_OAUTH_WRITE_SCOPE, oauth mode only): a write tool is
-# refused before its body runs unless the caller's access token carries the scope.
-# Unset, every admitted token can call every tool.
-mcp.add_middleware(
-    WriteScopeMiddleware(
-        mcp,
-        _oauth_write_scope,
-        audit=_audit_refusal,
-    )
-)
 
 # Per-area write opt-outs refuse every write tool of their area before its body runs, so
 # the opt-out message comes before any argument validation or upstream call. The same

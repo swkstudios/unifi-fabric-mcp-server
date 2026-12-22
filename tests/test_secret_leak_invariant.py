@@ -1891,8 +1891,7 @@ async def test_matter_setup_code_sentinel_all_error_forms(monkeypatch, captured_
     key = _KEYS[0]
     raw_client = await client._get_client(key)
 
-    async def send(method, url, **kwargs):
-        req = httpx.Request(method, raw_client.base_url.join(url))
+    async def send(req, **kwargs):
         logging.getLogger("matter-sentinel").error("pairing %s", setup_code)
         return httpx.Response(
             status,
@@ -1901,7 +1900,7 @@ async def test_matter_setup_code_sentinel_all_error_forms(monkeypatch, captured_
             request=req,
         )
 
-    monkeypatch.setattr(raw_client, "request", send)
+    monkeypatch.setattr(raw_client, "send", send)
     registry = AsyncMock(
         **{
             "resolve_key_for_host.return_value": key,

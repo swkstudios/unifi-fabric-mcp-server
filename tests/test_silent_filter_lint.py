@@ -106,6 +106,12 @@ HOST_MACS = (
 #: {(file relative to src/unifi_fabric, function qualname, kind, normalized source): reason}
 ALLOWED: dict[tuple[str, str, str, str], str] = {
     (
+        "secret_scrub.py",
+        "server_secret_values",
+        "comprehension-filter",
+        "isinstance(v, str) and v.strip()",
+    ): SCRUB_VALUES,
+    (
         "families/network/network_security_diagnostics.py",
         "_ips_alerts",
         "ifexp-empty",
@@ -833,6 +839,51 @@ ALLOWED: dict[tuple[str, str, str, str], str] = {
     ): (
         "reported, not silent: a smartDetectTypes list with a non-string entry is named under "
         "the row's wrong-shape fields (len(detect) != len(types))"
+    ),
+    (
+        "config.py",
+        "MCPTransportSettings._validate_tls_allowed_cns",
+        "if-skip",
+        "v is None or (isinstance(v, str) and (not v.strip()))",
+    ): "env-var config parsing (not upstream UniFi API data): unset or blank returns empty list",
+    (
+        "config.py",
+        "MCPTransportSettings._validate_tls_allowed_sans",
+        "if-skip",
+        "v is None or (isinstance(v, str) and (not v.strip()))",
+    ): "env-var config parsing (not upstream UniFi API data): unset or blank returns empty list",
+    (
+        "config.py",
+        "MCPTransportSettings._validate_tls_allowed_fingerprints",
+        "if-skip",
+        "v is None or (isinstance(v, str) and (not v.strip()))",
+    ): "env-var config parsing (not upstream UniFi API data): unset or blank returns empty list",
+    (
+        "transport_security.py",
+        "WriteScopeStepUpMiddleware.__call__",
+        "if-skip",
+        "not isinstance(entry, dict) or entry.get('method') != 'tools/call'",
+    ): (
+        "inbound JSON-RPC request inspection for write-scope step-up (not upstream API data): "
+        "non-tools/call or malformed entries are replayed verbatim to FastMCP"
+    ),
+    (
+        "transport_security.py",
+        "WriteScopeStepUpMiddleware.__call__",
+        "if-skip",
+        "not isinstance(params, dict)",
+    ): (
+        "inbound JSON-RPC request inspection for write-scope step-up (not upstream API data): "
+        "malformed params are replayed verbatim to FastMCP"
+    ),
+    (
+        "transport_security.py",
+        "WriteScopeStepUpMiddleware.__call__",
+        "if-skip",
+        "not isinstance(raw_name, str) or not raw_name",
+    ): (
+        "inbound JSON-RPC request inspection for write-scope step-up (not upstream API data): "
+        "missing or non-string tool names are replayed verbatim to FastMCP"
     ),
 }
 

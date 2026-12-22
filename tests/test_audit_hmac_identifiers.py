@@ -330,6 +330,15 @@ def hasher() -> IdentifierHasher:
     return IdentifierHasher(os.urandom(32))
 
 
+def _outside_tokens(text: str) -> str:
+    """The serialised record with every ``hmac:<hex>`` token removed.
+
+    A raw value such as ``4711`` can occur by chance inside a random digest; only an
+    occurrence outside the tokens is a leak.
+    """
+    return re.sub(r"hmac:[0-9a-f]+", "", text)
+
+
 def _planted(prefix: str) -> str:
     return f"{prefix}{os.urandom(4).hex()}@example.test"
 
@@ -338,7 +347,7 @@ def _planted(prefix: str) -> str:
 def test_a_list_under_a_user_named_key_is_tokenised(hasher: IdentifierHasher, key: str) -> None:
     first, second = _planted("op"), _planted("ad")
     out = hasher.record_fields({"arguments": {key: [first, second, 4711]}})
-    text = json.dumps(out)
+    text = _outside_tokens(json.dumps(out))
     assert first not in text and second not in text and "4711" not in text
     assert out["arguments"][key] == [
         hasher.token("user", first),
@@ -351,7 +360,7 @@ def test_an_object_under_a_user_named_key_is_tokenised(hasher: IdentifierHasher)
     address, name = _planted("op"), "planted-" + os.urandom(4).hex()
     body = {"user": {"id": 90210, "name": name, "contact": {"primary": address}, "enabled": True}}
     out = hasher.record_fields({"body": body})
-    text = json.dumps(out)
+    text = _outside_tokens(json.dumps(out))
     assert address not in text and name not in text and "90210" not in text
     assert out["body"]["user"] == {
         hasher.token("user", "id"): hasher.token("user", "90210"),

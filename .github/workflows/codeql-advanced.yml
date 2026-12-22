@@ -48,7 +48,7 @@ jobs:
           fi
           printf '%s  %s\n' "$sha" "$bundle" | sha256sum --check
           echo "path=$bundle" >> "$GITHUB_OUTPUT"
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           # Cap CodeQL memory and threads. Unset, it sizes itself to the whole runner host and
           # starves the other jobs that share it (python analysis reached about 20 GiB).
@@ -58,7 +58,7 @@ jobs:
           tools: ${{ steps.bundle.outputs.path }}
           build-mode: none
           config-file: ${{ matrix.language == 'python' && '.github/codeql/python.yml' || '' }}
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           # Cap CodeQL memory and threads. Unset, it sizes itself to the whole runner host and
           # starves the other jobs that share it (python analysis reached about 20 GiB).

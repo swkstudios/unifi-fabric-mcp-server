@@ -237,7 +237,7 @@ async def test_oauth_is_unchanged_under_every_profile(auth_http_client, profile)
         (oauth._bearer(), 200),  # noqa: SLF001
         (None, 401),
         (oauth._bearer(audience="wrong-audience"), 401),  # noqa: SLF001
-        (oauth._bearer(scopes=()), 401),  # noqa: SLF001
+        (oauth._bearer(scopes=()), 403),  # noqa: SLF001
     ):
         resp = await oauth._initialize_oauth(auth_http_client, authorization, env=env)  # noqa: SLF001
         assert resp.status_code == status, (profile, status)

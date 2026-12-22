@@ -22,11 +22,11 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from fastmcp.server.auth.providers.jwt import JWTVerifier
 from joserfc import jws, jwt
 from joserfc.jwk import RSAKey
 
 from tests.test_auth_http import post_initialize
+from unifi_fabric.transport_security import StrictJWTVerifier
 
 # A 64-character synthetic bearer secret (long enough not to draw the F7 warning).
 _TOKEN = "f" * 64  # noqa: S105 -- test-only value, not a credential
@@ -152,7 +152,7 @@ class TestOriginValidation:
         assert resp.status_code == 200
 
     async def test_oauth_base_url_origin_passes(self, auth_http_client):
-        with patch.object(JWTVerifier, "_fetch_jwks", new=AsyncMock(return_value=_jwks())):
+        with patch.object(StrictJWTVerifier, "_fetch_jwks", new=AsyncMock(return_value=_jwks())):
             async with auth_http_client("oauth", env=_oauth_env()) as client:
                 resp = await _post(
                     client, headers={"Origin": _BASE_URL}, authorization=f"Bearer {_jwt()}"
@@ -279,11 +279,12 @@ class TestStartupWarnings:
             MCP_TLS_KEYFILE=str(tmp_path / "k.pem"),
             MCP_TLS_CA_CERTS=str(tmp_path / "ca.pem"),
             MCP_TLS_CERT_REQS="optional",
+            MCP_TLS_ALLOWED_CNS="gateway.test",
         )
         assert len(lines) == 1
         assert "MCP_TLS_CERT_REQS=required" in lines[0]
 
-    def test_f5_mtls_required_is_quiet(self, monkeypatch, tmp_path):
+    def test_f5_mtls_required_with_allowlist_is_quiet(self, monkeypatch, tmp_path):
         assert (
             _warnings(
                 monkeypatch,
@@ -292,9 +293,23 @@ class TestStartupWarnings:
                 MCP_TLS_CERTFILE=str(tmp_path / "c.pem"),
                 MCP_TLS_KEYFILE=str(tmp_path / "k.pem"),
                 MCP_TLS_CA_CERTS=str(tmp_path / "ca.pem"),
+                MCP_TLS_ALLOWED_CNS="gateway.test",
             )
             == []
         )
+
+    def test_mtls_without_identity_allowlist_warns(self, monkeypatch, tmp_path):
+        (line,) = _warnings(
+            monkeypatch,
+            host="127.0.0.1",
+            MCP_TLS_MODE="mtls",
+            MCP_TLS_CERTFILE=str(tmp_path / "c.pem"),
+            MCP_TLS_KEYFILE=str(tmp_path / "k.pem"),
+            MCP_TLS_CA_CERTS=str(tmp_path / "ca.pem"),
+        )
+        assert "MCP_TLS_ALLOWED_CNS" in line
+        assert "MCP_TLS_ALLOWED_SANS" in line
+        assert "MCP_TLS_ALLOWED_FINGERPRINTS" in line
 
     def test_f7_short_bearer_token_warns_without_the_value(self, monkeypatch):
         (line,) = _warnings(monkeypatch, MCP_BEARER_TOKEN="x")
@@ -305,17 +320,24 @@ class TestStartupWarnings:
     def test_f7_32_character_token_is_quiet(self, monkeypatch):
         assert _warnings(monkeypatch, MCP_BEARER_TOKEN="a" * 32) == []
 
-    def test_plain_http_jwks_to_a_remote_host_warns(self, monkeypatch):
-        lines = _warnings(
-            monkeypatch,
-            MCP_AUTH_MODE="oauth",
-            **_oauth_env(MCP_OAUTH_JWKS_URI="http://idp.test/jwks"),
-        )
-        assert len(lines) == 1
-        assert "MCP_OAUTH_JWKS_URI" in lines[0] and "https://" in lines[0]
+    def test_plain_http_jwks_to_a_remote_host_fails_closed_at_startup(self, monkeypatch):
+        with pytest.raises(ValueError, match="MCP_OAUTH_JWKS_URI.*https://"):
+            _settings(
+                monkeypatch,
+                MCP_AUTH_MODE="oauth",
+                **_oauth_env(MCP_OAUTH_JWKS_URI="http://idp.test/jwks"),
+            )
 
-    @pytest.mark.parametrize("uri", ["https://idp.test/jwks", "http://127.0.0.1:8080/jwks"])
-    def test_https_or_loopback_jwks_is_quiet(self, monkeypatch, uri):
+    @pytest.mark.parametrize(
+        "uri",
+        [
+            "https://idp.test/jwks",
+            "http://127.0.0.1:8080/jwks",
+            "http://localhost:8080/jwks",
+            "http://[::1]:8080/jwks",
+        ],
+    )
+    def test_https_or_loopback_jwks_is_allowed_and_quiet(self, monkeypatch, uri):
         lines = _warnings(monkeypatch, MCP_AUTH_MODE="oauth", **_oauth_env(MCP_OAUTH_JWKS_URI=uri))
         assert lines == []
 
@@ -342,7 +364,7 @@ class TestStartupWarnings:
 
 
 async def _oauth_initialize(auth_http_client, token: str, **env: str):
-    with patch.object(JWTVerifier, "_fetch_jwks", new=AsyncMock(return_value=_jwks())):
+    with patch.object(StrictJWTVerifier, "_fetch_jwks", new=AsyncMock(return_value=_jwks())):
         async with auth_http_client("oauth", env=_oauth_env(**env)) as client:
             return await post_initialize(client, authorization=f"Bearer {token}")
 
@@ -396,13 +418,48 @@ class TestJWTTimeClaims:
         assert f"claim '{claim}'" in resp.headers["www-authenticate"]
 
     @pytest.mark.parametrize("claim", ["nbf", "iat"])
-    async def test_skew_within_the_leeway_is_accepted(self, auth_http_client, claim):
-        resp = await _oauth_initialize(auth_http_client, _jwt(**{claim: int(time.time()) + 30}))
+    @pytest.mark.parametrize("skew", [30, 45, 60], ids=["+30s", "+45s", "+60s"])
+    async def test_skew_within_the_leeway_is_accepted(self, auth_http_client, claim, skew):
+        now = int(time.time())
+        claims = {"iat": now, "exp": now + 600, claim: now + skew}
+        with patch("unifi_fabric.transport_security.time.time", return_value=float(now)):
+            resp = await _oauth_initialize(
+                auth_http_client,
+                _jwt(**claims),
+            )
         assert resp.status_code == 200
+
+    async def test_nbf_at_61s_is_rejected_with_single_signature_verification(self):
+        from unifi_fabric.transport_security import _claim_rejection
+
+        now = int(time.time())
+        token = _jwt(iat=now, nbf=now + 61, exp=now + 600)
+        verifier = StrictJWTVerifier(
+            jwks_uri="https://idp.test/jwks",
+            issuer=_ISSUER,
+            audience=_AUDIENCE,
+            required_scopes=["unifi.read"],
+        )
+        decode_calls = 0
+        real_decode = jwt.decode
+
+        def spy_decode(*args: Any, **kwargs: Any) -> Any:
+            nonlocal decode_calls
+            decode_calls += 1
+            return real_decode(*args, **kwargs)
+
+        with (
+            patch.object(StrictJWTVerifier, "_fetch_jwks", new=AsyncMock(return_value=_jwks())),
+            patch("unifi_fabric.transport_security.jwt.decode", side_effect=spy_decode),
+            patch("unifi_fabric.transport_security.time.time", return_value=float(now)),
+        ):
+            assert await verifier.verify_token(token) is None
+        assert decode_calls == 1
+        assert "claim 'nbf'" in (_claim_rejection.get() or "")
 
     async def test_a_later_request_without_a_token_gets_the_plain_401(self, auth_http_client):
         """A claim rejection never leaks into the next request's answer."""
-        with patch.object(JWTVerifier, "_fetch_jwks", new=AsyncMock(return_value=_jwks())):
+        with patch.object(StrictJWTVerifier, "_fetch_jwks", new=AsyncMock(return_value=_jwks())):
             async with auth_http_client("oauth", env=_oauth_env()) as client:
                 first = await post_initialize(client, authorization=f"Bearer {_jwt(exp=None)}")
                 second = await post_initialize(client)
@@ -417,11 +474,20 @@ class TestJWTTimeClaims:
         assert jwt_time_claim_problem({"exp": now + 10}, now) is None
         assert "exp" in (jwt_time_claim_problem({}, now) or "")
         assert "exp" in (jwt_time_claim_problem({"exp": True}, now) or "")
-        assert "nbf" in (jwt_time_claim_problem({"exp": now + 10, "nbf": now + 61}, now) or "")
-        assert jwt_time_claim_problem({"exp": now + 10, "nbf": now + 60}, now) is None
+        # RFC 7519 §4.1.4 strict expiration: exp <= now rejected (including equality).
+        assert "exp" in (jwt_time_claim_problem({"exp": now}, now) or "")
+        assert "exp" in (jwt_time_claim_problem({"exp": now - 1}, now) or "")
+        # Consistent 60s leeway for nbf.
+        assert jwt_time_claim_problem({"exp": now + 120, "nbf": now + 30}, now) is None
+        assert jwt_time_claim_problem({"exp": now + 120, "nbf": now + 45}, now) is None
+        assert jwt_time_claim_problem({"exp": now + 120, "nbf": now + 60}, now) is None
+        assert "nbf" in (jwt_time_claim_problem({"exp": now + 120, "nbf": now + 61}, now) or "")
+        # Impossible validity windows: exp <= nbf rejected.
+        assert "nbf" in (jwt_time_claim_problem({"exp": now + 30, "nbf": now + 30}, now) or "")
+        assert "nbf" in (jwt_time_claim_problem({"exp": now + 10, "nbf": now + 30}, now) or "")
 
-    async def test_fastmcp_pre_rejection_of_future_nbf_still_names_nbf_only_when_verified(self):
-        from unifi_fabric.transport_security import StrictJWTVerifier, _claim_rejection
+    async def test_future_nbf_names_nbf_only_when_signature_and_claims_match(self):
+        from unifi_fabric.transport_security import _claim_rejection
 
         verifier = StrictJWTVerifier(
             jwks_uri="https://idp.test/jwks",
@@ -429,10 +495,7 @@ class TestJWTTimeClaims:
             audience=_AUDIENCE,
             required_scopes=["unifi.read"],
         )
-        with (
-            patch.object(JWTVerifier, "_fetch_jwks", new=AsyncMock(return_value=_jwks())),
-            patch.object(JWTVerifier, "load_access_token", new=AsyncMock(return_value=None)),
-        ):
+        with patch.object(StrictJWTVerifier, "_fetch_jwks", new=AsyncMock(return_value=_jwks())):
             assert await verifier.load_access_token(_jwt(nbf=int(time.time()) + 86400)) is None
             assert "claim 'nbf'" in (_claim_rejection.get() or "")
             assert (
@@ -588,6 +651,8 @@ class TestJWKSCap:
         assert reqs, "httpx2 is not a declared dependency"
         floor = [Version(s.version) for s in reqs[0].specifier if s.operator == ">="]
         assert floor and floor[0] >= Version("2.12.0"), reqs[0]
+        ceiling = [Version(s.version) for s in reqs[0].specifier if s.operator == "<"]
+        assert ceiling and ceiling[0] <= Version("3"), reqs[0]
 
     async def test_wire_overhead_does_not_reject_exact_decoded_limit(self, monkeypatch):
         import gzip
@@ -628,7 +693,8 @@ class TestJWKSCap:
         assert isinstance(auth, StrictRemoteAuthProvider)
         verifier = auth.token_verifier
         assert isinstance(verifier, StrictJWTVerifier)
-        assert isinstance(verifier._http_client._transport, _CappedTransport)
+        assert isinstance(verifier.http_client._transport, _CappedTransport)  # noqa: SLF001
+        assert verifier.http_client.follow_redirects is False
 
 
 # ========================================== hostile token and header input (no 500s)
@@ -704,7 +770,7 @@ class TestHostileTokens:
         from unifi_fabric.transport_security import StrictJWTVerifier
 
         verifier = StrictJWTVerifier(jwks_uri="https://idp.test/jwks", issuer=_ISSUER)
-        with patch.object(JWTVerifier, "_fetch_jwks", new=AsyncMock(return_value=_jwks())):
+        with patch.object(StrictJWTVerifier, "_fetch_jwks", new=AsyncMock(return_value=_jwks())):
             assert await verifier.load_access_token(f"{_GOOD_HEADER}.\u00e9\u00e9.sig") is None
 
     @pytest.mark.parametrize("error_type", [RecursionError, IndexError])
@@ -721,9 +787,9 @@ class TestHostileTokens:
             with (
                 caplog.at_level(logging.WARNING, logger=logger.name),
                 patch.object(
-                    JWTVerifier,
-                    "load_access_token",
-                    new=AsyncMock(side_effect=error_type(token)),
+                    StrictJWTVerifier,
+                    "_decode_signed_jwt",
+                    side_effect=error_type(token),
                 ),
             ):
                 response = await _oauth_initialize(auth_http_client, token)
@@ -746,7 +812,7 @@ class TestHostileTokens:
         from unifi_fabric.transport_security import StrictJWTVerifier
 
         verifier = StrictJWTVerifier(jwks_uri="https://idp.test/jwks", issuer=_ISSUER)
-        with patch.object(JWTVerifier, "_fetch_jwks", new=AsyncMock(return_value=_jwks())):
+        with patch.object(StrictJWTVerifier, "_fetch_jwks", new=AsyncMock(return_value=_jwks())):
             for token in _nested_tokens(depth).values():
                 assert await verifier.load_access_token(token) is None
 
@@ -984,13 +1050,14 @@ class TestWriteScope:
         }
         sent = AsyncMock(side_effect=AssertionError("no upstream request may be sent"))
         with (
-            patch.object(JWTVerifier, "_fetch_jwks", new=AsyncMock(return_value=_jwks())),
+            patch.object(StrictJWTVerifier, "_fetch_jwks", new=AsyncMock(return_value=_jwks())),
             patch("unifi_fabric.client.UniFiClient.request", new=sent),
         ):
             env = _oauth_env(MCP_OAUTH_WRITE_SCOPE="unifi.write")
             async with auth_http_client("oauth", env=env) as client:
                 resp = await client.post("/mcp", json=call, headers=hdrs)
-        assert resp.status_code == 200
+        assert resp.status_code == 403
+        assert 'error="insufficient_scope"' in resp.headers.get("www-authenticate", "")
         assert "MCP_OAUTH_WRITE_SCOPE" in resp.text
         sent.assert_not_awaited()
 
@@ -1041,29 +1108,545 @@ class TestConstantTimeBearer:
         )
 
 
-class TestStrictVerifierGuardMessage:
-    """The startup guard for a FastMCP that lost the lock attribute must say what
-    triggered it and what the maintainer should change, not only that construction failed."""
+class TestStrictJWTVerifierHardening:
+    """RFC 7517 JWK filtering, header hardening, scp fallback, and redirect refusal."""
 
-    def test_guard_names_the_missing_attribute_and_the_fix(self):
-        import re
+    @staticmethod
+    def _make_verifier(jwks_doc: dict[str, Any], **kwargs: Any) -> StrictJWTVerifier:
+        import httpx2
 
-        from unifi_fabric.transport_security import StrictJWTVerifier
+        from unifi_fabric.transport_security import capped_jwks_client
 
-        real_init = JWTVerifier.__init__
+        transport = httpx2.MockTransport(lambda req: httpx2.Response(200, json=jwks_doc))
+        return StrictJWTVerifier(
+            jwks_uri="https://idp.test/jwks",
+            issuer=_ISSUER,
+            audience=_AUDIENCE,
+            http_client=capped_jwks_client(transport),
+            **kwargs,
+        )
 
-        def init_without_lock(self, *args, **kwargs):
-            real_init(self, *args, **kwargs)
-            del self._shared_jwks_refresh_lock
+    @pytest.mark.parametrize(
+        "jwk_extra",
+        [
+            {"use": "enc"},
+            {"alg": "RS512"},
+            {"key_ops": ["encrypt"]},
+            {"key_ops": []},
+            {"key_ops": "verify"},
+        ],
+        ids=["use-enc", "mismatched-alg", "key-ops-encrypt", "key-ops-empty", "key-ops-not-list"],
+    )
+    async def test_rfc7517_jwk_filtering_rejects_unusable_keys(self, jwk_extra):
+        entry = {**_KEY.as_dict(private=False), **jwk_extra}
+        verifier = self._make_verifier({"keys": [entry]})
+        assert await verifier.verify_token(_jwt()) is None
 
-        with patch.object(JWTVerifier, "__init__", new=init_without_lock):
-            with pytest.raises(RuntimeError) as excinfo:
-                StrictJWTVerifier(jwks_uri="https://idp.test/jwks", issuer=_ISSUER)
+    async def test_rfc7517_jwk_filtering_accepts_valid_signing_key_and_skips_enc_sibling(self):
+        enc_key = RSAKey.generate_key(2048, parameters={"kid": "enc-1"})
+        jwks_doc = {
+            "keys": [
+                {**enc_key.as_dict(private=False), "use": "enc"},
+                {
+                    **_KEY.as_dict(private=False),
+                    "use": "sig",
+                    "key_ops": ["verify"],
+                    "alg": "RS256",
+                },
+            ]
+        }
+        verifier = self._make_verifier(jwks_doc)
+        token = await verifier.verify_token(_jwt())
+        assert token is not None
+        assert token.client_id == "agent"
 
-        message = str(excinfo.value)
-        # What triggered it: the FastMCP attribute this code relies on, and FastMCP as its source.
-        assert "_shared_jwks_refresh_lock" in message
-        assert "fastmcp" in message.lower()
-        # The fix: the component the maintainer must change, and an action to take on it.
-        assert "StrictJWTVerifier" in message
-        assert re.search(r"revisit|update|upgrade|pin", message, re.IGNORECASE)
+    @pytest.mark.parametrize(
+        "typ",
+        [
+            "secevent+jwt",
+            "application/secevent+jwt",
+            "SECEVENT+JWT",
+            "logout+jwt",
+            "application/logout+jwt",
+            "id_token",
+            "id+jwt",
+            "application/id+jwt",
+        ],
+    )
+    async def test_non_access_token_typ_headers_are_rejected(self, typ):
+        now = int(time.time())
+        claims = {
+            "iss": _ISSUER,
+            "aud": _AUDIENCE,
+            "sub": "agent",
+            "scope": "unifi.read",
+            "iat": now,
+            "exp": now + 600,
+        }
+        tok = jwt.encode({"alg": "RS256", "kid": "k1", "typ": typ}, claims, _KEY)
+        verifier = self._make_verifier(_jwks())
+        assert await verifier.verify_token(tok) is None
+
+    async def test_strict_at_jwt_typ_mode(self):
+        now = int(time.time())
+        claims = {
+            "iss": _ISSUER,
+            "aud": _AUDIENCE,
+            "sub": "agent",
+            "scope": "unifi.read",
+            "iat": now,
+            "exp": now + 600,
+        }
+        verifier = self._make_verifier(_jwks(), require_at_jwt_typ=True)
+        for accepted in ("at+jwt", "application/at+jwt", "APPLICATION/AT+JWT"):
+            tok = jwt.encode({"alg": "RS256", "kid": "k1", "typ": accepted}, claims, _KEY)
+            assert await verifier.verify_token(tok) is not None
+        for rejected in ("JWT", None):
+            header: dict[str, Any] = {"alg": "RS256", "kid": "k1"}
+            if rejected is not None:
+                header["typ"] = rejected
+            tok = jwt.encode(header, claims, _KEY)
+            assert await verifier.verify_token(tok) is None
+
+    async def test_unknown_crit_header_is_rejected(self):
+        from joserfc.jws import JWSRegistry
+        from joserfc.registry import HeaderParameter
+
+        now = int(time.time())
+        claims = {
+            "iss": _ISSUER,
+            "aud": _AUDIENCE,
+            "sub": "agent",
+            "iat": now,
+            "exp": now + 600,
+        }
+        tok = jws.serialize_compact(
+            {"alg": "RS256", "kid": "k1", "crit": ["x-custom"], "x-custom": "1"},
+            json.dumps(claims).encode(),
+            _KEY,
+            registry=JWSRegistry(header_registry={"x-custom": HeaderParameter("test", "str")}),
+        )
+        verifier = self._make_verifier(_jwks())
+        assert await verifier.verify_token(tok) is None
+
+    async def test_embedded_jku_x5u_jwk_headers_are_ignored_for_key_resolution(self):
+        attacker = RSAKey.generate_key(2048, parameters={"kid": "k1"})
+        now = int(time.time())
+        claims = {"iss": _ISSUER, "aud": _AUDIENCE, "sub": "evil", "iat": now, "exp": now + 600}
+        # Signed by attacker with embedded jku/x5u: must be rejected against trusted JWKS.
+        evil_tok = jwt.encode(
+            {
+                "alg": "RS256",
+                "kid": "k1",
+                "jku": "https://attacker.test/jwks",
+                "x5u": "https://attacker.test/cert.pem",
+            },
+            claims,
+            attacker,
+        )
+        verifier = self._make_verifier(_jwks())
+        assert await verifier.verify_token(evil_tok) is None
+
+    async def test_jwks_redirect_is_not_followed_and_rejected(self):
+        import httpx2
+
+        from unifi_fabric.transport_security import capped_jwks_client
+
+        transport = httpx2.MockTransport(
+            lambda req: httpx2.Response(302, headers={"location": "https://other.test/jwks"})
+        )
+        verifier = StrictJWTVerifier(
+            jwks_uri="https://idp.test/jwks",
+            issuer=_ISSUER,
+            audience=_AUDIENCE,
+            http_client=capped_jwks_client(transport),
+        )
+        assert await verifier.verify_token(_jwt()) is None
+
+    @pytest.mark.parametrize(
+        "scope_claims",
+        [
+            {"scope": "", "scp": ["unifi:read"]},
+            {"scope": "   ", "scp": ["unifi:read"]},
+            {"scope": "", "scp": "unifi:read unifi:extra"},
+            {"scope": [], "scp": ["unifi:read"]},
+            {"scope": None, "scp": ["unifi:read"]},
+        ],
+        ids=[
+            "empty-str-list-scp",
+            "spaces-list-scp",
+            "empty-str-str-scp",
+            "empty-list-scp",
+            "none-scope",
+        ],
+    )
+    async def test_scp_fallback_when_scope_is_empty(self, scope_claims):
+        verifier = self._make_verifier(_jwks(), required_scopes=["unifi:read"])
+        access = await verifier.verify_token(_jwt(**scope_claims))
+        assert access is not None
+        assert "unifi:read" in access.scopes
+
+    @pytest.mark.parametrize(
+        "bad_claims",
+        [
+            {"scope": ["unifi:read", 123]},
+            {"scope": 123},
+            {"scope": "", "scp": ["unifi:read", 456]},
+            {"scope": "", "scp": {"nested": True}},
+        ],
+        ids=["scope-list-int", "scope-int", "scp-list-int", "scp-dict"],
+    )
+    async def test_non_string_scope_entries_rejected_without_500(self, bad_claims):
+        verifier = self._make_verifier(_jwks(), required_scopes=["unifi:read"])
+        assert await verifier.verify_token(_jwt(**bad_claims)) is None
+
+    async def test_strict_expiration_and_impossible_validity_window_rejected(self):
+        now = int(time.time())
+        verifier = self._make_verifier(_jwks())
+        with patch("unifi_fabric.transport_security.time.time", return_value=float(now)):
+            # exp <= nbf (impossible validity window)
+            assert await verifier.verify_token(_jwt(iat=now, nbf=now + 30, exp=now + 30)) is None
+            assert await verifier.verify_token(_jwt(iat=now, nbf=now + 30, exp=now + 20)) is None
+            # exp == now (RFC 7519 §4.1.4 strict expiration)
+            assert await verifier.verify_token(_jwt(iat=now - 10, exp=now)) is None
+
+
+class TestNoPrivateFastMCPAccessContract:
+    """Contract test: zero private FastMCP imports or auth attribute accesses in
+    transport_security.py and server.py."""
+
+    def test_zero_private_fastmcp_imports_or_auth_attributes(self):
+        import ast
+        from pathlib import Path
+
+        from fastmcp.server.auth import TokenVerifier
+
+        assert issubclass(StrictJWTVerifier, TokenVerifier)
+        assert not any(base.__name__ == "JWTVerifier" for base in StrictJWTVerifier.__mro__)
+
+        src_root = Path(__file__).resolve().parents[1] / "src" / "unifi_fabric"
+        forbidden_private_names = {
+            "_shared_jwks_refresh_lock",
+            "_refresh_jwks_key",
+            "_import_key_for_algorithm",
+            "_has_unsupported_critical_headers",
+            "_mcp_path",
+            "_get_resource_url",
+        }
+
+        for rel in ("transport_security.py", "server.py"):
+            tree = ast.parse((src_root / rel).read_text(encoding="utf-8"), filename=rel)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("fastmcp"):
+                    assert not any(
+                        part.startswith("_") for part in (node.module or "").split(".")
+                    ), f"{rel}:{node.lineno} imports private fastmcp module {node.module}"
+                    for alias in node.names:
+                        assert not alias.name.startswith("_"), (
+                            f"{rel}:{node.lineno} imports private fastmcp symbol {alias.name}"
+                        )
+                        assert alias.name != "JWTVerifier", (
+                            f"{rel}:{node.lineno} must not import FastMCP JWTVerifier"
+                        )
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if alias.name.startswith("fastmcp"):
+                            assert not any(
+                                part.startswith("_") for part in alias.name.split(".")
+                            ), f"{rel}:{node.lineno} imports private fastmcp module {alias.name}"
+                if isinstance(node, ast.Attribute):
+                    assert node.attr not in forbidden_private_names, (
+                        f"{rel}:{node.lineno} accesses forbidden private FastMCP attr {node.attr}"
+                    )
+                    # In server.py, auth / token_verifier must never access private _http_client.
+                    if rel == "server.py" and node.attr == "_http_client":
+                        raise AssertionError(f"{rel}:{node.lineno} accesses private _http_client")
+                    # In transport_security.py, no fastmcp or self.provider private attrs.
+                    if rel == "transport_security.py" and node.attr.startswith("_"):
+                        if isinstance(node.value, ast.Name) and node.value.id == "fastmcp":
+                            raise AssertionError(
+                                f"{rel}:{node.lineno} accesses fastmcp.{node.attr}"
+                            )
+                        if isinstance(node.value, ast.Attribute) and node.value.attr == "provider":
+                            raise AssertionError(
+                                f"{rel}:{node.lineno} accesses provider.{node.attr}"
+                            )
+
+
+# ====================================================== Dual-token bearer & static 401
+
+
+class TestDualTokenBearerAndStatic401:
+    """Dual-token rotation, constant-time full scan, stateful session continuity, and 401s."""
+
+    async def test_primary_and_secondary_both_verify_without_short_circuit(self, monkeypatch):
+        import hmac
+
+        from unifi_fabric import transport_security
+        from unifi_fabric.transport_security import ConstantTimeTokenVerifier
+
+        primary = "a" * 64
+        secondary = "b" * 64
+        calls: list[tuple[bytes, bytes]] = []
+        real = hmac.compare_digest
+
+        def spy(a, b):
+            calls.append((a, b))
+            return real(a, b)
+
+        monkeypatch.setattr(transport_security.hmac, "compare_digest", spy)
+        verifier = ConstantTimeTokenVerifier((primary, secondary))
+
+        tok1 = await verifier.verify_token(primary)
+        assert tok1 is not None and tok1.client_id == "mcp"
+        assert len(calls) == 2  # checked both slots even though primary matched first
+
+        calls.clear()
+        tok2 = await verifier.verify_token(secondary)
+        assert tok2 is not None and tok2.client_id == "mcp"
+        assert len(calls) == 2
+
+        calls.clear()
+        assert await verifier.verify_token("c" * 64) is None
+        assert len(calls) == 2
+
+    async def test_stateful_session_survives_mid_session_token_rotation(self, auth_http_client):
+        primary = "p" * 64
+        secondary = "s" * 64
+        env = {"MCP_BEARER_TOKEN": primary, "MCP_BEARER_TOKEN_SECONDARY": secondary}
+        async with auth_http_client("bearer", env=env) as client:
+            init = await _post(client, authorization=f"Bearer {primary}")
+            assert init.status_code == 200
+            session_id = init.headers.get("mcp-session-id")
+            assert session_id
+
+            # Follow-up notification + request using the secondary token on the same session.
+            notif = await client.post(
+                "/mcp",
+                json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+                headers={
+                    "Content-Type": "application/json",
+                    "Accept": "application/json, text/event-stream",
+                    "Authorization": f"Bearer {secondary}",
+                    "Mcp-Session-Id": session_id,
+                },
+            )
+            assert notif.status_code in (200, 202)
+
+            ping = await client.post(
+                "/mcp",
+                json={"jsonrpc": "2.0", "id": 2, "method": "ping"},
+                headers={
+                    "Content-Type": "application/json",
+                    "Accept": "application/json, text/event-stream",
+                    "Authorization": f"Bearer {secondary}",
+                    "Mcp-Session-Id": session_id,
+                },
+            )
+            assert ping.status_code == 200
+
+    async def test_static_bearer_401_missing_invalid_and_multiple_headers(self, auth_http_client):
+        async with auth_http_client("bearer", env={"MCP_BEARER_TOKEN": _TOKEN}) as client:
+            missing = await _post(client)
+            assert missing.status_code == 401
+            assert missing.headers.get("www-authenticate") == "Bearer"
+            assert "re-register" not in missing.text.lower()
+
+            invalid = await _post(client, authorization="Bearer wrong-token")
+            assert invalid.status_code == 401
+            www_invalid = invalid.headers.get("www-authenticate", "")
+            assert 'error="invalid_token"' in www_invalid
+            assert "re-register" not in invalid.text.lower()
+            assert "re-register" not in www_invalid.lower()
+
+            # Multiple Authorization headers must be rejected even when the first is valid.
+            duplicate = await client.post(
+                "/mcp",
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {
+                        "protocolVersion": "2025-06-18",
+                        "capabilities": {},
+                        "clientInfo": {"name": "t", "version": "1"},
+                    },
+                },
+                headers=[
+                    ("Content-Type", "application/json"),
+                    ("Accept", "application/json, text/event-stream"),
+                    ("Authorization", f"Bearer {_TOKEN}"),
+                    ("Authorization", "Bearer wrong-token"),
+                ],
+            )
+            assert duplicate.status_code == 401
+            assert 'error="invalid_token"' in duplicate.headers.get("www-authenticate", "")
+
+
+# ====================================================== Browser CORS & well-known discovery
+
+
+class TestBrowserCORSAndWellKnown:
+    """Browser OPTIONS preflight, exposed headers, disallowed origins, and RFC 9728 discovery."""
+
+    @pytest.mark.parametrize(
+        "origin",
+        [
+            "https://app.example.test",
+            "http://localhost:5173",
+            "http://127.0.0.1:8080",
+        ],
+    )
+    async def test_options_preflight_succeeds_without_auth(self, auth_http_client, origin):
+        env = {
+            "MCP_BEARER_TOKEN": _TOKEN,
+            "MCP_ALLOWED_ORIGINS": "https://app.example.test",
+        }
+        requested = (
+            "Authorization, Content-Type, Accept, MCP-Protocol-Version, "
+            "Mcp-Session-Id, Last-Event-ID, X-UniFi-Api-Key, "
+            "X-UniFi-Write-Policy, X-UniFi-Family-Allow, X-UniFi-Exclude"
+        )
+        async with auth_http_client("bearer", env=env) as client:
+            resp = await client.options(
+                "/mcp",
+                headers={
+                    "Origin": origin,
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": requested,
+                },
+            )
+        assert resp.status_code == 200
+        assert resp.headers.get("access-control-allow-origin") == origin
+        allow_methods = resp.headers.get("access-control-allow-methods", "")
+        for method in ("GET", "POST", "DELETE", "OPTIONS"):
+            assert method in allow_methods
+        allow_headers = resp.headers.get("access-control-allow-headers", "").lower()
+        for hdr in (
+            "authorization",
+            "mcp-protocol-version",
+            "mcp-session-id",
+            "last-event-id",
+            "x-unifi-api-key",
+            "x-unifi-write-policy",
+            "x-unifi-family-allow",
+            "x-unifi-exclude",
+        ):
+            assert hdr in allow_headers
+
+    async def test_post_exposes_session_id_and_www_authenticate(self, auth_http_client):
+        origin = "https://app.example.test"
+        env = {
+            "MCP_BEARER_TOKEN": _TOKEN,
+            "MCP_ALLOWED_ORIGINS": origin,
+        }
+        async with auth_http_client("bearer", env=env) as client:
+            ok = await _post(client, headers={"Origin": origin}, authorization=f"Bearer {_TOKEN}")
+            unauth = await _post(client, headers={"Origin": origin})
+        assert ok.status_code == 200
+        assert ok.headers.get("access-control-allow-origin") == origin
+        exposed = ok.headers.get("access-control-expose-headers", "")
+        assert "Mcp-Session-Id" in exposed
+        assert "WWW-Authenticate" in exposed
+        assert unauth.status_code == 401
+        assert unauth.headers.get("access-control-allow-origin") == origin
+        assert "WWW-Authenticate" in unauth.headers.get("access-control-expose-headers", "")
+
+    async def test_disallowed_origin_is_rejected_and_gets_no_acao_when_guard_off(
+        self, auth_http_client
+    ):
+        evil = "https://evil.example.test"
+        async with auth_http_client("bearer", env={"MCP_BEARER_TOKEN": _TOKEN}) as client:
+            opt = await client.options(
+                "/mcp",
+                headers={"Origin": evil, "Access-Control-Request-Method": "POST"},
+            )
+            post = await _post(client, headers={"Origin": evil}, authorization=f"Bearer {_TOKEN}")
+        assert opt.status_code == 403
+        assert post.status_code == 403
+
+        env_off = {"MCP_BEARER_TOKEN": _TOKEN, "MCP_HOST_ORIGIN_PROTECTION": "off"}
+        async with auth_http_client("bearer", env=env_off) as client:
+            post_off = await _post(
+                client, headers={"Origin": evil}, authorization=f"Bearer {_TOKEN}"
+            )
+        assert post_off.status_code == 200
+        assert "access-control-allow-origin" not in post_off.headers
+
+    async def test_well_known_protected_resource_allows_unlisted_browser_origin(
+        self, auth_http_client
+    ):
+        unlisted = "https://browser-client.example.test"
+        async with auth_http_client("oauth", env=_oauth_env()) as client:
+            get_resp = await client.get(
+                "/.well-known/oauth-protected-resource/mcp",
+                headers={"Origin": unlisted},
+            )
+            opt_resp = await client.options(
+                "/.well-known/oauth-protected-resource/mcp",
+                headers={
+                    "Origin": unlisted,
+                    "Access-Control-Request-Method": "GET",
+                },
+            )
+        assert get_resp.status_code == 200
+        assert get_resp.headers.get_list("access-control-allow-origin") == ["*"]
+        assert opt_resp.status_code == 200
+        assert opt_resp.headers.get_list("access-control-allow-origin") == ["*"]
+
+
+class TestAdditionalStartupWarnings:
+    """Secondary short bearer token and header-mode plaintext startup warnings."""
+
+    def test_short_secondary_bearer_token_warns_naming_secondary(self, monkeypatch):
+        (line,) = _warnings(
+            monkeypatch,
+            MCP_AUTH_MODE="bearer",
+            MCP_BEARER_TOKEN="a" * 32,
+            MCP_BEARER_TOKEN_SECONDARY="short",
+        )
+        assert "MCP_BEARER_TOKEN_SECONDARY is shorter than 32 characters" in line
+        assert "short" not in line.replace("shorter", "")
+
+    def test_header_mode_none_auth_none_tls_non_loopback_warns(self, monkeypatch):
+        monkeypatch.setenv("UNIFI_KEY_MODE", "header")
+        lines = _warnings(monkeypatch, host="0.0.0.0", MCP_AUTH_MODE="none")  # noqa: S104
+        assert any("UNIFI_KEY_MODE=header" in line and "X-UniFi-Api-Key" in line for line in lines)
+
+    def test_header_mode_loopback_is_quiet(self, monkeypatch):
+        monkeypatch.setenv("UNIFI_KEY_MODE", "header")
+        assert _warnings(monkeypatch, host="127.0.0.1", MCP_AUTH_MODE="none") == []
+
+
+def test_quote_rfc6750_escapes_quotes_backslashes_and_newlines():
+    from unifi_fabric.transport_security import _quote_rfc6750
+
+    assert _quote_rfc6750('bad "claim" \\ value\r\nnext') == 'bad \\"claim\\" \\\\ value  next'
+
+
+def test_claim_rejection_challenge_includes_scopes_and_escapes_rfc6750():
+    from unifi_fabric.transport_security import (
+        ClaimRejectionMiddleware,
+        StrictJWTVerifier,
+        StrictRemoteAuthProvider,
+    )
+
+    verifier = StrictJWTVerifier(
+        jwks_uri="https://idp.test/jwks",
+        issuer="https://idp.test",
+        audience="https://mcp.test/mcp",
+    )
+    provider = StrictRemoteAuthProvider(
+        token_verifier=verifier,
+        authorization_servers=["https://idp.test"],
+        base_url="https://mcp.test",
+        required_scopes=["fabric:read"],
+        challenge_scopes=["fabric:read"],
+    )
+    provider.set_mcp_path("/mcp")
+    mw = ClaimRejectionMiddleware(app=lambda s, r, se: None, provider=provider)
+    header = mw._challenge('claim "exp" \\ invalid')
+    assert 'error="invalid_token"' in header
+    assert 'error_description="claim \\"exp\\" \\\\ invalid"' in header
+    assert 'scope="fabric:read"' in header
+    assert 'resource_metadata="https://mcp.test/.well-known/oauth-protected-resource/mcp"' in header

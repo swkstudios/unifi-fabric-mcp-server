@@ -780,9 +780,10 @@ def register_2(mcp, deps_fn) -> None:
             site: Network site name or UUID from list_local_sites.
             device_id: Adopted Network device UUID or MAC from list_site_devices; not a Protect id.
             destination_site_id: Destination Classic site _id from the controller self/sites
-                endpoint, typically 24 hexadecimal characters. This is not an Integration UUID
-                or site slug. Read it with fabric_connector_get, path
-                "network/api/self/sites" (data[]._id).
+                endpoint. On Network 11 that _id is a UUID and the 24-hex id is the site's
+                legacy_id; earlier consoles return the 24-hex id as _id. Send the _id as read.
+                This is not an Integration UUID or site slug. Read it with fabric_connector_get,
+                path "network/api/self/sites" (data[]._id, data[].legacy_id).
         """
         client, registry = deps_fn()
         return await device_commands._move_device_to_site(

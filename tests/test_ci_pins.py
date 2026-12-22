@@ -103,7 +103,8 @@ def test_gitleaks_pin_single_source():
         for name, job_name, _, _, step in _steps()
         if "scripts/install_gitleaks.sh" in str(step.get("run", ""))
     }
-    assert {("ci.yml", "fast-checks"), ("publish-pypi.yml", "build")} <= callers
+    assert ("ci.yml", "fast-checks") in callers
+    assert {("release.yml", "build"), ("publish-pypi.yml", "build")} & callers
 
 
 def _fake_release(tmp_path, *, sha256=None):

@@ -26,8 +26,9 @@ Rules:
   module only decides *when* a send may start and how long a GET waits after a 429.
 
 Three buckets (:func:`bucket_for`): connector console routes use their per-console budget
-(above); every other ``/v1/*`` route shares one process-wide budget (:data:`V1_MAX_RPM`);
-``/ea/*`` shares another (:data:`EA_MAX_RPM`). Each bucket's limits (:class:`BucketLimits`)
+(above); every other ``/v1/*`` route uses the V1 budget (:data:`V1_MAX_RPM`) and
+``/ea/*`` uses the EA budget (:data:`EA_MAX_RPM`). Each is process-wide in environment
+mode and per key digest in header mode. Each bucket's limits (:class:`BucketLimits`)
 scale with its cap; the connector's are the constants above, unchanged. Any other path is
 not paced.
 
@@ -42,13 +43,15 @@ import asyncio
 import re
 import threading
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from collections.abc import Awaitable, Callable, Iterator
 from concurrent.futures import Future
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from typing import Final
 from urllib.parse import unquote
+
+from fastmcp.exceptions import ToolError
 
 #: The connector's documented limit and the width of its window.
 CONNECTOR_LIMIT_RPM: Final = 100
@@ -79,6 +82,9 @@ PENDING_POLL_SECONDS: Final = 1.0
 #: the late labels is merged.
 MAX_LANE_LABELS: Final = 256
 LANE_OVERFLOW: Final = "<other>"
+
+MAX_CONSOLE_LIMITERS: Final = 4096
+MAX_TENANT_LIMITERS: Final = 512
 
 _CONSOLE_RE = re.compile(r"^/v1/connector/consoles/([^/]+)/")
 _PROCESS_BUCKET_RE = re.compile(r"^/(v1|ea)(?:[/?#]|\Z)")
@@ -346,6 +352,8 @@ class ConsoleLimiter:
         self.mutation_sequencer = _MutationSequencer()
         self._mutation_version = 0
         self._mutations_in_flight = 0
+        # Registry borrowers hold state across admission, network I/O and retry sleeps.
+        self._borrowers = 0
         self._unreconciled_mutation = False
 
     @property
@@ -371,6 +379,18 @@ class ConsoleLimiter:
             if not unsent:
                 self._mutation_version += 1
             self._unreconciled_mutation |= uncertain
+
+    def _idle(self, now: float) -> bool:
+        with self._lock:
+            self._prune(now)
+            return (
+                not self._sends
+                and not self._pending
+                and not self._writers_waiting
+                and not self._mutations_in_flight
+                and not self._unreconciled_mutation
+                and not self._in_backoff(now)
+            )
 
     # -- state (call with the lock held, or from tests) ---------------------------------
 
@@ -646,29 +666,65 @@ def normalize_console_id(console: str) -> str:
     return console.strip().upper()
 
 
-_registry: dict[str, ConsoleLimiter] = {}
+class _LimiterLRU[K]:
+    """Retire the least recently used idle limiter. Active budgets stay authoritative."""
+
+    def __init__(self) -> None:
+        self.entries: OrderedDict[K, ConsoleLimiter] = OrderedDict()
+
+    def get(
+        self, key: K, maxsize: int, rpm: int, limits: BucketLimits, lease: ExitStack | None
+    ) -> ConsoleLimiter:
+        with _registry_lock:
+            limiter = self.entries.get(key)
+            if limiter is None:
+                if len(self.entries) >= maxsize:
+                    now = _clock()
+                    for candidate, old in self.entries.items():
+                        if not old._borrowers and old._idle(now):  # noqa: SLF001
+                            del self.entries[candidate]
+                            break
+                    else:
+                        raise ToolError("Request pacing is at capacity; retry later.")
+                limiter = self.entries[key] = ConsoleLimiter(rpm, limits)
+            self.entries.move_to_end(key)
+            if lease is not None:
+                limiter._borrowers += 1  # noqa: SLF001
+                lease.callback(self._release, limiter)
+            return limiter
+
+    @staticmethod
+    def _release(limiter: ConsoleLimiter) -> None:
+        with _registry_lock:
+            limiter._borrowers -= 1  # noqa: SLF001
+
+
+_registry = _LimiterLRU[str]()
+_tenant_registry = _LimiterLRU[tuple[str, str]]()
 _process_registry: dict[str, ConsoleLimiter] = {}
 _registry_lock = threading.Lock()
 
 
-def limiter_for(console: str, max_rpm: int = DEFAULT_MAX_RPM) -> ConsoleLimiter:
-    """The process-wide limiter of ``console`` (created on first use at ``max_rpm``)."""
-    with _registry_lock:
-        key = normalize_console_id(console)
-        existing = _registry.get(key)
-        if existing is None:
-            existing = _registry[key] = ConsoleLimiter(max_rpm)
-        return existing
+def limiter_for(
+    console: str, max_rpm: int = DEFAULT_MAX_RPM, *, lease: ExitStack | None = None
+) -> ConsoleLimiter:
+    """The process-wide limiter and mutation sequencer for the physical console."""
+    return _registry.get(
+        normalize_console_id(console), MAX_CONSOLE_LIMITERS, max_rpm, CONNECTOR_LIMITS, lease
+    )
 
 
-def process_limiter(bucket: str | None) -> ConsoleLimiter | None:
-    """The one process-wide limiter of the :data:`V1` or :data:`EA` bucket, else ``None``.
-
-    The connector bucket is per console (:func:`limiter_for`); an unpaced path has none.
-    """
+def process_limiter(
+    bucket: str | None, *, key_digest: str | None = None, lease: ExitStack | None = None
+) -> ConsoleLimiter | None:
+    """The V1 or EA limiter, per key digest in header mode. Other buckets have none."""
     limits = {V1: V1_LIMITS, EA: EA_LIMITS}.get(bucket or "")
     if limits is None:
         return None
+    if key_digest is not None:
+        return _tenant_registry.get(
+            (limits.name, key_digest), MAX_TENANT_LIMITERS, limits.ceiling, limits, lease
+        )
     with _registry_lock:
         existing = _process_registry.get(limits.name)
         if existing is None:
@@ -679,5 +735,6 @@ def process_limiter(bucket: str | None) -> ConsoleLimiter | None:
 def reset_registry() -> None:
     """Forget every limiter (tests)."""
     with _registry_lock:
-        _registry.clear()
+        _registry.entries.clear()
+        _tenant_registry.entries.clear()
         _process_registry.clear()
