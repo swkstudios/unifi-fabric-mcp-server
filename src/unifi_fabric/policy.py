@@ -5,7 +5,9 @@ Four settings decide what a server exposes and how its writes behave:
 * ``UNIFI_WRITE_POLICY`` = ``allow`` | ``dry-run`` | ``deny`` (unset: ``allow``).
 * ``UNIFI_WRITE_EXCEPTIONS``: one semicolon list of ``<target>=deny|dry-run`` where the
   target is ``family:<family-id>`` or ``tool:<public-name>``. There is no allow exception.
-* ``UNIFI_FAMILY_ALLOW``: a comma set of frozen family IDs (unset: every family).
+* ``UNIFI_FAMILY_ALLOW``: a comma set of frozen family IDs, ``default`` (every family
+  except opt-in families: ``carrier``) or standalone ``all`` (every family, opt-in
+  included). Unset enables ``DEFAULT_FAMILIES`` (every family except ``carrier``).
 * ``UNIFI_EXCLUDE``: one comma list of ``family:<id>``, ``tool:<name>``, ``module:<module>``
   (a sub-area module of the explicit inventory, :func:`unifi_fabric.catalog.membership.
   modules`), ``source:<selector>`` and ``unofficial``.
@@ -73,6 +75,12 @@ DEFAULT_WRITE_POLICY: Final[WritePolicy] = "allow"
 
 #: The frozen family IDs (13). ``meta`` is reserved and never valid in any list.
 FAMILIES: Final[frozenset[str]] = frozenset(ALL_FAMILIES)
+#: Families disabled by default unless opted into via ``UNIFI_FAMILY_ALLOW``.
+OPT_IN_FAMILIES: Final[frozenset[str]] = frozenset({"carrier"})
+#: Families exposed when ``UNIFI_FAMILY_ALLOW`` is unset (12; ``carrier`` is opt-in).
+DEFAULT_FAMILIES: Final[frozenset[str]] = FAMILIES - OPT_IN_FAMILIES
+FAMILY_ALLOW_DEFAULT: Final = "default"
+FAMILY_ALLOW_ALL: Final = "all"
 META_FAMILY: Final = "meta"
 #: The six meta tools: the five discovery tools plus the local-only key listing.
 META_TOOL_NAMES: Final = frozenset(
@@ -328,8 +336,22 @@ def parse_write_exceptions(value: str, catalog: Catalog | None) -> tuple[tuple[s
 
 
 def parse_family_allow(value: str) -> tuple[str, ...]:
-    """The family IDs in list order."""
-    return tuple(_family_id(token, i) for i, token in enumerate(_tokens(value, ",")))
+    """The family IDs in list order; expands ``default`` and standalone ``all``."""
+    parts = _tokens(value, ",")
+    if FAMILY_ALLOW_ALL in parts:
+        if len(parts) > 1:
+            raise _GrammarError(
+                "cannot combine 'all' with other family entries; use 'all' alone or "
+                "'default,<family>'"
+            )
+        return tuple(sorted(FAMILIES))
+    expanded: list[str] = []
+    for i, token in enumerate(parts):
+        if token == FAMILY_ALLOW_DEFAULT:
+            expanded.extend(sorted(DEFAULT_FAMILIES))
+        else:
+            expanded.append(_family_id(token, i))
+    return tuple(dict.fromkeys(expanded))
 
 
 def parse_exclude(value: str, catalog: Catalog | None) -> tuple[str, ...]:
@@ -451,7 +473,7 @@ def operator_policy(environ: Mapping[str, str], catalog: Catalog | None) -> Effe
             parsed[setting] = parse(value)
         except _GrammarError as exc:
             raise _startup(setting, str(exc)) from None
-    allowed = frozenset(parsed.get(FAMILY_ALLOW_ENV, FAMILIES))
+    allowed = frozenset(parsed.get(FAMILY_ALLOW_ENV, DEFAULT_FAMILIES))
     exclusions = frozenset(parsed.get(EXCLUDE_ENV, ()))
     return EffectivePolicy(
         write_policy=parsed.get(WRITE_POLICY_ENV, DEFAULT_WRITE_POLICY),
@@ -488,7 +510,7 @@ def fail_closed_policy() -> EffectivePolicy:
 #: The policy a call runs under when the environment's policy settings became malformed
 #: after startup and no startup policy was recorded: every write is denied (fail closed),
 #: reads keep working. With a startup policy, :func:`fail_closed_policy` keeps its exposure.
-FAIL_CLOSED: Final = EffectivePolicy("deny", (), FAMILIES, frozenset())
+FAIL_CLOSED: Final = EffectivePolicy("deny", (), DEFAULT_FAMILIES, frozenset())
 _fail_closed_reported: set[str] = set()
 
 
@@ -697,6 +719,8 @@ def narrows(policy: EffectivePolicy) -> bool:
 
 #: Names the operator policy de-registered at startup (refused with tool_not_exposed).
 _excluded_names: frozenset[str] = frozenset()
+#: Tool name -> opt-in family for tools excluded solely by default (no operator override).
+_default_disabled_by_name: dict[str, str] = {}
 
 
 def excluded_names() -> frozenset[str]:
@@ -704,10 +728,16 @@ def excluded_names() -> frozenset[str]:
     return _excluded_names
 
 
+def default_disabled_family(name: str) -> str | None:
+    """Opt-in family ID when ``name`` is excluded solely by default (no allowlist/exclude)."""
+    return _default_disabled_by_name.get(name)
+
+
 def clear_exposure() -> None:
     """Forget the startup exclusions and the startup catalog (the lifespan ended)."""
-    global _excluded_names
+    global _excluded_names, _default_disabled_by_name
     _excluded_names = frozenset()
+    _default_disabled_by_name = {}
     install_catalog(None)
 
 
@@ -717,8 +747,9 @@ async def apply_exposure(mcp: Any, policy: EffectivePolicy) -> list[str]:
     A no-op (no family index build) unless the policy narrows the catalog. Returns the
     removed names, sorted, and remembers them for :func:`excluded_names`.
     """
-    global _excluded_names
+    global _excluded_names, _default_disabled_by_name
     _excluded_names = frozenset()
+    _default_disabled_by_name = {}
     if not narrows(policy):
         return []
     from .families import _list_tools, _remove_tool, build_family_index
@@ -730,9 +761,24 @@ async def apply_exposure(mcp: Any, policy: EffectivePolicy) -> list[str]:
         access={tool.name: api_sources.selection_access(tool) for tool in tools},
     )
     removed = sorted(n for n, facts in catalog.tools.items() if not is_exposed(policy, facts))
+    allow_unset = not os.environ.get(FAMILY_ALLOW_ENV, "").strip()
+    opt_in_only: dict[str, str] = {}
+    default_exposed = DEFAULT_FAMILIES - _family_exclusions(policy.exclusions)
+    if allow_unset and policy.exposed_families == default_exposed:
+        all_families_policy = EffectivePolicy(
+            write_policy=policy.write_policy,
+            write_exceptions=policy.write_exceptions,
+            exposed_families=FAMILIES - _family_exclusions(policy.exclusions),
+            exclusions=policy.exclusions,
+        )
+        for name in removed:
+            facts = catalog.tools[name]
+            if facts.family in OPT_IN_FAMILIES and is_exposed(all_families_policy, facts):
+                opt_in_only[name] = facts.family
     for name in removed:
         _remove_tool(mcp, name)
     _excluded_names = frozenset(removed)
+    _default_disabled_by_name = opt_in_only
     return removed
 
 

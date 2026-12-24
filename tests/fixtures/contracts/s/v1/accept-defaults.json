@@ -2,7 +2,7 @@
   "schema_version": "1",
   "contract": "s",
   "name": "accept-defaults",
-  "description": "No policy setting: allow, no exceptions, all 13 families, no exclusions.",
+  "description": "No policy setting: allow, no exceptions, 12 default families (carrier off), no exclusions.",
   "kind": "accept",
   "input": {
     "env": {
@@ -15,7 +15,6 @@
       "write_policy": "allow",
       "write_exceptions": [],
       "exposed_families": [
-        "carrier",
         "clients",
         "connector",
         "devices",

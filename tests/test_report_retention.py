@@ -94,11 +94,17 @@ def _run(tmp_path, *args, retention=True):
     (tmp_path / "test_noisy.py").write_text(TESTS)
     out = tmp_path / "held.json"
     env = {
-        **os.environ,
-        "PYTHONPATH": str(ROOT),
-        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
-        "RETENTION_OUT": str(out),
+        k: v
+        for k, v in os.environ.items()
+        if k != "PYTEST_ADDOPTS"
+        and not k.endswith("_COLLECT_DIR")
+        and not k.startswith(("COVERAGE_", "COV_CORE_"))
     }
+    env.update(
+        PYTHONPATH=str(ROOT),
+        PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
+        RETENTION_OUT=str(out),
+    )
     plugins = ["-p", "xdist.plugin"] + (["-p", "tests._report_retention"] if retention else [])
     run = subprocess.run(  # noqa: S603 -- fixed Python and synthetic test program
         [sys.executable, "-m", "pytest", *plugins, *args, "test_noisy.py"],

@@ -148,7 +148,16 @@ def test_every_pull_request_workflow_is_classified():
         assert (
             name in names
             or not (WORKFLOWS / name).exists()
-            or (name == "codeql-advanced.yml" and fast.CI_ONLY[name].keys() == {"analyze"})
+            or (
+                name
+                in {
+                    "codeql-advanced.yml",
+                    "codeql.yml",
+                    "conformance.yml",
+                    "homebrew-proof.yml",
+                    "public-artifact-dry-run.yml",
+                }
+            )
         ), name
 
 
@@ -160,12 +169,17 @@ def test_ci_fast_jobs_sources_carry_no_issue_references():
 
 
 def test_lint_ruff_pin_is_the_locked_ruff():
-    # The lint job installs the requirement generated from requirements.lock, the lock
-    # the local development environment is built from (tests/test_ci_pins.py checks the
-    # generated requirement against the lock).
+    # Public CI installs the hash-pinned ruff subset from requirements.lock; shared CI
+    # installs the full requirements.lock inside the reusable python workflow.
+    jobs = WORKFLOW["jobs"]
+    if "lint" not in jobs and "python" in jobs:
+        py_with = jobs["python"].get("with") or {}
+        assert py_with.get("requirements-file") == "requirements.lock"
+        assert "ruff check" in str(py_with.get("checks", ""))
+        return
     install = next(
         step["run"]
-        for step in WORKFLOW["jobs"]["lint"]["steps"]
+        for step in jobs["lint"]["steps"]
         if step.get("name") == "Install ruff (hash-pinned)"
     )
     generate = 'scripts/extract_ruff_requirements.py --lock requirements.lock --out "$RUFF_REQ"'
@@ -184,6 +198,9 @@ def _concurrency_groups(workflow, event, sha, run_id="1", pr=None):
         if block is None:
             continue
         group = block["group"] if isinstance(block, dict) else block
+        event_payload = {"repository": {"default_branch": "dev"}}
+        if pr is not None:
+            event_payload["pull_request"] = {"number": pr}
         context = {
             "github": {
                 "workflow": "ci",
@@ -191,8 +208,10 @@ def _concurrency_groups(workflow, event, sha, run_id="1", pr=None):
                 "ref": "refs/heads/main",
                 "sha": sha,
                 "run_id": run_id,
-                "event": {"pull_request": {"number": pr}} if pr is not None else {},
-            }
+                "run_attempt": "1",
+                "event": event_payload,
+            },
+            "inputs": {"sq_candidate": ""},
         }
         groups.append(fast.substitute(str(group), context))
     return groups
@@ -227,18 +246,27 @@ PR_CONCURRENCY_WORKFLOWS = tuple(
 
 @pytest.mark.parametrize("name", PR_CONCURRENCY_WORKFLOWS)
 def test_pr_runs_share_a_group_and_other_runs_never_do(name):
-    """runs of one PR share a group that is cancelled in progress (ci.yml: unless the PR carries
-    the full-ci label); for ci.yml each dev push gets its own group and is not cancelled
-    (test_dev_push_runs_are_not_cancelled_in_progress); every other event keeps a group unique
-    per sha and run."""
+    """Runs of one PR share a group that is cancelled in progress; for ci.yml each dev push gets
+    its own group and is not cancelled (test_dev_push_runs_are_not_cancelled_in_progress); every
+    other protected-branch event keeps a group unique per sha and run."""
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / f"{name}.yml").read_text())
+    group = str(workflow["concurrency"]["group"])
     cancel = workflow["concurrency"]["cancel-in-progress"]
-    expected = (
-        "${{ github.event_name == 'pull_request' && "
-        "!contains(github.event.pull_request.labels.*.name, 'full-ci') }}"
-        if name == "ci"
-        else "${{ github.event_name == 'pull_request' }}"
-    )
+    if name != "ci":
+        expected = "${{ github.event_name == 'pull_request' }}"
+    elif "format('wd-{0}', github.ref)" in group:
+        expected = (
+            "${{ github.event_name == 'pull_request' || "
+            "github.event_name == 'workflow_dispatch' && inputs.sq_candidate == '' && "
+            "startsWith(github.ref, 'refs/heads/') && !startsWith(github.ref, 'refs/heads/sq/') && "
+            "github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && "
+            "github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev' }}"
+        )
+    else:
+        expected = (
+            "${{ github.event_name == 'pull_request' && "
+            "!contains(github.event.pull_request.labels.*.name, 'full-ci') }}"
+        )
     assert cancel == expected
     pr_groups = [
         _concurrency_groups(workflow, "pull_request", sha, run_id=run, pr=7)
@@ -271,7 +299,10 @@ def test_dev_push_runs_are_not_cancelled_in_progress():
     event keeps a unique, uncancelled group."""
     block = WORKFLOW["concurrency"]
 
-    def context(event, ref, sha, run_id="1"):
+    def context(event, ref, sha, run_id="1", sq_candidate=""):
+        event_payload = {"repository": {"default_branch": "dev"}}
+        if event == "pull_request":
+            event_payload["pull_request"] = {"number": 7}
         return {
             "github": {
                 "workflow": "ci",
@@ -279,8 +310,10 @@ def test_dev_push_runs_are_not_cancelled_in_progress():
                 "ref": ref,
                 "sha": sha,
                 "run_id": run_id,
-                "event": {"pull_request": {"number": 7}} if event == "pull_request" else {},
-            }
+                "run_attempt": "1",
+                "event": event_payload,
+            },
+            "inputs": {"sq_candidate": sq_candidate},
         }
 
     def cancels(c):

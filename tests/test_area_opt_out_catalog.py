@@ -71,7 +71,7 @@ def governed(env: str, name: str, family: str | None) -> bool:
 
 async def clone_app() -> FastMCP:
     app = FastMCP("area-opt-out-catalog")
-    for tool in await server.mcp.list_tools():
+    for tool in await server.mcp.list_tools(run_middleware=False):
         app.add_tool(tool)
     app.add_middleware(server.SecretScrubMiddleware())
     app.add_middleware(RefusedWriteAuditMiddleware(app, lambda: True, server._audit_refusal))
@@ -98,6 +98,7 @@ def configure(monkeypatch, tmp_path, mode, env=None, **settings):
         "UNIFI_EXCLUDE",
     ):
         monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("UNIFI_FAMILY_ALLOW", "all")
     if env is not None:
         monkeypatch.setenv("UNIFI_WRITE_EXCEPTIONS", env)
     audit_file = tmp_path / "audit.jsonl"
@@ -138,7 +139,7 @@ def test_switch_table_has_every_switch():
 @pytest.mark.parametrize("env", ALL_ENVS)
 async def test_opt_out_hides_its_area_writes(monkeypatch, tmp_path, no_upstream, mode, env):
     audit_file = configure(monkeypatch, tmp_path, mode, env)
-    before = {tool.name: tool for tool in await server.mcp.list_tools()}
+    before = {tool.name: tool for tool in await server.mcp.list_tools(run_middleware=False)}
     index = build_family_index()
     hidden = {
         name
@@ -213,7 +214,7 @@ async def test_hidden_name_refusal_names_the_switch(
 
     audit_file = configure(monkeypatch, tmp_path, "full", env)
     index, modules = build_family_index(), build_module_index()
-    tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+    tools = {tool.name: tool for tool in await server.mcp.list_tools(run_middleware=False)}
     name = sorted(
         n
         for n, tool in tools.items()
@@ -248,7 +249,7 @@ async def test_opt_outs_compose_with_read_only_and_family_lists(
     if read_only:
         monkeypatch.setenv(switches.READ_ONLY_ENV, "deny")
     index = build_family_index()
-    tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+    tools = {tool.name: tool for tool in await server.mcp.list_tools(run_middleware=False)}
     selected = {n for n in tools if index.get(n) in {"network", "firewall"}}
     expected = {
         n

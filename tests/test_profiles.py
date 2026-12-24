@@ -62,7 +62,7 @@ async def test_fork_profile_registers_only_its_families_through_the_same_path() 
     from unifi_fabric import server
 
     app = FastMCP("profile-test")
-    for tool in await server.mcp.list_tools():
+    for tool in await server.mcp.list_tools(run_middleware=False):
         app.add_tool(tool)
     removed = await apply_tool_family_filter(app, "protect,connector")
     kept = {t.name for t in await app.list_tools()}
@@ -71,7 +71,8 @@ async def test_fork_profile_registers_only_its_families_through_the_same_path() 
 
     index = build_family_index()
     assert kept == {n for n, f in index.items() if f in {"protect", "connector"}}
-    assert set(removed) | kept == {t.name for t in await server.mcp.list_tools()}
+    registered = {t.name for t in await server.mcp.list_tools(run_middleware=False)}
+    assert set(removed) | kept == registered
     # The relays stay with the connector family: typed selection is not a route boundary.
     assert {f"fabric_connector_{v}" for v in ("get", "post", "put", "patch", "delete")} <= kept
     assert all(catalog.by_name()[n].family in {"protect", "connector"} for n in kept)
@@ -90,7 +91,7 @@ async def _filtered(allowed, disabled=None):
     from unifi_fabric import server
 
     app = FastMCP("profile-filter-test")
-    for tool in await server.mcp.list_tools():
+    for tool in await server.mcp.list_tools(run_middleware=False):
         app.add_tool(tool)
     removed = await apply_tool_family_filter(app, allowed, disabled)
     return removed, {t.name for t in await app.list_tools()}

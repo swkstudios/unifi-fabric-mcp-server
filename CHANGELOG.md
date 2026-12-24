@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.7] - 2026-12-24
+
+Highlights: 838 tools (0 added, 0 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.7/docs/TOOLS.md).
+
+### Added
+
+### Changed
+
+#### Carrier Fabric
+
+- **Carrier Fabric:** disable the `carrier` tool family by default; opt in with `UNIFI_FAMILY_ALLOW=default,carrier` or `UNIFI_FAMILY_ALLOW=all`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.7/docs/CONFIGURATION.md#opting-in-to-carrier-fabric)
+
+### Removed
+
+### Fixed
+
+#### HTTP transport
+
+- **HTTP:** keep active stateful sessions alive during `MCP_BEARER_TOKEN_SECONDARY` rotation under FastMCP 4.2.11+ session ownership checks. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.7/docs/AUTH-TLS.md#bearer-token-authentication-optional)
+
+#### Devices
+
+- **Switch ports:** fall back to `setting_preference: "auto"` in `update_switch_port_overrides` when `remove_ports` clears all overrides and the controller ignores an empty array. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.7/docs/TOOL-USAGE.md#update_switch_port_overrides)
+
+### Security
+
 ## [0.7.6] - 2026-12-21
 
 Highlights: 838 tools (0 added, 0 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.6/docs/TOOLS.md).

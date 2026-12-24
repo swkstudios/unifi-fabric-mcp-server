@@ -67,6 +67,7 @@ async def _call(monkeypatch, up: uh.FakeUpstream, name: str, args: dict[str, Any
 
 # --------------------------------------------------------------------------- (1)
 async def test_a_tool_without_a_dry_run_argument_refuses_it_before_any_request(monkeypatch):
+    monkeypatch.setenv("UNIFI_FAMILY_ALLOW", "all")
     up = uh.FakeUpstream(replay_recordings=False)
     uh.install(monkeypatch, up)
     names = [name for name in TOOLS if not _declares_dry_run(name)]

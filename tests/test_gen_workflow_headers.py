@@ -84,8 +84,8 @@ def test_every_pull_request_concurrency_copy_is_listed():
 
 
 def test_own_block_workflows_keep_their_own_concurrency(tmp_path):
-    """ci.yml keeps its own block: each run has its own group, and a pull request run cancels
-    a superseded run of the same pull request unless it carries the full-ci label."""
+    """ci.yml keeps its own block: each non-PR run has its own group, and pull request runs
+    cancel superseded runs of the same pull request."""
     header = gen.load()
     assert "ci.yml" in header.own_block
     assert set(header.own_block).isdisjoint(header.workflows)
@@ -93,10 +93,20 @@ def test_own_block_workflows_keep_their_own_concurrency(tmp_path):
     assert gen.MARKER not in ci
     concurrency = yaml.safe_load(ci)["concurrency"]
     assert "format('run-{0}-{1}', github.run_id, github.run_attempt)" in concurrency["group"]
-    assert concurrency["cancel-in-progress"] == (
-        "${{ github.event_name == 'pull_request' && "
-        "!contains(github.event.pull_request.labels.*.name, 'full-ci') }}"
-    )
+    if "format('wd-{0}', github.ref)" in concurrency["group"]:
+        expected_cancel = (
+            "${{ github.event_name == 'pull_request' || "
+            "github.event_name == 'workflow_dispatch' && inputs.sq_candidate == '' && "
+            "startsWith(github.ref, 'refs/heads/') && !startsWith(github.ref, 'refs/heads/sq/') && "
+            "github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && "
+            "github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev' }}"
+        )
+    else:
+        expected_cancel = (
+            "${{ github.event_name == 'pull_request' && "
+            "!contains(github.event.pull_request.labels.*.name, 'full-ci') }}"
+        )
+    assert concurrency["cancel-in-progress"] == expected_cancel
     # --write leaves an own-block workflow byte-for-byte as it was.
     workflows = _tree(tmp_path, ci=ci)
     own = gen.Header(header.group, header.cancel_in_progress, (), ("ci.yml",))
@@ -185,8 +195,13 @@ def test_config_rejects_duplicates_unknown_keys_and_multiline_values(tmp_path, t
 
 def test_ci_lint_job_runs_the_drift_check():
     workflow = load_workflow("ci.yml")
-    runs = [step.get("run", "") for step in workflow["jobs"]["lint"]["steps"]]
-    assert "python scripts/gen_workflow_headers.py --check" in runs
+    jobs = workflow["jobs"]
+    if "lint" in jobs:
+        runs = [step.get("run", "") for step in jobs["lint"]["steps"]]
+        assert "python scripts/gen_workflow_headers.py --check" in runs
+    else:
+        checks = str((jobs["python"].get("with") or {}).get("checks", ""))
+        assert "scripts/gen_workflow_headers.py --check" in checks
 
 
 def test_cli_check_exit_codes(tmp_path):

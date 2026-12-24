@@ -44,6 +44,12 @@ def _build() -> tuple[Any, ...]:
 
     # A deferred stub has no ``fn``; loading is a no-op when every step is already loaded.
     deferred.load_all(server.mcp)
+    import os
+
+    saved_allow = os.environ.get("UNIFI_FAMILY_ALLOW")
+    saved_exclude = os.environ.get("UNIFI_EXCLUDE")
+    os.environ["UNIFI_FAMILY_ALLOW"] = "all"
+    os.environ.pop("UNIFI_EXCLUDE", None)
     _IN_BUILD = True
     try:
         res = server.mcp.list_tools()
@@ -51,6 +57,12 @@ def _build() -> tuple[Any, ...]:
             res = asyncio.run(res)
     finally:
         _IN_BUILD = False
+        if saved_allow is None:
+            os.environ.pop("UNIFI_FAMILY_ALLOW", None)
+        else:
+            os.environ["UNIFI_FAMILY_ALLOW"] = saved_allow
+        if saved_exclude is not None:
+            os.environ["UNIFI_EXCLUDE"] = saved_exclude
     return tuple(res)
 
 

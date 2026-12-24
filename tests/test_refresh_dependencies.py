@@ -345,14 +345,19 @@ def test_refresh_check_runs_for_every_pull_request_push_and_queue_entry() -> Non
     assert "-".join(("paths", "ignore")) not in on["push"]
     ci = load_workflow("ci.yml")
     if "dependency-refresh" in ci["jobs"]:  # the public copy has no ci.yml caller
-        ci_on = ci[True] if True in ci else ci["on"]
-        assert "workflow_call" in on
-        assert (
-            ci["jobs"]["dependency-refresh"]["uses"] == "./.github/workflows/dependency-refresh.yml"
-        )
-        assert on["push"]["branches"] == ci_on["push"]["branches"]
-        assert on.get("merge_group") == ci_on.get("merge_group")
-    assert on["schedule"]
+        dep_job = ci["jobs"]["dependency-refresh"]
+        if "uses" in dep_job:
+            ci_on = ci[True] if True in ci else ci["on"]
+            assert "workflow_call" in on
+            assert dep_job["uses"] == "./.github/workflows/dependency-refresh.yml"
+            assert on["push"]["branches"] == ci_on["push"]["branches"]
+            assert on.get("merge_group") == ci_on.get("merge_group")
+        else:
+            runs = [s.get("run", "") for s in dep_job["steps"]]
+            assert any("scripts/refresh_dependencies.py --check" in r for r in runs)
+            assert any("scripts/refresh_dependencies.py --audit" in r for r in runs)
+    assert "schedule" not in on
+    assert "workflow_dispatch" in on
     for job, flag in (("refresh-check", "--check"), ("pip-audit", "--audit")):
         runs = [s.get("run", "") for s in workflow["jobs"][job]["steps"]]
         assert any(f"scripts/refresh_dependencies.py {flag}" in run for run in runs), job

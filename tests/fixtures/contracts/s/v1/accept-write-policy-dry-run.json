@@ -16,7 +16,6 @@
       "write_policy": "dry-run",
       "write_exceptions": [],
       "exposed_families": [
-        "carrier",
         "clients",
         "connector",
         "devices",

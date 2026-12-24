@@ -203,7 +203,8 @@ def test_workflow_runner_is_the_runner_variable_or_the_public_hosted_label():
     ), runs_on
 
 
-def test_advanced_workflow_has_a_weekly_scan():
+def test_advanced_workflow_runs_on_push_pr_and_dispatch_without_schedule():
     workflow = load_workflow("codeql-advanced.yml")
     events = workflow.get("on", workflow.get(True))
-    assert events.get("schedule") == [{"cron": "23 5 * * 1"}]
+    assert "schedule" not in events
+    assert "workflow_dispatch" in events

@@ -66,6 +66,6 @@ the stock suite: running both would retain the four original false positives.
 The suite selects replacements by excluding exactly the three upstream query paths.
 Their stable rule IDs preserve tracking for findings outside the reviewed sites.
 
-The advanced workflow also scans weekly (`23 5 * * 1`, Monday at 05:23 UTC).
+The advanced workflow runs on pushes to `main`, pull requests targeting `main`, and manual dispatches.
 The public export pins its job to `ubuntu-latest`; repository runner variables
 cannot redirect public pull requests to a self-hosted runner.

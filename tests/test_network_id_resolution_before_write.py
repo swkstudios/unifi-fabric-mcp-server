@@ -359,6 +359,8 @@ _PURPOSE_READS_ALLOWED = {
     ("shared_shapes/_fixed_ip_precondition.py", "validate_fixed_ip_lan"),
     # Quotes the purpose of each listed network in the unknown-network error text.
     ("families/clients/client_records.py", "_resolve_network_id"),
+    # Identifies the site's default corporate LAN during auto-reset verification without writing.
+    ("families/devices/switch_port_overrides.py", "_default_native_network_ids"),
 }
 
 

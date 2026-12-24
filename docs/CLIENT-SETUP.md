@@ -1,7 +1,7 @@
 # Client setup
 
 <!-- BEGIN GENERATED: install-pins-1 -->
-The package commands in this guide install the published 0.7.6 release, and the guide describes 0.7.6 source.
+The package commands in this guide install the published 0.7.7 release, and the guide describes 0.7.7 source.
 <!-- END GENERATED -->
 Upgrading from an earlier release? See the [migration guides](../README.md#more-info) before changing settings.
 
@@ -45,7 +45,7 @@ Claude Desktop chat runs local MCP servers from its config file (macOS and Windo
   "mcpServers": {
     "unifi-fabric": {
       "command": "/absolute/path/to/uvx",
-      "args": ["--from", "unifi-fabric-mcp-server==0.7.6", "unifi-fabric-mcp"],
+      "args": ["--from", "unifi-fabric-mcp-server==0.7.7", "unifi-fabric-mcp"],
       "env": { "UNIFI_API_KEY": "your-api-key-here" }
     }
   }
@@ -69,7 +69,7 @@ The Codex CLI, the Codex IDE extension and the ChatGPT desktop app share `~/.cod
 ```toml
 [mcp_servers.unifi-fabric]
 command = "uvx"
-args = ["--from", "unifi-fabric-mcp-server==0.7.6", "unifi-fabric-mcp"]
+args = ["--from", "unifi-fabric-mcp-server==0.7.7", "unifi-fabric-mcp"]
 env_vars = ["UNIFI_API_KEY", "UNIFI_WRITE_POLICY"]   # forwarded from the environment Codex starts in
 ```
 <!-- END GENERATED -->
@@ -92,7 +92,7 @@ codex
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo
 (umask 077; mkdir -p "$HOME/.config/unifi-fabric"; printf '%s\n' "$UNIFI_API_KEY" > "$HOME/.config/unifi-fabric/api-key"); unset UNIFI_API_KEY
-codex mcp add unifi-fabric --env UNIFI_API_KEY_FILE="$HOME/.config/unifi-fabric/api-key" -- uvx --from unifi-fabric-mcp-server==0.7.6 unifi-fabric-mcp
+codex mcp add unifi-fabric --env UNIFI_API_KEY_FILE="$HOME/.config/unifi-fabric/api-key" -- uvx --from unifi-fabric-mcp-server==0.7.7 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
@@ -121,7 +121,7 @@ Antigravity starts local servers with the environment of the shell that started 
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
 export UNIFI_WRITE_POLICY=deny   # optional: read-only mode
-agy mcp add unifi-fabric -- uvx --from unifi-fabric-mcp-server==0.7.6 unifi-fabric-mcp
+agy mcp add unifi-fabric -- uvx --from unifi-fabric-mcp-server==0.7.7 unifi-fabric-mcp
 agy
 ```
 <!-- END GENERATED -->
@@ -142,7 +142,7 @@ Antigravity 2.0 and the Antigravity IDE read the same `~/.gemini/config`, but wh
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo
 (umask 077; mkdir -p "$HOME/.config/unifi-fabric"; printf '%s\n' "$UNIFI_API_KEY" > "$HOME/.config/unifi-fabric/api-key"); unset UNIFI_API_KEY
-agy mcp add --env UNIFI_API_KEY_FILE="$HOME/.config/unifi-fabric/api-key" unifi-fabric -- uvx --from unifi-fabric-mcp-server==0.7.6 unifi-fabric-mcp
+agy mcp add --env UNIFI_API_KEY_FILE="$HOME/.config/unifi-fabric/api-key" unifi-fabric -- uvx --from unifi-fabric-mcp-server==0.7.7 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
@@ -176,7 +176,7 @@ Install from PyPI and run the server locally. The MCP client launches it as a su
 <!-- BEGIN GENERATED: install-pins-7 -->
 ```bash
 export UNIFI_API_KEY="your-api-key-here"
-uvx --from unifi-fabric-mcp-server==0.7.6 unifi-fabric-mcp
+uvx --from unifi-fabric-mcp-server==0.7.7 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
@@ -187,7 +187,7 @@ Or install it once in an isolated environment:
 <!-- docs-fact: run -->
 <!-- BEGIN GENERATED: install-pins-8 -->
 ```bash
-pipx install unifi-fabric-mcp-server==0.7.6
+pipx install unifi-fabric-mcp-server==0.7.7
 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
@@ -199,7 +199,7 @@ Or use a virtual environment you manage:
 <!-- BEGIN GENERATED: install-pins-9 -->
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install unifi-fabric-mcp-server==0.7.6
+.venv/bin/python -m pip install unifi-fabric-mcp-server==0.7.7
 .venv/bin/unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
@@ -214,7 +214,7 @@ Most JSON-configured clients take this entry, with the key in `env`:
   "mcpServers": {
     "unifi-fabric": {
       "command": "uvx",
-      "args": ["--from", "unifi-fabric-mcp-server==0.7.6", "unifi-fabric-mcp"],
+      "args": ["--from", "unifi-fabric-mcp-server==0.7.7", "unifi-fabric-mcp"],
       "env": { "UNIFI_API_KEY": "your-api-key-here" }
     }
   }
@@ -234,7 +234,7 @@ For Claude Code, put the entry in `.mcp.json` at your project root (Claude Code 
   "mcpServers": {
     "unifi-fabric": {
       "command": "uvx",
-      "args": ["--from", "unifi-fabric-mcp-server==0.7.6", "unifi-fabric-mcp"],
+      "args": ["--from", "unifi-fabric-mcp-server==0.7.7", "unifi-fabric-mcp"],
       "env": { "UNIFI_API_KEY": "${UNIFI_API_KEY}" }
     }
   }
@@ -243,11 +243,11 @@ For Claude Code, put the entry in `.mcp.json` at your project root (Claude Code 
 <!-- END GENERATED -->
 
 <!-- BEGIN GENERATED: install-pins-12 -->
-To register the server for all your projects, use `claude mcp add --scope user unifi-fabric -e 'UNIFI_API_KEY=${UNIFI_API_KEY}' -- uvx --from unifi-fabric-mcp-server==0.7.6 unifi-fabric-mcp`; Claude Code stores that configuration in `~/.claude.json`, with the reference and not the key, so keep `UNIFI_API_KEY` exported wherever you start Claude Code. Supported locations are documented by [Claude Code](https://code.claude.com/docs/en/mcp).
+To register the server for all your projects, use `claude mcp add --scope user unifi-fabric -e 'UNIFI_API_KEY=${UNIFI_API_KEY}' -- uvx --from unifi-fabric-mcp-server==0.7.7 unifi-fabric-mcp`; Claude Code stores that configuration in `~/.claude.json`, with the reference and not the key, so keep `UNIFI_API_KEY` exported wherever you start Claude Code. Supported locations are documented by [Claude Code](https://code.claude.com/docs/en/mcp).
 <!-- END GENERATED -->
 
 <!-- BEGIN GENERATED: install-pins-13 -->
-> **PATH note:** A bare `"command": "unifi-fabric-mcp"` only resolves if it is on the MCP client's `PATH`. Many MCP clients do not inherit the shell's virtual environment. Use `uvx` as above, the absolute path to the installed binary (for example `/path/to/.venv/bin/unifi-fabric-mcp`), or install globally with `pipx install unifi-fabric-mcp-server==0.7.6` or `uv tool install unifi-fabric-mcp-server==0.7.6`.
+> **PATH note:** A bare `"command": "unifi-fabric-mcp"` only resolves if it is on the MCP client's `PATH`. Many MCP clients do not inherit the shell's virtual environment. Use `uvx` as above, the absolute path to the installed binary (for example `/path/to/.venv/bin/unifi-fabric-mcp`), or install globally with `pipx install unifi-fabric-mcp-server==0.7.7` or `uv tool install unifi-fabric-mcp-server==0.7.7`.
 <!-- END GENERATED -->
 
 **Homebrew:** `brew install swkstudios/tap/unifi-fabric-mcp-server` installs the server from the `swkstudios/homebrew-tap` tap. The formula builds the release source with its pinned Python dependencies, so the first install compiles several of them (about 12 minutes on an 18-core Apple silicon Mac in our test). Set the MCP client's `"command"` to the installed binary, `$(brew --prefix)/bin/unifi-fabric-mcp` (a client usually does not inherit your shell `PATH`), and put `UNIFI_API_KEY` in the client's `env` as in the examples above.
@@ -281,14 +281,14 @@ See [setup](../AGENTS.md#setup) and [verification](../AGENTS.md#verify-without-c
 
 **"ModuleNotFoundError: No module named 'unifi_fabric'"**
 <!-- BEGIN GENERATED: install-pins-14 -->
-- Ensure the package is installed in the active environment: `pip install unifi-fabric-mcp-server==0.7.6` (or `pip install -e .` in a source checkout)
+- Ensure the package is installed in the active environment: `pip install unifi-fabric-mcp-server==0.7.7` (or `pip install -e .` in a source checkout)
 - Verify your Python version is 3.12+: `python3 --version`
 - Try `pip install --upgrade pip` and reinstall if using an older pip version
 <!-- END GENERATED -->
 
 **"command not found: unifi-fabric-mcp"**
 <!-- BEGIN GENERATED: install-pins-15 -->
-- The entry point is only available after installation: `pipx install unifi-fabric-mcp-server==0.7.6` (or `pip install -e .` in a source checkout), or run it on demand with `uvx --from unifi-fabric-mcp-server==0.7.6 unifi-fabric-mcp`
+- The entry point is only available after installation: `pipx install unifi-fabric-mcp-server==0.7.7` (or `pip install -e .` in a source checkout), or run it on demand with `uvx --from unifi-fabric-mcp-server==0.7.7 unifi-fabric-mcp`
 - For local development, install the source checkout first: `python3 -m pip install -e .`, then run `unifi-fabric-mcp`
 - Check that your virtual environment is activated: `source .venv/bin/activate`
 <!-- END GENERATED -->

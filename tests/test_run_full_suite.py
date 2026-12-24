@@ -133,6 +133,11 @@ def test_runs_the_command_from_the_repository_root(tmp_path):
 
 
 def test_both_ci_jobs_run_the_same_full_suite_through_the_script(monkeypatch):
+    if "test-shard" not in CI["jobs"] and "python" in CI["jobs"]:
+        py_with = CI["jobs"]["python"].get("with") or {}
+        assert py_with.get("test-shard-total") == 16
+        assert "changes.outputs.test_groups" in str(py_with.get("test-groups", ""))
+        return
     # --workers auto resolves to the job CPU share; pin it so the composed command is the
     # documented -n 4 on any host (test_workflow_ci_contract.py covers how auto sizes itself).
     monkeypatch.setenv("CI_JOB_CPUS", "4")

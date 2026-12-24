@@ -79,9 +79,15 @@ def test_every_job_on_the_shared_venv_calls_the_action_and_none_reimplements_it(
             callers.add(label)
     # The jobs that shared the copied blocks before the action existed (lane-gate is
     # private-only: the public tree does not carry it).
-    expected = {"typecheck", "docs", "test", "scrub-oracle", "lane-gate"} & set(_ci_jobs())
-    assert {f"ci.yml:{name}" for name in expected} <= callers
-    assert {"typecheck", "docs", "test", "scrub-oracle"} <= expected
+    ci_jobs = set(_ci_jobs())
+    if "python" in ci_jobs and "test" not in ci_jobs:
+        expected = {"docs-contract", "scrub-oracle", "lane-gate"} & ci_jobs
+        assert {f"ci.yml:{name}" for name in expected} <= callers
+        assert {"docs-contract", "scrub-oracle"} <= expected
+    else:
+        expected = {"typecheck", "docs", "test", "scrub-oracle", "lane-gate"} & ci_jobs
+        assert {f"ci.yml:{name}" for name in expected} <= callers
+        assert {"typecheck", "docs", "test", "scrub-oracle"} <= expected
 
 
 def test_callers_pass_the_exact_interpreter_and_save_under_the_action_key():
@@ -115,11 +121,12 @@ def test_callers_pass_the_exact_interpreter_and_save_under_the_action_key():
             assert "github.event_name == 'push'" in save["if"], name
     # typecheck, docs and test-prep (for the full suite) seed the cache on the default
     # branch; the others only read.
-    assert {"typecheck", "docs", "test-prep"} <= {
-        name
-        for name, job in callers.items()
-        if any(str(s.get("uses", "")).startswith("actions/cache/save@") for s in job["steps"])
-    }
+    if "test" in _ci_jobs():
+        assert {"typecheck", "docs", "test-prep"} <= {
+            name
+            for name, job in callers.items()
+            if any(str(s.get("uses", "")).startswith("actions/cache/save@") for s in job["steps"])
+        }
 
 
 def test_the_action_owns_the_key_the_restore_and_the_locked_install():

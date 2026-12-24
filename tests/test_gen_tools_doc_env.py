@@ -51,6 +51,7 @@ def test_catalog_environ_drops_catalog_settings_and_keeps_the_rest():
         "PATH": "/bin",
         "UNIFI_API_KEY": "catalog-generator-placeholder-key",
         "UNIFI_TOOL_MODE": "full",
+        "UNIFI_FAMILY_ALLOW": "all",
     }
 
 

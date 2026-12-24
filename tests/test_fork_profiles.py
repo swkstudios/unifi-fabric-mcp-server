@@ -42,11 +42,22 @@ def _selection(name: str) -> str:
 
 
 async def test_the_default_profile_is_the_complete_inventory() -> None:
+    # Default omits opt-in families (carrier) and serves the 12 default families.
     listed = await _listed({})
-    assert listed == [member.name for member in MEMBERS]
-    assert {_selection(name) for name in listed} == set(ALL_FAMILIES)
-    # Every catalog tool but the five discovery meta tools (listed in discovery mode only).
-    assert len(listed) == len(load_catalog().tools) - 5
+    default_expected = [
+        member.name
+        for member in MEMBERS
+        if _selection(member.name) in policy.DEFAULT_FAMILIES or member.family == META_FAMILY
+    ]
+    assert listed == default_expected
+    assert {_selection(name) for name in listed} == set(policy.DEFAULT_FAMILIES)
+    # Explicit opt-in (UNIFI_FAMILY_ALLOW=default,carrier or all) serves the full 13-family roster.
+    for opt_in in ("default,carrier", "all"):
+        full = await _listed({"UNIFI_FAMILY_ALLOW": opt_in})
+        assert full == [member.name for member in MEMBERS]
+        assert {_selection(name) for name in full} == set(ALL_FAMILIES)
+        # Every catalog tool but the five discovery meta tools (listed in discovery mode only).
+        assert len(full) == len(load_catalog().tools) - 5
 
 
 async def test_a_fork_profile_lists_only_its_declared_families() -> None:
@@ -76,7 +87,7 @@ async def test_a_fork_profile_in_discovery_mode_reaches_only_its_families() -> N
 
 
 async def test_a_module_exclusion_removes_exactly_that_module() -> None:
-    listed = await _listed({"UNIFI_EXCLUDE": "module:network_vpn_dns"})
+    listed = await _listed({"UNIFI_FAMILY_ALLOW": "all", "UNIFI_EXCLUDE": "module:network_vpn_dns"})
     modules = module_index()
     expected = [m.name for m in MEMBERS if modules.get(m.name) != "network_vpn_dns"]
     assert listed == expected
@@ -97,5 +108,5 @@ def test_every_module_of_the_inventory_is_a_valid_exclusion() -> None:
     effective = policy.operator_policy(
         {"UNIFI_EXCLUDE": ",".join(f"module:{m}" for m in modules)}, None
     )
-    assert effective.exposed_families == policy.FAMILIES
+    assert effective.exposed_families == policy.DEFAULT_FAMILIES
     assert len(effective.exclusions) == len(modules)

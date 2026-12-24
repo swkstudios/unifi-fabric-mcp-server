@@ -670,6 +670,7 @@ def docker_launcher(wheel: Path, work: Path) -> tuple[list[str], str]:
         "UNIFI_API_BASE_URL",
         "UNIFI_WRITE_POLICY",
         "UNIFI_TOOL_MODE",
+        "UNIFI_FAMILY_ALLOW",
         "FASTMCP_TRANSPORT",
     ):
         cmd += ["-e", name]
@@ -932,6 +933,7 @@ def check_docker(
         "UNIFI_API_BASE_URL",
         "UNIFI_WRITE_POLICY",
         "UNIFI_TOOL_MODE",
+        "UNIFI_FAMILY_ALLOW",
         "FASTMCP_TRANSPORT",
     ):
         cmd += ["-e", key]
@@ -1009,7 +1011,11 @@ def main() -> int:
     mock, base = start_mock()
     # This artifact probe compares the complete documented domain catalogue.
     # Runtime defaults remain discovery mode and are tested separately.
-    common = {"UNIFI_API_BASE_URL": base, "UNIFI_TOOL_MODE": "full"}
+    common = {
+        "UNIFI_API_BASE_URL": base,
+        "UNIFI_TOOL_MODE": "full",
+        "UNIFI_FAMILY_ALLOW": "all",
+    }
     target = {
         "good_env": {**common, "UNIFI_API_KEY": GOOD_MOCK_KEY},
         "wrong_env": {**common, "UNIFI_API_KEY": WRONG_KEY},

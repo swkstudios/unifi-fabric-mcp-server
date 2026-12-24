@@ -10,7 +10,7 @@ from unifi_fabric import server
 
 @pytest.fixture(scope="module")
 def tools():
-    return {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
+    return {tool.name: tool for tool in asyncio.run(server.mcp.list_tools(run_middleware=False))}
 
 
 def test_carrier_subscriber_description_fits_client_budget(tools):

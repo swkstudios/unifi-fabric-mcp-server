@@ -1398,12 +1398,12 @@ class TestDualTokenBearerAndStatic401:
         verifier = ConstantTimeTokenVerifier((primary, secondary))
 
         tok1 = await verifier.verify_token(primary)
-        assert tok1 is not None and tok1.client_id == "mcp"
+        assert tok1 is not None and tok1.client_id == "mcp" and tok1.claims.get("sub") == "mcp"
         assert len(calls) == 2  # checked both slots even though primary matched first
 
         calls.clear()
         tok2 = await verifier.verify_token(secondary)
-        assert tok2 is not None and tok2.client_id == "mcp"
+        assert tok2 is not None and tok2.client_id == "mcp" and tok2.claims.get("sub") == "mcp"
         assert len(calls) == 2
 
         calls.clear()

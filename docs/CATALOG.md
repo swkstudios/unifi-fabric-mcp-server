@@ -11,7 +11,8 @@ proportionally. The measurements below use the UTF-8 JSON-RPC response to `tools
 
 | `UNIFI_FAMILY_ALLOW` | Tools | `tools/list` size |
 |---|---|---|
-| unset (all families) | 838 | ~1515 KB |
+| `all` (all families) | 838 | ~1515 KB |
+| unset (default; `carrier` off) | 827 | ~1492 KB |
 | `network,firewall,site_manager` | 418 | ~742 KB |
 | `protect` | 239 | ~417 KB |
 | `network,firewall` | 398 | ~698 KB |
@@ -21,7 +22,7 @@ proportionally. The measurements below use the UTF-8 JSON-RPC response to `tools
 
 **Measured catalog sizes.** UTF-8 bytes of the compact `tools/list` result object
 (`{"tools":[...]}`, `ensure_ascii=False`, comma/colon separators), with all families
-enabled at the same head. Every catalog size and tool-count figure in the [README](../README.md) and CHANGELOG is written by
+enabled (`UNIFI_FAMILY_ALLOW=all`) at the same head. Every catalog size and tool-count figure in the [README](../README.md) and CHANGELOG is written by
 `scripts/gen_catalog_figures.py`; the `docs` CI job runs it with `--check`, and
 `tests/test_readme_catalog_size.py` re-measures both mode rows independently. Search and describe
 responses are loaded on demand; domain results are never truncated to meet a size target. CI measures search as Recall@5 over a committed query set covering every tool and family (`tests/test_discovery_accuracy.py`); the baseline is a floor.

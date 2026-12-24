@@ -58,7 +58,7 @@ def _usage_workflows() -> str:
 
 def _registered_tools() -> list:
     """Authoritative registered tool objects from the imported FastMCP instance."""
-    result = server.mcp.list_tools()
+    result = server.mcp.list_tools(run_middleware=False)
     if inspect.isawaitable(result):
         result = asyncio.run(result)
     return list(result)
@@ -109,7 +109,8 @@ def test_plain_instruction_tool_refs_detect_a_phantom() -> None:
     }
 
 
-def test_instructions_names_no_phantom_tools() -> None:
+def test_instructions_names_no_phantom_tools(monkeypatch) -> None:
+    monkeypatch.setenv("UNIFI_FAMILY_ALLOW", "all")
     from tests.test_discovery import clone_app
     from unifi_fabric.discovery import apply_tool_mode
 

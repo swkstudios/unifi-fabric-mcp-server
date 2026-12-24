@@ -174,7 +174,7 @@ def _tools() -> tuple[set[str], set[str]]:
     from unifi_fabric.discovery import META_TOOLS, apply_tool_mode
 
     async def surface() -> list:
-        listed = list(await server.mcp.list_tools())
+        listed = list(await server.mcp.list_tools(run_middleware=False))
         probe = FastMCP("docs-reference-discovery-surface")
         restore = await apply_tool_mode(probe, "discovery")
         try:

@@ -206,8 +206,9 @@ class TestRegisteredOnServer:
         assert expect in text
         assert "Example call: {" in text
 
-    def test_no_argument_error_contains_markup(self) -> None:
+    def test_no_argument_error_contains_markup(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Every real tool's argument error (empty call) is free of angle-bracket markup."""
+        monkeypatch.setenv("UNIFI_FAMILY_ALLOW", "all")
 
         async def _all() -> list[str]:
             bad: list[str] = []

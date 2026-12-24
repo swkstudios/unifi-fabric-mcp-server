@@ -369,7 +369,7 @@ def test_capture_replay_is_isolated_and_immutable_across_requests(path):
 def _registered_tool_names() -> set[str]:
     import asyncio
 
-    return {tool.name for tool in asyncio.run(uh.server.mcp.list_tools())}
+    return {tool.name for tool in asyncio.run(uh.server.mcp.list_tools(run_middleware=False))}
 
 
 def test_every_tool_runs_with_valid_arguments_on_captures_or_a_named_opt_out():

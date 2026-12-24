@@ -554,7 +554,12 @@ class ConstantTimeTokenVerifier(StaticTokenVerifier):
             matched |= hmac.compare_digest(offered, candidate)
         if not matched:
             return None
-        return AccessToken(token=token, client_id="mcp", scopes=[], expires_at=None)
+        # Supply a stable static subject claim so FastMCP >=4.2.11 session ownership
+        # identifies the shared bearer principal across primary/secondary rotation
+        # instead of binding sessions to the raw token SHA-256.
+        return AccessToken(
+            token=token, client_id="mcp", scopes=[], expires_at=None, claims={"sub": "mcp"}
+        )
 
 
 # --- JWT claims and the JWKS download ---------------------------------------------------

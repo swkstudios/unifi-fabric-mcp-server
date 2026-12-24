@@ -1,0 +1,37 @@
+{
+  "schema_version": "1",
+  "contract": "s",
+  "name": "accept-family-allow-all",
+  "description": "UNIFI_FAMILY_ALLOW=all opts in to every catalog family including carrier.",
+  "kind": "accept",
+  "input": {
+    "env": {
+      "UNIFI_API_KEY": "synthetic-key-a",
+      "UNIFI_FAMILY_ALLOW": "all"
+    },
+    "route": "tools/list"
+  },
+  "expected": {
+    "effective_policy": {
+      "write_policy": "allow",
+      "write_exceptions": [],
+      "exposed_families": [
+        "carrier",
+        "clients",
+        "connector",
+        "devices",
+        "firewall",
+        "hotspot",
+        "innerspace",
+        "mobility",
+        "network",
+        "protect",
+        "site_manager",
+        "statistics",
+        "vpn"
+      ],
+      "exclusions": []
+    },
+    "upstream_calls": 0
+  }
+}

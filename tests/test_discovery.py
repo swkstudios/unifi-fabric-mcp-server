@@ -28,7 +28,8 @@ async def clone_app():
 
 
 @pytest.mark.asyncio
-async def test_describe_all_and_cleanup():
+async def test_describe_all_and_cleanup(monkeypatch):
+    monkeypatch.setenv("UNIFI_FAMILY_ALLOW", "all")
     from unifi_fabric.discovery import apply_tool_mode
 
     app = await clone_app()
@@ -315,7 +316,8 @@ async def test_read_dispatch_refuses_every_derived_write():
 
 
 @pytest.mark.asyncio
-async def test_search_default_limit_and_all_matches_reachable():
+async def test_search_default_limit_and_all_matches_reachable(monkeypatch):
+    monkeypatch.setenv("UNIFI_FAMILY_ALLOW", "all")
     from unifi_fabric.discovery import apply_tool_mode
 
     app = await clone_app()

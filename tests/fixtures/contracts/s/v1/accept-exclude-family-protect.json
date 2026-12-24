@@ -17,7 +17,6 @@
       "write_policy": "allow",
       "write_exceptions": [],
       "exposed_families": [
-        "carrier",
         "clients",
         "connector",
         "devices",

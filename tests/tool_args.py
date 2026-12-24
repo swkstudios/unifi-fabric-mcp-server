@@ -457,8 +457,19 @@ def optout_env(*tokens: str) -> dict[str, str]:
 # Environment a tool cannot be served without (documented capability flags). Every
 # TOOL_ENV-driven sweep runs a listed tool under this environment only, so an entry
 # hides the shipped default from them; tests/test_tool_env.py fails an entry the tool
-# does not need. Every tool is currently served in the default environment.
-TOOL_ENV: dict[str, dict[str, str]] = {}
+# does not need. The carrier family is disabled by default and requires opting in.
+def _opt_in_tool_env() -> dict[str, dict[str, str]]:
+    from unifi_fabric.catalog.membership import MEMBERS
+    from unifi_fabric.policy import FAMILY_ALLOW_DEFAULT, FAMILY_ALLOW_ENV, OPT_IN_FAMILIES
+
+    return {
+        member.name: {FAMILY_ALLOW_ENV: f"{FAMILY_ALLOW_DEFAULT},{member.family}"}
+        for member in MEMBERS
+        if member.family in OPT_IN_FAMILIES
+    }
+
+
+TOOL_ENV: dict[str, dict[str, str]] = _opt_in_tool_env()
 
 
 # Per-family selectors come from captures, never from an appended universal object.

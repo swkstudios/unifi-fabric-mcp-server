@@ -24,6 +24,7 @@ async def test_trimmed_subscriber_number_verifies_and_preserves_the_submitted_bo
     after = {"data": {"id": SID, "subscriberNumber": number.strip(), "suspended": False}}
     respx.get(SUB).mock(side_effect=[Response(200, json=before), Response(200, json=after)])
     patch = respx.patch(SUB).mock(return_value=Response(200, json=after))
+    monkeypatch.setenv("UNIFI_FAMILY_ALLOW", "default,carrier")
     monkeypatch.setattr(server, "_client", multikey_client)
     monkeypatch.setattr(server, "_registry", multikey_registry)
     try:

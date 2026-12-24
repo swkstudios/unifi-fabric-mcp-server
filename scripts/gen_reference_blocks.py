@@ -226,10 +226,19 @@ def tool_mode_defaults() -> str:
     modes = get_args(fields["tool_mode"].annotation)
     meta = sorted(discovery.META_TOOLS)
     read_meta = len(discovery.META_TOOLS - {"call_write_tool"})
+    from unifi_fabric import policy
+
+    opt_in = sorted(policy.OPT_IN_FAMILIES)
+    allow_note = (
+        f"(every family except {_family_text(opt_in)}; opt in with "
+        f"`UNIFI_FAMILY_ALLOW=default,{','.join(opt_in)}` or `UNIFI_FAMILY_ALLOW=all`)"
+        if opt_in
+        else "(every family)"
+    )
     return (
         f"Defaults: `UNIFI_TOOL_MODE={fields['tool_mode'].default}` "
         f"(modes {_family_text(list(modes))}), `UNIFI_FAMILY_ALLOW` "
-        f"{_show_default(_default(fields['family_allow']))} (every family), "
+        f"{_show_default(_default(fields['family_allow']))} {allow_note}, "
         f"`UNIFI_EXCLUDE` {_show_default(_default(fields['exclude']))}, "
         f"`UNIFI_WRITE_POLICY` {_show_default(_default(fields['write_policy']))} (`allow`). "
         f"Discovery mode advertises {len(meta)} meta-tools "
@@ -330,7 +339,7 @@ def filter_tools() -> str:
         os.environ["UNIFI_TOOL_MODE"] = "full"
         import unifi_fabric.server as server
 
-        tools = asyncio.run(server.mcp.list_tools())
+        tools = asyncio.run(server.mcp.list_tools(run_middleware=False))
     finally:
         os.environ.clear()
         os.environ.update(saved)
@@ -461,6 +470,7 @@ def _value_agrees(value: Any, cell: str) -> bool:
             "unset (`allow`)",
             "unset (none)",
             "unset (all families)",
+            "unset (all families except carrier)",
             "unset (nothing excluded)",
             "unset (no file)",
             "unset (platform trust store)",

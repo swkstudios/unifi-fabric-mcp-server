@@ -29,7 +29,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 
 _CHILD = """
-import importlib, json, sys, tracemalloc
+import importlib, json, os, sys, tracemalloc
+sys.path.insert(0, os.path.join(sys.argv[1], "src"))
 sys.path.insert(0, sys.argv[1])
 observers = []
 if sys.gettrace() is not None:

@@ -102,12 +102,6 @@ CI_ONLY: dict[str, dict[str, str]] = {
     "public-artifact-dry-run.yml": {
         "public-artifact-dry-run": "installs a secret scanner with root rights and resolves "
         "issue references with the repository token",
-        "public-tests": "calls the reusable public-test-shards.yml: the release's tree, anchor, "
-        "20 shards and proof aggregate (22 CI jobs)",
-        "public-retransform-check": "re-transforms the public tree in a second job and requires "
-        "the digest the shards tested, with the repository token",
-        "release-evidence": "records the pull request run's public-suite proof for the release, "
-        "which reuses it; it needs the public-tests aggregate",
     },
 }
 

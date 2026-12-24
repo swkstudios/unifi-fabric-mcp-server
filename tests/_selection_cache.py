@@ -132,12 +132,11 @@ def cache_dir() -> Path:
 
 
 def _files() -> list[str]:
-    git = shutil.which("git")
     try:
-        if git is None:
+        if shutil.which("git") is None:
             raise OSError("git not found")
-        out = subprocess.run(  # noqa: S603 - fixed argv, resolved git
-            [git, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        out = subprocess.run(  # noqa: S603 - fixed git argv
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],  # noqa: S607
             cwd=ROOT,
             capture_output=True,
             check=True,

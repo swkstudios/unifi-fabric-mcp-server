@@ -25,7 +25,13 @@ for _path in (ROOT / "src", ROOT, ROOT / "scripts"):
         sys.path.insert(0, str(_path))
 
 for _name in [n for n in os.environ if n.startswith(("UNIFI_", "MCP_"))]:
-    if _name not in ("UNIFI_PRELOAD", "UNIFI_EXCLUDE", "UNIFI_WRITE_POLICY", "UNIFI_TOOL_MODE"):
+    if _name not in (
+        "UNIFI_PRELOAD",
+        "UNIFI_EXCLUDE",
+        "UNIFI_FAMILY_ALLOW",
+        "UNIFI_WRITE_POLICY",
+        "UNIFI_TOOL_MODE",
+    ):
         del os.environ[_name]
 
 FAMILIES_PREFIX = "unifi_fabric.families."
@@ -120,6 +126,7 @@ async def parity() -> dict[str, Any]:
     from unifi_fabric.catalog import deferred
 
     os.environ["UNIFI_PRELOAD"] = "none"
+    os.environ["UNIFI_FAMILY_ALLOW"] = "all"
     imported_at_import = family_modules()
     cold_full, _ = await dtb.capture_tools()
     names = [entry["name"] for entry in cold_full]
@@ -162,7 +169,7 @@ async def disabled(family: str) -> dict[str, Any]:
 
     ctrl = controller()
     events = capture_events(ctrl)
-    env = {"UNIFI_EXCLUDE": f"family:{family}", "UNIFI_PRELOAD": "all"}
+    env = {"UNIFI_FAMILY_ALLOW": "all", "UNIFI_EXCLUDE": f"family:{family}", "UNIFI_PRELOAD": "all"}
     results: dict[str, Any] = {}
     # Arguments from the registered stubs, before the session hides the excluded family.
     args = {str(plan["read"]): read_args(str(plan["read"])) for plan in dtb.FAMILY_CALLS.values()}
@@ -291,6 +298,7 @@ async def failure(preload: str = "none") -> dict[str, Any]:
 
     setattr(module, raising.entry.function, half)
     os.environ["UNIFI_PRELOAD"] = preload
+    os.environ["UNIFI_FAMILY_ALLOW"] = "all"
     stderr = io.StringIO()
     with contextlib.redirect_stderr(stderr):
         listed_before, _ = await dtb.capture_tools()

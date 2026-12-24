@@ -39,6 +39,7 @@ def catalog_environ(environ: Mapping[str, str]) -> dict[str, str]:
     env = {k: v for k, v in environ.items() if not k.startswith(CATALOG_ENV_PREFIXES)}
     env["UNIFI_API_KEY"] = "catalog-generator-placeholder-key"
     env["UNIFI_TOOL_MODE"] = "full"
+    env["UNIFI_FAMILY_ALLOW"] = "all"
     return env
 
 

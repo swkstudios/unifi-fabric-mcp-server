@@ -4,7 +4,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "unifi-fabric-mcp-server==0.7.6",
+        "unifi-fabric-mcp-server==0.7.7",
         "unifi-fabric-mcp"
       ],
       "env_vars": [

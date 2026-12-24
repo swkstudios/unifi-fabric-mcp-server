@@ -9,7 +9,7 @@ for staff who should investigate without making changes.
 Set `UNIFI_API_KEYS` to a JSON array. Each label is unique and identifies a key in
 tool results; `is_org_key` identifies an organization key when applicable.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 ```json
 [
   {"key": "YOUR_EAST_KEY", "label": "east", "is_org_key": true},

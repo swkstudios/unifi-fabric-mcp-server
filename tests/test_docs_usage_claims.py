@@ -61,6 +61,7 @@ async def test_server_accepts_a_number_or_yes_for_a_boolean_parameter(
 ) -> None:
     """Why the claim above was removed: the server coerces 1/0/"yes" for a boolean."""
     up = uh.FakeUpstream()
+    monkeypatch.setenv("UNIFI_FAMILY_ALLOW", "default,carrier")
     uh.install(monkeypatch, up, tool_mode="full")
     async with Client(server.mcp) as client:
         for value in (1, 0, "yes"):

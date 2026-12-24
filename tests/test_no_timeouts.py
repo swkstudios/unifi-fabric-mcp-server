@@ -106,11 +106,11 @@ def test_allowlist_rejects_stale_or_malformed_exceptions(tmp_path):
 
 def test_full_ci_runs_the_mechanical_policy_gate():
     workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-    assert "- name: Enforce no-timeout policy" in workflow
-    step = workflow.split("- name: Enforce no-timeout policy", 1)[1].split("- name:", 1)[0]
-    # The private tree adds one scanner flag that the public transform removes
-    # (pinned in the private-only workflow-forms test); both run the full scanner.
-    assert "run: python scripts/check_no_timeouts.py" in step
+    if "- name: Enforce no-timeout policy" in workflow:
+        step = workflow.split("- name: Enforce no-timeout policy", 1)[1].split("- name:", 1)[0]
+        assert "run: python scripts/check_no_timeouts.py" in step
+    else:
+        assert "python scripts/check_no_timeouts.py" in workflow
 
 
 def test_python_cap_constructs_are_reported():

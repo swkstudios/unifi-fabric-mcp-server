@@ -30,7 +30,7 @@ def test_generated_queries_do_not_embed_expected_tool_names():
 async def measure_accuracy():
     fixture = json.loads((FIXTURES / "discovery_queries.json").read_text())
     app = FastMCP("discovery-accuracy")
-    for tool in await server.mcp.list_tools():
+    for tool in await server.mcp.list_tools(run_middleware=False):
         app.add_tool(tool)
     assert {t.name for t in await app.list_tools()} == set(fixture["tools"])
     counts = Counter(row["expected"] for row in fixture["queries"] if row["kind"] != "confusable")

@@ -87,6 +87,12 @@ def _catalog_apps():
     asyncio.run(apply_tool_mode(DISCOVERY, "discovery"))
 
 
+@pytest.fixture(autouse=True)
+def _enable_full_catalog(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Full-catalog discovery acceptance exercises every registered family, including opt-in."""
+    monkeypatch.setenv("UNIFI_FAMILY_ALLOW", "all")
+
+
 def _envelope(result: Any) -> str:
     """The client-visible CallToolResult, serialized byte-exactly."""
     if isinstance(result, _Raised):
@@ -690,6 +696,7 @@ class _StdioSession:
         env.update(
             UNIFI_API_KEY="stdio-describe-test-key",
             UNIFI_TOOL_MODE=mode,
+            UNIFI_FAMILY_ALLOW="all",
             UNIFI_AUDIT_HMAC_KEY=base64.urlsafe_b64encode(bytes(range(32))).rstrip(b"=").decode(),
         )
         self.stderr_path = stderr_path

@@ -192,10 +192,18 @@ async def capture_tools(app: Any = None) -> tuple[list[dict[str, Any]], dict[str
     from unifi_fabric.families import build_family_index
 
     if app is not None:
-        async with Client(app) as client:
-            entries = [_entry(tool) for tool in await client.list_tools()]
+        saved_allow = os.environ.get("UNIFI_FAMILY_ALLOW")
+        os.environ["UNIFI_FAMILY_ALLOW"] = "all"
+        try:
+            async with Client(app) as client:
+                entries = [_entry(tool) for tool in await client.list_tools()]
+        finally:
+            if saved_allow is None:
+                os.environ.pop("UNIFI_FAMILY_ALLOW", None)
+            else:
+                os.environ["UNIFI_FAMILY_ALLOW"] = saved_allow
     else:
-        async with _session("full", {}) as client:
+        async with _session("full", {"UNIFI_FAMILY_ALLOW": "all"}) as client:
             entries = [_entry(tool) for tool in await client.list_tools()]
     return entries, dict(build_family_index())
 
@@ -203,7 +211,7 @@ async def capture_tools(app: Any = None) -> tuple[list[dict[str, Any]], dict[str
 async def capture_describe(names: Iterable[str]) -> dict[str, Any]:
     """``describe_tool`` for each name, in discovery mode."""
     out: dict[str, Any] = {}
-    async with _session("discovery", {}) as client:
+    async with _session("discovery", {"UNIFI_FAMILY_ALLOW": "all"}) as client:
         for name in names:
             out[name] = await _call(client, "describe_tool", {"name": name})
     return out
@@ -227,12 +235,17 @@ async def capture_calls(family: str) -> dict[str, Any]:
         raise RuntimeError(f"{family}: pinned read tool {read!r} is not registered")
     read_args = dict(tool_args.generated_args(registered[read]))
 
+    from unifi_fabric import policy as sp
+
+    base_env = {sp.FAMILY_ALLOW_ENV: sp.FAMILY_ALLOW_ALL} if family in sp.OPT_IN_FAMILIES else {}
+
     async def record(
         tool: str, arguments: dict[str, Any], env: dict[str, str], mode: str = "full"
     ) -> dict[str, Any]:
-        async with _session(mode, env) as client:
+        effective_env = {**base_env, **env}
+        async with _session(mode, effective_env) as client:
             result = await _call(client, tool, arguments)
-        return {"tool": tool, "arguments": arguments, "env": env, "result": result}
+        return {"tool": tool, "arguments": arguments, "env": effective_env, "result": result}
 
     calls: dict[str, Any] = {
         "read": await record(read, read_args, {}),

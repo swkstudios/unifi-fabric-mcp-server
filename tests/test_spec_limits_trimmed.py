@@ -39,9 +39,10 @@ def test_trimmed_length_is_quoted_from_the_spec_and_left_out_of_the_table(tool, 
     assert not {"minLength", "maxLength"} & set(SPEC_LIMITS.get(tool, {}).get(arg, {}))
 
 
-@pytest.fixture()
+@pytest.fixture(autouse=True)
 def tools(monkeypatch):
     client = UniFiClient(Settings(api_key="sk-trim-test"))
+    monkeypatch.setenv("UNIFI_FAMILY_ALLOW", "default,carrier")
     monkeypatch.setattr(server, "_require", lambda: (client, object()))
 
 

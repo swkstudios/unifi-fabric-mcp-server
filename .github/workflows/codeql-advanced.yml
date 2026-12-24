@@ -6,8 +6,6 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-  schedule:
-    - cron: "23 5 * * 1"
 
 permissions:
   contents: read
@@ -48,7 +46,7 @@ jobs:
           fi
           printf '%s  %s\n' "$sha" "$bundle" | sha256sum --check
           echo "path=$bundle" >> "$GITHUB_OUTPUT"
-      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           # Cap CodeQL memory and threads. Unset, it sizes itself to the whole runner host and
           # starves the other jobs that share it (python analysis reached about 20 GiB).
@@ -58,7 +56,7 @@ jobs:
           tools: ${{ steps.bundle.outputs.path }}
           build-mode: none
           config-file: ${{ matrix.language == 'python' && '.github/codeql/python.yml' || '' }}
-      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           # Cap CodeQL memory and threads. Unset, it sizes itself to the whole runner host and
           # starves the other jobs that share it (python analysis reached about 20 GiB).

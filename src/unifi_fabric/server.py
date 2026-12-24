@@ -202,10 +202,14 @@ async def lifespan(app: FastMCP) -> AsyncIterator[None]:
     excluded: set[str] = set()
     restore_tool_mode: Callable[[], None] | None = None
     try:
-        # Exposure (UNIFI_FAMILY_ALLOW and UNIFI_EXCLUDE): no-op when both are unset (full
-        # roster); otherwise de-register every tool policy.is_exposed rejects. Meta tools
+        # Exposure (UNIFI_FAMILY_ALLOW and UNIFI_EXCLUDE): de-register every tool
+        # policy.is_exposed rejects (default excludes opt-in families such as carrier;
+        # no-op when UNIFI_FAMILY_ALLOW=all and UNIFI_EXCLUDE is unset). Meta tools
         # always stay.
         registered = {tool.name: tool for tool in await app.list_tools(run_middleware=False)}
+        # Build the full policy catalog before apply_exposure de-registers excluded tools.
+        if app is mcp:
+            _request_policy.catalog()
         excluded = set(await policy.apply_exposure(app, effective_policy))
         # The tools the exposure settings, a deny policy and the area exceptions hide are put
         # back when this lifespan ends, so the registered catalog is the same for the next

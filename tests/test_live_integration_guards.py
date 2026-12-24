@@ -10,6 +10,7 @@ by an unauthorized run.
 from __future__ import annotations
 
 import ast
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -69,6 +70,9 @@ def test_live_host_precondition_fails(monkeypatch):
 
 
 def _inner(pytester, monkeypatch, *, allow: str | None, policy: str | None):
+    for key in [k for k in os.environ if k.endswith("_COLLECT_DIR")]:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
     pytester.makeini(INNER_INI)
     pytester.makeconftest(INNER_CONFTEST)
     pytester.makepyfile(test_inner=INNER_MODULE)

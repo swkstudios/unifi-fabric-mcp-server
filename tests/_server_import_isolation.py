@@ -46,8 +46,10 @@ def run_isolated_test(nodeid: str, root: Path) -> list[TestReport]:
         report_path = Path(directory) / "reports.jsonl"
         env = os.environ.copy()
         env[_CHILD_REPORTS] = str(report_path)
-        # Do not inherit caller item selectors or an outer pytest basetemp.
+        # Do not inherit caller item selectors, outer shard collection, or an outer pytest basetemp.
         env.pop("PYTEST_ADDOPTS", None)
+        for key in [k for k in env if k.endswith("_COLLECT_DIR")]:
+            env.pop(key, None)
         result = subprocess.run(  # noqa: S603 -- pytest node id, no shell
             [
                 sys.executable,

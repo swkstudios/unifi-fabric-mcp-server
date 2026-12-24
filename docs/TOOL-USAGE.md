@@ -50,7 +50,7 @@ that relay through the connector (for example `update_device_radio`, `start_spec
 `reboot_protect_device`), not only the four relay writes.
 
 <!-- BEGIN GENERATED: tool-mode-defaults -->
-Defaults: `UNIFI_TOOL_MODE=discovery` (modes `full`, `discovery`, `codemode`), `UNIFI_FAMILY_ALLOW` unset (every family), `UNIFI_EXCLUDE` unset, `UNIFI_WRITE_POLICY` unset (`allow`). Discovery mode advertises 5 meta-tools (`call_read_tool`, `call_write_tool`, `describe_tool`, `list_tool_families`, `search_tools`), or 4 with `UNIFI_WRITE_POLICY=deny`.
+Defaults: `UNIFI_TOOL_MODE=discovery` (modes `full`, `discovery`, `codemode`), `UNIFI_FAMILY_ALLOW` unset (every family except `carrier`; opt in with `UNIFI_FAMILY_ALLOW=default,carrier` or `UNIFI_FAMILY_ALLOW=all`), `UNIFI_EXCLUDE` unset, `UNIFI_WRITE_POLICY` unset (`allow`). Discovery mode advertises 5 meta-tools (`call_read_tool`, `call_write_tool`, `describe_tool`, `list_tool_families`, `search_tools`), or 4 with `UNIFI_WRITE_POLICY=deny`.
 <!-- END GENERATED -->
 
 <!-- BEGIN GENERATED: tool-mode-choices -->
@@ -187,10 +187,14 @@ The 13 families are `carrier`, `clients`, `connector`, `devices`, `firewall`, `h
   `create_carrier_subscriber`, `update_carrier_subscriber`,
   `attach_carrier_subscriber_host`, `detach_carrier_subscriber_host`,
   `assign_carrier_subscriber_plan`, `suspend_carrier_subscriber`,
-  `resume_carrier_subscriber`. Identity: org-scoped via API key (no host/site). Writes
-  are enabled by default; add `family:carrier=deny` to `UNIFI_WRITE_EXCEPTIONS` for a
-  read-only Carrier Fabric deployment. A `confirm` argument is ignored.
-  Spec-conformance tested only (not against a live Carrier Fabric).
+  `resume_carrier_subscriber`. Disabled by default; opt in with
+  `UNIFI_FAMILY_ALLOW=default,carrier`, `UNIFI_FAMILY_ALLOW=all`, or an explicit allowlist
+  including `carrier` (see [Opting in to Carrier Fabric](CONFIGURATION.md#opting-in-to-carrier-fabric)).
+  Identity: org-scoped via API key (no host/site). Once enabled, writes follow
+  `UNIFI_WRITE_POLICY` (`allow` by default) and `UNIFI_WRITE_EXCEPTIONS` (add
+  `family:carrier=deny` for read-only Carrier Fabric) and `UNIFI_EXCLUDE` applies as usual.
+  A `confirm` argument is ignored. Spec-conformance tested only (not against a live Carrier
+  Fabric).
 - **InnerSpace writes** (`clean_innerspace_storage`, `create_innerspace_plan`, ...): enabled by
   default; add `family:innerspace=deny` to `UNIFI_WRITE_EXCEPTIONS` to refuse every InnerSpace write,
   the connector relay included. Reads are unaffected.
@@ -526,6 +530,14 @@ what you name and keeps the rest.
   in remove_ports, PUTs the complete array once to `rest/device`, and reads it back.
   Unmentioned ports, and unmentioned fields of a mentioned port, are sent exactly as read,
   except when you apply a different port profile (next item).
+- When remove_ports removes the last remaining override(s) so the PUT sends an empty
+  `port_overrides: []`, some controllers (such as UniFi Network 11 on UDM Pro) return HTTP 200
+  `meta.rc: "ok"` while retaining the prior entries on read-back. When read-back confirms the
+  empty-array write left every prior override intact, the tool automatically falls back under
+  the same per-switch lock to resetting those ports with `setting_preference: "auto"` (omitting
+  `portconf_id` and `name`), verifies that custom fields and profile bindings were cleared,
+  sets `_emptyClearFallback: true`, and records a note in `_warnings`. Controllers that honor
+  `port_overrides: []` still complete in a single PUT with no fallback.
 - Applying a `portconf_id` that differs from the port's current one drops the port's custom
   settings, which the controller clears. Only `port_idx`, `name`, `poe_mode`,
   `setting_preference` and the fields you pass are sent. A port in port monitoring or

@@ -4,8 +4,11 @@ The controller treats a PUT of ``port_overrides`` as a full replacement of the a
 port missing from it reverts to its defaults. This editor reads the current array, merges
 the requested fields into each named port's entry by ``port_idx`` (other ports and other
 fields stay exactly as read), drops only the ports named for removal, PUTs the complete
-array once and reads it back. The exception is applying a different port profile to a port:
-the controller clears that port's custom settings, so they are not resent (see ``_overlay``).
+array once and reads it back. Two controller quirks are handled: applying a different port
+profile clears that port's custom settings, so they are not resent (see ``_overlay``); and
+when removing the last override(s) produces an empty ``port_overrides`` array that the
+controller accepts without clearing, the editor falls back to resetting those ports with
+``setting_preference="auto"`` (without ``portconf_id`` or ``name``) and verifies read-back.
 Each switch's read, merge, write and read-back run under one lock in this server process.
 Callers that do not take that lock (the UniFi UI, other API
 clients, ``fabric_connector_put``, another server process) are not serialized against it.
@@ -389,6 +392,178 @@ def _verify(
     return mismatches
 
 
+# Controller-supplied defaults observed when a controller resets a port override to
+# ``setting_preference: "auto"`` instead of removing the final entry from ``port_overrides``.
+_AUTO_RESET_DEFAULTS: dict[str, Any] = {
+    "autoneg": True,
+    "excluded_networkconf_ids": [],
+    "forward": "all",
+    "full_duplex": True,
+    "isolation": False,
+    "lldpmed_enabled": True,
+    "op_mode": "switch",
+    "poe_mode": "auto",
+    "port_keepalive_enabled": False,
+    "port_security_enabled": False,
+    "port_security_mac_address": [],
+    "stormctrl_bcast_enabled": False,
+    "stormctrl_mcast_enabled": False,
+    "stormctrl_ucast_enabled": False,
+    "stp_port_mode": True,
+    "tagged_vlan_mgmt": "auto",
+    "voice_networkconf_id": "",
+}
+
+
+def _empty_clear_ignored(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> bool:
+    """True when PUT {"port_overrides": []} left every prior entry completely unchanged."""
+    return bool(before) and leaf_equal(before, after)
+
+
+def _default_native_network_ids(rows: list[dict[str, Any]]) -> frozenset[str]:
+    """Identifiers of the site's default native corporate LAN from ``rest/networkconf``."""
+    ids: set[str] = set()
+    for row in rows:
+        if row.get("purpose") != "corporate" or row.get("vlan_enabled"):
+            continue
+        is_default = (
+            row.get("attr_no_delete") is True
+            or row.get("is_default") is True
+            or str(row.get("name", "")).strip().lower() == "default"
+        )
+        if not is_default:
+            continue
+        for key in ("_id", "id", "external_id"):
+            val = row.get(key)
+            if isinstance(val, str) and val:
+                ids.add(val)
+    return frozenset(ids)
+
+
+def _has_unchanged_native_network(
+    before: list[dict[str, Any]],
+    after: list[dict[str, Any]],
+    removed: list[int],
+) -> bool:
+    """True when any removed port kept the exact prior ``native_networkconf_id`` on read-back."""
+    old, new = _by_port(before), _by_port(after)
+    for port in removed:
+        prior = old.get(port, {})
+        row = new.get(port)
+        if (
+            row is not None
+            and "native_networkconf_id" in prior
+            and "native_networkconf_id" in row
+            and isinstance(row["native_networkconf_id"], str)
+            and row["native_networkconf_id"] == prior["native_networkconf_id"]
+        ):
+            return True
+    return False
+
+
+def _verify_auto_reset(
+    before: list[dict[str, Any]],
+    after: list[dict[str, Any]],
+    removed: list[int],
+    *,
+    default_network_ids: frozenset[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Verify fallback ``setting_preference="auto"`` reset after empty-array clear was ignored.
+
+    A port that disappeared completely is verified. A port that remains must report
+    ``setting_preference: "auto"``, have ``portconf_id`` and ``name`` cleared, and retain no
+    non-default custom field from ``before``. No unrelated port may appear.
+    """
+    old, new = _by_port(before), _by_port(after)
+    removed_set = set(removed)
+    mismatches: list[dict[str, Any]] = []
+    for port in sorted(set(new) - removed_set):
+        mismatches.append({"port_idx": port, "problem": "unexpected override appeared"})
+    for port in removed:
+        row = new.get(port)
+        if row is None:
+            continue
+        if row.get("setting_preference") != "auto":
+            mismatches.append(
+                {
+                    "port_idx": port,
+                    "field": "setting_preference",
+                    "expected": "auto",
+                    "actual": row.get("setting_preference"),
+                    "present": "setting_preference" in row,
+                }
+            )
+        for field in ("portconf_id", "name"):
+            if field in row and row[field] not in ("", None):
+                mismatches.append(
+                    {
+                        "port_idx": port,
+                        "field": field,
+                        "expected": None,
+                        "actual": row[field],
+                        "present": True,
+                    }
+                )
+        prior = old.get(port, {})
+        for field in prior:
+            if field in ("port_idx", "setting_preference", "portconf_id", "name"):
+                continue
+            if field not in row:
+                continue
+            actual = row[field]
+            if field == "native_networkconf_id":
+                # Under setting_preference="auto", the controller owns the default native
+                # network binding. Never report verified when a prior native_networkconf_id is
+                # retained unchanged unless rest/networkconf confirms it is the site default LAN.
+                if type(actual) is not str:
+                    mismatches.append(
+                        {
+                            "port_idx": port,
+                            "field": field,
+                            "expected": None,
+                            "actual": actual,
+                            "present": True,
+                        }
+                    )
+                    continue
+                if default_network_ids is not None:
+                    if actual not in default_network_ids:
+                        expected_id = next(iter(sorted(default_network_ids)), None)
+                        mismatches.append(
+                            {
+                                "port_idx": port,
+                                "field": field,
+                                "expected": expected_id,
+                                "actual": actual,
+                                "present": True,
+                            }
+                        )
+                    continue
+                if actual == prior.get("native_networkconf_id"):
+                    mismatches.append(
+                        {
+                            "port_idx": port,
+                            "field": field,
+                            "expected": None,
+                            "actual": actual,
+                            "present": True,
+                        }
+                    )
+                continue
+            if field in _AUTO_RESET_DEFAULTS and leaf_equal(actual, _AUTO_RESET_DEFAULTS[field]):
+                continue
+            mismatches.append(
+                {
+                    "port_idx": port,
+                    "field": field,
+                    "expected": _AUTO_RESET_DEFAULTS.get(field),
+                    "actual": actual,
+                    "present": True,
+                }
+            )
+    return mismatches
+
+
 def _warnings(merged: list[dict[str, Any]]) -> list[str]:
     rows = _by_port(merged)
     notes: list[str] = []
@@ -712,6 +887,8 @@ async def _edit_switch_port_overrides(
             rows, _present = _overrides(after_record)
             return response, rows, {}
 
+        empty_clear_fallback = False
+        empty_clear_response: Any = None
         result = await update_device_config(
             client,
             path,
@@ -725,20 +902,83 @@ async def _edit_switch_port_overrides(
             before_send=validate_send if precondition is not None else None,
             on_put=on_put,
         )
+        if (
+            not dry_run
+            and not client.dry_run
+            and not desired
+            and "readAfter" in result
+            and _empty_clear_ignored(before, result["readAfter"])
+        ):
+            empty_clear_fallback = True
+            empty_clear_response = result.get("response")
+            reset_desired = [
+                {"port_idx": row["port_idx"], "setting_preference": "auto"} for row in before
+            ]
+            try:
+                fallback = await update_device_config(
+                    client,
+                    path,
+                    before,
+                    reset_desired,
+                    {"port_overrides": reset_desired},
+                    read_after,
+                    _diff,
+                    key=key,
+                    dry_run=False,
+                    before_send=validate_send if precondition is not None else None,
+                    on_put=on_put,
+                )
+            except WriteNotSentError as exc:
+                # The initial empty-array PUT was already sent; do not report the call as unsent.
+                if isinstance(exc.__cause__, ValueError):
+                    raise ValueError(str(exc.__cause__)) from None
+                raise UniFiConnectionError(str(exc)) from None
+            result = {**fallback, "_diff": result["_diff"]}
+            if "response" not in result and empty_clear_response is not None:
+                result["response"] = empty_clear_response
 
+    warnings = _warnings(desired)
     context: dict[str, Any] = {
         "_plan": plan,
-        "_warnings": _warnings(desired),
+        "_warnings": warnings,
         "_readBeforeResponse": before_response,
         "_lookupResponse": lookup,
     }
     if profiles_response is not None:
         context["_portProfilesResponse"] = profiles_response
+    if empty_clear_fallback:
+        context["_emptyClearFallback"] = True
+        if empty_clear_response is not None:
+            context["_emptyClearResponse"] = empty_clear_response
+        ports_list = ", ".join(map(str, removed))
+        warnings.append(
+            "Controller accepted empty port_overrides without clearing them; "
+            f"fell back to setting_preference='auto' on port(s) {ports_list}."
+        )
     if "readAfterError" in result:
         context["_outcome"] = "unknown"
         context["_mismatches"] = None
     elif "readAfter" in result:
-        mismatches = _verify(before, result["readAfter"], updates, removed, desired)
+        default_network_ids: frozenset[str] | None = None
+        if empty_clear_fallback and _has_unchanged_native_network(
+            before, result["readAfter"], removed
+        ):
+            try:
+                _net_names, net_rows = await _networks(client, host_id, site_slug, key)
+            except (UniFiConnectionError, ValueError):
+                default_network_ids = frozenset()
+            else:
+                default_network_ids = _default_native_network_ids(net_rows)
+        mismatches = (
+            _verify_auto_reset(
+                before,
+                result["readAfter"],
+                removed,
+                default_network_ids=default_network_ids,
+            )
+            if empty_clear_fallback
+            else _verify(before, result["readAfter"], updates, removed, desired)
+        )
         context["_mismatches"] = mismatches
         context["_outcome"] = "verified" if not mismatches else "mismatch"
         result = {**result, "_verified": not mismatches}

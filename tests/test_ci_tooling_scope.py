@@ -11,8 +11,17 @@ PYTHON_DIRS = ("src/", "tests/", "scripts/", ".github/scripts/", "tools/", ".git
 
 
 def test_ci_lint_and_format_cover_every_python_tree():
-    lint = load_workflow("ci.yml")["jobs"]["lint"]
-    runs = [step.get("run", "") for step in lint["steps"]]
+    jobs = load_workflow("ci.yml")["jobs"]
+    if "lint" in jobs:
+        runs = [step.get("run", "") for step in jobs["lint"]["steps"]]
+    else:
+        import json
+
+        raw_checks = str((jobs["python"].get("with") or {}).get("checks", "")).strip()
+        if raw_checks.startswith("["):
+            runs = [str(item.get("run", "")).strip() for item in json.loads(raw_checks)]
+        else:
+            runs = [line.strip() for line in raw_checks.splitlines() if line.strip()]
     for command in ("ruff check", "ruff format --check"):
         (run,) = [r for r in runs if r.startswith(command + " ")]
         assert run.split()[len(command.split()) :] == list(PYTHON_DIRS), run
