@@ -55,7 +55,13 @@ def test_the_generator_reads_handlers_without_the_test_conftest() -> None:
     from unifi_fabric.generated_api_facts._tool_shapes_table import SHAPE_SOURCES
 
     key = next(k for k, v in SHAPE_SOURCES.items() if v["classification"] == "handler-typed")
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("UNIFI_", "MCP_", "FASTMCP_"))}
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k != "PYTEST_ADDOPTS"
+        and not k.endswith("_COLLECT_DIR")
+        and not k.startswith(("UNIFI_", "MCP_", "FASTMCP_", "COVERAGE_", "COV_CORE_"))
+    }
     done = subprocess.run(  # noqa: S603 - fixed interpreter and test-controlled code
         [sys.executable, "-c", _OUTSIDE_PYTEST, key],
         cwd=ROOT,

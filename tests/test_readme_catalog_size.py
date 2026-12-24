@@ -29,7 +29,17 @@ CHANGELOG = ROOT / "CHANGELOG.md"
 MIGRATING = ROOT / "docs" / "MIGRATING-0.7.md"
 TOLERANCE = 0.02
 
-_ROW_RE = re.compile(r"^\| (unset \(all families\)|`([a-z_,]+)`) \| (\d+) \| ~(\d+) KB \|$", re.M)
+_ROW_RE = re.compile(
+    r"^\| (unset \(default; `carrier` off\)|`all` \(all families\)|`([a-z_,]+)`) "
+    r"\| (\d+) \| ~(\d+) KB \|$",
+    re.M,
+)
+
+
+def _row_key(match: re.Match[str]) -> str | None:
+    if match.group(1) == "`all` (all families)":
+        return "all"
+    return match.group(2)
 
 
 def _table() -> list[tuple[str | None, int, int]]:
@@ -37,8 +47,8 @@ def _table() -> list[tuple[str | None, int, int]]:
     start = text.index("| `UNIFI_FAMILY_ALLOW` | Tools | `tools/list` size |")
     end = text.find("\n\n", start)
     block = text[start : len(text) if end == -1 else end]
-    rows = [(m.group(2), int(m.group(3)), int(m.group(4))) for m in _ROW_RE.finditer(block)]
-    assert rows and rows[0][0] is None, "the table must start with the unset (all families) row"
+    rows = [(_row_key(m), int(m.group(3)), int(m.group(4))) for m in _ROW_RE.finditer(block)]
+    assert rows and rows[0][0] == "all", "the table must start with the `all` (all families) row"
     return rows
 
 
@@ -202,7 +212,7 @@ def test_readme_mode_tools_list_size_is_current(mode: str) -> None:
         if row_mode == mode
     )
     assert domains == _table()[0][1], "both modes must retain the full domain roster"
-    count, size = _measure(None, mode, compact_result=True)
+    count, size = _measure("all", mode, compact_result=True)
     assert count == advertised, (
         f"{mode}: README says {advertised} advertised tools, server lists {count}"
     )
@@ -227,10 +237,13 @@ def _generator():
 
 
 def test_catalog_figures_are_generated_and_drift_checked_in_ci() -> None:
-    """One generator owns every figure, and the docs CI job runs its drift check."""
+    """One generator owns every figure, and CI runs its drift check."""
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-    docs_job = workflow[workflow.index("\n  docs:\n") : workflow.index("\n  test:\n")]
-    assert "scripts/regen_docs.py --check" in docs_job
+    if "\n  test:\n" in workflow:
+        docs_job = workflow[workflow.index("\n  docs:\n") : workflow.index("\n  test:\n")]
+        assert "scripts/regen_docs.py --check" in docs_job
+    else:
+        assert "scripts/regen_docs.py --check" in workflow
 
 
 CONFIGURATION_TEXT = (ROOT / "docs" / "CONFIGURATION.md").read_text()

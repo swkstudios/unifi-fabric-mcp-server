@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "contract": "s",
+  "name": "accept-family-allow-default-carrier-with-exclusions",
+  "description": "Exclusions and write policies stay effective when carrier is enabled via UNIFI_FAMILY_ALLOW=default,carrier.",
+  "kind": "accept",
+  "input": {
+    "env": {
+      "UNIFI_API_KEY": "synthetic-key-a",
+      "UNIFI_FAMILY_ALLOW": "default,carrier",
+      "UNIFI_EXCLUDE": "tool:get_carrier_subscriber",
+      "UNIFI_WRITE_EXCEPTIONS": "family:carrier=deny"
+    },
+    "route": "tools/list"
+  },
+  "expected": {
+    "effective_policy": {
+      "write_policy": "allow",
+      "write_exceptions": [
+        [
+          "family:carrier",
+          "deny"
+        ]
+      ],
+      "exposed_families": [
+        "carrier",
+        "clients",
+        "connector",
+        "devices",
+        "firewall",
+        "hotspot",
+        "innerspace",
+        "mobility",
+        "network",
+        "protect",
+        "site_manager",
+        "statistics",
+        "vpn"
+      ],
+      "exclusions": [
+        "tool:get_carrier_subscriber"
+      ]
+    },
+    "upstream_calls": 0
+  }
+}

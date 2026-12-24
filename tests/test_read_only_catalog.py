@@ -21,7 +21,7 @@ from unifi_fabric.tool_annotations import READ_ONLY, WRITE
 
 async def clone_app():
     app = FastMCP("read-only-catalog")
-    for tool in await server.mcp.list_tools():
+    for tool in await server.mcp.list_tools(run_middleware=False):
         app.add_tool(tool)
     app.add_middleware(server.SecretScrubMiddleware())
     app.add_middleware(RefusedWriteAuditMiddleware(app, lambda: True, server._audit_refusal))
@@ -57,8 +57,12 @@ async def test_startup_read_only_catalog_and_hidden_refusals(
     monkeypatch.setattr(httpx.AsyncClient, "send", no_upstream)
     expected_app = await clone_app()
     unfiltered = {tool.name: tool for tool in await expected_app.list_tools()}
+    from unifi_fabric import policy as sp
+
     if families:
         await apply_tool_family_filter(expected_app, families)
+    else:
+        await apply_tool_family_filter(expected_app, ",".join(sorted(sp.DEFAULT_FAMILIES)))
     if disabled:
         await apply_api_source_filter(expected_app, disabled)
     selected = {tool.name: tool for tool in await expected_app.list_tools()}
@@ -138,11 +142,13 @@ async def test_startup_read_only_catalog_and_hidden_refusals(
 
 @pytest.mark.parametrize("mode", ["full", "discovery"])
 async def test_default_startup_catalog_is_identical(monkeypatch, mode):
+    from unifi_fabric import policy as sp
     from unifi_fabric.discovery import apply_tool_mode
 
     monkeypatch.delenv("UNIFI_WRITE_POLICY", raising=False)
     monkeypatch.setattr(server, "_settings", Settings(api_key="synthetic-key", tool_mode=mode))
     baseline = await clone_app()
+    await sp.apply_exposure(baseline, sp.operator_policy({}, None))
     restore = await apply_tool_mode(baseline, mode)
     app = await clone_app()
     try:

@@ -30,17 +30,16 @@ import sys
 import weakref
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from fastmcp.utilities.logging import configure_logging
 
-from tests import upstream_harness as uh
 from tests._reload_caches import clear_function_keyed_caches
-from tests.test_auth_http import auth_http_client  # noqa: F401 -- re-exported as a shared fixture
-from unifi_fabric.client import UniFiClient
-from unifi_fabric.config import APIKeyConfig, Settings
-from unifi_fabric.registry import Registry
+
+if TYPE_CHECKING:
+    from unifi_fabric.client import UniFiClient
+    from unifi_fabric.registry import Registry
 
 pytest_plugins = [
     "tests._global_state_guard",
@@ -66,19 +65,26 @@ if _INTERPRETER_BIN not in os.environ.get("PATH", "").split(os.pathsep):
 # their own logger. Configure the existing handler too (FastMCP configures at import).
 configure_logging(enable_rich_tracebacks=False)
 
-# Deferred tool loading (public #41): the suite reads registered tools' ``fn``, and some
-# modules build their parametrization from the registered catalog at collection time, so
-# every step is loaded when this conftest is imported, before collection. The deferred
-# loading tests start fresh interpreters of their own (tests/deferred_probe.py).
-from unifi_fabric import server as _server  # noqa: E402
-from unifi_fabric.catalog import deferred as _deferred  # noqa: E402
 
-_deferred.load_all(_server.mcp)
+@pytest.fixture
+def auth_http_client(monkeypatch):
+    """Lazily delegate to ``tests.test_auth_http.auth_http_client`` without eager import."""
+    from tests.test_auth_http import auth_http_client as _auth_http_client
+
+    return _auth_http_client.__wrapped__(monkeypatch)
 
 
 @pytest.fixture(scope="session", autouse=True)
 def _warm_tool_catalog() -> None:
-    """Resolve the lazy async catalog before any test starts its event loop."""
+    """Resolve the lazy async catalog (and deferred steps) only when unifi_fabric is loaded.
+
+    Deferred tool loading (public #41) is no longer forced at root conftest import time so
+    non-server test modules do not pay for importing the server or every tool family.
+    When any collected test imports ``unifi_fabric``, warm the catalog before any test
+    starts its event loop so ``tools()`` and registered ``fn`` attributes are ready.
+    """
+    if not any(name == "unifi_fabric" or name.startswith("unifi_fabric.") for name in sys.modules):
+        return
     from tests._tool_catalog import tools
 
     tools()
@@ -96,12 +102,14 @@ def _clone_json(value: Any) -> Any:
 @pytest.fixture(scope="module")
 def large_body_cache() -> Iterator[None]:
     """Reuse the latest immutable big responses without retaining every route."""
+    from tests import upstream_harness as uh
+
     cached_items: dict[tuple[str, int], list[dict[str, Any]]] = {}
     cached_resolutions: dict[tuple[str, str], Any] = {}
     original_items = uh.FakeUpstream._items
     original_resolution = uh.FakeUpstream._big_resolution
 
-    def items(self: uh.FakeUpstream, path: str, count: int) -> list[dict[str, Any]]:
+    def items(self: Any, path: str, count: int) -> list[dict[str, Any]]:
         if self.mode != "big":
             return original_items(self, path, count)
         key = (path, count)
@@ -112,7 +120,7 @@ def large_body_cache() -> Iterator[None]:
             cached_items[key] = original_items(self, path, count)
         return _clone_json(cached_items[key])
 
-    def resolution(self: uh.FakeUpstream, path: str, body: Any) -> Any:
+    def resolution(self: Any, path: str, body: Any) -> Any:
         key = (path, json.dumps(body, sort_keys=True, default=str))
         if key not in cached_resolutions:
             cached_resolutions.clear()
@@ -302,6 +310,9 @@ def multikey_client() -> UniFiClient:
     that owns a non-first host. The keys and labels are distinct so a request that rides
     the wrong key is observable.
     """
+    from unifi_fabric.client import UniFiClient
+    from unifi_fabric.config import APIKeyConfig, Settings
+
     settings = Settings(
         api_keys=[
             APIKeyConfig(key="k-alpha", label="alpha", is_org_key=False),
@@ -314,6 +325,8 @@ def multikey_client() -> UniFiClient:
 @pytest.fixture
 def multikey_registry(multikey_client: UniFiClient) -> Registry:
     """Registry bound to the two-key ``multikey_client``."""
+    from unifi_fabric.registry import Registry
+
     return Registry(multikey_client, ttl_seconds=900)
 
 
@@ -341,17 +354,16 @@ def pytest_sessionstart(session):
     config = session.config
     if hasattr(config, "workerinput") or not config.getoption("numprocesses", default=0):
         return
+    child_env = {
+        k: v
+        for k, v in os.environ.items()
+        if k != "PYTEST_ADDOPTS"
+        and not k.endswith("_COLLECT_DIR")
+        and not k.startswith(("COVERAGE_", "COV_CORE_"))
+    }
     subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "import sys; from hypothesis.internal.charmap import "
-            "charmap_file, intervals_from_codec; intervals_from_codec(sys.argv[1]); "
-            'print("Hypothesis UTF-8 cache unavailable; workers will build it locally", '
-            "file=sys.stderr) if not charmap_file(sys.argv[2]).is_file() else None",
-            "utf-8",
-            "codec-v2-utf-8",
-        ],
+        [sys.executable, "-m", "tests._hypothesis_cache"],
+        env=child_env,
         check=True,
     )
 
@@ -367,6 +379,50 @@ def pytest_runtest_setup(item):
     from tests import _live_gates
 
     _live_gates.authorize_live_mutation(item)
+
+
+def _heavy_unit_weights() -> dict[str, float]:
+    path = Path(__file__).with_name("shard_heavy_units.json")
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    units = data.get("units")
+    if not isinstance(units, dict):
+        return {}
+    return {str(k): float(v) for k, v in units.items() if isinstance(v, (int, float)) and v > 0}
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config, items):
+    """Under xdist, run known multi-minute heavy units first so they overlap the rest of the shard.
+
+    Without longest-first ordering, alphabetical file order puts heavy files like
+    ``tests/test_secret_scrub_memory.py`` (41st of 51) near the end of a shard, turning an
+    11-minute parallel shard into a 25+ minute tail straggler. Ordering uses the committed
+    ``tests/shard_heavy_units.json`` weights with ``(-weight, original_index)`` so every
+    xdist worker sees the exact same deterministic order.
+    """
+    if not (hasattr(config, "workerinput") or config.getoption("numprocesses", default=0)):
+        return
+    weights = _heavy_unit_weights()
+    if not weights:
+        return
+
+    def _weight(item: pytest.Item) -> float:
+        mark = item.get_closest_marker("xdist_group")
+        if mark is not None:
+            group = mark.kwargs.get("name") or (mark.args[0] if mark.args else None)
+            if isinstance(group, str) and group in weights:
+                return weights[group]
+        return weights.get(item.nodeid, 0.0)
+
+    if any(_weight(item) > 0 for item in items):
+        indexed = list(enumerate(items))
+        indexed.sort(key=lambda pair: (-_weight(pair[1]), pair[0]))
+        items[:] = [item for _, item in indexed]
 
 
 def pytest_collection_finish(session):

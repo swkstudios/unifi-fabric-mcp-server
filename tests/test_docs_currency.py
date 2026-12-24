@@ -105,7 +105,7 @@ def test_sweep_word_does_not_exempt_a_stale_version() -> None:
 
 
 def _tool_count() -> int:
-    res = server.mcp.list_tools()
+    res = server.mcp.list_tools(run_middleware=False)
     if inspect.isawaitable(res):
         res = asyncio.run(res)
     return len(list(res))

@@ -77,8 +77,14 @@ def test_isolated_item_tears_down_the_one_before_it(tmp_path):
         (path.parent / "__init__.py").touch()
         path.write_text(source, encoding="utf-8")
     (tmp_path / "pyproject.toml").write_text("[tool.pytest.ini_options]\n", encoding="utf-8")
-    env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1]))
-    env.pop("PYTEST_ADDOPTS", None)
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k != "PYTEST_ADDOPTS"
+        and not k.endswith("_COLLECT_DIR")
+        and not k.startswith(("COVERAGE_", "COV_CORE_"))
+    }
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
     args = ["-n", "0", "-c", "pyproject.toml", "-p", "no:cacheprovider"]
     result = subprocess.run(  # noqa: S603 -- this interpreter on synthetic modules
         [sys.executable, "-m", "pytest", *args, "-p", "tests._server_import_isolation", *modules],

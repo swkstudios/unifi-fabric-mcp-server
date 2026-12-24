@@ -777,7 +777,7 @@ class _MutatingStatDeviceUpstream(uh.FakeUpstream):
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         response = super().__call__(req)
-        if req.method == "GET" and req.url.path.endswith("/stat/device"):
+        if req.method == "GET" and "/stat/device" in req.url.path:
             body = response.json()
             mutated = self._transform(body)
             return httpx.Response(response.status_code, json=mutated, request=req)
@@ -1090,7 +1090,7 @@ async def test_override_precondition_wraps_pre_put_exceptions_as_unsent(
 
     class _FailingLookupUpstream(uh.FakeUpstream):
         def __call__(self, req: httpx.Request) -> httpx.Response:
-            if req.method == "GET" and req.url.path.endswith("/stat/device"):
+            if req.method == "GET" and "/stat/device" in req.url.path:
                 raise httpx.ConnectError("lookup failed before PUT", request=req)
             return super().__call__(req)
 
@@ -1223,3 +1223,628 @@ async def test_override_precondition_does_not_convert_post_put_failures_to_unsen
         assert up.put_attempts == 1
     finally:
         await c.close()
+
+
+# ---------------------------------------------------------- sole-override removal fallback
+
+
+class _IgnoreEmptyClearUpstream(uh.FakeUpstream):
+    """Simulates a controller (e.g. Network 11 UDM Pro) that accepts PUT {"port_overrides": []}
+    with HTTP 200 meta.rc=ok (omitting port_overrides in the PUT response) while leaving the
+    prior port_overrides intact on stat/device reads, yet honors setting_preference="auto".
+    """
+
+    def __init__(
+        self,
+        initial_overrides: list[dict[str, Any]],
+        *,
+        on_auto_reset: Any = None,
+        fail_read_after_put_count: int | None = None,
+        mutate_after_first_put: list[dict[str, Any]] | None = None,
+        default_network_id: str | None = "43922ca1-101d-4394-b667-18c095657a2a",
+    ) -> None:
+        super().__init__(replay_recordings=False)
+        self.overlay.update(
+            {
+                "port_table": copy.deepcopy(PORT_TABLE),
+                "port_overrides": copy.deepcopy(initial_overrides),
+            }
+        )
+        self.on_auto_reset = on_auto_reset
+        self.fail_read_after_put_count = fail_read_after_put_count
+        self.mutate_after_first_put = mutate_after_first_put
+        self.default_network_id = default_network_id
+        self.put_count = 0
+        self.reads_after_first_put = 0
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        if (
+            req.method == "GET"
+            and req.url.path.endswith("/rest/networkconf")
+            and self.default_network_id is not None
+        ):
+            return httpx.Response(
+                200,
+                json={
+                    "meta": {"rc": "ok"},
+                    "data": [
+                        {
+                            "_id": self.default_network_id,
+                            "name": "Default",
+                            "purpose": "corporate",
+                            "vlan_enabled": False,
+                            "attr_no_delete": True,
+                        }
+                    ],
+                },
+                request=req,
+            )
+        if req.method == "PUT" and "/rest/device/" in req.url.path:
+            self.put_count += 1
+            body = self._json(req)
+            overrides = body.get("port_overrides")
+            if overrides == []:
+                # Record the served PUT without mutating self.overlay["port_overrides"].
+                resp_body = {"meta": {"rc": "ok"}, "data": [{"_id": uh.ARG_HEX, "mac": uh.ARG_MAC}]}
+                self.served.append(
+                    uh.Served(
+                        method=req.method,
+                        path=req.url.path,
+                        status=200,
+                        body=resp_body,
+                        resolution=False,
+                        sent_json=body,
+                    )
+                )
+                return httpx.Response(200, json=resp_body, request=req)
+            if self.on_auto_reset is not None:
+                self.overlay["port_overrides"] = copy.deepcopy(self.on_auto_reset(overrides))
+                resp_body = {
+                    "meta": {"rc": "ok"},
+                    "data": [
+                        {
+                            "_id": uh.ARG_HEX,
+                            "mac": uh.ARG_MAC,
+                            "port_overrides": copy.deepcopy(self.overlay["port_overrides"]),
+                        }
+                    ],
+                }
+                self.served.append(
+                    uh.Served(
+                        method=req.method,
+                        path=req.url.path,
+                        status=200,
+                        body=resp_body,
+                        resolution=False,
+                        sent_json=body,
+                    )
+                )
+                return httpx.Response(200, json=resp_body, request=req)
+            return super().__call__(req)
+        if req.method == "GET" and "/stat/device" in req.url.path:
+            if (
+                self.fail_read_after_put_count is not None
+                and self.put_count == self.fail_read_after_put_count
+            ):
+                return httpx.Response(503, json={"error": "read-after unavailable"}, request=req)
+            if self.put_count == 1 and self.mutate_after_first_put is not None:
+                self.reads_after_first_put += 1
+                # First GET after PUT 1 is read_after (sees unchanged before); second GET is
+                # validate_send before PUT 2 (sees concurrent external drift).
+                if self.reads_after_first_put >= 2:
+                    self.overlay["port_overrides"] = copy.deepcopy(self.mutate_after_first_put)
+        return super().__call__(req)
+
+    @staticmethod
+    def _json(req: httpx.Request) -> dict[str, Any]:
+        import json
+
+        return json.loads(req.content.decode())
+
+
+def _network11_auto_reset(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {
+            "port_idx": row["port_idx"],
+            "setting_preference": "auto",
+            "forward": "all",
+            "native_networkconf_id": "43922ca1-101d-4394-b667-18c095657a2a",
+        }
+        for row in rows
+    ]
+
+
+async def test_remove_sole_override_falls_back_to_auto_when_controller_ignores_empty_array(
+    monkeypatch,
+):
+    sole = [
+        {
+            "port_idx": 8,
+            "name": "custom-port",
+            "portconf_id": "probe-profile-a",
+            "setting_preference": "manual",
+            "stp_port_mode": False,
+            "forward": "customize",
+            "native_networkconf_id": "11111111-1111-4111-8111-111111111111",
+            "autoneg": True,
+        }
+    ]
+    up = _IgnoreEmptyClearUpstream(sole, on_auto_reset=_network11_auto_reset)
+    c, r = install(monkeypatch, up)
+    try:
+        out = await update(c, r, remove_ports=[8])
+        sent = puts(up)
+        assert len(sent) == 2
+        assert sent[0].sent_json == {"port_overrides": []}
+        assert sent[1].sent_json == {
+            "port_overrides": [{"port_idx": 8, "setting_preference": "auto"}]
+        }
+        assert out["_outcome"] == "verified"
+        assert out["_verified"] is True
+        assert out["_mismatches"] == []
+        assert out["_emptyClearFallback"] is True
+        assert out["_emptyClearResponse"] == sent[0].body
+        assert out["response"] == sent[1].body
+        assert any("setting_preference='auto'" in w and "8" in w for w in out["_warnings"])
+        assert out["_plan"] == {"changed": [], "added": [], "removed": [8], "kept": []}
+        assert out["_diff"]["8"]["removed"] is True
+        assert out["noOp"] is False
+        assert out["changed"]["8"]["name"] == {"before": "custom-port", "after": None}
+        assert out["changed"]["8"]["portconf_id"] == {"before": "probe-profile-a", "after": None}
+        assert out["changed"]["8"]["setting_preference"] == {"before": "manual", "after": "auto"}
+        assert out["readAfter"] == _network11_auto_reset([{"port_idx": 8}])
+    finally:
+        await c.close()
+
+
+async def test_remove_sole_override_succeeds_in_one_put_when_controller_honors_empty_array(
+    monkeypatch,
+):
+    sole = [{"port_idx": 8, "name": "sole", "poe_mode": "off"}]
+    up = switch_upstream()
+    up.overlay["port_overrides"] = copy.deepcopy(sole)
+    c, r = install(monkeypatch, up)
+    try:
+        out = await update(c, r, remove_ports=[8])
+        [put] = puts(up)
+        assert put.sent_json == {"port_overrides": []}
+        assert out["_outcome"] == "verified"
+        assert out["_verified"] is True
+        assert out["_mismatches"] == []
+        assert out["_warnings"] == []
+        assert "_emptyClearFallback" not in out
+        assert "_emptyClearResponse" not in out
+        assert out["readAfter"] == []
+    finally:
+        await c.close()
+
+
+async def test_remove_all_overrides_falls_back_to_auto_for_every_port(monkeypatch):
+    initial = [
+        {"port_idx": 4, "name": "ap", "setting_preference": "manual", "isolation": True},
+        {"port_idx": 8, "name": "uplink", "portconf_id": "probe-profile-a"},
+    ]
+    up = _IgnoreEmptyClearUpstream(initial, on_auto_reset=_network11_auto_reset)
+    c, r = install(monkeypatch, up)
+    try:
+        out = await update(c, r, remove_ports=[4, 8])
+        sent = puts(up)
+        assert len(sent) == 2
+        assert sent[0].sent_json == {"port_overrides": []}
+        assert sent[1].sent_json == {
+            "port_overrides": [
+                {"port_idx": 4, "setting_preference": "auto"},
+                {"port_idx": 8, "setting_preference": "auto"},
+            ]
+        }
+        assert out["_outcome"] == "verified"
+        assert out["_verified"] is True
+        assert out["_emptyClearFallback"] is True
+        assert [row["port_idx"] for row in out["readAfter"]] == [4, 8]
+    finally:
+        await c.close()
+
+
+async def test_remove_one_of_multiple_overrides_does_not_fallback_when_ignored(monkeypatch):
+    class _IgnoreAllPutsUpstream(uh.FakeUpstream):
+        def __init__(self) -> None:
+            super().__init__(replay_recordings=False)
+            self.overlay.update(
+                {
+                    "port_table": copy.deepcopy(PORT_TABLE),
+                    "port_overrides": copy.deepcopy(OVERRIDES[:2]),
+                }
+            )
+
+        def __call__(self, req: httpx.Request) -> httpx.Response:
+            if req.method == "PUT" and "/rest/device/" in req.url.path:
+                resp_body = {"meta": {"rc": "ok"}, "data": []}
+                self.served.append(
+                    uh.Served(
+                        method=req.method,
+                        path=req.url.path,
+                        status=200,
+                        body=resp_body,
+                        resolution=False,
+                        sent_json=None,
+                    )
+                )
+                return httpx.Response(200, json=resp_body, request=req)
+            return super().__call__(req)
+
+    up = _IgnoreAllPutsUpstream()
+    c, r = install(monkeypatch, up)
+    try:
+        out = await update(c, r, remove_ports=[2])
+        assert len(puts(up)) == 1
+        assert "_emptyClearFallback" not in out
+        assert out["_outcome"] == "mismatch"
+        assert out["_verified"] is False
+        assert out["_mismatches"] == [{"port_idx": 2, "problem": "override still present"}]
+    finally:
+        await c.close()
+
+
+@pytest.mark.parametrize(
+    ("case", "after_rows", "expected_fields_or_problems"),
+    [
+        (
+            "ignored_both",
+            [
+                {
+                    "port_idx": 8,
+                    "name": "custom",
+                    "portconf_id": "probe-profile-a",
+                    "setting_preference": "manual",
+                    "stp_port_mode": False,
+                }
+            ],
+            {"setting_preference", "portconf_id", "name", "stp_port_mode"},
+        ),
+        (
+            "kept_manual",
+            [{"port_idx": 8, "setting_preference": "manual"}],
+            {"setting_preference"},
+        ),
+        (
+            "kept_name",
+            [{"port_idx": 8, "setting_preference": "auto", "name": "custom"}],
+            {"name"},
+        ),
+        (
+            "kept_profile",
+            [{"port_idx": 8, "setting_preference": "auto", "portconf_id": "probe-profile-a"}],
+            {"portconf_id"},
+        ),
+        (
+            "kept_custom_field",
+            [
+                {
+                    "port_idx": 8,
+                    "setting_preference": "auto",
+                    "stp_port_mode": False,
+                    "isolation": True,
+                }
+            ],
+            {"stp_port_mode", "isolation"},
+        ),
+        (
+            "unexpected_port",
+            [
+                {"port_idx": 8, "setting_preference": "auto"},
+                {"port_idx": 3, "name": "surprise"},
+            ],
+            {"unexpected override appeared"},
+        ),
+    ],
+)
+async def test_auto_reset_fallback_detects_real_mismatches(
+    monkeypatch,
+    case: str,
+    after_rows: list[dict[str, Any]],
+    expected_fields_or_problems: set[str],
+):
+    sole = [
+        {
+            "port_idx": 8,
+            "name": "custom",
+            "portconf_id": "probe-profile-a",
+            "setting_preference": "manual",
+            "stp_port_mode": False,
+            "isolation": True,
+        }
+    ]
+    up = _IgnoreEmptyClearUpstream(sole, on_auto_reset=lambda _rows: after_rows)
+    c, r = install(monkeypatch, up)
+    try:
+        out = await update(c, r, remove_ports=[8])
+        assert len(puts(up)) == 2, case
+        assert out["_emptyClearFallback"] is True
+        assert out["_outcome"] == "mismatch"
+        assert out["_verified"] is False
+        seen = {m.get("field") or m.get("problem") for m in out["_mismatches"]}
+        assert expected_fields_or_problems <= seen
+    finally:
+        await c.close()
+
+
+async def test_auto_reset_fallback_verifies_when_second_put_removes_entry_completely(monkeypatch):
+    sole = [{"port_idx": 8, "name": "custom", "setting_preference": "manual"}]
+    up = _IgnoreEmptyClearUpstream(sole, on_auto_reset=lambda _rows: [])
+    c, r = install(monkeypatch, up)
+    try:
+        out = await update(c, r, remove_ports=[8])
+        assert len(puts(up)) == 2
+        assert out["_emptyClearFallback"] is True
+        assert out["_outcome"] == "verified"
+        assert out["_verified"] is True
+        assert out["readAfter"] == []
+    finally:
+        await c.close()
+
+
+async def test_auto_reset_fallback_read_after_error_returns_unknown(monkeypatch):
+    sole = [{"port_idx": 8, "name": "custom", "setting_preference": "manual"}]
+    up = _IgnoreEmptyClearUpstream(
+        sole, on_auto_reset=_network11_auto_reset, fail_read_after_put_count=2
+    )
+    c, r = install(monkeypatch, up)
+    try:
+        out = await update(c, r, remove_ports=[8])
+        assert len(puts(up)) == 2
+        assert out["_emptyClearFallback"] is True
+        assert out["_outcome"] == "unknown"
+        assert out["_mismatches"] is None
+        assert out["_verified"] is None
+        assert "readAfterError" in out
+    finally:
+        await c.close()
+
+
+async def test_auto_reset_fallback_with_precondition_succeeds_and_guards_drift(monkeypatch):
+    from unifi_fabric.client import WriteNotSentError
+    from unifi_fabric.shared_shapes._switch_port_precondition import OverridePortPrecondition
+
+    probe_row = {
+        "port_idx": 8,
+        "name": "stage-probe",
+        "forward": "all",
+        "native_networkconf_id": "43922ca1-101d-4394-b667-18c095657a2a",
+    }
+
+    # 1) Unchanged between PUT 1 and PUT 2: precondition re-validates and fallback verifies.
+    up_ok = _IgnoreEmptyClearUpstream([probe_row], on_auto_reset=_network11_auto_reset)
+    c_ok, r_ok = install(monkeypatch, up_ok)
+    try:
+        read = await _get_switch_port_overrides(c_ok, r_ok, uh.HOST, uh.SITE, uh.ARG_MAC)
+        pre = OverridePortPrecondition(
+            **_precondition_target(read, port_idx=8), probe_name="stage-probe"
+        )
+        out = await update(c_ok, r_ok, remove_ports=[8], precondition=pre)
+        assert len(puts(up_ok)) == 2
+        assert out["_emptyClearFallback"] is True
+        assert out["_outcome"] == "verified"
+        assert out["_verified"] is True
+    finally:
+        await c_ok.close()
+
+    # 2) Concurrent mutation between PUT 1 and PUT 2: validate_send refuses PUT 2 and does NOT
+    #    classify the failure as WriteNotSentError because PUT 1 was already sent.
+    up_drift = _IgnoreEmptyClearUpstream(
+        [probe_row],
+        on_auto_reset=_network11_auto_reset,
+        mutate_after_first_put=[{**probe_row, "name": "someone-else"}],
+    )
+    c_drift, r_drift = install(monkeypatch, up_drift)
+    try:
+        read = await _get_switch_port_overrides(c_drift, r_drift, uh.HOST, uh.SITE, uh.ARG_MAC)
+        pre = OverridePortPrecondition(
+            **_precondition_target(read, port_idx=8), probe_name="stage-probe"
+        )
+        with pytest.raises(ValueError, match="port override state changed") as caught:
+            await update(c_drift, r_drift, remove_ports=[8], precondition=pre)
+        assert not isinstance(caught.value, WriteNotSentError)
+        assert caught.value.__cause__ is None
+        assert len(puts(up_drift)) == 1
+    finally:
+        await c_drift.close()
+
+
+async def test_auto_reset_fallback_after_first_put_never_reports_unsent_meta(monkeypatch):
+    from types import SimpleNamespace
+
+    from unifi_fabric.client import UniFiConnectionError, WriteNotSentError
+    from unifi_fabric.server import SecretScrubMiddleware
+    from unifi_fabric.shared_shapes._switch_port_precondition import OverridePortPrecondition
+
+    probe_row = {
+        "port_idx": 8,
+        "name": "stage-probe",
+        "forward": "all",
+        "native_networkconf_id": "43922ca1-101d-4394-b667-18c095657a2a",
+    }
+    middleware = SecretScrubMiddleware()
+    ctx = SimpleNamespace(
+        message=SimpleNamespace(name="update_switch_port_overrides", arguments={})
+    )
+
+    # 1) ValueError precondition drift after PUT #1 propagates through SecretScrubMiddleware
+    #    without request-disposition=unsent meta and with __cause__ broken.
+    up_drift = _IgnoreEmptyClearUpstream(
+        [probe_row],
+        on_auto_reset=_network11_auto_reset,
+        mutate_after_first_put=[{**probe_row, "name": "someone-else"}],
+    )
+    c_drift, r_drift = install(monkeypatch, up_drift)
+    try:
+        read = await _get_switch_port_overrides(c_drift, r_drift, uh.HOST, uh.SITE, uh.ARG_MAC)
+        pre = OverridePortPrecondition(
+            **_precondition_target(read, port_idx=8), probe_name="stage-probe"
+        )
+
+        async def call_drift(_ctx: object) -> object:
+            return await update(c_drift, r_drift, remove_ports=[8], precondition=pre)
+
+        with pytest.raises(ValueError, match="port override state changed") as caught:
+            await middleware._call_scrubbed(ctx, call_drift)
+        assert caught.value.__cause__ is None
+        assert len(puts(up_drift)) == 1
+    finally:
+        await c_drift.close()
+
+    # 2) Non-ValueError WriteNotSentError on PUT #2 converts to UniFiConnectionError with
+    #    __cause__ broken so SecretScrubMiddleware does not mark the call unsent.
+    up_conn = _IgnoreEmptyClearUpstream([probe_row], on_auto_reset=_network11_auto_reset)
+    c_conn, r_conn = install(monkeypatch, up_conn)
+    try:
+        orig_update = spo.update_device_config
+        calls = 0
+
+        async def fail_second(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise WriteNotSentError("guard tripped before fallback PUT", reason="guard")
+            return await orig_update(*args, **kwargs)
+
+        monkeypatch.setattr(spo, "update_device_config", fail_second)
+
+        async def call_conn(_ctx: object) -> object:
+            return await update(c_conn, r_conn, remove_ports=[8])
+
+        with pytest.raises(UniFiConnectionError, match="guard tripped before fallback PUT") as exc:
+            await middleware._call_scrubbed(ctx, call_conn)
+        assert not isinstance(exc.value, WriteNotSentError)
+        assert exc.value.__cause__ is None
+    finally:
+        await c_conn.close()
+
+
+def test_verify_auto_reset_accepts_empty_port_security_mac_address_and_rejects_non_empty():
+    before = [
+        {
+            "port_idx": 8,
+            "name": "secured",
+            "setting_preference": "manual",
+            "port_security_enabled": True,
+            "port_security_mac_address": ["aa:bb:cc:dd:ee:ff"],
+        }
+    ]
+    after_clean = [
+        {
+            "port_idx": 8,
+            "setting_preference": "auto",
+            "port_security_enabled": False,
+            "port_security_mac_address": [],
+        }
+    ]
+    assert spo._verify_auto_reset(before, after_clean, [8]) == []
+
+    after_sticky = [
+        {
+            "port_idx": 8,
+            "setting_preference": "auto",
+            "port_security_enabled": False,
+            "port_security_mac_address": ["aa:bb:cc:dd:ee:ff"],
+        }
+    ]
+    mismatches = spo._verify_auto_reset(before, after_sticky, [8])
+    assert any(m.get("field") == "port_security_mac_address" for m in mismatches)
+
+
+async def test_remove_sole_override_dry_run_previews_empty_array_without_fallback(monkeypatch):
+    sole = [{"port_idx": 8, "name": "sole", "setting_preference": "manual"}]
+    up = _IgnoreEmptyClearUpstream(sole, on_auto_reset=_network11_auto_reset)
+    c, r = install(monkeypatch, up)
+    try:
+        out = await update(c, r, remove_ports=[8], dry_run=True)
+        assert puts(up) == []
+        assert out["_outcome"] == "preview"
+        assert out["preview"]["body"] == {"port_overrides": []}
+        assert "_emptyClearFallback" not in out
+    finally:
+        await c.close()
+
+
+async def test_auto_reset_fallback_flags_retained_custom_native_networkconf_id(monkeypatch):
+    """If auto-reset leaves a prior custom native_networkconf_id intact, report mismatch."""
+    custom_vlan = "11111111-1111-4111-8111-111111111111"
+    default_lan = "43922ca1-101d-4394-b667-18c095657a2a"
+    sole = [
+        {
+            "port_idx": 8,
+            "name": "iot-port",
+            "setting_preference": "manual",
+            "native_networkconf_id": custom_vlan,
+        }
+    ]
+
+    def sticky_vlan_reset(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [
+            {
+                "port_idx": row["port_idx"],
+                "setting_preference": "auto",
+                "native_networkconf_id": custom_vlan,
+            }
+            for row in rows
+        ]
+
+    up = _IgnoreEmptyClearUpstream(
+        sole, on_auto_reset=sticky_vlan_reset, default_network_id=default_lan
+    )
+    c, r = install(monkeypatch, up)
+    try:
+        out = await update(c, r, remove_ports=[8])
+        assert out["_emptyClearFallback"] is True
+        assert out["_verified"] is False
+        assert out["_outcome"] == "mismatch"
+        assert any(
+            m.get("field") == "native_networkconf_id"
+            and m.get("expected") == default_lan
+            and m.get("actual") == custom_vlan
+            for m in out["_mismatches"]
+        )
+    finally:
+        await c.close()
+
+
+def test_verify_auto_reset_stormctrl_defaults_and_unchanged_native_network():
+    before = [
+        {
+            "port_idx": 8,
+            "setting_preference": "manual",
+            "stormctrl_bcast_enabled": True,
+            "stormctrl_mcast_enabled": True,
+            "stormctrl_ucast_enabled": True,
+            "native_networkconf_id": "custom-vlan-20",
+        }
+    ]
+    after_ok = [
+        {
+            "port_idx": 8,
+            "setting_preference": "auto",
+            "stormctrl_bcast_enabled": False,
+            "stormctrl_mcast_enabled": False,
+            "stormctrl_ucast_enabled": False,
+            "native_networkconf_id": "default-lan",
+        }
+    ]
+    assert spo._verify_auto_reset(before, after_ok, [8]) == []
+
+    after_storm = [{**after_ok[0], "stormctrl_bcast_enabled": True}]
+    mismatches = spo._verify_auto_reset(before, after_storm, [8])
+    assert any(m.get("field") == "stormctrl_bcast_enabled" for m in mismatches)
+
+    after_unchanged = [{**after_ok[0], "native_networkconf_id": "custom-vlan-20"}]
+    mismatches = spo._verify_auto_reset(before, after_unchanged, [8])
+    assert any(m.get("field") == "native_networkconf_id" for m in mismatches)
+
+    assert (
+        spo._verify_auto_reset(
+            before,
+            after_unchanged,
+            [8],
+            default_network_ids=frozenset({"custom-vlan-20"}),
+        )
+        == []
+    )

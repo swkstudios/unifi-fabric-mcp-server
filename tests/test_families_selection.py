@@ -12,7 +12,6 @@ from pathlib import Path
 import pytest
 from fastmcp import Client, FastMCP
 
-from tests.test_discovery import clone_app
 from unifi_fabric import _call_graph, server
 from unifi_fabric._read_only_audit import _called_package_functions
 from unifi_fabric.api_sources import APPS as API_SOURCE_APPS
@@ -60,12 +59,12 @@ def test_the_thirteen_families():
 
 
 async def test_every_registered_tool_has_one_family():
-    names = {tool.name for tool in await server.mcp.list_tools()}
+    names = {tool.name for tool in await server.mcp.list_tools(run_middleware=False)}
     assert set(build_family_index()) == names
 
 
 async def test_family_counts_match_readme_table():
-    tools = await server.mcp.list_tools()
+    tools = await server.mcp.list_tools(run_middleware=False)
     index = build_family_index()
     counts = Counter(index[tool.name] for tool in tools)
     writes = Counter(index[tool.name] for tool in tools if not tool.annotations.read_only_hint)
@@ -95,7 +94,7 @@ async def test_lists_accept_commas_whitespace_and_any_case(value):
         (None, value, set(ALL_FAMILIES) - {"network", "protect"}),
     ):
         app = FastMCP("families")
-        for tool in await server.mcp.list_tools():
+        for tool in await server.mcp.list_tools(run_middleware=False):
             app.add_tool(tool)
         await apply_tool_family_filter(app, allow, deny)
         assert {index[t.name] for t in await app.list_tools()} == kept
@@ -121,7 +120,7 @@ async def test_unknown_names_fail_listing_the_valid_families(bad, field, variabl
 async def test_opt_out_list_applies_after_allowlist():
     index = build_family_index()
     app = FastMCP("families")
-    for tool in await server.mcp.list_tools():
+    for tool in await server.mcp.list_tools(run_middleware=False):
         app.add_tool(tool)
     removed = await apply_tool_family_filter(app, "network firewall", "Firewall")
     assert {index[t.name] for t in await app.list_tools()} == {"network"}
@@ -193,7 +192,7 @@ async def test_list_tool_families_reports_the_thirteen():
     from unifi_fabric.discovery import apply_tool_mode
 
     app = FastMCP("families")
-    for tool in await server.mcp.list_tools():
+    for tool in await server.mcp.list_tools(run_middleware=False):
         app.add_tool(tool)
     index = build_family_index()
     expected = Counter(index[tool.name] for tool in await app.list_tools())
@@ -257,14 +256,17 @@ def test_public_surfaces_name_only_the_thirteen_families():
 
 
 async def _check_selection(mode, allowed, disabled):
-    app = await clone_app()
+    # Exercise the low-level family filter over the full 13-family catalog.
+    app = FastMCP("families-selection")
+    for tool in await server.mcp.list_tools(run_middleware=False):
+        app.add_tool(tool)
     index = build_family_index()
-    before = {tool.name for tool in await app.list_tools()}
+    before = {tool.name for tool in await app.list_tools(run_middleware=False)}
     permitted = (set(allowed) if allowed else set(ALL_FAMILIES)) - set(disabled)
     expected = {name for name in before if index[name] in permitted}
     removed = await apply_tool_family_filter(app, ",".join(allowed), ",".join(disabled))
     assert set(removed) == before - expected
-    assert {tool.name for tool in await app.list_tools()} == expected
+    assert {tool.name for tool in await app.list_tools(run_middleware=False)} == expected
     cleanup = await apply_tool_mode(app, mode)
     try:
         async with Client(app) as client:

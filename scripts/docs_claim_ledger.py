@@ -126,6 +126,7 @@ class Source:
             del os.environ[key]
         os.environ["UNIFI_API_KEY"] = "claim-ledger-synthetic-key"
         os.environ["UNIFI_TOOL_MODE"] = "full"
+        os.environ["UNIFI_FAMILY_ALLOW"] = "all"
         try:
             config = importlib.import_module("unifi_fabric.config")
             mcp = importlib.import_module("unifi_fabric.server").mcp

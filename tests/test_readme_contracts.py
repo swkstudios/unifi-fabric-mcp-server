@@ -249,7 +249,14 @@ def tree(_tree):
 
 
 def _run(tree: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(tree / "src"), str(tree)])}
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k != "PYTEST_ADDOPTS"
+        and not k.endswith("_COLLECT_DIR")
+        and not k.startswith(("COVERAGE_", "COV_CORE_"))
+    }
+    env["PYTHONPATH"] = os.pathsep.join([str(tree / "src"), str(tree)])
     return subprocess.run(
         [sys.executable, *args],
         cwd=tree,

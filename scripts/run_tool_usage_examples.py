@@ -97,6 +97,7 @@ async def run(examples: list[dict], base_url: str) -> list[dict]:
         "UNIFI_API_KEY": mock_api.API_KEY,
         "UNIFI_WRITE_POLICY": "dry-run",
         "UNIFI_TOOL_MODE": "full",
+        "UNIFI_FAMILY_ALLOW": "all",
         "UNIFI_LOG_LEVEL": "ERROR",
     }
     records = []

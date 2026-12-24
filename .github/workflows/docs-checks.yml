@@ -16,8 +16,6 @@ on:
         required: false
         default: ""
   workflow_dispatch:
-  schedule:
-    - cron: "41 6 * * 1"
 
 permissions:
   contents: read
@@ -33,8 +31,8 @@ env:
 jobs:
   docs-checks:
     if: >-
-      github.event_name != 'schedule' && (github.event_name != 'pull_request' || github.event.repository.private == false ||
-      (github.event.pull_request.head.repo.full_name == github.repository && inputs.via_ci))
+      github.event_name != 'pull_request' || github.event.repository.private == false ||
+      (github.event.pull_request.head.repo.full_name == github.repository && inputs.via_ci)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,13 +90,12 @@ jobs:
         if: always()
         run: |
           rm -rf -- "${RUNNER_TEMP:?}/docs-build" "${RUNNER_TEMP:?}/docs-dist" "${RUNNER_TEMP:?}/docs-no-extras"
-  # The one scheduled external reference report: it owns the report command, the
-  # `documentation-reference-report` artifact and this workflow's schedule (the
-  # `docs-checks` job above never runs on the schedule). Failures are diagnostics for
+  # On-demand external reference report: owns the report command and the
+  # `documentation-reference-report` artifact. Failures are diagnostics for
   # release review, so the job never fails the run. Manual run for a release:
   # `gh workflow run docs-checks.yml --ref <release ref>`.
   reference-report:
-    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     continue-on-error: true
     runs-on: ubuntu-latest
     steps:

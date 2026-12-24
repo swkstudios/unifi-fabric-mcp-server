@@ -127,7 +127,7 @@ async def _modern_request(client: httpx.AsyncClient, method: str) -> httpx.Respo
 
 class TestToolTitles:
     def test_every_title_is_the_acronym_title(self) -> None:
-        tools = _run(server.mcp.list_tools())
+        tools = _run(server.mcp.list_tools(run_middleware=False))
         assert len(tools) == _catalog_count(server)
         assert {t.name: t.title for t in tools} == {t.name: acronym_title(t.name) for t in tools}
 
@@ -135,7 +135,7 @@ class TestToolTitles:
         wrong = {word.capitalize() for word, spelled in ACRONYMS.items()}
         wrong |= {"Mc", "Sdwan", "Isp", "Acl", "Lag", "Lags"}
         bad = []
-        for tool in _run(server.mcp.list_tools()):
+        for tool in _run(server.mcp.list_tools(run_middleware=False)):
             for word in (tool.title or "").split():
                 if word in wrong and word not in ACRONYMS.values():
                     bad.append(f"{tool.name}: {tool.title}")

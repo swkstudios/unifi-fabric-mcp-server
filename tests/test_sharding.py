@@ -526,10 +526,14 @@ def suite(tmp_path):
 
 
 def run_pytest(cwd, *args, check=True, cache=False):
-    env = {**os.environ, "PYTHONPATH": str(ROOT), "PYTEST_DISABLE_PLUGIN_AUTOLOAD": ""}
-    env.pop("PYTEST_DISABLE_PLUGIN_AUTOLOAD")
-    env.pop("COVERAGE_PROCESS_START", None)
-    env.update(GITHUB_RUN_ID=RUN, GITHUB_RUN_ATTEMPT="1")
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in {"PYTEST_ADDOPTS", "PYTEST_DISABLE_PLUGIN_AUTOLOAD"}
+        and not k.endswith("_COLLECT_DIR")
+        and not k.startswith(("COVERAGE_", "COV_CORE_"))
+    }
+    env.update(PYTHONPATH=str(ROOT), GITHUB_RUN_ID=RUN, GITHUB_RUN_ATTEMPT="1")
     result = subprocess.run(  # noqa: S603 - this interpreter, test-built arguments
         [
             sys.executable,
@@ -962,12 +966,19 @@ def test_select_artifacts_cli_copies_one_directory_per_shard(tmp_path):
 
 
 def _shard_ci(*args, env=None):
+    base = {
+        k: v
+        for k, v in os.environ.items()
+        if k != "PYTEST_ADDOPTS"
+        and not k.endswith("_COLLECT_DIR")
+        and not k.startswith(("COVERAGE_", "COV_CORE_"))
+    }
     return subprocess.run(  # noqa: S603 - repository script, test-built arguments
         [BASH, str(SHARD_CI), *args],
         capture_output=True,
         text=True,
         check=False,
-        env={**os.environ, **(env or {})},
+        env={**base, **(env or {})},
     )
 
 

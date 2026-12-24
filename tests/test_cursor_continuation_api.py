@@ -46,6 +46,11 @@ class PageIndexTokens(uh.FakeUpstream):
         return httpx.Response(200, json=result)
 
 
+@pytest.fixture(autouse=True)
+def _enable_carrier_for_cursor_cases(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("UNIFI_FAMILY_ALLOW", "default,carrier")
+
+
 CASES = [
     ("list_hosts", "/v1/hosts", "page_token", "page_size", "pageToken", "pageSize"),
     ("list_sites", "/v1/sites", "page_token", "page_size", "pageToken", "pageSize"),

@@ -28,7 +28,14 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 def test_no_test_module_builds_the_tool_catalog_at_import(tmp_path):
     out = tmp_path / "guard.json"
-    env = {**os.environ, "COLLECT_GUARD_OUT": str(out), "PYTHONDONTWRITEBYTECODE": "1"}
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k != "PYTEST_ADDOPTS"
+        and not k.endswith("_COLLECT_DIR")
+        and not k.startswith(("COVERAGE_", "COV_CORE_"))
+    }
+    env.update(COLLECT_GUARD_OUT=str(out), PYTHONDONTWRITEBYTECODE="1")
     proc = subprocess.run(
         [
             sys.executable,

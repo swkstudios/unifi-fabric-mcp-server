@@ -27,7 +27,7 @@ CONSOLE = "/v1/connector/consoles/HOST:1/proxy"
 
 
 def _tools() -> list:
-    return list(asyncio.run(server.mcp.list_tools()))
+    return list(asyncio.run(server.mcp.list_tools(run_middleware=False)))
 
 
 @pytest.mark.parametrize(

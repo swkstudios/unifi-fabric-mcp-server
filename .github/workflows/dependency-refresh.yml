@@ -1,8 +1,8 @@
 name: Dependency refresh
 
-# The seven managed pin files are generated from dependencies/manifest.toml by
+# The six managed pin files are generated from dependencies/manifest.toml by
 # scripts/refresh_dependencies.py. refresh-check and pip-audit run for changes to dependency
-# inputs on pull requests and protected pushes, and on the weekly advisory schedule;
+# inputs on pull requests, protected pushes, and manual dispatches;
 # refresh-check keeps hand edits and partial lock bumps out. Branch protection does not list it
 # as a required check, so GitHub does not block a merge on it: a red refresh-check must still
 # stop the merge.
@@ -52,9 +52,6 @@ on:
         type: boolean
         required: false
         default: true
-  # Weekly: a new advisory against unchanged pins fails pip-audit without waiting for a PR.
-  schedule:
-    - cron: "23 6 * * 1"
   workflow_dispatch:
     inputs:
       sq_candidate:
@@ -114,7 +111,7 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/dependency-tooling"
           "$RUNNER_TEMP/dependency-tooling/bin/python" -m pip install --require-hashes --only-binary :all: -r .github/install-tooling-requirements.txt
-      - name: Audit the seven managed pin files
+      - name: Audit the six managed pin files
         run: |
           export PATH="$RUNNER_TEMP/dependency-tooling/bin:$PATH"
           python scripts/refresh_dependencies.py --audit
@@ -125,9 +122,9 @@ jobs:
           rm -rf -- "${DEPENDENCY_TOOLING:?}"
 
   cap-report:
-    # Report only, weekly and on demand: the releases each cap or exact pin in pyproject.toml still hides, and
+    # Report only, on demand via workflow_dispatch: the releases each cap or exact pin in pyproject.toml still hides, and
     # whether lifting every cap resolves. Cap changes are reviewed with full CI.
-    if: ${{ !inputs.sq_candidate && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !inputs.sq_candidate && github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -1702,9 +1702,11 @@ class Settings(BaseSettings):
     family_allow: str | None = Field(
         default=None,
         description="Tool-family allowlist (UNIFI_FAMILY_ALLOW): a comma set of family IDs "
-        "(unifi_fabric.families.ALL_FAMILIES). Unset means every family; tools of other "
-        "families are not registered. The meta tools are never removed. A blank value fails "
-        "startup.",
+        "(unifi_fabric.families.ALL_FAMILIES), default (every family except carrier), or "
+        "standalone all (every family, carrier included). Unset enables the default families "
+        "and excludes carrier; set UNIFI_FAMILY_ALLOW=default,carrier or UNIFI_FAMILY_ALLOW=all "
+        "to opt in to Carrier Fabric. Tools of other families are not registered. The meta tools "
+        "are never removed. A blank value fails startup.",
     )
     exclude: str | None = Field(
         default=None,

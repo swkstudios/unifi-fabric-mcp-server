@@ -63,7 +63,7 @@ def _client(**kw) -> UniFiClient:
 
 
 async def _registered_names(mcp) -> set[str]:
-    result = mcp.list_tools()
+    result = mcp.list_tools(run_middleware=False)
     if inspect.isawaitable(result):
         result = await result
     return {t.name for t in result}

@@ -97,13 +97,19 @@ def test_gitleaks_pin_single_source():
         scans += 1
         earlier = [str(s.get("run", "")) for s in job["steps"][: index + 1]]
         assert any("scripts/install_gitleaks.sh" in r for r in earlier), (name, job_name)
-    assert scans >= 2  # ci.yml fast-checks job and publish-pypi bundle scan ship publicly.
+    ci_jobs = yaml.safe_load((WORKFLOWS / "ci.yml").read_text())["jobs"]
+    shared_gitleaks = (
+        "lint_security" in ci_jobs
+        and ".github/workflows/lint-security.yml@" in str(ci_jobs["lint_security"].get("uses", ""))
+        and (ci_jobs["lint_security"].get("with") or {}).get("gitleaks") is True
+    )
+    assert scans >= (1 if shared_gitleaks else 2)
     callers = {
         (name, job_name)
         for name, job_name, _, _, step in _steps()
         if "scripts/install_gitleaks.sh" in str(step.get("run", ""))
     }
-    assert ("ci.yml", "fast-checks") in callers
+    assert shared_gitleaks or ("ci.yml", "fast-checks") in callers
     assert {("release.yml", "build"), ("publish-pypi.yml", "build")} & callers
 
 
@@ -225,7 +231,14 @@ def test_ruff_subset_matches_lock(tmp_path):
                 "pip install --require-hashes" in run
             )
             assert "--only-binary :all: --no-deps" in run
-    assert ("ci.yml", "lint") in installers
+    ci_jobs = yaml.safe_load((WORKFLOWS / "ci.yml").read_text())["jobs"]
+    shared_ruff = (
+        "python" in ci_jobs
+        and ".github/workflows/python.yml@" in str(ci_jobs["python"].get("uses", ""))
+        and (ci_jobs["python"].get("with") or {}).get("requirements-file") == "requirements.lock"
+        and "ruff check" in str((ci_jobs["python"].get("with") or {}).get("checks", ""))
+    )
+    assert shared_ruff or ("ci.yml", "lint") in installers
 
 
 @pytest.mark.parametrize(

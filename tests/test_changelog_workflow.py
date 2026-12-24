@@ -30,11 +30,11 @@ ROOT = Path(__file__).resolve().parents[1]
 )
 def test_ci_changelog_gate_accepts_fragments_and_monolith(tmp_path, changed, labels, expected):
     workflow = load_workflow("ci.yml")
-    # The changelog rule is a step of the fast-checks job.
+    # The changelog rule lives in fast-checks (public CI) or lane-gate (shared CI).
+    jobs = workflow["jobs"]
+    host_job = jobs.get("fast-checks") or jobs["lane-gate"]
     step = next(
-        s
-        for s in workflow["jobs"]["fast-checks"]["steps"]
-        if s.get("name") == "Verify changelog entry when src/ changes"
+        s for s in host_job["steps"] if s.get("name") == "Verify changelog entry when src/ changes"
     )
     # Feed the real shell gate a synthetic git diff without altering a repository.
     git = tmp_path / "git"

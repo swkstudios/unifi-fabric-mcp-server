@@ -541,12 +541,20 @@ def test_transient_model_error_retries_real_call_then_stops_on_success(monkeypat
 
 
 def test_description_pass_preserves_before_selection_coverage():
+    from unifi_fabric import policy
+
     before = json.loads(
         (Path(__file__).parent / "fixtures/description_eval/beta19_before.json").read_text()
     )
     selection = asyncio.run(ev.run_selection())
-    now = ev.selection_numbers(ev.load_tasks(), selection["rows"])["overall"]
-    assert now["top5"] >= before["selection"]["overall"]["top5"]
+    numbers = ev.selection_numbers(ev.load_tasks(), selection["rows"])
+    opt_in_before = sum(
+        before["selection"]["by_family"].get(family, {}).get("top5", 0)
+        for family in policy.OPT_IN_FAMILIES
+    )
+    assert numbers["overall"]["top5"] >= before["selection"]["overall"]["top5"] - opt_in_before
+    for family in policy.OPT_IN_FAMILIES:
+        assert numbers["by_family"][family]["top5"] == 0
     by_task = {row["id"]: row["top"] for row in selection["rows"]}
     assert "list_all_devices" in by_task["t004"]
     assert "list_traffic_matching_lists" in by_task["t063"]

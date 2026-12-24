@@ -122,7 +122,9 @@ def runtime_decision(tools: Mapping[str, Any]) -> RuntimeWrites:
     from .. import request_policy as rp
 
     catalog = rp.catalog_from_tools(tools.values())
-    deny = sp.operator_policy({sp.WRITE_POLICY_ENV: "deny"}, catalog)
+    deny = sp.operator_policy(
+        {sp.WRITE_POLICY_ENV: "deny", sp.FAMILY_ALLOW_ENV: sp.FAMILY_ALLOW_ALL}, catalog
+    )
     evaluator = rp.RequestPolicy(lambda: tools)
 
     def writes(name: str, arguments: Mapping[str, Any]) -> bool:
@@ -157,6 +159,7 @@ async def listing_session(mode: str) -> AsyncIterator[Any]:
         del os.environ[name]
     os.environ["UNIFI_TOOL_MODE"] = mode
     os.environ["UNIFI_KEY_MODE"] = "header"
+    os.environ["UNIFI_FAMILY_ALLOW"] = "all"
     server._settings = None  # noqa: SLF001 - read this session's settings at startup
     try:
         async with Client(server.mcp) as client:

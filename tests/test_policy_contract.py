@@ -185,8 +185,10 @@ def test_fixture_outcome(path: Path, catalog: Catalog) -> None:
 
 def test_unset_settings_take_defaults() -> None:
     effective = policy.operator_policy({}, SYNTH)
-    assert effective == EffectivePolicy("allow", (), policy.FAMILIES, frozenset())
-    assert len(effective.exposed_families) == 13
+    assert effective == EffectivePolicy("allow", (), policy.DEFAULT_FAMILIES, frozenset())
+    assert len(effective.exposed_families) == 12
+    assert "carrier" not in effective.exposed_families
+    assert "mobility" in effective.exposed_families
 
 
 @pytest.mark.parametrize("setting", policy.POLICY_SETTINGS)
@@ -312,7 +314,9 @@ def test_exclusions_never_remove_meta_tools(token: str, catalog: Catalog) -> Non
 
 
 def test_source_relay_removes_the_five_relays(catalog: Catalog) -> None:
-    effective = policy.operator_policy({"UNIFI_EXCLUDE": "source:relay"}, catalog)
+    effective = policy.operator_policy(
+        {"UNIFI_FAMILY_ALLOW": "all", "UNIFI_EXCLUDE": "source:relay"}, catalog
+    )
     exposed = policy.exposed_names(effective, catalog)
     assert not set(RELAYS) & exposed
     removed = set(catalog.tools) - exposed
@@ -320,7 +324,9 @@ def test_source_relay_removes_the_five_relays(catalog: Catalog) -> None:
 
 
 def test_unofficial_removes_only_private_source_tools(catalog: Catalog) -> None:
-    effective = policy.operator_policy({"UNIFI_EXCLUDE": "unofficial"}, catalog)
+    effective = policy.operator_policy(
+        {"UNIFI_FAMILY_ALLOW": "all", "UNIFI_EXCLUDE": "unofficial"}, catalog
+    )
     exposed = policy.exposed_names(effective, catalog)
     removed = set(catalog.tools) - exposed
     assert removed
@@ -876,6 +882,8 @@ async def test_family_deny_refuses_writes_of_every_family_directly(
 
     name = _family_write_tools()[family]
     up = uh.FakeUpstream()
+    if family in sp.OPT_IN_FAMILIES:
+        monkeypatch.setenv("UNIFI_FAMILY_ALLOW", f"default,{family}")
     monkeypatch.setenv("UNIFI_WRITE_EXCEPTIONS", f"family:{family}=deny")
     if global_policy is not None:
         monkeypatch.setenv("UNIFI_WRITE_POLICY", global_policy)
@@ -904,6 +912,8 @@ async def test_family_deny_refuses_writes_of_every_family_via_call_write_tool(
     sent = _no_upstream(monkeypatch)
     monkeypatch.setenv("UNIFI_API_KEY", "synthetic-key-a")
     monkeypatch.setenv("UNIFI_LOG_LEVEL", "CRITICAL")
+    if family in sp.OPT_IN_FAMILIES:
+        monkeypatch.setenv("UNIFI_FAMILY_ALLOW", f"default,{family}")
     monkeypatch.setenv("UNIFI_WRITE_EXCEPTIONS", f"family:{family}=deny")
     async with server.lifespan(server.mcp):
         capsys.readouterr()

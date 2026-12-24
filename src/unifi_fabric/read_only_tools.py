@@ -415,6 +415,18 @@ class ExposureMiddleware(Middleware):
 
 def not_exposed(target: str) -> ToolError:
     """The ``tool_not_exposed`` refusal for ``target`` (with its record)."""
+    from . import policy
+
+    default_family = policy.default_disabled_family(target)
+    if default_family is not None:
+        return refusal(
+            target,
+            TOOL_NOT_EXPOSED,
+            f"{target!r} is not exposed: the {default_family!r} tool family is disabled by "
+            f"default; set UNIFI_FAMILY_ALLOW=default,{default_family} or "
+            "UNIFI_FAMILY_ALLOW=all to enable it. No request was sent. Use search_tools to "
+            "list the exposed tools.",
+        )
     return refusal(
         target,
         TOOL_NOT_EXPOSED,

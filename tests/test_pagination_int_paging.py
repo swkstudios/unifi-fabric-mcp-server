@@ -419,7 +419,7 @@ async def _call(name: str, args: dict[str, Any]) -> tuple[str | None, uh.FakeUps
 
 
 async def _base(name: str) -> dict[str, Any]:
-    tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+    tools = {tool.name: tool for tool in await server.mcp.list_tools(run_middleware=False)}
     args = tool_args.generated_args(tools[name])
     # Only the argument under test is a paging control.
     return {k: v for k, v in args.items() if k not in PAGING_NAMES}
@@ -486,7 +486,7 @@ def test_validator_names_the_argument_for_booleans_and_non_integers(kind, arg, v
 
 @lazy_parametrize(("tool", "arg"), _paging_arguments)
 async def test_no_pagination_refusal_names_an_argument_the_tool_lacks(tool, arg):
-    tools = {t.name: t for t in await server.mcp.list_tools()}
+    tools = {t.name: t for t in await server.mcp.list_tools(run_middleware=False)}
     message, _up = await _call(tool, {**(await _base(tool)), arg: -5})
     assert message is not None
     named = message.removeprefix(f"Error calling tool '{tool}': ").split(" ", 1)[0].strip("'")

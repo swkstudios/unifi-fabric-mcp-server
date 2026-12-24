@@ -764,6 +764,7 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "policy.py:check_retired_settings": "configuration (a retired setting refuses startup)",
     "policy.py:operator_policy": "configuration (the operator's policy settings)",
     "policy.py:parse_exclude": "configuration grammar (UNIFI_EXCLUDE)",
+    "policy.py:parse_family_allow": "configuration grammar (UNIFI_FAMILY_ALLOW)",
     "policy.py:parse_write_exceptions": "configuration grammar (UNIFI_WRITE_EXCEPTIONS)",
     "policy.py:parse_write_policy": "configuration grammar (UNIFI_WRITE_POLICY)",
     "policy.py:_header_value": "request policy header grammar: reaches the caller as the "

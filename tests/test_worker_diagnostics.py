@@ -14,6 +14,19 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _child_env(pythonpath: str) -> dict[str, str]:
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k != "PYTEST_ADDOPTS"
+        and not k.endswith("_COLLECT_DIR")
+        and not k.startswith(("COVERAGE_", "COV_CORE_"))
+    }
+    env["PYTHONPATH"] = pythonpath
+    env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+    return env
+
+
 @pytest.mark.parametrize(
     "body,expected",
     [
@@ -32,7 +45,7 @@ def test_worker_exit_evidence(tmp_path, body, expected):
     (tmp_path / "pytest.ini").write_text("[pytest]\n")
     test = tmp_path / "test_worker.py"
     test.write_text(f"def test_worker():\n    {body}\n")
-    env = {**os.environ, "PYTHONPATH": str(ROOT), "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+    env = _child_env(str(ROOT))
     run = subprocess.run(  # noqa: S603 -- fixed Python and synthetic test program
         [
             sys.executable,
@@ -98,11 +111,7 @@ def test_worker_exit_evidence_when_unreaped_at_node_down(tmp_path, body, expecte
     (tmp_path / "unreaped_at_eof.py").write_text(_UNREAPED_AT_EOF)
     test = tmp_path / "test_worker.py"
     test.write_text(f"def test_worker():\n    {body}\n")
-    env = {
-        **os.environ,
-        "PYTHONPATH": os.pathsep.join((str(ROOT), str(tmp_path))),
-        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
-    }
+    env = _child_env(os.pathsep.join((str(ROOT), str(tmp_path))))
     run = subprocess.run(  # noqa: S603 -- fixed Python and synthetic test program
         [
             sys.executable,
@@ -141,7 +150,7 @@ def _run_peak_plugin(tmp_path: Path, tests: str, *workers: str) -> tuple[int, st
     (tmp_path / "pytest.ini").write_text("[pytest]\n")
     test = tmp_path / "test_worker.py"
     test.write_text(tests)
-    env = {**os.environ, "PYTHONPATH": str(ROOT), "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+    env = _child_env(str(ROOT))
     xdist = ["-p", "xdist.plugin", *workers, "--max-worker-restart=0"] if workers else []
     run = subprocess.run(  # noqa: S603 -- fixed Python and synthetic test program
         [sys.executable, "-m", "pytest", *xdist, "-p", "tests._worker_diagnostics", str(test)],

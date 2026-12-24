@@ -283,7 +283,13 @@ def test_generated_outputs_have_listed_generator_with_check_mode_and_ci_job():
             workflow = re.search(r"in `(\.github/workflows/[\w.-]+)`", ci_job)
             job = re.match(r"`(\w[\w-]*)`", ci_job)
             assert workflow and job, ci_job
-            assert re.search(rf"^  {job[1]}:", _text(workflow[1]), re.M), ci_job
+            wf_text = _text(workflow[1])
+            alt = (
+                "python" if job[1] in {"test", "lint"} and workflow[1].endswith("/ci.yml") else None
+            )
+            assert re.search(rf"^  {job[1]}:", wf_text, re.M) or (
+                alt and re.search(rf"^  {alt}:", wf_text, re.M)
+            ), ci_job
     # Every generated artifact in the tree is an output of a listed generator.
     for generated in (
         "docs/TOOLS.md",

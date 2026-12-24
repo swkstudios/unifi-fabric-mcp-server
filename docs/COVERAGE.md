@@ -228,8 +228,12 @@ then (that version is recorded with the capture).
 
 On 2026-12-03 developer.ui.com listed OpenAPI specs for Network, Protect, Site Manager,
 Mobility and InnerSpace only. The Carrier Fabric 1.0.0 spec was no longer listed and its
-address answered HTTP 404. The Carrier Fabric tools remain and are still checked against the
-copy of that spec kept in this repository; whether the service itself changed is not known.
+address answered HTTP 404. The 11 Carrier Fabric tools (4 reads, 7 writes) are disabled by default
+and remain available in the full catalog via `UNIFI_FAMILY_ALLOW=default,carrier`,
+`UNIFI_FAMILY_ALLOW=all`, or an explicit allowlist naming `carrier` (see
+[Opting in to Carrier Fabric](CONFIGURATION.md#opting-in-to-carrier-fabric)). They are still
+checked against the copy of the 1.0.0 spec kept in this repository; whether the service itself
+changed is not known.
 
 ### Site Manager `GET /v1/whoami`
 
@@ -356,6 +360,11 @@ this repository: `list_carrier_subscribers`, `get_carrier_subscriber`,
 `update_carrier_subscriber`, `attach_carrier_subscriber_host`,
 `detach_carrier_subscriber_host`, `assign_carrier_subscriber_plan`,
 `suspend_carrier_subscriber`, and `resume_carrier_subscriber`.
+
+The `carrier` family is disabled by default and excluded from discovery,
+full-mode listings and execution unless opted in with `UNIFI_FAMILY_ALLOW=default,carrier`,
+`UNIFI_FAMILY_ALLOW=all`, or an explicit family list including `carrier` (see
+[Opting in to Carrier Fabric](CONFIGURATION.md#opting-in-to-carrier-fabric)).
 
 On 2026-12-03, the `/v1/carrier` routes on api.ui.com still answered as live endpoints
 (401 without a key, rather than 404). These tools are not live-verified or counted as

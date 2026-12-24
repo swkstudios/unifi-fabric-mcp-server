@@ -23,7 +23,6 @@
       "write_policy": "deny",
       "write_exceptions": [],
       "exposed_families": [
-        "carrier",
         "clients",
         "connector",
         "devices",

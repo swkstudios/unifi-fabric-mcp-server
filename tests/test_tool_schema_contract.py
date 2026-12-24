@@ -44,10 +44,9 @@ BASELINE_GENERATOR = ROOT / "scripts" / "gen_tool_input_schemas.py"
 
 
 def _tools() -> list[Any]:
-    result = server.mcp.list_tools()
-    if inspect.isawaitable(result):
-        result = asyncio.run(result)
-    return list(result)
+    from tests import _tool_catalog
+
+    return list(_tool_catalog.tools())
 
 
 def _catalog_count() -> int:

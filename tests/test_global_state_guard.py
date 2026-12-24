@@ -100,7 +100,10 @@ def _child_env() -> dict[str, str]:
     return {
         k: v
         for k, v in os.environ.items()
-        if not k.startswith(("PYTEST_", "SHARD_", "UNIFI_", "MCP_", "FASTMCP_"))
+        if not k.endswith("_COLLECT_DIR")
+        and not k.startswith(
+            ("PYTEST_", "SHARD_", "UNIFI_", "MCP_", "FASTMCP_", "COVERAGE_", "COV_CORE_")
+        )
     }
 
 

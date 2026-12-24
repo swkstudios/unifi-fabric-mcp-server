@@ -768,7 +768,7 @@ def test_registered_wrapper_resolves_every_domain_spec(committed: cat.Catalog) -
     from unifi_fabric import server
     from unifi_fabric._adapter_runtime import registered_wrapper
 
-    registered = {t.name: t.fn for t in asyncio.run(server.mcp.list_tools())}
+    registered = {t.name: t.fn for t in asyncio.run(server.mcp.list_tools(run_middleware=False))}
     for spec in committed.tools:
         if spec.name in cat.DISCOVERY_META_TOOLS:
             with pytest.raises(LookupError):

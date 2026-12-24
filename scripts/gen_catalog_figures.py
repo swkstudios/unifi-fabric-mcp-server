@@ -94,7 +94,8 @@ CATALOG_TEMPLATE = (
     "\n"
     "| `UNIFI_FAMILY_ALLOW` | Tools | `tools/list` size |\n"
     "|---|---|---|\n"
-    "| unset (all families) | 833 | ~1504 KB |\n"
+    "| `all` (all families) | 833 | ~1504 KB |\n"
+    "| unset (default; `carrier` off) | 822 | ~1484 KB |\n"
     "| `network,firewall,site_manager` | 418 | ~741 KB |\n"
     "| `protect` | 239 | ~417 KB |\n"
     "| `network,firewall` | 398 | ~697 KB |\n"
@@ -104,7 +105,7 @@ CATALOG_TEMPLATE = (
     "\n"
     "**Measured catalog sizes.** UTF-8 bytes of the compact `tools/list` result object\n"
     '(`{"tools":[...]}`, `ensure_ascii=False`, comma/colon separators), with all families\n'
-    "enabled at the same head. Every catalog size and tool-count figure in the [README](../README.md) and CHANGELOG is written by\n"
+    "enabled (`UNIFI_FAMILY_ALLOW=all`) at the same head. Every catalog size and tool-count figure in the [README](../README.md) and CHANGELOG is written by\n"
     "`scripts/gen_catalog_figures.py`; the `docs` CI job runs it with `--check`, and\n"
     "`tests/test_readme_catalog_size.py` re-measures both mode rows independently. Search and describe\n"
     "responses are loaded on demand; domain results are never truncated to meet a size target. CI measures search as Recall@5 over a committed query set covering every tool and family (`tests/test_discovery_accuracy.py`); the baseline is a floor.\n"
@@ -139,7 +140,9 @@ _SWITCH_ROW_RE = re.compile(
     r"^\| (none \(default\)|`(UNIFI_[A-Z_]+=[a-z:=_-]+)`) \| \d+ \| \d+ \|$", re.M
 )
 _FAMILY_ROW_RE = re.compile(
-    r"^\| (unset \(all families\)|`([a-z_,]+)`) \| (\d+) \| ~(\d+) KB \|$", re.M
+    r"^\| (unset \(default; `carrier` off\)|`all` \(all families\)|`([a-z_,]+)`) "
+    r"\| (\d+) \| ~(\d+) KB \|$",
+    re.M,
 )
 _MODE_ROW_RE = re.compile(
     r"^\| `(full|discovery)`( \(default\))? \| \d+ \| \d+ \| \d+ \| ~\d+ KB \|$", re.M
@@ -657,7 +660,7 @@ def tool_inventory() -> list[tuple[str, str, str | None]]:
 
     load_all(server.mcp)  # each tool's ``fn`` is read below (public #41)
     modules = build_module_index()
-    tools = asyncio.run(server.mcp.list_tools())
+    tools = asyncio.run(server.mcp.list_tools(run_middleware=False))
     # A tool moved into a family layout module keeps the module it is indexed under.
     return [(t.name, tool_function_module(t.fn), modules.get(t.name)) for t in tools]
 
@@ -669,7 +672,7 @@ def annotation_counts() -> tuple[int, int]:
     sys.path.insert(0, str(ROOT / "src"))
     import unifi_fabric.server as server
 
-    tools = asyncio.run(server.mcp.list_tools())
+    tools = asyncio.run(server.mcp.list_tools(run_middleware=False))
     reads = sum(bool(t.annotations and t.annotations.read_only_hint) for t in tools)
     return reads, len(tools) - reads
 
@@ -681,7 +684,7 @@ def confirm_parameter_count() -> int:
     sys.path.insert(0, str(ROOT / "src"))
     import unifi_fabric.server as server
 
-    tools = asyncio.run(server.mcp.list_tools())
+    tools = asyncio.run(server.mcp.list_tools(run_middleware=False))
     return sum("confirm" in (tool.parameters.get("properties") or {}) for tool in tools)
 
 
@@ -756,7 +759,7 @@ def selection_counts() -> tuple[dict[str, tuple[int, int]], dict[str | None, int
     )
 
     async def run() -> tuple[dict[str, tuple[int, int]], dict[str | None, int]]:
-        tools = await server.mcp.list_tools()
+        tools = await server.mcp.list_tools(run_middleware=False)
         index = build_family_index()
         families = {
             family: (
@@ -828,11 +831,17 @@ def _table_block(text: str, header: str) -> tuple[int, int]:
     return start, len(text) if end == -1 else end
 
 
+def _family_row_key(match: re.Match[str]) -> str | None:
+    if match.group(1) == "`all` (all families)":
+        return "all"
+    return match.group(2)
+
+
 def listed_families(readme: str) -> list[str | None]:
     start, end = _table_block(readme, FAMILY_TABLE_HEADER)
-    rows = [m.group(2) for m in _FAMILY_ROW_RE.finditer(readme[start:end])]
-    if not rows or rows[0] is not None:
-        raise RuntimeError("the family table must start with the unset (all families) row")
+    rows = [_family_row_key(m) for m in _FAMILY_ROW_RE.finditer(readme[start:end])]
+    if not rows or rows[0] != "all":
+        raise RuntimeError("the family table must start with the `all` (all families) row")
     return rows
 
 
@@ -852,7 +861,7 @@ def measure(readme: str) -> Figures:
         ("family", fam): (lambda fam=fam: _measure(fam)) for fam in families
     }
     for mode in ("full", "discovery"):
-        jobs[("mode", mode)] = lambda mode=mode: _measure(None, mode, compact_result=True)
+        jobs[("mode", mode)] = lambda mode=mode: _measure("all", mode, compact_result=True)
     jobs[("exclude", "unofficial")] = lambda: _measure(None, exclude="unofficial")
     jobs[("exclude", "deny")] = lambda: _measure(
         None, exclude=OFFICIAL_ONLY_EXCLUDE, write_policy="deny"
@@ -870,9 +879,9 @@ def measure(readme: str) -> Figures:
         results = {key: future.result() for key, future in futures.items()}
     family_figures = {fam: results[("family", fam)] for fam in families}
     modes = {mode: results[("mode", mode)] for mode in ("full", "discovery")}
-    tools, full_bytes = family_figures[None]
+    tools, full_bytes = family_figures["all"]
     if modes["full"][0] != tools:
-        raise RuntimeError(f"full mode lists {modes['full'][0]} tools, unset families {tools}")
+        raise RuntimeError(f"full mode lists {modes['full'][0]} tools, all families {tools}")
     shaped, free, shape_bytes = shape_totals()
     domains = domain_counts(tool_inventory())
     if sum(domains.values()) != tools:
@@ -1409,7 +1418,7 @@ def render_catalog(text: str, fig: Figures) -> str:
     start, end = _table_block(text, FAMILY_TABLE_HEADER)
 
     def family_row(m: re.Match[str]) -> str:
-        count, size = fig.families[m.group(2)]
+        count, size = fig.families[_family_row_key(m)]
         return f"| {m.group(1)} | {count} | ~{_kb(size)} KB |"
 
     block = _FAMILY_ROW_RE.sub(family_row, text[start:end])
@@ -1471,7 +1480,7 @@ def lead_figures() -> tuple[int, tuple[int, int]]:
     (:func:`catalog_delta`). Both must describe the same catalog, so a count that differs
     from the registry fails instead of printing a lead whose parts disagree.
     """
-    tools = _measure(None)[0]
+    tools = _measure("all")[0]
     registered = len(tool_inventory())
     if tools != registered:
         raise RuntimeError(

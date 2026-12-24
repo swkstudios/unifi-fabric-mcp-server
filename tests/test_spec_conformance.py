@@ -562,10 +562,7 @@ class CapturingUpstream(uh.FakeUpstream):
 
 
 def _tool_names() -> list[str]:
-    res = server.mcp.list_tools()
-    if asyncio.iscoroutine(res):
-        res = asyncio.run(res)
-    return sorted(t.name for t in res)
+    return sorted(_tools())
 
 
 @functools.cache

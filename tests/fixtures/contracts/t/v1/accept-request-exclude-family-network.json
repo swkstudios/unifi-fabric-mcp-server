@@ -23,7 +23,6 @@
         "family:network"
       ],
       "exposed_families": [
-        "carrier",
         "clients",
         "connector",
         "devices",

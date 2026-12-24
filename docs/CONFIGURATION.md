@@ -67,7 +67,7 @@ The generated [settings reference](#settings-reference-generated) below lists ev
 | `UNIFI_REDACT_SECRETS` | No | `false` | **Opt-in credential redaction, OFF by default.** Unset/`0` -> the server is a faithful pass-through and returns upstream responses verbatim, except that the server's own configured secrets are always replaced by `***` (see above). Set to `1`/`true`/`yes`/`on` to mask documented credential fields in **every** tool response (applied server-wide at one shared point: WLAN/WiFi broadcast PSKs, Dynamic DNS and account passwords, RADIUS secrets, SSH passwords, VPN pre-shared keys, API tokens, private keys, and the generic connector GET relay). Fields are matched by three documented, anchored rules: an explicit list of exact key names, string values under keys ending in `_api_key`, `_private_key`, `_secret`, `_token`, `_password` or `_passphrase` (such as `google_maps_api_key`), and string values under the controller's hidden `x_` credential fields (such as `x_authkey`, `x_stripe_api_key`). See [Credential redaction](#credential-redaction). **Operator note:** with the opt-in on, credential reads return `***REDACTED***` and masked values in write bodies are dropped (not written), so writes need fresh values to change or set a credential. |
 | `UNIFI_TOOL_MODE` | No | `discovery` (default) | `full` advertises every selected tool; `discovery` advertises five meta-tools by default (four with `UNIFI_WRITE_POLICY=deny`) (`search_tools`, `describe_tool`, `call_read_tool`, `call_write_tool`, `list_tool_families`) that reach every selected tool; `codemode` (experimental, read-only) advertises `search_tools`, `describe_tool` and `execute`. Empty or whitespace means the default; other values fail startup naming the variable and the modes. |
 | `UNIFI_PRELOAD` | No | `none` (default; the container image sets `all`) | When each tool family's tools load. `none` loads a family on its first call, `all` loads every exposed family at startup, and `family:<id>[,<id>...]` loads those families at startup. Startup time and memory only: `tools/list`, `describe_tool` and every schema are the same for every value. Empty means `none`; other values fail startup. See [Startup loading](#startup-loading-unifi_preload). |
-| `UNIFI_FAMILY_ALLOW` | No | unset (all families) | Product family IDs to advertise, comma-separated, lower case and case-sensitive: `carrier`, `clients`, `connector`, `devices`, `firewall`, `hotspot`, `innerspace`, `mobility`, `network`, `protect`, `site_manager`, `statistics`, `vpn`. Every other domain tool is de-registered at startup; the discovery meta-tools are never removed. An unknown ID, `meta`, a blank value or a repeated or empty entry fails startup naming the setting. Shrinks `tools/list` for clients that cap or pay per tool. See [Tool-family allowlist](#tool-families). |
+| `UNIFI_FAMILY_ALLOW` | No | unset (all families except carrier) | Product family IDs to advertise, comma-separated, lower case and case-sensitive: `carrier`, `clients`, `connector`, `devices`, `firewall`, `hotspot`, `innerspace`, `mobility`, `network`, `protect`, `site_manager`, `statistics`, `vpn`, plus `default` (every family except `carrier`) and standalone `all` (every family, `carrier` included). Unset exposes the 12 default families and excludes `carrier`; set `UNIFI_FAMILY_ALLOW=default,carrier` or `UNIFI_FAMILY_ALLOW=all` to opt in to Carrier Fabric. Every other domain tool is de-registered at startup; the discovery meta-tools are never removed. An unknown ID, `meta`, `all` combined with another entry, a blank value or a repeated or empty entry fails startup naming the setting. Shrinks `tools/list` for clients that cap or pay per tool. See [Tool-family allowlist](#tool-families). |
 | `UNIFI_EXCLUDE` | No | unset (nothing excluded) | One comma-separated list of exclusions, applied after `UNIFI_FAMILY_ALLOW`: `family:<id>`, `tool:<name>`, `module:<module>` (a sub-area module; a module can span families: `module:network_services_proxy` covers `network`, `vpn`, `devices` and `firewall` tools and `module:network_dpi_policy` covers `network` and `firewall` tools, so excluding one can remove tools of an allowed family; see [Fork profiles](#fork-profiles)), `source:<selector>` (the API-source selectors below, case-sensitive) and `unofficial` (every tool whose primary API source is private). Every covered tool is de-registered at startup. No entry removes a discovery meta-tool or `list_configured_api_keys`: `tool:` naming one fails startup. A blank, unknown or repeated entry fails startup naming the setting. See [Exclusions and API-source selection](#api-source-selection). |
 | `UNIFI_AUDIT_LOG` | No | unset (no file) | File path (or `/dev/stderr` in a container) that receives one record per write attempt (time, method, path, outcome, status; never a key, and a body only at `UNIFI_AUDIT_LEVEL=debug`). `/dev/stderr` works when standard error is separate from standard output; a symlink to anything other than this process's standard error is refused, and a FIFO or device named directly must belong to the server's user (so `/dev/null` or `/dev/tty` as a non-root user is refused). Best-effort and fail-open: a write failure adds the `audit_unavailable` notice to every response until the sink recovers. See [Audit log](#audit-log). |
 | `UNIFI_AUDIT_LOG_FORMAT` | No | `json` | `json` (one canonical JSON object per line, the typed schema) or `text` (key=value line); any other value fails startup. Earlier releases defaulted to `text`; set `text` to keep those lines. |
@@ -155,7 +155,7 @@ Every setting read at startup, written from `unifi_fabric.config.Settings`; the 
 | `UNIFI_BACKGROUND_TASKS` | `off` | `off` or `on` | MCP background tasks (UNIFI_BACKGROUND_TASKS): off (default) or on. |
 | `UNIFI_WRITE_POLICY` | unset | text | Global write policy (UNIFI_WRITE_POLICY): allow (default), dry-run or deny. |
 | `UNIFI_WRITE_EXCEPTIONS` | unset | text | Per-family and per-tool write exceptions (UNIFI_WRITE_EXCEPTIONS): one semicolon list of <target>=deny or <target>=dry-run, the target family:<family-id> or tool:<public-name>, e.g. family:protect=deny;tool:fabric_connector_post=dry-run. |
-| `UNIFI_FAMILY_ALLOW` | unset | text | Tool-family allowlist (UNIFI_FAMILY_ALLOW): a comma set of family IDs (unifi_fabric.families.ALL_FAMILIES). |
+| `UNIFI_FAMILY_ALLOW` | unset | text | Tool-family allowlist (UNIFI_FAMILY_ALLOW): a comma set of family IDs (unifi_fabric.families.ALL_FAMILIES), default (every family except carrier), or standalone all (every family, carrier included). |
 | `UNIFI_EXCLUDE` | unset | text | Exclusions (UNIFI_EXCLUDE): one comma list of family:<id>, tool:<name>, module:<module> (a sub-area module, unifi_fabric.catalog.membership.modules(); a module can span families: network_services_proxy holds network, vpn, devices and firewall tools, network_dpi_policy network and firewall tools), source:<selector> (unifi_fabric.api_sources.valid_selectors(), case-sensitive) and unofficial (every tool whose primary API source is private). |
 <!-- END GENERATED -->
 
@@ -169,7 +169,7 @@ setting. Counts in this release (written by `scripts/gen_catalog_figures.py`):
 
 | Family | Tools | Write tools | Covers |
 |---|---:|---:|---|
-| `carrier` | 11 | 7 | Carrier / ISP Fabric subscribers and service plans |
+| `carrier` | 11 | 7 | Carrier / ISP Fabric subscribers and service plans (disabled by default; opt in via `UNIFI_FAMILY_ALLOW`) |
 | `clients` | 17 | 14 | Connected and known clients, client actions and records |
 | `connector` | 5 | 5 | The generic Fabric connector relay |
 | `devices` | 42 | 29 | Device adoption, actions, radios, tags and scheduled tasks |
@@ -183,10 +183,36 @@ setting. Counts in this release (written by `scripts/gen_catalog_figures.py`):
 | `statistics` | 19 | 0 | Statistics, history, events and system logs (the ISP metrics tools, `get_isp_metrics` and `query_isp_metrics`, are in `site_manager`) |
 | `vpn` | 44 | 28 | VPN servers, clients and site-to-site tunnels, RADIUS profiles |
 
+### Opting in to Carrier Fabric
+
+The `carrier` family (eleven tools: 4 reads, 7 writes) is disabled by default so deployments without
+Carrier Fabric access do not advertise or execute it. With default settings (`UNIFI_FAMILY_ALLOW`
+unset), `carrier` tools are excluded from discovery (`list_tool_families`, `search_tools`,
+`describe_tool`), full-mode `tools/list`, Code Mode and tool execution (refused with
+`tool_not_exposed` before any upstream request). `mobility` and every other family stay enabled
+by default.
+
+All 11 Carrier Fabric tools remain in the catalog for operators with Carrier access. Opt in by
+setting `UNIFI_FAMILY_ALLOW`:
+
+- `UNIFI_FAMILY_ALLOW=default,carrier` enables every default family plus `carrier` (recommended
+  when you want the standard server surface with Carrier Fabric added);
+- `UNIFI_FAMILY_ALLOW=all` enables every catalog family, `carrier` included (`all` must be
+  used alone and cannot be combined with other tokens);
+- `UNIFI_FAMILY_ALLOW=carrier` (or an explicit list such as `UNIFI_FAMILY_ALLOW=carrier,site_manager`)
+  enables only the listed families.
+
+When `carrier` is enabled, `UNIFI_EXCLUDE` (`family:carrier`, `tool:...`, `module:carrier_fabric`),
+`UNIFI_WRITE_POLICY` (`deny`, `dry-run`), `UNIFI_WRITE_EXCEPTIONS` (such as `family:carrier=deny`
+or `tool:create_carrier_subscriber=dry-run`) and per-request narrowing headers remain effective.
+A request header (`X-UniFi-Family-Allow: carrier`, `default,carrier` or `all`) can never enable
+`carrier` when the operator left it disabled.
+
 ## Fork profiles
 
-One server, one registration path. The default profile is the complete capability set:
-with `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` unset, every family above is served. A fork
+One server, one registration path. With `UNIFI_FAMILY_ALLOW` and `UNIFI_EXCLUDE` unset, the 12
+default families above are served (`carrier` is opt-in; set `UNIFI_FAMILY_ALLOW=default,carrier`
+or `UNIFI_FAMILY_ALLOW=all` to serve the complete 13-family catalog). A fork
 that ships only some product areas selects them by configuration, never by editing a
 registration file:
 
@@ -240,12 +266,12 @@ Set `UNIFI_WRITE_POLICY=deny` to hide write and action tools and refuse calls be
 
 For example, with Claude Code:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 <!-- install-case: docs-configuration-12 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-1 -->
 ```bash
 export UNIFI_API_KEY="your-api-key-here"
-claude mcp add unifi-fabric -e 'UNIFI_API_KEY=${UNIFI_API_KEY}' -e UNIFI_WRITE_POLICY=deny -- uvx --from unifi-fabric-mcp-server==0.7.6 unifi-fabric-mcp
+claude mcp add unifi-fabric -e 'UNIFI_API_KEY=${UNIFI_API_KEY}' -e UNIFI_WRITE_POLICY=deny -- uvx --from unifi-fabric-mcp-server==0.7.7 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
@@ -262,7 +288,7 @@ The command stores only a reference: Claude Code reads `UNIFI_API_KEY` from its 
    - **Other local (stdio) clients:** add `UNIFI_WRITE_POLICY=deny` to the server's `env` block in the client configuration, or pass `-e UNIFI_WRITE_POLICY=deny` to `claude mcp add` or `--env UNIFI_WRITE_POLICY=deny` to `codex mcp add`. Antigravity reads it from the shell that starts the client; Codex does so only when the variable is listed in the server's `env_vars` (as in the [Codex setup](CLIENT-SETUP.md#use-with-openai-codex)).
    - **Docker Compose:** set it in the service's `environment:` block, then recreate the container (if a sidecar shares this server's network namespace, restart the **whole compose group together**, as for the connector-write entries in [Write switches](#write-switches)), as in this service fragment:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 ```yaml
 services:
   unifi-fabric-mcp:
@@ -341,7 +367,7 @@ The six area entries hide the write tools they cover: `family:network=deny` keep
 | `UNIFI_WRITE_EXCEPTIONS=family:connector=deny` | 22 | 816 |
 | `UNIFI_WRITE_POLICY=deny` | 476 | 362 |
 
-Under `UNIFI_WRITE_POLICY=deny`, 476 of the 477 write-annotated tools are hidden. The one left, `fabric_connector_get`, stays listed because most of its calls are reads; it is refused per call for its state-changing routes (see `fabric_connector_get` for all four registered action GETs).
+These counts cover the full catalog (including `carrier` when opted in). Under `UNIFI_WRITE_POLICY=deny`, 476 of the 477 write-annotated tools are hidden. The one left, `fabric_connector_get`, stays listed because most of its calls are reads; it is refused per call for its state-changing routes (see `fabric_connector_get` for all four registered action GETs).
 
 ## Credential redaction
 
@@ -363,7 +389,7 @@ fails with an error naming `UNIFI_REDACT_SECRETS`.
 Operators who prefer secrets masked can opt in by setting `UNIFI_REDACT_SECRETS` to
 a truthy value (`1`/`true`/`yes`/`on`/`t`/`y`, case-insensitive) in the environment of the process that starts the server (the client's server `env` block, a shell export, or a Compose service's `environment:` block):
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 <!-- install-case: docs-configuration-1 mode=non-executable reason=deployment-or-client-interaction -->
 ```yaml
 services:
@@ -514,18 +540,18 @@ for the policy and browser-origin settings.
 
 To use a different transport, override the environment variable at runtime:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 <!-- install-case: docs-configuration-2 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-2 -->
 ```bash
 # SSE transport (UNIFI_API_KEY exported; -e with no value passes it from your shell)
-docker run -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=sse -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.6
+docker run -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=sse -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7
 ```
 <!-- END GENERATED -->
 
 MCP clients connect to the `/sse` endpoint — note the path differs from the streamable-http default (`/mcp`):
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 <!-- install-case: docs-configuration-3 mode=non-executable reason=deployment-or-client-interaction -->
 ```json
 {
@@ -540,7 +566,7 @@ MCP clients connect to the `/sse` endpoint — note the path differs from the st
 
 **Verify SSE is up:**
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 <!-- install-case: docs-configuration-4 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 curl --include --no-buffer --silent --show-error http://localhost:3000/sse
@@ -550,18 +576,18 @@ An `HTTP 200` response header and the initial SSE endpoint event confirm the ser
 The stream continues delivering events until the connection closes or you stop it with Ctrl-C
 after inspecting the response.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 <!-- install-case: docs-configuration-5 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-3 -->
 ```bash
 # Stdio transport (UNIFI_API_KEY exported; -e with no value passes it from your shell)
-docker run --no-healthcheck --rm -i -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=stdio ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.6
+docker run --no-healthcheck --rm -i -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=stdio ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7
 ```
 <!-- END GENERATED -->
 
 With stdio transport the MCP client must **spawn** the container as a subprocess (the same as [Track A](CLIENT-SETUP.md#track-a--local-stdio)), not connect over HTTP. Pass `--rm -i` so the container receives stdin and is removed on exit. The corresponding client config uses `command`/`args`, not `type`/`url`. The key sits in `env`, which the client hands to `docker`, and `-e UNIFI_API_KEY` with no value passes it on, so it is never part of the command line:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 <!-- install-case: docs-configuration-6 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-4 -->
 ```json
@@ -572,7 +598,7 @@ With stdio transport the MCP client must **spawn** the container as a subprocess
       "args": ["run", "--no-healthcheck", "--rm", "-i",
                "-e", "UNIFI_API_KEY",
                "-e", "FASTMCP_TRANSPORT=stdio",
-               "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.6"],
+               "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7"],
       "env": { "UNIFI_API_KEY": "your-api-key-here" }
     }
   }
@@ -584,13 +610,13 @@ With stdio transport the MCP client must **spawn** the container as a subprocess
 
 ### Override Transport in Docker Compose
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 <!-- install-case: docs-configuration-7 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-5 -->
 ```yaml
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.6
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7
     environment:
       UNIFI_API_KEY: your-api-key-here
       FASTMCP_TRANSPORT: sse  # or stdio
@@ -601,7 +627,7 @@ services:
 
 **Note:** The server exposes port 3000 for `streamable-http` and `sse` transports. If using `stdio`, no port is exposed; the server communicates exclusively via stdin/stdout. When switching to `stdio`, remove the `ports:` mapping and disable the built-in TCP healthcheck (which will fail permanently when nothing binds port 3000) by adding:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 <!-- install-case: docs-configuration-8 mode=non-executable reason=deployment-or-client-interaction -->
 ```yaml
     healthcheck:
@@ -621,12 +647,12 @@ MCP protocol 2026-07-28 are stateless by design and work the same either way.
 
 To restore per-client sessions, override the variable:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 <!-- install-case: docs-configuration-9 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-6 -->
 ```bash
 # UNIFI_API_KEY exported; -e with no value passes it from your shell
-docker run -e UNIFI_API_KEY -e FASTMCP_STATELESS_HTTP=false -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.6
+docker run -e UNIFI_API_KEY -e FASTMCP_STATELESS_HTTP=false -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7
 ```
 <!-- END GENERATED -->
 
@@ -636,7 +662,7 @@ applies (sessions on) unless you set the variable yourself.
 
 ## Single key setup
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 <!-- install-case: docs-configuration-10 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 export UNIFI_API_KEY="your-api-key-here"
@@ -644,7 +670,7 @@ export UNIFI_API_KEY="your-api-key-here"
 
 ## Multi-key MSP setup
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 <!-- install-case: docs-configuration-11 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 export UNIFI_API_KEYS='[{"key": "key-a", "label": "org-east", "is_org_key": true}, {"key": "key-b", "label": "org-west"}]'
@@ -774,7 +800,7 @@ the port-profile writes (`update_port_profile`, `allow_network_on_port_profile`,
 `exclude_network_on_port_profile`) return the bare preview with none of their additive
 keys and no follow-up read.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 ```yaml
     environment:
       UNIFI_WRITE_POLICY: "dry-run"   # preview every write, never execute them
@@ -810,7 +836,7 @@ Under `unofficial` the 5 generic relays (`fabric_connector_*`) stay: their API s
 To keep only the tools that call published Ubiquiti APIs, exclude both the unofficial tools
 and the generic relays with `UNIFI_EXCLUDE=unofficial,source:relay`.
 
-In full mode 209 tools remain and 629 are excluded, and 118 tools remain and 720 are excluded
+In full mode 198 tools remain and 640 are excluded, and 114 tools remain and 724 are excluded
 under `UNIFI_WRITE_POLICY=deny`. Every tool left calls an official API source, except
 `list_configured_api_keys` (source `server/local`) and the discovery meta-tools, which make
 no upstream request and reach only the tools that remain.
@@ -882,7 +908,7 @@ for itself with three request headers that take the same values as the settings:
 | Header | Values | Combined with the setting |
 |---|---|---|
 | `X-UniFi-Write-Policy` | as `UNIFI_WRITE_POLICY`: `allow`, `dry-run` or `deny` | The stricter policy applies (`allow` < `dry-run` < `deny`) |
-| `X-UniFi-Family-Allow` | as `UNIFI_FAMILY_ALLOW` | The two family sets intersect |
+| `X-UniFi-Family-Allow` | as `UNIFI_FAMILY_ALLOW` (including `default` and standalone `all`) | The two family sets intersect (never enables `carrier` unless the operator opted in) |
 | `X-UniFi-Exclude` | as `UNIFI_EXCLUDE`, `module:` entries, `source:` selectors and `unofficial` included | The two exclusion lists unite |
 
 A request adds no write exception, and a valid value that would loosen the operator policy is
@@ -1050,7 +1076,7 @@ Every record carries `schema_version` `1`; the fields of each event (rendered fr
 The policy records `policy.startup`, `policy.refusal` share the stream. An `audit` record's `outcome` is one of `success`, `no_response`, `rate_limited`, `classic_rc_error`, `upstream_error_body`, `error`, `dry_run`, `refused`, or `http_<status>` for a non-2xx upstream status; a `call` record's is `ok`, `error`. `UNIFI_AUDIT_LOG_FORMAT`: `text`, `json`; `UNIFI_AUDIT_SINK`: `none`, `stderr`, `file`, `remote`; `UNIFI_AUDIT_LEVEL`: `off`, `normal`, `debug`; `UNIFI_AUDIT_LOG_MODE`: `0600`, `0640`.
 <!-- END GENERATED -->
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 ```yaml
     environment:
       UNIFI_AUDIT_LOG: "/var/log/unifi-fabric/audit.log"
@@ -1139,7 +1165,7 @@ Every value in an audit record comes from a fixed list or a validated shape, so 
 
 **What never leaves.** Errors, log lines and records name the collector only as `scheme://host:port` (the startup record's `remote_endpoint`). They never include the URL path, the TLS file paths or contents, request bodies or collector responses. A configuration error names the setting, never its value.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 citation=file:src/unifi_fabric/config.py@sha256:d4cda1ebc5547f13ccc34016eba57f2779119e682e2ad8f33bc6f635e9b093c8 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
 ```yaml
     environment:
       UNIFI_AUDIT_SINK: "remote"
