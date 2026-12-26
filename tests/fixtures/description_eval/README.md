@@ -25,12 +25,12 @@ spread recorded in `baseline.json`.
 - `scripts/eval_descriptions.py`: the runner.
   - `select` (deterministic): each task goes through `search_tools` of the discovery-mode server;
     top-1 and top-5 are recorded, and every tool's `describe_tool` entry is saved.
-  - `llm`, search mode: `claude -p --model claude-haiku-5-5` gets the task and the entries of its
+  - `llm`, search mode: a small-tier model (e.g. `claude-haiku-5-5`, `gemini-helium-xhigh`, or `gpt-6-luna`) gets the task and the entries of its
     five search results, picks one and writes the arguments.
   - `llm`, full mode: the same model gets the task and the full `tools/list` entries (name,
     description, input schema) of the task's whole family and picks from those, with no search.
   - Three runs per mode, tasks sent in batches (up to 20 per call in search mode, a whole family
-    per call in full mode) so that a full run stays under 3,000,000 tokens. The runner estimates
+    per call in full mode) so that a full run stays under the configured token budget (default 4,500,000 tokens). The runner estimates
     first, refuses to start over the budget, and reserves tokens per call.
 - `tests/test_description_eval.py` guards the task set, the baseline file and the deterministic
   selection floor in CI. It never calls a model.

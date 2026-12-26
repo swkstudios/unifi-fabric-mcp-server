@@ -629,7 +629,7 @@ When that happens this response carries an additive ``_warnings`` entry (code
 networkconf ``_id`` (profiles store that ``_id``, not this response's ``id``); run
 ``allow_network_on_port_profile`` on each to restore tagging (it accepts either id).
 
-Request body (Network 11.1.61, POST /v1/sites/{siteId}/networks (createNetwork); schema "Create
+Request body (Network 11.1.65, POST /v1/sites/{siteId}/networks (createNetwork); schema "Create
 or update Network") is passed in `network_config`. Required keys — enabled, management, name,
 vlanId.
 - dhcpGuarding: object (Network DHCP Guarding)
@@ -696,12 +696,12 @@ values (for example the basic data rates) are also checked locally before any re
   The full upstream error body is retained with this hint. Field names must be camelCase
   to match the UniFi Integration API.
 
-Network 11.2 early access (spec 11.2.48, not yet the pinned 11.1.61):
+Network 11.2 early access (spec 11.2.48, not yet the pinned 11.1.65):
 basicDataRateKbpsByFrequencyGHz also accepts the key "6" for 6 GHz, with values 6000, 7300,
 12000, 14600, 21900, 24000, 29300, 43900, 58500, 65800 or 73100. The tool does not check
 this locally; the body is sent unchanged. Consoles on 11.1 may refuse the key.
 
-Request body (Network 11.1.61, POST /v1/sites/{siteId}/wifi/broadcasts (createWifiBroadcast);
+Request body (Network 11.1.65, POST /v1/sites/{siteId}/wifi/broadcasts (createWifiBroadcast);
 schema "Wifi broadcast create or update") is passed in `broadcast`. Required keys —
 channel2gLockedTo6, clientIsolationEnabled, dtimPeriod2gLockedTo3, enabled, hideName,
 multicastToUnicastConversionEnabled, name, securityConfiguration, type, uapsdEnabled.
@@ -774,12 +774,12 @@ preview: {method, path, params (query parameters), body}} instead).
 For an OPEN broadcast retain the explicit ``network`` reference in the replacement object: the
 live controller requires it.
 
-Network 11.2 early access (spec 11.2.48, not yet the pinned 11.1.61):
+Network 11.2 early access (spec 11.2.48, not yet the pinned 11.1.65):
 basicDataRateKbpsByFrequencyGHz also accepts the key "6" for 6 GHz, with values 6000, 7300,
 12000, 14600, 21900, 24000, 29300, 43900, 58500, 65800 or 73100. The tool does not check
 this locally; the body is sent unchanged. Consoles on 11.1 may refuse the key.
 
-Request body (Network 11.1.61, PUT /v1/sites/{siteId}/wifi/broadcasts/{wifiBroadcastId}
+Request body (Network 11.1.65, PUT /v1/sites/{siteId}/wifi/broadcasts/{wifiBroadcastId}
 (updateWifiBroadcast); schema "Wifi broadcast create or update") is passed in `broadcast`.
 Required keys — channel2gLockedTo6, clientIsolationEnabled, dtimPeriod2gLockedTo3, enabled,
 hideName, multicastToUnicastConversionEnabled, name, securityConfiguration, type, uapsdEnabled.
@@ -875,7 +875,7 @@ address and port matching use type IP_ADDRESS with ipAddressFilter and portFilte
   from list_traffic_matching_lists. The spec also defines further trafficFilter types
   (listed under the request body below); list_firewall_policies only reveals the types
   already in use on a site, so an unlisted type is not evidence it is unsupported.
-Network 11.2 early access (spec 11.2.48, not yet the pinned 11.1.61): a source
+Network 11.2 early access (spec 11.2.48, not yet the pinned 11.1.65): a source
 trafficFilter may have type TAILSCALE, with an optional portFilter, and only in the VPN
 zone. The tool does not check this locally; the body is sent unchanged and the controller
 decides.
@@ -885,7 +885,7 @@ silently matches nothing. A destination-port rule MUST use destination.trafficFi
 with type PORT, never a source portFilter. (create/update_firewall_policy log a
 runtime warning when a source PORT filter is combined with an any-destination ALLOW.)
 
-Request body (Network 11.1.61, POST /v1/sites/{siteId}/firewall/policies
+Request body (Network 11.1.65, POST /v1/sites/{siteId}/firewall/policies
 (createFirewallPolicy); schema "Create or update firewall policy") is passed in `policy`.
 Required keys — action, destination, enabled, ipProtocolScope, loggingEnabled, name, source.
 - name: string (minLength 1)
@@ -989,7 +989,7 @@ address and port matching use type IP_ADDRESS with ipAddressFilter and portFilte
   from list_traffic_matching_lists. The spec also defines further trafficFilter types
   (listed under the request body below); list_firewall_policies only reveals the types
   already in use on a site, so an unlisted type is not evidence it is unsupported.
-Network 11.2 early access (spec 11.2.48, not yet the pinned 11.1.61): a source
+Network 11.2 early access (spec 11.2.48, not yet the pinned 11.1.65): a source
 trafficFilter may have type TAILSCALE, with an optional portFilter, and only in the VPN
 zone. The tool does not check this locally; the body is sent unchanged and the controller
 decides.
@@ -999,7 +999,7 @@ silently matches nothing. A destination-port rule MUST use destination.trafficFi
 with type PORT, never a source portFilter. (create/update_firewall_policy log a
 runtime warning when a source PORT filter is combined with an any-destination ALLOW.)
 
-Request body (Network 11.1.61, PUT /v1/sites/{siteId}/firewall/policies/{firewallPolicyId}
+Request body (Network 11.1.65, PUT /v1/sites/{siteId}/firewall/policies/{firewallPolicyId}
 (updateFirewallPolicy); schema "Create or update firewall policy") is passed in `policy`.
 Required keys — action, destination, enabled, ipProtocolScope, loggingEnabled, name, source.
 - name: string (minLength 1)
@@ -1096,7 +1096,7 @@ Under dry-run policy nothing is sent: the result is the bare dry-run preview {st
 "dry_run", dryRun: true, sent: false, message, preview: {method, path, params (query parameters),
 body}} in place of the upstream body.
 
-Request body (Network 11.1.61, PUT /v1/sites/{siteId}/firewall/policies/ordering
+Request body (Network 11.1.65, PUT /v1/sites/{siteId}/firewall/policies/ordering
 (updateFirewallPolicyOrdering) — "Reorder User-Defined Firewall Policies"; schema
 "IntegrationFirewallPolicyOrderingDto") is passed in `ordering` (sent verbatim as the body).
 Required keys — orderedFirewallPolicyIds.
@@ -1717,7 +1717,7 @@ the sanitized support-bundle design of
 
 ## Generic Fabric Connector Relay (guarded)
 
-Ubiquiti's official Network Cloud Connector (and the Site Manager v1.0.0 OpenAPI) document a generic method relay family — `GET | POST | PUT | PATCH | DELETE /v1/connector/consoles/{id}/*path` — that forwards a request through Fabric to a console's `/proxy/<path>` surface. The typed console tools (Network, Protect, InnerSpace) ride that connector. The Site Manager reads of hosts, sites, devices, ISP metrics and SD-WAN configs, and the Mobility and Carrier Fabric tools, call their `api.ui.com` cloud routes directly (`/v1/hosts`, `/v1/sites`, `/v1/devices`, `/v1/isp-metrics/...`, `/v1/sd-wan-configs`, `/v1/mobility/...`, `/v1/carrier/...`) without the connector. The `fabric_connector_*` family exposes the relay **directly**, as a guarded escape hatch for a controller-supported route that has no typed wrapper yet (a per-device Classic REST config route, a legacy InnerSpace save route, etc.). Verb references: [Connector PUT](https://developer.ui.com/network/v11.1.61/connectorput), [Connector PATCH](https://developer.ui.com/network/v11.1.61/connectorpatch) (documented against Network app **v11.1.61**), and the Site Manager **v1.0.0** OpenAPI.
+Ubiquiti's official Network Cloud Connector (and the Site Manager v1.0.0 OpenAPI) document a generic method relay family — `GET | POST | PUT | PATCH | DELETE /v1/connector/consoles/{id}/*path` — that forwards a request through Fabric to a console's `/proxy/<path>` surface. The typed console tools (Network, Protect, InnerSpace) ride that connector. The Site Manager reads of hosts, sites, devices, ISP metrics and SD-WAN configs, and the Mobility and Carrier Fabric tools, call their `api.ui.com` cloud routes directly (`/v1/hosts`, `/v1/sites`, `/v1/devices`, `/v1/isp-metrics/...`, `/v1/sd-wan-configs`, `/v1/mobility/...`, `/v1/carrier/...`) without the connector. The `fabric_connector_*` family exposes the relay **directly**, as a guarded escape hatch for a controller-supported route that has no typed wrapper yet (a per-device Classic REST config route, a legacy InnerSpace save route, etc.). Verb references: [Connector PUT](https://developer.ui.com/network/v11.1.65/connectorput), [Connector PATCH](https://developer.ui.com/network/v11.1.65/connectorpatch) (documented against Network app **v11.1.65**), and the Site Manager **v1.0.0** OpenAPI.
 
 | Tool | Availability |
 |------|--------------|
@@ -1792,7 +1792,7 @@ opt-in audit stream is configured (`UNIFI_AUDIT_LOG` or `UNIFI_AUDIT_SINK`), rec
 (never the API key value).
 
 Request body: free-form. Generic relay: the body is forwarded verbatim; its shape is whatever
-the target route's own spec defines (Network 11.1.61 / Protect 7.4.119 for integration routes;
+the target route's own spec defines (Network 11.1.65 / Protect 7.4.119 for integration routes;
 classic network/api and network/v2 routes have no published spec). POST has no GET twin; no
 read-before/after. Note: a PUT to an Integration ordering route needs its query params:
 pass them in params (the typed tool is set_firewall_policy_ordering).
@@ -1812,7 +1812,7 @@ upstream error: status and body stay verbatim and _classicRcError gives the reas
 is sent once: an HTTP 429 is raised with the upstream body, never auto-retried (a retry can
 repeat a physical action).
 
-Note — Typed equivalent: create_firewall_zone_proxy (Network 11.1.61 "Create or update firewall
+Note — Typed equivalent: create_firewall_zone_proxy (Network 11.1.65 "Create or update firewall
 zone").
 
 Example call (fabric_connector_post):
@@ -1842,7 +1842,7 @@ Args:
     site: Site name or UUID. Required only when path contains '{site}' (slug) or '{site_id}'
         (UUID); the server substitutes it.
     body: JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.
-        Network 11.1.61 for network/integration/v1). Use the typed tool when one exists.
+        Network 11.1.65 for network/integration/v1). Use the typed tool when one exists.
         Free-form JSON value: object, array, string, number, boolean or null. The caller-chosen
         route determines its shape.
     confirm: Ignored; accepted for backward compatibility. The call executes immediately when
@@ -1881,7 +1881,7 @@ and rollback are proven live.
 See fabric_connector_get for host/path/site/scope semantics. body: the JSON request body.
 
 Request body: free-form. Generic relay: the body is forwarded verbatim; its shape is whatever
-the target route's own spec defines (Network 11.1.61 / Protect 7.4.119 for integration routes;
+the target route's own spec defines (Network 11.1.65 / Protect 7.4.119 for integration routes;
 classic network/api and network/v2 routes have no published spec). PUT/PATCH/DELETE read the
 same path before and after (Classic rest/device/{id}: stat/device, see fabric_connector_put)
 and return readBefore/readAfter/noOp. Note: a PUT to an Integration
@@ -1948,7 +1948,7 @@ Args:
     site: Site name or UUID. Required only when path contains '{site}' (slug) or '{site_id}'
         (UUID); the server substitutes it.
     body: JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.
-        Network 11.1.61 for network/integration/v1). Use the typed tool when one exists.
+        Network 11.1.65 for network/integration/v1). Use the typed tool when one exists.
         Free-form JSON value: object, array, string, number, boolean or null. The caller-chosen
         route determines its shape.
     confirm: Ignored; accepted for backward compatibility. The call executes immediately when
@@ -1981,7 +1981,7 @@ is a stop condition, not a success. EXPERIMENTAL until persistence/rollback are 
 See fabric_connector_get for host/path/site/scope semantics. body: the JSON request body.
 
 Request body: free-form. Generic relay: the body is forwarded verbatim; its shape is whatever
-the target route's own spec defines (Network 11.1.61 / Protect 7.4.119 for integration routes;
+the target route's own spec defines (Network 11.1.65 / Protect 7.4.119 for integration routes;
 classic network/api and network/v2 routes have no published spec). PUT/PATCH/DELETE read the
 same path before and after (Classic rest/device/{id}: stat/device, see fabric_connector_put)
 and return readBefore/readAfter/noOp. Note: a PUT to an Integration
@@ -2018,7 +2018,7 @@ upstream error: status and body stay verbatim and _classicRcError gives the reas
 is sent once: an HTTP 429 is raised with the upstream body, never auto-retried (a retry can
 repeat a physical action).
 
-Note — Typed equivalent: patch_firewall_policy. Network 11.1.61 "Patch firewall policy" only
+Note — Typed equivalent: patch_firewall_policy. Network 11.1.65 "Patch firewall policy" only
 defines loggingEnabled and reportFlowEnabled.
 
 Example call (fabric_connector_patch):
@@ -2050,7 +2050,7 @@ Args:
     site: Site name or UUID. Required only when path contains '{site}' (slug) or '{site_id}'
         (UUID); the server substitutes it.
     body: JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.
-        Network 11.1.61 for network/integration/v1). Use the typed tool when one exists.
+        Network 11.1.65 for network/integration/v1). Use the typed tool when one exists.
         Free-form JSON value: object, array, string, number, boolean or null. The caller-chosen
         route determines its shape.
     confirm: Ignored; accepted for backward compatibility. The call executes immediately when
@@ -2081,7 +2081,7 @@ exact resource path before calling.
 See fabric_connector_get for host/path/site/scope semantics. body: optional JSON body.
 
 Request body: free-form. Generic relay: the body is forwarded verbatim; its shape is whatever
-the target route's own spec defines (Network 11.1.61 / Protect 7.4.119 for integration routes;
+the target route's own spec defines (Network 11.1.65 / Protect 7.4.119 for integration routes;
 classic network/api and network/v2 routes have no published spec). PUT/PATCH/DELETE read the
 same path before and after (a DELETE always reads its own path)
 and return readBefore/readAfter/noOp. Note: a PUT to an Integration
@@ -2147,7 +2147,7 @@ Args:
     site: Site name or UUID. Required only when path contains '{site}' (slug) or '{site_id}'
         (UUID); the server substitutes it.
     body: JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.
-        Network 11.1.61 for network/integration/v1). Optional for DELETE. Omit to send no body; an explicit null is sent as the JSON body null.
+        Network 11.1.65 for network/integration/v1). Optional for DELETE. Omit to send no body; an explicit null is sent as the JSON body null.
         Free-form JSON object; the caller-chosen route determines its shape.
     confirm: Ignored; accepted for backward compatibility. The call executes immediately when
         made unless the operator opted in to dry-run policy (then nothing is sent upstream and
@@ -2917,7 +2917,7 @@ String length limits are measured in UTF-8 bytes unless noted.
 
 ## create_dns_policy
 
-Request body (Network 11.1.61, POST /v1/sites/{siteId}/dns/policies (createDnsPolicy); schema
+Request body (Network 11.1.65, POST /v1/sites/{siteId}/dns/policies (createDnsPolicy); schema
 "Create or update DNS policy") is passed in `policy`. Required keys — enabled, type.
 - enabled: boolean
 - type: string
@@ -2930,7 +2930,7 @@ requires domain, enabled, text, type.
 
 ## create_hotspot_vouchers
 
-Request body (Network 11.1.61, POST /v1/sites/{siteId}/hotspot/vouchers (createVouchers);
+Request body (Network 11.1.65, POST /v1/sites/{siteId}/hotspot/vouchers (createVouchers);
 schema "Hotspot voucher creation request") is passed in `voucher_config`. Required keys — name,
 timeLimitMinutes.
 - authorizedGuestLimit: integer(int64)
@@ -2961,7 +2961,7 @@ id/modelKey/owner requirement as spec-as-published.
 
 ## create_traffic_matching_list
 
-Request body (Network 11.1.61, POST /v1/sites/{siteId}/traffic-matching-lists
+Request body (Network 11.1.65, POST /v1/sites/{siteId}/traffic-matching-lists
 (createTrafficMatchingList); schema "Create or update traffic matching list") is passed in
 `traffic_list`. Required keys — name, type.
 - name: string
@@ -2971,7 +2971,7 @@ name, type; PORTS requires items, name, type.
 
 ## patch_firewall_policy
 
-Request body (Network 11.1.61, PATCH /v1/sites/{siteId}/firewall/policies/{firewallPolicyId}
+Request body (Network 11.1.65, PATCH /v1/sites/{siteId}/firewall/policies/{firewallPolicyId}
 (patchFirewallPolicy); schema "Patch firewall policy") is passed in `fields`. No key is
 required; send only the keys to change.
 - loggingEnabled: boolean
@@ -2982,7 +2982,7 @@ changes need update_firewall_policy (full PUT).
 
 ## set_acl_rule_ordering
 
-Request body (Network 11.1.61, PUT /v1/sites/{siteId}/acl-rules/ordering
+Request body (Network 11.1.65, PUT /v1/sites/{siteId}/acl-rules/ordering
 (updateAclRuleOrdering) — "Reorder User-Defined ACL Rules"; schema "ACL rule ordering") is
 passed in `ordering` (sent verbatim as the body). Required keys — orderedAclRuleIds.
 - orderedAclRuleIds: array of string (uuid)
@@ -3027,7 +3027,7 @@ passed in `settings`. No key is required; send only the keys to change.
 
 ## update_dns_policy
 
-Request body (Network 11.1.61, PUT /v1/sites/{siteId}/dns/policies/{dnsPolicyId}
+Request body (Network 11.1.65, PUT /v1/sites/{siteId}/dns/policies/{dnsPolicyId}
 (updateDnsPolicy); schema "Create or update DNS policy") is passed in `policy`. Required keys —
 enabled, type.
 - enabled: boolean
@@ -3053,7 +3053,7 @@ passed in `settings`. No key is required; send only the keys to change.
 
 ## update_network
 
-Request body (Network 11.1.61, PUT /v1/sites/{siteId}/networks/{networkId} (updateNetwork);
+Request body (Network 11.1.65, PUT /v1/sites/{siteId}/networks/{networkId} (updateNetwork);
 schema "Create or update Network") is passed in `network_config` (full-replace PUT; omit no
 required field for the variant). Required keys — enabled, management, name, vlanId.
 - dhcpGuarding: object (Network DHCP Guarding)
@@ -3107,7 +3107,7 @@ passed in `settings`. No key is required; send only the keys to change.
 
 ## update_traffic_matching_list
 
-Request body (Network 11.1.61, PUT
+Request body (Network 11.1.65, PUT
 /v1/sites/{siteId}/traffic-matching-lists/{trafficMatchingListId} (updateTrafficMatchingList);
 schema "Create or update traffic matching list") is passed in `traffic_list`. Required keys —
 name, type.

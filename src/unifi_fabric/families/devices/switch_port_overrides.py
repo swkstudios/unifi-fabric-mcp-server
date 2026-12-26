@@ -999,6 +999,8 @@ async def _edit_switch_port_overrides(
         elif network_lookup_error is not None and all(
             m.get("reason") == "default_network_lookup_failed" for m in mismatches
         ):
+            # When lookup fails, only retained non-empty native_networkconf_id matching the prior
+            # value is flagged "unknown", intentionally matching the no-lookup path.
             context["_outcome"] = "unknown"
             result = {**result, "_verified": False}
         else:

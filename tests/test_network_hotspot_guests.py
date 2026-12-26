@@ -164,7 +164,7 @@ async def test_revoke_tool_preserves_response_and_dry_run():
 
 
 def test_guest_routes_match_pinned_network_spec():
-    spec_path = Path(__file__).parent / "fixtures/openapi/network-11.1.61.json"
+    spec_path = Path(__file__).parent / "fixtures/openapi/network-11.1.65.json"
     paths = json.loads(spec_path.read_text())["paths"]
     base = "/v1/sites/{siteId}/hotspot/guests"
     assert {method: paths[base][method]["operationId"] for method in ("get", "delete")} == {
@@ -188,7 +188,7 @@ def test_guest_routes_match_pinned_network_spec():
 
 @pytest.mark.parametrize("redact", [False, True])
 async def test_issued_password_follows_the_redaction_opt_in(monkeypatch, redact):
-    # Spec 11.1.61 issuePersonalWifiPassword answers {chosenByGuest, ssid, password}.
+    # Spec 11.1.65 issuePersonalWifiPassword answers {chosenByGuest, ssid, password}.
     # Through the registered tool, the password is returned verbatim by default and
     # masked only when the operator opts in with UNIFI_REDACT_SECRETS; the other fields
     # are passed through either way.

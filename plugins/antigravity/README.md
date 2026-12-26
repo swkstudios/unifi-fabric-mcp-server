@@ -5,14 +5,14 @@ This folder is a Google Antigravity plugin. It runs the open-source UniFi Fabric
 ## What it runs
 
 <!-- BEGIN GENERATED: install-pins-1 -->
-`uvx --from unifi-fabric-mcp-server==0.7.8 unifi-fabric-mcp` over stdio. It needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.12 or later for you.
+`uvx --from unifi-fabric-mcp-server==0.7.9 unifi-fabric-mcp` over stdio. It needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.12 or later for you.
 <!-- END GENERATED -->
 
 ## Where the key comes from
 
 The plugin stores no key. Antigravity starts the server with the environment of the shell that started `agy`, so export the key first:
 
-<!-- doc-provenance: source=file:plugins/antigravity/plugin.json@sha256:173cd2fdc431ff8f17a269af5ae38b7e40b440e59297b357deb70fdb09d96d59 case=antigravity-readme-1 -->
+<!-- doc-provenance: source=file:plugins/antigravity/plugin.json@sha256:fafc85d38b7741ac2935784501cf7549a3b4fa423d47490cb7a85fc081ba06fe case=antigravity-readme-1 -->
 <!-- install-case: antigravity-readme-1 mode=antigravity -->
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
@@ -29,7 +29,7 @@ Carrier Fabric (`carrier`) is disabled by default; export `UNIFI_FAMILY_ALLOW=de
 
 From a checkout of this repository:
 
-<!-- doc-provenance: source=file:plugins/antigravity/plugin.json@sha256:173cd2fdc431ff8f17a269af5ae38b7e40b440e59297b357deb70fdb09d96d59 case=antigravity-readme-2 -->
+<!-- doc-provenance: source=file:plugins/antigravity/plugin.json@sha256:fafc85d38b7741ac2935784501cf7549a3b4fa423d47490cb7a85fc081ba06fe case=antigravity-readme-2 -->
 <!-- install-case: antigravity-readme-2 mode=antigravity -->
 ```bash
 agy plugin install ./plugins/antigravity

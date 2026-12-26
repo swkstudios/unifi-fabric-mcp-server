@@ -167,7 +167,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
         Consequence: AUTHORIZE_GUEST_ACCESS lets the guest onto the network now; UNAUTHORIZE_GUEST_ACCESS revokes access and disconnects the guest.
 
-        `action` is the body (Network 11.1.61, POST /v1/sites/{siteId}/clients/{clientId}/actions): {"action": ...}; AUTHORIZE_GUEST_ACCESS also takes optional integers timeLimitMinutes (1-1000000; omitted, the site default applies), dataUsageLimitMBytes (1-1048576), rxRateLimitKbps and txRateLimitKbps (2-100000). Returns the action-result object verbatim (under dry-run policy, the dry-run preview).
+        `action` is the body (Network 11.1.65, POST /v1/sites/{siteId}/clients/{clientId}/actions): {"action": ...}; AUTHORIZE_GUEST_ACCESS also takes optional integers timeLimitMinutes (1-1000000; omitted, the site default applies), dataUsageLimitMBytes (1-1048576), rxRateLimitKbps and txRateLimitKbps (2-100000). Returns the action-result object verbatim (under dry-run policy, the dry-run preview).
 
         Dry-run preview: {status: "dry_run", dryRun, sent: false, message, preview: {method, path, params, body}}.
 

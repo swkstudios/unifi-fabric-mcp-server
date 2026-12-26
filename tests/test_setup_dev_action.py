@@ -166,6 +166,13 @@ def test_the_action_owns_the_key_the_restore_and_the_locked_install():
     assert install["env"] == {"CACHE_HIT": "${{ steps.venv-cache.outputs.cache-hit }}"}
     assert run.index(LOCKED_INSTALL) < run.index(EDITABLE_INSTALL)
     assert 'python -m venv "$DEV_VENV"' in run
+    assert (
+        'uv pip install --python "$DEV_VENV/bin/python" --require-hashes -r requirements.lock'
+        in run
+    )
+    assert (
+        'uv pip install --python "$DEV_VENV/bin/python" --no-deps --no-build-isolation -e .' in run
+    )
     assert 'echo "$DEV_VENV/bin" >> "$GITHUB_PATH"' in run
 
 

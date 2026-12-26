@@ -77,6 +77,29 @@ def assign(units: Iterable[str], weights: Mapping[str, float], n: int) -> dict[s
     return placed
 
 
+def assign_files(anchor_ids: Iterable[str], weights: Mapping[str, float], n: int) -> dict[str, int]:
+    """Assign each distinct test file in ``anchor_ids`` to shard ``1..n``.
+
+    Each file carries the sum of any heavy-unit weights whose node ID starts with
+    ``<file>::``; weighted files are placed longest-first via :func:`assign`, and the
+    rest go by deterministic hash of the file path. Keeping every test of a file on
+    one shard avoids re-importing all test modules in every shard job.
+    """
+    if n < 1:
+        raise ValueError("shard count must be at least 1")
+    counts: Counter[str] = Counter(
+        nodeid.split("::", 1)[0] for nodeid in anchor_ids if "::" in nodeid
+    )
+    files = sorted(counts)
+    file_weights: dict[str, float] = {f: float(counts[f]) for f in files}
+    for unit, seconds in weights.items():
+        if "::" in unit:
+            path = unit.split("::", 1)[0]
+            if path in file_weights:
+                file_weights[path] += float(seconds)
+    return assign(files, file_weights, n)
+
+
 def ids_digest(ids: Iterable[str]) -> str:
     """sha256 of the sorted, newline-joined ID list (the full pre-selection digest)."""
     return hashlib.sha256("\n".join(sorted(ids)).encode()).hexdigest()
@@ -567,6 +590,19 @@ def _main(argv: Sequence[str]) -> int:
     scrub.add_argument("--shards-dir", required=True, type=Path, help="OUT of select-artifacts")
     scrub.add_argument("--shards", required=True, type=int, help="N, from the constant")
     scrub.add_argument("--out", required=True, type=Path, help="merged evidence directory")
+    slicer = sub.add_parser(
+        "slice-files",
+        help="print the deterministic test file list for shard K of N from an anchor file",
+    )
+    slicer.add_argument("--anchor", required=True, type=Path, help="anchor --collect-only output")
+    slicer.add_argument("--shards", required=True, type=int, help="total shard count N")
+    slicer.add_argument("--k", required=True, type=int, help="1-based shard index K")
+    slicer.add_argument(
+        "--heavy",
+        type=Path,
+        default=None,
+        help="optional shard_heavy_units.json path for weighted file placement",
+    )
     junit = sub.add_parser("junit-passed", help="require exactly COUNT passed cases")
     junit.add_argument("report", type=Path)
     junit.add_argument("--count", required=True, type=int)
@@ -635,6 +671,24 @@ def _main(argv: Sequence[str]) -> int:
                 (args.out / name).write_text(json.dumps(data))
                 count += 1
         print(f"scrub evidence: {count} chunk files from {len(shards)} shards, one per chunk")
+        return 0
+    if args.command == "slice-files":
+        if not 1 <= args.k <= args.shards:
+            print(f"slice-files: k={args.k} outside 1..{args.shards}", file=sys.stderr)
+            return 2
+        anchor_ids = parse_collect_only(args.anchor.read_text(encoding="utf-8"))
+        heavy_path = args.heavy
+        if heavy_path is None:
+            candidate = Path(__file__).resolve().parent.parent / "tests" / "shard_heavy_units.json"
+            if candidate.is_file():
+                heavy_path = candidate
+        weights: dict[str, float] = {}
+        if heavy_path is not None and heavy_path.is_file():
+            raw_heavy = json.loads(heavy_path.read_text(encoding="utf-8"))
+            weights = {str(u): float(s) for u, s in raw_heavy.get("units", {}).items()}
+        placed = assign_files(anchor_ids, weights, args.shards)
+        for file_path in sorted(f for f, shard_k in placed.items() if shard_k == args.k):
+            print(file_path)
         return 0
     if args.command == "junit-passed":
         passed, other = junit_passed(args.report.read_text())

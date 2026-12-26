@@ -59,7 +59,16 @@ runs:
       env:
         CACHE_HIT: ${{ steps.venv-cache.outputs.cache-hit }}
       run: |
-        if [ "$CACHE_HIT" != "true" ]; then
+        if command -v uv >/dev/null 2>&1; then
+          if [ "$CACHE_HIT" != "true" ]; then
+            rm -rf "${DEV_VENV:?}"
+            uv venv --python "$(command -v python)" "$DEV_VENV"
+            uv pip install --python "$DEV_VENV/bin/python" --require-hashes -r requirements.lock
+            uv pip install --python "$DEV_VENV/bin/python" --no-deps --no-build-isolation -e .
+          else
+            uv pip install --python "$DEV_VENV/bin/python" --no-deps --no-build-isolation -e .
+          fi
+        elif [ "$CACHE_HIT" != "true" ]; then
           rm -rf "${DEV_VENV:?}"
           python -m venv "$DEV_VENV"
           "$DEV_VENV/bin/python" -m pip install --require-hashes -r requirements.lock

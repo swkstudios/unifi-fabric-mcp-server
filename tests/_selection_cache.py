@@ -76,7 +76,7 @@ _VOLATILE_PREFIXES = (
     "TERM_SESSION_",
     "ITERM_",
     "TMUX",
-    "XDG_SESSION_",
+    "XDG_",
     # Per-build values of a hosted CI runner (build id, start time, the container's
     # credential and metadata endpoints).
     "CODEBUILD_",
@@ -91,7 +91,7 @@ _VOLATILE_PREFIXES = (
     "SHARD_",
 )
 # Per hosted slot: each CI job, each shard of a sharded suite, runs in its own slot.
-_VOLATILE_SUFFIXES = ("_SLOT",)
+_VOLATILE_SUFFIXES = ("_SLOT", "_JOB_CPUS", "_ROOT_DIR")
 _VOLATILE_NAMES = frozenset(
     {
         "PWD",
@@ -104,6 +104,22 @@ _VOLATILE_NAMES = frozenset(
         "JOURNAL_STREAM",
         # Per container: each CI job, each shard of a sharded suite.
         "HOSTNAME",
+        # Per-job interpreter/venv/runner paths and concurrency settings that do not affect
+        # in-process fake-upstream tool selection.
+        "PATH",
+        "VIRTUAL_ENV",
+        "DEV_VENV",
+        "HOME",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "LD_LIBRARY_PATH",
+        "PKG_CONFIG_PATH",
+        "pythonLocation",
+        "FASTGATE_REGISTRY_WORKERS",
+        "TEST_SHARDS",
+        "SCRUB_ORACLE_SHARDS",
+        "LOCKED_PYTHON",
     }
 )
 _PRUNE_AFTER_S = 7 * 24 * 3600
@@ -156,7 +172,8 @@ def _files() -> list[str]:
 def fingerprint() -> str:
     """Everything a selection can depend on, outside the selection call itself."""
     h = hashlib.sha256()
-    h.update(f"format={FORMAT}\0python={sys.version}\0".encode())
+    py_mm = f"{sys.version_info.major}.{sys.version_info.minor}"
+    h.update(f"format={FORMAT}\0python={py_mm}\0".encode())
     for dist in sorted(
         f"{d.metadata['Name']}=={d.version}" for d in importlib.metadata.distributions()
     ):

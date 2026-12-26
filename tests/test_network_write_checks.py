@@ -26,7 +26,7 @@ from unifi_fabric.shared_shapes._results import dry_run_or_verbatim
 
 TOOLS = cti.TOOLS
 HOST_ID = "host-001"
-SPEC = pathlib.Path(__file__).parent / "fixtures" / "openapi" / "network-11.1.61.json"
+SPEC = pathlib.Path(__file__).parent / "fixtures" / "openapi" / "network-11.1.65.json"
 
 
 @pytest.fixture()

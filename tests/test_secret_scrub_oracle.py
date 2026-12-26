@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import random
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -424,6 +425,20 @@ def case_bytes(corpus, seed, index, text, secrets):
     )
 
 
+def _atomic_write_json(destination: Path, filename: str, payload: object, **dumps_kw) -> None:
+    """Write ``filename`` atomically so parallel xdist workers never collide."""
+    destination.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=destination, prefix=f".{filename}.", suffix=".tmp")
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, **dumps_kw)
+        os.replace(tmp, destination / filename)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
 def run_chunk(corpus, seed, *, batch=None):
     """Every case of one chunk through :func:`check`; the bound-hit rate is REPORTED in the
     evidence JSON (per chunk), never gated here (V3-2). The later-round-bound exemptions
@@ -473,9 +488,7 @@ def run_chunk(corpus, seed, *, batch=None):
         "later_round_bound": later,
     }
     if directory := _EVIDENCE_DIR:
-        destination = Path(directory)
-        destination.mkdir(exist_ok=True)
-        (destination / f"{corpus}-{evidence_seed}.json").write_text(json.dumps(evidence))
+        _atomic_write_json(Path(directory), f"{corpus}-{evidence_seed}.json", evidence)
     pinned = [i for i in all_pinned if start <= i < start + count]
     assert later == pinned, ("ruling (c): unpinned later-round-bound exemptions", evidence)
     return evidence
@@ -515,9 +528,7 @@ def gate_coverage(corpus, chunks):
         summary["corpus_digest"] = corpus_manifest_digest(chunks)
         assert summary["corpus_digest"] == SLOW_CORPUS_DIGEST, ("corpus identity", summary)
     if directory := _EVIDENCE_DIR:
-        destination = Path(directory)
-        destination.mkdir(exist_ok=True)
-        (destination / f"{corpus}-aggregate.json").write_text(json.dumps(summary, indent=1))
+        _atomic_write_json(Path(directory), f"{corpus}-aggregate.json", summary, indent=1)
     assert cases - bounds >= rate * cases, ("V3-2 coverage floor (rate)", summary)
     assert cases - bounds >= floor, ("V3-2 coverage floor (count)", summary)
     return summary

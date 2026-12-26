@@ -92,7 +92,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
         Returns the upstream response body verbatim: the adopted device object the API answers with.
 
-        Request body (Network 11.1.61, POST /v1/sites/{siteId}/devices (adoptDevice); schema
+        Request body (Network 11.1.65, POST /v1/sites/{siteId}/devices (adoptDevice); schema
         "IntegrationDeviceAdoptionRequestDto") is passed in `device`. Required keys —
         ignoreDeviceLimit, macAddress.
         - ignoreDeviceLimit: boolean
@@ -182,7 +182,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         action: dict[str, Any],
         confirm: bool = False,
     ) -> Any:
-        """Execute an action on an adopted device via the Network Integration actions route (POST /v1/sites/{siteId}/devices/{deviceId}/actions, Network 11.1.61).
+        """Execute an action on an adopted device via the Network Integration actions route (POST /v1/sites/{siteId}/devices/{deviceId}/actions, Network 11.1.65).
 
         Consequence: RESTART reboots the device, offline (and its clients or downstream devices interrupted) until it comes back.
 
@@ -278,7 +278,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
         Consequence: the device reboots and is offline (and its clients or downstream devices interrupted) until it comes back.
 
-        Omit reboot_type to use the Integration restart: {"action": "RESTART"} to POST /v1/sites/{siteId}/devices/{deviceId}/actions (Network 11.1.61; its only variant). Set reboot_type soft or hard to use Classic cmd/devmgr with {cmd: restart, macs: [mac], reboot_type}; hard also power-cycles PoE ports, interrupting powered downstream devices. Transport failure leaves the outcome unknown; read back before retrying. Returns the upstream body verbatim. Not auto-retried on HTTP 429. Under dry-run policy nothing is sent; returns {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params, body}, _consequence}.
+        Omit reboot_type to use the Integration restart: {"action": "RESTART"} to POST /v1/sites/{siteId}/devices/{deviceId}/actions (Network 11.1.65; its only variant). Set reboot_type soft or hard to use Classic cmd/devmgr with {cmd: restart, macs: [mac], reboot_type}; hard also power-cycles PoE ports, interrupting powered downstream devices. Transport failure leaves the outcome unknown; read back before retrying. Returns the upstream body verbatim. Not auto-retried on HTTP 429. Under dry-run policy nothing is sent; returns {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params, body}, _consequence}.
 
         Example: docs/TOOL-USAGE.md#restart_device.
 
@@ -493,7 +493,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
         Consequence: the site's controller takes over and provisions the device, which may restart while it applies its new configuration.
 
-        Uses the published adoptDevice route (Network 11.1.61, POST /v1/sites/{siteId}/devices), the same as adopt_device, with body {"macAddress": device_id, "ignoreDeviceLimit": ignore_device_limit}. Both keys are required by the spec, so the caller chooses ignore_device_limit (no default). Returns the upstream body (the adopted device details) verbatim. Under dry-run policy nothing is sent: the result is the bare dry-run preview {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params, body}} in place of the upstream body; physical previews carry an additive _consequence warning.
+        Uses the published adoptDevice route (Network 11.1.65, POST /v1/sites/{siteId}/devices), the same as adopt_device, with body {"macAddress": device_id, "ignoreDeviceLimit": ignore_device_limit}. Both keys are required by the spec, so the caller chooses ignore_device_limit (no default). Returns the upstream body (the adopted device details) verbatim. Under dry-run policy nothing is sent: the result is the bare dry-run preview {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params, body}} in place of the upstream body; physical previews carry an additive _consequence warning.
 
         Example call (approve_pending_device):
             {"host": "my-console", "site": "Default", "device_id": "02:00:5e:00:00:a1",

@@ -5,14 +5,14 @@ This folder is an OpenAI Codex plugin. It runs the open-source UniFi Fabric MCP 
 ## What it runs
 
 <!-- BEGIN GENERATED: install-pins-1 -->
-`uvx --from unifi-fabric-mcp-server==0.7.8 unifi-fabric-mcp` over stdio. It needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.12 or later for you.
+`uvx --from unifi-fabric-mcp-server==0.7.9 unifi-fabric-mcp` over stdio. It needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.12 or later for you.
 <!-- END GENERATED -->
 
 ## Where the key comes from
 
 The plugin stores no key. It forwards `UNIFI_API_KEY` (and the optional `UNIFI_WRITE_POLICY`, `UNIFI_TOOL_MODE`, `UNIFI_AUDIT_HMAC_KEY`, `UNIFI_EXCLUDE` and `UNIFI_FAMILY_ALLOW`) from the environment of the process that starts Codex, using Codex's `env_vars` setting. Export the key in the shell before you start `codex`:
 
-<!-- doc-provenance: source=file:plugins/codex/.mcp.json@sha256:342ceea727486673dfb591cba6d38678d5b8869737a54a133edce1dbbbf40d7c citation=file:plugins/codex/.mcp.json@sha256:342ceea727486673dfb591cba6d38678d5b8869737a54a133edce1dbbbf40d7c -->
+<!-- doc-provenance: source=file:plugins/codex/.mcp.json@sha256:08debc2b426c04ca1bf5bbd54171e1b39c4cf9333da49b2b29c89d941393fe77 citation=file:plugins/codex/.mcp.json@sha256:08debc2b426c04ca1bf5bbd54171e1b39c4cf9333da49b2b29c89d941393fe77 -->
 <!-- install-case: codex-readme-1 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
@@ -27,7 +27,7 @@ Carrier Fabric (`carrier`) is disabled by default; export `UNIFI_FAMILY_ALLOW=de
 
 ## Install
 
-<!-- doc-provenance: source=file:plugins/codex/.mcp.json@sha256:342ceea727486673dfb591cba6d38678d5b8869737a54a133edce1dbbbf40d7c citation=file:plugins/codex/.mcp.json@sha256:342ceea727486673dfb591cba6d38678d5b8869737a54a133edce1dbbbf40d7c -->
+<!-- doc-provenance: source=file:plugins/codex/.mcp.json@sha256:08debc2b426c04ca1bf5bbd54171e1b39c4cf9333da49b2b29c89d941393fe77 citation=file:plugins/codex/.mcp.json@sha256:08debc2b426c04ca1bf5bbd54171e1b39c4cf9333da49b2b29c89d941393fe77 -->
 <!-- install-case: codex-readme-2 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 codex plugin marketplace add swkstudios/unifi-fabric-mcp-server

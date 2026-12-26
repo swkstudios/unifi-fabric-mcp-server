@@ -542,7 +542,7 @@ async def update_predefined_firewall_policy(
         policy_id: Official UUID from list_firewall_policies or get_firewall_policy,
             for example 'bbbbbbbb-0000-4000-8000-000000000001'; not a private v2 _id.
         policy: Nonempty partial official policy object, for example {'enabled': False}.
-            Fields use the published Network 11.1.61 shape; see its properties.
+            Fields use the published Network 11.1.65 shape; see its properties.
             Read-only id, index and metadata are not sent; all unrequested
             writable fields are preserved.
     """

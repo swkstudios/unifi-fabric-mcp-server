@@ -366,10 +366,10 @@ def test_oauth_doc_links_a_live_authorization_spec():
 
 
 def test_no_doc_cites_the_old_network_version():
-    """E-08: everything is pinned to Network 11.1.61 (spec baseline, LAST_AUDITED.md)."""
+    """E-08: everything is pinned to Network 11.1.65 (spec baseline, LAST_AUDITED.md)."""
     for path in PUBLIC_MD:
         assert "10.3.58" not in _text(path), path
-    assert "v11.1.61/connectorput" in _text(DOCS / "TOOL-USAGE.md")
+    assert "v11.1.65/connectorput" in _text(DOCS / "TOOL-USAGE.md")
 
 
 def test_stale_placeholder_and_template_examples_are_gone():

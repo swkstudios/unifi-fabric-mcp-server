@@ -41,7 +41,7 @@ _EXPORT_FAILED_HINT = (
 _DEFAULT_MAC_CACHE_TTL = 900
 
 # Classic REST device manager: /proxy/network/api/s/{site_slug}/cmd/devmgr. The published
-# Network Integration device-action schema (Network 11.1.61, "Device action request")
+# Network Integration device-action schema (Network 11.1.65, "Device action request")
 # lists only RESTART, and the controller rejects every other action there with HTTP 400
 # api.request.unknown-type-id "valid values: 'RESTART'" (verified live on 11.x). Locate and
 # firmware upgrade are therefore sent to the Classic device manager, addressed by MAC.

@@ -65,7 +65,7 @@ Apply these to every tool you touch and to its class siblings (same module, help
 
 The behaviour baseline in `tests/fixtures/behavior_baseline/` freezes what a caller sees: tool names, order, schemas, annotations, descriptions, results, errors and policy refusals. A change that must not alter behaviour (a move between modules, a refactor) leaves every file byte-equal, and `python3 scripts/dump_tool_baseline.py --compare l1 --base-ref origin/main` proves it. A change to one family's tools regenerates that family's file (`python3 scripts/dump_tool_baseline.py`, then `--compare l3 --family <family> --base-ref origin/main`); a description pass changes only descriptions (`--compare l2`). `tests/test_behavior_baseline.py` runs the check in the `test` job. It is not in the generator table because its check flag is `--verify`, not a `--check` of the docs job.
 
-`python3 scripts/check_markdown.py` is not a generator but runs in the same `docs` job: table shape and relative links across every Markdown file.
+`python3 scripts/check_markdown.py` is not a generator: it checks table shape and relative links across every Markdown file (in `docs-checks.yml` on PRs to `main` in the public tree, and also in the `docs` job of `ci.yml`, with the same coverage).
 
 `python3 scripts/check_retired_settings.py --check` (no retired setting name outside the changelog) and `python3 scripts/docs_claim_ledger.py --check` (every documented setting, tool name and count is real) also run in the `docs` job, through `scripts/regen_docs.py --check`. A script that gains a `--check` mode must be added to `GENERATORS` there or get a step of its own in that job; an inventory test fails otherwise.
 

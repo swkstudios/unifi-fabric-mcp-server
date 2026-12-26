@@ -16,6 +16,14 @@ inputs:
     description: The interpreter that builds (default $DEV_VENV/bin/python).
     required: false
     default: ""
+  warm-selection:
+    description: In build mode, also warm .pytest_cache/unifi-selection and pack it with the artifact.
+    required: false
+    default: "false"
+  tree-out:
+    description: In build mode, optional directory to stage an unpacked generated tree (+ selection cache).
+    required: false
+    default: ""
 outputs:
   artifact:
     description: The artifact name, for the jobs that restore it.
@@ -51,10 +59,20 @@ runs:
       shell: bash
       env:
         INTERPRETER: ${{ steps.request.outputs.python }}
+        WARM_SELECTION: ${{ inputs.warm-selection }}
+        TREE_OUT: ${{ inputs.tree-out }}
       run: |
         set -euo pipefail
         "$INTERPRETER" scripts/regen_docs.py --build
-        "$INTERPRETER" scripts/generated_files.py pack --out "$RUNNER_TEMP/generated-files"
+        pack_args=(--out "$RUNNER_TEMP/generated-files")
+        if [ "$WARM_SELECTION" = "true" ]; then
+          "$INTERPRETER" scripts/generated_files.py warm-selection --python "$INTERPRETER"
+          pack_args+=(--include-selection-cache)
+        fi
+        "$INTERPRETER" scripts/generated_files.py pack "${pack_args[@]}"
+        if [ -n "$TREE_OUT" ]; then
+          "$INTERPRETER" scripts/generated_files.py unpack-tree --from "$RUNNER_TEMP/generated-files" --out "$TREE_OUT"
+        fi
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: inputs.mode == 'build'
       with:

@@ -3014,7 +3014,7 @@ Returns the upstream response body verbatim: the created firewall zone object th
 
 `zone`: must include {'name': str, 'networkIds': [str]} — both required, validated locally (a missing field raises ValueError naming it) and verified against the live controller. Get network IDs from list_networks.
 
-Request body (Network 11.1.61, POST /v1/sites/{siteId}/firewall/zones (createFirewallZone);
+Request body (Network 11.1.65, POST /v1/sites/{siteId}/firewall/zones (createFirewallZone);
 schema "Create or update firewall zone") is passed in `zone`. Required keys — name, networkIds.
 - name: string
 - networkIds: array of string (uuid)
@@ -5751,7 +5751,7 @@ Delete a network/VLAN. Set force=true to request deletion even when references t
 
 Consequence: removes the VLAN and disconnects all clients on that network; there is no undo.
 
-Network 11.1.61 DELETE /v1/sites/{siteId}/networks/{networkId} (deleteNetwork). The spec's optional `force` query parameter is sent only when given.
+Network 11.1.65 DELETE /v1/sites/{siteId}/networks/{networkId} (deleteNetwork). The spec's optional `force` query parameter is sent only when given.
 
 Under dry-run policy: {status: "dry_run", deleted: false, message, response}.
 
@@ -7157,7 +7157,7 @@ Delete a WiFi broadcast SSID.
 
 Consequence: the SSID stops broadcasting and its connected clients are disconnected; there is no undo.
 
-Network 11.1.61 DELETE /v1/sites/{siteId}/wifi/broadcasts/{wifiBroadcastId} (deleteWifiBroadcast). The spec's optional `force` query parameter is sent only when given.
+Network 11.1.65 DELETE /v1/sites/{siteId}/wifi/broadcasts/{wifiBroadcastId} (deleteWifiBroadcast). The spec's optional `force` query parameter is sent only when given.
 
 Under dry-run policy: {status: "dry_run", deleted: false, message, response}.
 
@@ -7494,7 +7494,7 @@ while it applies its new configuration.
 
 Returns the upstream response body verbatim: the adopted device object the API answers with.
 
-Request body (Network 11.1.61, POST /v1/sites/{siteId}/devices (adoptDevice); schema
+Request body (Network 11.1.65, POST /v1/sites/{siteId}/devices (adoptDevice); schema
 "IntegrationDeviceAdoptionRequestDto") is passed in `device`. Required keys —
 ignoreDeviceLimit, macAddress.
 - ignoreDeviceLimit: boolean
@@ -7603,7 +7603,7 @@ Restart an adopted device.
 
 Consequence: the device reboots and is offline (and its clients or downstream devices interrupted) until it comes back.
 
-Omit reboot_type to use the Integration restart: {"action": "RESTART"} to POST /v1/sites/{siteId}/devices/{deviceId}/actions (Network 11.1.61; its only variant). Set reboot_type soft or hard to use Classic cmd/devmgr with {cmd: restart, macs: [mac], reboot_type}; hard also power-cycles PoE ports, interrupting powered downstream devices. Transport failure leaves the outcome unknown; read back before retrying. Returns the upstream body verbatim. Not auto-retried on HTTP 429. Under dry-run policy: status: "dry_run" dry-run preview (+_consequence).
+Omit reboot_type to use the Integration restart: {"action": "RESTART"} to POST /v1/sites/{siteId}/devices/{deviceId}/actions (Network 11.1.65; its only variant). Set reboot_type soft or hard to use Classic cmd/devmgr with {cmd: restart, macs: [mac], reboot_type}; hard also power-cycles PoE ports, interrupting powered downstream devices. Transport failure leaves the outcome unknown; read back before retrying. Returns the upstream body verbatim. Not auto-retried on HTTP 429. Under dry-run policy: status: "dry_run" dry-run preview (+_consequence).
 
 Example: docs/TOOL-USAGE.md#restart_device.
 
@@ -7984,7 +7984,7 @@ Execute a guest-access client action: AUTHORIZE_GUEST_ACCESS or UNAUTHORIZE_GUES
 
 Consequence: AUTHORIZE_GUEST_ACCESS lets the guest onto the network now; UNAUTHORIZE_GUEST_ACCESS revokes access and disconnects the guest.
 
-`action` is the body (Network 11.1.61, POST /v1/sites/{siteId}/clients/{clientId}/actions): {"action": ...}; AUTHORIZE_GUEST_ACCESS also takes optional integers timeLimitMinutes (1-1000000; omitted, the site default applies), dataUsageLimitMBytes (1-1048576), rxRateLimitKbps and txRateLimitKbps (2-100000). Returns the action-result object verbatim (under dry-run policy, the dry-run preview).
+`action` is the body (Network 11.1.65, POST /v1/sites/{siteId}/clients/{clientId}/actions): {"action": ...}; AUTHORIZE_GUEST_ACCESS also takes optional integers timeLimitMinutes (1-1000000; omitted, the site default applies), dataUsageLimitMBytes (1-1048576), rxRateLimitKbps and txRateLimitKbps (2-100000). Returns the action-result object verbatim (under dry-run policy, the dry-run preview).
 
 Under dry-run policy: status: "dry_run" dry-run preview.
 
@@ -8014,7 +8014,7 @@ Under dry-run policy: status: "dry_run" dry-run preview.
 
 ### `execute_device_action`
 
-Execute an action on an adopted device via the Network Integration actions route (POST /v1/sites/{siteId}/devices/{deviceId}/actions, Network 11.1.61).
+Execute an action on an adopted device via the Network Integration actions route (POST /v1/sites/{siteId}/devices/{deviceId}/actions, Network 11.1.65).
 
 Consequence: RESTART reboots the device, offline (and its clients or downstream devices interrupted) until it comes back.
 
@@ -13785,7 +13785,7 @@ Approve (adopt) a pending device onto a site.
 
 Consequence: the site's controller takes over and provisions the device, which may restart while it applies its new configuration.
 
-Uses the published adoptDevice route (Network 11.1.61, POST /v1/sites/{siteId}/devices), the same as adopt_device, with body {"macAddress": device_id, "ignoreDeviceLimit": ignore_device_limit}. Both keys are required by the spec, so the caller chooses ignore_device_limit (no default). Returns the upstream body (the adopted device details) verbatim. Under dry-run policy nothing is sent: the result is the bare dry-run preview {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params, body}} in place of the upstream body; physical previews carry an additive _consequence warning.
+Uses the published adoptDevice route (Network 11.1.65, POST /v1/sites/{siteId}/devices), the same as adopt_device, with body {"macAddress": device_id, "ignoreDeviceLimit": ignore_device_limit}. Both keys are required by the spec, so the caller chooses ignore_device_limit (no default). Returns the upstream body (the adopted device details) verbatim. Under dry-run policy nothing is sent: the result is the bare dry-run preview {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params, body}} in place of the upstream body; physical previews carry an additive _consequence warning.
 
 Example call (approve_pending_device):
     {"host": "my-console", "site": "Default", "device_id": "02:00:5e:00:00:a1",
@@ -14173,7 +14173,7 @@ Example call (bulk_delete_hotspot_vouchers):
 | --- | --- | --- | --- | --- |
 | `host` | `string` | yes |  | Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id). |
 | `site` | `string` | yes |  | Site name or id from list_local_sites. |
-| `filter_params` | `object` | yes |  | Query parameters sent with the DELETE; must contain `filter`, which selects the vouchers to delete (Network 11.1.61 DELETE /v1/sites/{siteId}/hotspot/vouchers), e.g. {"filter": "name.eq('Conference')"}. Filter syntax as list_hotspot_vouchers. Free-form JSON object; no fixed body shape is published. |
+| `filter_params` | `object` | yes |  | Query parameters sent with the DELETE; must contain `filter`, which selects the vouchers to delete (Network 11.1.65 DELETE /v1/sites/{siteId}/hotspot/vouchers), e.g. {"filter": "name.eq('Conference')"}. Filter syntax as list_hotspot_vouchers. Free-form JSON object; no fixed body shape is published. |
 | `confirm` | `boolean` | no | `false` | Accepted and ignored (compatibility). |
 
 **Return type**
@@ -15863,7 +15863,7 @@ Relay DELETE /proxy/{path}, including private APIs; optional body verbatim, conf
 | `host` | `string` | yes |  | Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id). |
 | `path` | `string` | yes |  | Path AFTER /proxy/, e.g. 'network/integration/v1/sites/{site_id}/networks'. Mapped routes carry their routeClass; unmapped routes relay as routeClass "unclassified". An ordinary GET relays even while an area write opt-out is active. A GET of a state-changing route (protect/api/cameras/{id}/enable-control, protect/api/cameras/{id}/disable-control, protect/api/edge-recording/{id}/prepare or protect/api/cases/{id}/export/prepare) is a write: it follows the area write opt-outs, family:connector=deny, read-only mode and dry-run, and is sent once. Mutations on unclassified routes are refused only while an area write opt-out is active, with the refusal naming its variable. Use the {site} (slug) or {site_id} (UUID) placeholder for the site segment; '..', %-encoding and control characters are rejected. |
 | `site` | `string \| null` | no | `null` | Site name or UUID. Required only when path contains '{site}' (slug) or '{site_id}' (UUID); the server substitutes it. |
-| `body` | `object \| null` | no | `null` | JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g. Network 11.1.61 for network/integration/v1). Optional for DELETE. Omit to send no body; an explicit null is sent as the JSON body null. Free-form JSON object; the caller-chosen route determines its shape. |
+| `body` | `object \| null` | no | `null` | JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g. Network 11.1.65 for network/integration/v1). Optional for DELETE. Omit to send no body; an explicit null is sent as the JSON body null. Free-form JSON object; the caller-chosen route determines its shape. |
 | `confirm` | `boolean` | no | `false` | Accepted and ignored (compatibility). |
 | `scope` | `string \| null` | no | `null` | Optional 'device'\|'site'\|'global'. Cross-checked against path: 'device' rejects global-setting routes; 'site'/'global' reject /rest\|/stat/device. |
 | `params` | `object \| null` | no | `null` | Optional query-string parameters sent with the write (and with the read-before/read-after GET for PUT/PATCH/DELETE), e.g. the sourceFirewallZoneId/destinationFirewallZoneId of an Integration ordering route. Free-form JSON object; the caller-chosen route determines its shape. |
@@ -15921,7 +15921,7 @@ Relay PATCH /proxy/{path}, private APIs; body verbatim, confirm ignored. Consequ
 | `host` | `string` | yes |  | Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id). |
 | `path` | `string` | yes |  | Path AFTER /proxy/, e.g. 'network/integration/v1/sites/{site_id}/networks'. Mapped routes carry their routeClass; unmapped routes relay as routeClass "unclassified". An ordinary GET relays even while an area write opt-out is active. A GET of a state-changing route (protect/api/cameras/{id}/enable-control, protect/api/cameras/{id}/disable-control, protect/api/edge-recording/{id}/prepare or protect/api/cases/{id}/export/prepare) is a write: it follows the area write opt-outs, family:connector=deny, read-only mode and dry-run, and is sent once. Mutations on unclassified routes are refused only while an area write opt-out is active, with the refusal naming its variable. Use the {site} (slug) or {site_id} (UUID) placeholder for the site segment; '..', %-encoding and control characters are rejected. |
 | `site` | `string \| null` | no | `null` | Site name or UUID. Required only when path contains '{site}' (slug) or '{site_id}' (UUID); the server substitutes it. |
-| `body` | `object \| array \| string \| number \| boolean \| null` | no | `null` | JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g. Network 11.1.61 for network/integration/v1). Use the typed tool when one exists. Free-form JSON value: object, array (e.g. []), string, number, boolean or null. The caller-chosen route determines its shape. |
+| `body` | `object \| array \| string \| number \| boolean \| null` | no | `null` | JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g. Network 11.1.65 for network/integration/v1). Use the typed tool when one exists. Free-form JSON value: object, array (e.g. []), string, number, boolean or null. The caller-chosen route determines its shape. |
 | `confirm` | `boolean` | no | `false` | Accepted and ignored (compatibility). |
 | `scope` | `string \| null` | no | `null` | Optional 'device'\|'site'\|'global'. Cross-checked against path: 'device' rejects global-setting routes; 'site'/'global' reject /rest\|/stat/device. |
 | `params` | `object \| null` | no | `null` | Optional query-string parameters sent with the write (and with the read-before/read-after GET for PUT/PATCH/DELETE), e.g. the sourceFirewallZoneId/destinationFirewallZoneId of an Integration ordering route. Free-form JSON object; the caller-chosen route determines its shape. |
@@ -15951,7 +15951,7 @@ Relay POST to a console /proxy/{path} route, including private APIs. The action 
 | `host` | `string` | yes |  | Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id). |
 | `path` | `string` | yes |  | Path AFTER /proxy/, e.g. 'network/integration/v1/sites/{site_id}/networks'. Mapped routes carry their routeClass; unmapped routes relay as routeClass "unclassified". An ordinary GET relays even while an area write opt-out is active. A GET of a state-changing route (protect/api/cameras/{id}/enable-control, protect/api/cameras/{id}/disable-control, protect/api/edge-recording/{id}/prepare or protect/api/cases/{id}/export/prepare) is a write: it follows the area write opt-outs, family:connector=deny, read-only mode and dry-run, and is sent once. Mutations on unclassified routes are refused only while an area write opt-out is active, with the refusal naming its variable. Use the {site} (slug) or {site_id} (UUID) placeholder for the site segment; '..', %-encoding and control characters are rejected. |
 | `site` | `string \| null` | no | `null` | Site name or UUID. Required only when path contains '{site}' (slug) or '{site_id}' (UUID); the server substitutes it. |
-| `body` | `object \| array \| string \| number \| boolean \| null` | no | `null` | JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g. Network 11.1.61 for network/integration/v1). Use the typed tool when one exists. Free-form JSON value: object, array (e.g. []), string, number, boolean or null. The caller-chosen route determines its shape. |
+| `body` | `object \| array \| string \| number \| boolean \| null` | no | `null` | JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g. Network 11.1.65 for network/integration/v1). Use the typed tool when one exists. Free-form JSON value: object, array (e.g. []), string, number, boolean or null. The caller-chosen route determines its shape. |
 | `confirm` | `boolean` | no | `false` | Accepted and ignored (compatibility). |
 | `scope` | `string \| null` | no | `null` | Optional 'device'\|'site'\|'global'. Cross-checked against path: 'device' rejects global-setting routes; 'site'/'global' reject /rest\|/stat/device. |
 | `params` | `object \| null` | no | `null` | Optional query-string parameters sent with the write (and with the read-before/read-after GET for PUT/PATCH/DELETE), e.g. the sourceFirewallZoneId/destinationFirewallZoneId of an Integration ordering route. Free-form JSON object; the caller-chosen route determines its shape. |
@@ -15981,7 +15981,7 @@ Relay PUT /proxy/{path}, including private APIs; body verbatim, confirm ignored.
 | `host` | `string` | yes |  | Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id). |
 | `path` | `string` | yes |  | Path AFTER /proxy/, e.g. 'network/integration/v1/sites/{site_id}/networks'. Mapped routes carry their routeClass; unmapped routes relay as routeClass "unclassified". An ordinary GET relays even while an area write opt-out is active. A GET of a state-changing route (protect/api/cameras/{id}/enable-control, protect/api/cameras/{id}/disable-control, protect/api/edge-recording/{id}/prepare or protect/api/cases/{id}/export/prepare) is a write: it follows the area write opt-outs, family:connector=deny, read-only mode and dry-run, and is sent once. Mutations on unclassified routes are refused only while an area write opt-out is active, with the refusal naming its variable. Use the {site} (slug) or {site_id} (UUID) placeholder for the site segment; '..', %-encoding and control characters are rejected. |
 | `site` | `string \| null` | no | `null` | Site name or UUID. Required only when path contains '{site}' (slug) or '{site_id}' (UUID); the server substitutes it. |
-| `body` | `object \| array \| string \| number \| boolean \| null` | no | `null` | JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g. Network 11.1.61 for network/integration/v1). Use the typed tool when one exists. Free-form JSON value: object, array (e.g. []), string, number, boolean or null. The caller-chosen route determines its shape. |
+| `body` | `object \| array \| string \| number \| boolean \| null` | no | `null` | JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g. Network 11.1.65 for network/integration/v1). Use the typed tool when one exists. Free-form JSON value: object, array (e.g. []), string, number, boolean or null. The caller-chosen route determines its shape. |
 | `confirm` | `boolean` | no | `false` | Accepted and ignored (compatibility). |
 | `scope` | `string \| null` | no | `null` | Optional 'device'\|'site'\|'global'. Cross-checked against path: 'device' rejects global-setting routes; 'site'/'global' reject /rest\|/stat/device. |
 | `params` | `object \| null` | no | `null` | Optional query-string parameters sent with the write (and with the read-before/read-after GET for PUT/PATCH/DELETE), e.g. the sourceFirewallZoneId/destinationFirewallZoneId of an Integration ordering route. Free-form JSON object; the caller-chosen route determines its shape. |
@@ -26651,7 +26651,7 @@ with (under dry-run policy, the dry-run preview {status: "dry_run", dryRun: true
 message,
 preview: {method, path, params (query parameters), body}} instead).
 
-Request body (Network 11.1.61, PUT /v1/sites/{siteId}/firewall/zones/{firewallZoneId}
+Request body (Network 11.1.65, PUT /v1/sites/{siteId}/firewall/zones/{firewallZoneId}
 (updateFirewallZone); schema "Create or update firewall zone") is passed in `zone`. Required
 keys — name, networkIds.
 - name: string
@@ -27772,7 +27772,7 @@ only its loggingEnabled or reportFlowEnabled with patch_firewall_policy instead.
 | `host` | `string` | yes |  | Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id). |
 | `site` | `string` | yes |  | Site name or id from list_local_sites. |
 | `policy_id` | `string` | yes |  | Official UUID from list_firewall_policies or get_firewall_policy, for example 'bbbbbbbb-0000-4000-8000-000000000001'; not a private v2 _id. |
-| `policy` | `object` | yes |  | Nonempty partial official policy object, for example {'enabled': False}. Fields use the published Network 11.1.61 shape; see its properties. Read-only id, index and metadata are not sent; all unrequested writable fields are preserved. Advisory spec fields; any JSON passes. Required: action, destination, enabled, ipProtocolScope, loggingEnabled, name, source. |
+| `policy` | `object` | yes |  | Nonempty partial official policy object, for example {'enabled': False}. Fields use the published Network 11.1.65 shape; see its properties. Read-only id, index and metadata are not sent; all unrequested writable fields are preserved. Advisory spec fields; any JSON passes. Required: action, destination, enabled, ipProtocolScope, loggingEnabled, name, source. |
 
 **Return type**
 

@@ -204,7 +204,7 @@ Full CI gate matrix:
 |-------|-----------------|
 | `lint` | `ruff check` (rules: E, F, I, W, B, S, ANN, UP) |
 | `typecheck` | `mypy` static type analysis |
-| `docs` | `regen_docs.py --check`: every generated doc region, figure and committed baseline (`TOOLS.md`, README and CHANGELOG catalog sizes and tool counts, the reference blocks, the tool catalog, index, adapters, input schemas and route manifest) matches the runtime and code, in one interpreter; `check_markdown.py`; the README catalog-size and discovery-accuracy tests |
+| `docs` | `regen_docs.py --check`: every generated doc region, figure and committed baseline (`TOOLS.md`, README and CHANGELOG catalog sizes and tool counts, the reference blocks, the tool catalog, index, adapters, input schemas and route manifest) matches the runtime and code, in one interpreter; the README catalog-size and discovery-accuracy tests (`check_markdown.py` runs in `docs-checks.yml` on PRs to `main` in the public tree, and also here in `ci.yml`, with the same coverage) |
 | `test` | `pytest` + 97% line-coverage minimum |
 | `install-proof` | A fresh install of `requirements.lock` on the exact release interpreter (`pip install --require-hashes`), `pip check`, the installed set equal to the lock, and the full test collection |
 | `scrub-oracle` | The 210,000-case scrubber acceptance corpus (50 chunks, `-m slow -n 4`) and its aggregate coverage-floor step, both of which the full suite skips. Runs in parallel with `test`, whenever `test` runs and on an integration PR that changes the scrubber, the oracle or its generator |

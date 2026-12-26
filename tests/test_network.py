@@ -977,7 +977,7 @@ async def test_get_switching_resource_rejects_unsafe_id(function, client, regist
 
 
 class TestCreateNetworkSpecKeys:
-    """The Network 11.1.61 spec key is ``ipv4Configuration`` (lower-case v)."""
+    """The Network 11.1.65 spec key is ``ipv4Configuration`` (lower-case v)."""
 
     async def test_ipv4_configuration_forwarded_verbatim(self, client, registry):
         payload = {

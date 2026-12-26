@@ -4,7 +4,7 @@ device replacement, rolling-upgrade planning, device-tag assignment and Classic 
 
 Route choice (the official published API when it can do the job or
 reach the same outcome, else the newer private v2 API, else the older Classic API). The
-pinned official Network Integration API (11.1.61 snapshot) offers only device RESTART and
+pinned official Network Integration API (11.1.65 snapshot) offers only device RESTART and
 port POWER_CYCLE actions (``execute_device_action`` / ``execute_port_action``), so none of
 these operations has an official route. Each tool uses the route the Network web app
 (11.0.81 front-end bundle) calls for the same operation; the choice and reason per tool are

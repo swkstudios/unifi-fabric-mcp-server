@@ -5,12 +5,12 @@ This folder holds the manifest for a Claude Desktop extension bundle (`.mcpb`). 
 ## What it runs
 
 <!-- BEGIN GENERATED: install-pins-1 -->
-`uvx --from unifi-fabric-mcp-server==0.7.8 unifi-fabric-mcp` over stdio, so [uv](https://docs.astral.sh/uv/) must be installed. The bundle contains the manifest and this README; uv downloads the pinned release from PyPI on first start.
+`uvx --from unifi-fabric-mcp-server==0.7.9 unifi-fabric-mcp` over stdio, so [uv](https://docs.astral.sh/uv/) must be installed. The bundle contains the manifest and this README; uv downloads the pinned release from PyPI on first start.
 <!-- END GENERATED -->
 
 ## Build and install
 
-<!-- doc-provenance: source=file:plugins/claude-desktop/manifest.json@sha256:f67ef7d863595cfb665639999aeb54593436c5e0f84368c4335f5d54dbec0e5e citation=file:plugins/claude-desktop/manifest.json@sha256:f67ef7d863595cfb665639999aeb54593436c5e0f84368c4335f5d54dbec0e5e -->
+<!-- doc-provenance: source=file:plugins/claude-desktop/manifest.json@sha256:618c834c2812f2236b4def9173742b4c8dce622dec70b3f89749b7e71dcd2cf7 citation=file:plugins/claude-desktop/manifest.json@sha256:618c834c2812f2236b4def9173742b4c8dce622dec70b3f89749b7e71dcd2cf7 -->
 <!-- install-case: claude-desktop-readme-1 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 npx -y @anthropic-ai/mcpb@2.1.2 pack plugins/claude-desktop unifi-fabric.mcpb

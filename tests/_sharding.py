@@ -145,15 +145,22 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         metavar="PATH",
         help="with --shard, write the shard report JSON to PATH",
     )
+    group.addoption(
+        "--shard-anchor",
+        default=None,
+        metavar="PATH",
+        help="with --shard and pre-sliced test files, read full pre-selection IDs from PATH",
+    )
 
 
 def pytest_configure(config: pytest.Config) -> None:
     spec = config.getoption("shard")
     report = config.getoption("shard_report")
     suite = config.getoption("shard_suite")
+    anchor = config.getoption("shard_anchor")
     if spec is None:
-        if report is not None or suite is not None:
-            raise pytest.UsageError("--shard-report and --shard-suite need --shard")
+        if report is not None or suite is not None or anchor is not None:
+            raise pytest.UsageError("--shard-report, --shard-suite and --shard-anchor need --shard")
         return
     if report is not None and not suite:
         raise pytest.UsageError("--shard-report needs --shard-suite")
@@ -161,7 +168,7 @@ def pytest_configure(config: pytest.Config) -> None:
         k, n = partition().parse_shard(spec)
     except ValueError as exc:
         raise pytest.UsageError(f"--shard: {exc}") from exc
-    config.pluginmanager.register(_Shard(config, k, n, report, suite), "unifi-shard")
+    config.pluginmanager.register(_Shard(config, k, n, report, suite, anchor), "unifi-shard")
 
 
 def _mark_deselection():
@@ -217,13 +224,20 @@ def _prunes_while_collecting(config: pytest.Config) -> bool:
 
 class _Shard:
     def __init__(
-        self, config: pytest.Config, k: int, n: int, report: str | None, suite: str | None
+        self,
+        config: pytest.Config,
+        k: int,
+        n: int,
+        report: str | None,
+        suite: str | None,
+        anchor: str | None = None,
     ) -> None:
         self.config = config
         self.suite = suite
         self.k = k
         self.n = n
         self.report = report
+        self.anchor = anchor
         self.is_worker = hasattr(config, "workerinput")
         self.phases: dict[str, dict[str, str]] = {}
         self.collected: list[dict[str, Any]] = []  # workeroutput of each worker, or own
@@ -235,7 +249,7 @@ class _Shard:
         self._released = 0  # deselected entries of the terminal reporter already replaced
 
     def pytest_sessionstart(self, session) -> None:
-        self._early = _prunes_while_collecting(self.config)
+        self._early = False if self.anchor else _prunes_while_collecting(self.config)
         self._heavy = frozenset(heavy_weights()) if self._early else frozenset()
 
     def _release_deselected(self, config: pytest.Config) -> None:
@@ -299,6 +313,19 @@ class _Shard:
     def pytest_collection_modifyitems(self, config, items) -> None:
         part = partition()
         ids = [canonical_id(item) for item in items]
+        if self.anchor:
+            anchor_ids = part.parse_collect_only(Path(self.anchor).read_text(encoding="utf-8"))
+            mine = {
+                "full_sha256": part.ids_digest(anchor_ids),
+                "full_count": len(anchor_ids),
+                "selected": ids,
+                "groups": sorted({unit_of(item) for item in items if _group_names(item)}),
+            }
+            if self.is_worker:
+                config.workeroutput["unifi_shard"] = mine  # type: ignore[attr-defined]
+            else:
+                self.collected = [mine]
+            return
         placement = part.assign({unit_of(item) for item in items}, heavy_weights(), self.n)
         keep, drop, selected = [], [], []
         for item, nodeid in zip(items, ids, strict=True):
@@ -379,6 +406,7 @@ class _Shard:
             "install_seconds": _install_seconds(),
         }
         path = Path(self.report)
+        path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text(json.dumps(data, indent=0))
         tmp.replace(path)

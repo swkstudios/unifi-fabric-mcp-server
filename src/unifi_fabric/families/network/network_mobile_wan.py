@@ -3,7 +3,7 @@
 Route choice (official published API > private v2 API > Classic API), recorded per tool in
 :data:`ROUTE_CHOICES`:
 
-* The official Network Integration API (pinned 11.1.61) has no LTE, SIM, eSIM, WAN SLA,
+* The official Network Integration API (pinned 11.1.65) has no LTE, SIM, eSIM, WAN SLA,
   load-balancing, WAN insight, enriched-configuration or route-table operation; its only
   WAN route, ``GET /v1/sites/{siteId}/wans``, lists WAN ids and names (``list_wan_interfaces``).
   Site Manager ``isp-metrics`` reports per-site ISP latency and loss, not per-WAN-group

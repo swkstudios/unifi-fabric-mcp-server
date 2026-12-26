@@ -160,3 +160,62 @@ def test_the_action_builds_in_one_mode_only_and_restore_never_builds():
         assert step["if"] == f"inputs.mode == '{mode}'", step
     assert sum("--build" in step.get("run", "") for step in steps) == 1
     assert "exit 1" in steps[0]["run"] and 'if [ -z "$ARTIFACT" ]' in steps[0]["run"]
+
+
+def test_selection_cache_packs_restores_and_unpacks_into_tree(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        shared.generated_manifest, "standalone_outputs", lambda root=None: list(PATTERNS)
+    )
+    built = _checkout(tmp_path / "built")
+    _build(built)
+    cache_file = built / shared.SELECTION_CACHE_REL / ("a" * 64 + ".json")
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    cache_file.write_text('{"format": 1, "selections": {}}\n', encoding="utf-8")
+    out = tmp_path / "artifact"
+    shared.pack(built, out, include_selection_cache=True)
+    assert (out / shared.SELECTION_ARCHIVE).is_file()
+
+    other = _checkout(tmp_path / "other")
+    shared.restore(other, out)
+    restored_cache = other / shared.SELECTION_CACHE_REL / ("a" * 64 + ".json")
+    assert restored_cache.read_text(encoding="utf-8") == cache_file.read_text(encoding="utf-8")
+
+    tree = tmp_path / "tree"
+    n_files, n_cache = shared.unpack_tree(out, tree)
+    assert n_files == len(OUTPUTS)
+    assert n_cache == 1
+    assert (tree / shared.SELECTION_CACHE_REL / ("a" * 64 + ".json")).is_file()
+
+
+def test_sync_worktree_copies_when_only_non_generator_paths_changed(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        shared.generated_manifest, "standalone_outputs", lambda root=None: list(PATTERNS)
+    )
+    repo = _checkout(tmp_path / "repo")
+    _build(repo)
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_example.py").write_text("def test_ok(): pass\n", encoding="utf-8")
+    _git(repo, "add", "tests/test_example.py")
+    _git(repo, "commit", "-q", "--no-gpg-sign", "-m", "test only")
+    target = tmp_path / "detached"
+    _git(repo, "worktree", "add", "--detach", str(target), "HEAD~1")
+    try:
+        assert shared.sync_worktree(repo, target) == "copied"
+        assert {name: (target / name).read_text() for name in OUTPUTS} == OUTPUTS
+    finally:
+        _git(repo, "worktree", "remove", "--force", str(target))
+
+
+def test_generator_inputs_changed_is_fail_closed_for_src_and_scripts(tmp_path):
+    repo = _checkout(tmp_path / "repo")
+    (repo / "src").mkdir()
+    (repo / "src" / "mod.py").write_text("X = 1\n", encoding="utf-8")
+    _git(repo, "add", "src/mod.py")
+    _git(repo, "commit", "-q", "--no-gpg-sign", "-m", "src change")
+    assert shared.generator_inputs_changed(repo, "HEAD~1", "HEAD") is True
+
+
+def test_selection_test_files_discovers_real_tool_class_callers():
+    found = shared.selection_test_files(ROOT)
+    assert len(found) >= 20
+    assert "tests/test_cross_tool_chokepoints.py" in found

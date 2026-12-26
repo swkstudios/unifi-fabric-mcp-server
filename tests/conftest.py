@@ -400,7 +400,7 @@ def pytest_collection_modifyitems(config, items):
     """Under xdist, run known multi-minute heavy units first so they overlap the rest of the shard.
 
     Without longest-first ordering, alphabetical file order puts heavy files like
-    ``tests/test_secret_scrub_memory.py`` (41st of 51) near the end of a shard, turning an
+    ``tests/test_secret_scrub_oracle.py`` near the end of a shard, turning an
     11-minute parallel shard into a 25+ minute tail straggler. Ordering uses the committed
     ``tests/shard_heavy_units.json`` weights with ``(-weight, original_index)`` so every
     xdist worker sees the exact same deterministic order.

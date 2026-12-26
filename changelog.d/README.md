@@ -37,6 +37,9 @@ the detail lives; it never explains.
   entry for the release's Highlights list: at most 15 words, no link, no setting or tool name.
   The list holds at most six lines for the whole release, so add one only for a change a user
   would pick this release for.
+- **Repo-wide catalog bumps.** When `versions.json` has a repo-wide minor bump, state the total
+  bumped tools and families and summarize any cross-cutting description changes (rather than naming
+  only a subset of families).
 - **What stays out.** Internal names, CI, test and release tooling, contributor-only changes,
   fixes to code the last public release did not have, route paths, implementation mechanics and
   credits. A change that only contributors see needs no fragment: label the pull request

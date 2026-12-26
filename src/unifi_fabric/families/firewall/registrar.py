@@ -339,7 +339,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
 
         `zone`: must include {'name': str, 'networkIds': [str]} — both required, validated locally (a missing field raises ValueError naming it) and verified against the live controller. Get network IDs from list_networks.
 
-        Request body (Network 11.1.61, POST /v1/sites/{siteId}/firewall/zones (createFirewallZone);
+        Request body (Network 11.1.65, POST /v1/sites/{siteId}/firewall/zones (createFirewallZone);
         schema "Create or update firewall zone") is passed in `zone`. Required keys — name, networkIds.
         - name: string
         - networkIds: array of string (uuid)
@@ -400,7 +400,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         message,
         preview: {method, path, params (query parameters), body}} instead).
 
-        Request body (Network 11.1.61, PUT /v1/sites/{siteId}/firewall/zones/{firewallZoneId}
+        Request body (Network 11.1.65, PUT /v1/sites/{siteId}/firewall/zones/{firewallZoneId}
         (updateFirewallZone); schema "Create or update firewall zone") is passed in `zone`. Required
         keys — name, networkIds.
         - name: string
@@ -777,7 +777,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             policy_id: Official UUID from list_firewall_policies or get_firewall_policy,
                 for example 'bbbbbbbb-0000-4000-8000-000000000001'; not a private v2 _id.
             policy: Nonempty partial official policy object, for example {'enabled': False}.
-                Fields use the published Network 11.1.61 shape; see its properties.
+                Fields use the published Network 11.1.65 shape; see its properties.
                 Read-only id, index and metadata are not sent; all unrequested
                 writable fields are preserved.
         """

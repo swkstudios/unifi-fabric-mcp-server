@@ -101,7 +101,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
             site: Site name or UUID. Required only when path contains '{site}' (slug) or '{site_id}'
                 (UUID); the server substitutes it.
             body: JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.
-                Network 11.1.61 for network/integration/v1). Use the typed tool when one exists.
+                Network 11.1.65 for network/integration/v1). Use the typed tool when one exists.
                 Free-form JSON value: object, array (e.g. []), string, number, boolean or null.
                 The caller-chosen route determines its shape.
             confirm: Ignored; accepted for backward compatibility. The call executes immediately when
@@ -161,7 +161,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
             site: Site name or UUID. Required only when path contains '{site}' (slug) or '{site_id}'
                 (UUID); the server substitutes it.
             body: JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.
-                Network 11.1.61 for network/integration/v1). Use the typed tool when one exists.
+                Network 11.1.65 for network/integration/v1). Use the typed tool when one exists.
                 Free-form JSON value: object, array (e.g. []), string, number, boolean or null.
                 The caller-chosen route determines its shape.
             confirm: Ignored; accepted for backward compatibility. The call executes immediately when
@@ -221,7 +221,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
             site: Site name or UUID. Required only when path contains '{site}' (slug) or '{site_id}'
                 (UUID); the server substitutes it.
             body: JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.
-                Network 11.1.61 for network/integration/v1). Use the typed tool when one exists.
+                Network 11.1.65 for network/integration/v1). Use the typed tool when one exists.
                 Free-form JSON value: object, array (e.g. []), string, number, boolean or null.
                 The caller-chosen route determines its shape.
             confirm: Ignored; accepted for backward compatibility. The call executes immediately when
@@ -281,7 +281,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
             site: Site name or UUID. Required only when path contains '{site}' (slug) or '{site_id}'
                 (UUID); the server substitutes it.
             body: JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.
-                Network 11.1.61 for network/integration/v1). Optional for DELETE.
+                Network 11.1.65 for network/integration/v1). Optional for DELETE.
                 Omit to send no body; an explicit null is sent as the JSON body null.
                 Free-form JSON object; the caller-chosen route determines its shape.
             confirm: Ignored; accepted for backward compatibility. The call executes immediately when

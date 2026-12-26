@@ -368,8 +368,8 @@ def test_group_build_waves_groups_parallel_waves_and_keeps_unlisted_serial() -> 
     assert [tuple(s[0] for s in w) for w in waves] == [
         ("scripts/gen_tool_index.py",),
         ("tests/api_sources_gen.py",),
+        ("tests/spec_limits_gen.py",),
         (
-            "tests/spec_limits_gen.py",
             "tests/tool_shapes_gen.py",
             "scripts/gen_route_manifest.py",
         ),
@@ -401,8 +401,8 @@ def test_build_waves_preserve_real_manifest_dependency_boundaries() -> None:
         wave_idx = {script: i for i, wave in enumerate(waves) for script, _ in wave}
         assert wave_idx["scripts/gen_tool_index.py"] < wave_idx["tests/api_sources_gen.py"]
         assert wave_idx["tests/api_sources_gen.py"] < wave_idx["tests/spec_limits_gen.py"]
-        assert wave_idx["tests/spec_limits_gen.py"] == wave_idx["tests/tool_shapes_gen.py"]
-        assert wave_idx["tests/spec_limits_gen.py"] == wave_idx["scripts/gen_route_manifest.py"]
+        assert wave_idx["tests/spec_limits_gen.py"] < wave_idx["tests/tool_shapes_gen.py"]
+        assert wave_idx["tests/tool_shapes_gen.py"] == wave_idx["scripts/gen_route_manifest.py"]
         assert (
             wave_idx["scripts/gen_route_manifest.py"] < wave_idx["scripts/gen_deferred_catalog.py"]
         )
@@ -418,3 +418,83 @@ def test_build_waves_preserve_real_manifest_dependency_boundaries() -> None:
             post_waves = {wave_idx[s] for s in post}
             assert len(post_waves) == 1
             assert next(iter(post_waves)) > wave_idx["scripts/gen_handler_adapters.py"]
+
+
+def test_cold_parallel_build_orders_spec_limits_before_tool_shapes_and_matches_serial(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cold parallel wave build completes spec_limits_gen before tool_shapes_gen starts
+    and yields byte-identical outputs to a cold serial build."""
+    steps = (
+        ("scripts/gen_tool_index.py", ("--write",)),
+        ("tests/api_sources_gen.py", ("--write",)),
+        ("tests/spec_limits_gen.py", ("--write",)),
+        ("tests/tool_shapes_gen.py", ("--write",)),
+        ("scripts/gen_route_manifest.py", ()),
+    )
+
+    def _populate(root: Path) -> None:
+        (root / "scripts").mkdir(parents=True)
+        (root / "tests").mkdir(parents=True)
+        (root / "out").mkdir(parents=True)
+        (root / "scripts/gen_tool_index.py").write_text(
+            "from pathlib import Path\n"
+            "Path('out/tool_index.txt').write_text('index=v1\\n', encoding='utf-8')\n",
+            encoding="utf-8",
+        )
+        (root / "tests/api_sources_gen.py").write_text(
+            "from pathlib import Path\n"
+            "idx = Path('out/tool_index.txt').read_text(encoding='utf-8')\n"
+            "Path('out/api_sources.txt').write_text(idx + 'sources=v1\\n', encoding='utf-8')\n",
+            encoding="utf-8",
+        )
+        (root / "tests/spec_limits_gen.py").write_text(
+            "import time\nfrom pathlib import Path\n"
+            "src = Path('out/api_sources.txt').read_text(encoding='utf-8')\n"
+            "time.sleep(0.05)\n"
+            "Path('out/_spec_limits_table.py').write_text("
+            "src + 'SPEC_LIMITS={1:2}\\n', encoding='utf-8')\n"
+            "with Path('out/events.log').open('a', encoding='utf-8') as fh:\n"
+            "    fh.write('spec_limits_done\\n')\n",
+            encoding="utf-8",
+        )
+        (root / "tests/tool_shapes_gen.py").write_text(
+            "from pathlib import Path\n"
+            "with Path('out/events.log').open('a', encoding='utf-8') as fh:\n"
+            "    fh.write('tool_shapes_start\\n')\n"
+            "table = Path('out/_spec_limits_table.py').read_text(encoding='utf-8')\n"
+            "assert 'SPEC_LIMITS={1:2}' in table, f'stale or missing table: {table!r}'\n"
+            "Path('out/tool_shapes.txt').write_text(table + 'shapes=ok\\n', encoding='utf-8')\n",
+            encoding="utf-8",
+        )
+        (root / "scripts/gen_route_manifest.py").write_text(
+            "from pathlib import Path\n"
+            "src = Path('out/api_sources.txt').read_text(encoding='utf-8')\n"
+            "Path('out/route_manifest.txt').write_text(src + 'routes=ok\\n', encoding='utf-8')\n",
+            encoding="utf-8",
+        )
+
+    def _snapshot(root: Path) -> dict[str, bytes]:
+        return {
+            f.name: f.read_bytes()
+            for f in sorted((root / "out").iterdir())
+            if f.name != "events.log"
+        }
+
+    parallel_root = tmp_path / "parallel"
+    serial_root = tmp_path / "serial"
+    _populate(parallel_root)
+    _populate(serial_root)
+
+    env = dict(os.environ)
+    monkeypatch.setattr(regen, "ROOT", parallel_root)
+    for wave in regen._group_build_waves(steps):
+        assert regen._run_build_wave(wave, env) is True
+
+    monkeypatch.setattr(regen, "ROOT", serial_root)
+    for step in steps:
+        assert regen._run_build_wave([step], env) is True
+
+    events = (parallel_root / "out/events.log").read_text(encoding="utf-8").splitlines()
+    assert events.index("spec_limits_done") < events.index("tool_shapes_start")
+    assert _snapshot(parallel_root) == _snapshot(serial_root)

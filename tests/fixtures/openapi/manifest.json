@@ -24,11 +24,11 @@
     "transform": "example/examples annotation keywords removed"
   },
   "network": {
-    "version": "11.1.61",
-    "source_url": "https://developer.ui.com/network/v11.1.61/openapi.json",
-    "source_sha256": "70092bb6fe5f8a3e7c9628ffa31eecf309efdc9a6d5e793142ce3f32a342f587",
-    "file": "network-11.1.61.json",
-    "file_sha256": "e03a8407c1c1bcdce3bb11302ec03d429f0aa2542cf08bf021fcd985834a45aa",
+    "version": "11.1.65",
+    "source_url": "https://developer.ui.com/network/v11.1.65/openapi.json",
+    "source_sha256": "3fd67953a10915da26e6d6b9f2ce82a719fe6a00cff95e9d121478b378054b84",
+    "file": "network-11.1.65.json",
+    "file_sha256": "3bfe846d54b661838bee4dee3d2a7a38adf109f380c85fc550a8664b1ef9c607",
     "transform": "example/examples annotation keywords removed; description MAC samples sanitized"
   },
   "protect": {

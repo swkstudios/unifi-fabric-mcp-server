@@ -113,7 +113,7 @@ def test_current_network_spec_excerpt_covers_source_domain_and_wan():
 
     fixture = ROOT / "tests/fixtures/firewall/network-11.1.61-excerpt.json"
     schemas = json.loads(fixture.read_text())["components"]["schemas"]
-    pinned = json.loads((ROOT / "tests/fixtures/openapi/network-11.1.61.json").read_text())
+    pinned = json.loads((ROOT / "tests/fixtures/openapi/network-11.1.65.json").read_text())
     for name, schema in schemas.items():
         assert pinned["components"]["schemas"][name] == schema
     source = schemas["Firewall policy source traffic filter"]

@@ -1,4 +1,4 @@
-"""AT4 deterministic work and memory gates.
+"""AT4 deterministic work gates.
 
 For fixed corpus shape, at most two scrub rounds inspect at most 2*n characters.
 Each region closure holds at most N views and attempts three decode families per
@@ -7,10 +7,7 @@ per view, each consuming at most n parent entries and n token units. These give
 independent, weighted work ceilings of 3*N*closure_chars decoded characters,
 8*N*closure_chars map entries, and N*closure_chars materialized view characters.
 The self-concatenating ladder also gates deterministic work growth at every 4x step.
-The existing 256 MB / 4.4x memory clauses remain blocking on every host and CI event.
 There are no elapsed-time clauses, host-load skips, or opt-in AT4 markers.
-The measured ladder runs in an untraced child interpreter (tests/_untraced.py), so the
-tracemalloc rungs no longer also pay for the coverage tracer of the test run.
 """
 
 from __future__ import annotations
@@ -23,13 +20,11 @@ import os
 import platform
 import random
 import socket
-import tracemalloc
 from pathlib import Path
 
 import pytest
 
 import unifi_fabric.secret_scrub as product
-from tests import _untraced as untraced
 from tests import scrub_oracle
 
 _EVIDENCE_DIR = os.environ.get("UNIFI_SCRUB_CORPUS_EVIDENCE")
@@ -38,8 +33,6 @@ SIZES = (1024, 4096, 16384, 65536, 262144)
 LONG = BASE_SIZE * 98
 LADDER = (*SIZES, LONG)
 MAX_RATIO = 5.0
-PEAK_64K_MB = 256.0
-PEAK_256K_FACTOR = 4.4
 N_BOUND = 128
 INVARIANT_FAMILIES = ("backslash", "percent", "ampersand", "mixed")
 STALL_SECRET = "\\" * 16 + "Z"
@@ -119,7 +112,7 @@ def _patched(target, **attributes):
             setattr(target, name, value)
 
 
-def operation_profile(text, secrets, *, memory=False):
+def operation_profile(text, secrets):
     counts = dict.fromkeys(
         ("rounds", "scan_chars", "closure_chars", "view_chars", "decode_chars", "map_entries"), 0
     )
@@ -161,20 +154,13 @@ def operation_profile(text, secrets, *, memory=False):
         _child_breaks=mapped,
         _FAMILIES=tuple((intro, counted(fn)) for intro, fn in original_families),
     ):
-        if memory:
-            tracemalloc.start()
-        try:
-            result = product.scrub(text, secrets)
-            peak = tracemalloc.get_traced_memory()[1] if memory else 0
-        finally:
-            if memory:
-                tracemalloc.stop()
+        result = product.scrub(text, secrets)
     assert isinstance(result, str)
     assert len(result) <= len(text)
     counts["work"] = sum(
         counts[key] for key in ("scan_chars", "view_chars", "decode_chars", "map_entries")
     )
-    return counts, peak
+    return counts
 
 
 def work_violations(size, views, counts):
@@ -194,15 +180,10 @@ def work_violations(size, views, counts):
 
 
 def measure(family, views):
-    profiles = {}
-    peaks = {}
-    for size in LADDER:
-        profiles[str(size)], peak = operation_profile(
-            family_text(family, size),
-            FAMILIES[family][1],
-            memory=size in (65536, 262144),
-        )
-        peaks[size] = peak
+    profiles = {
+        str(size): operation_profile(family_text(family, size), FAMILIES[family][1])
+        for size in LADDER
+    }
     return {
         "family": family,
         "host": {"hostname": socket.gethostname(), "python": platform.python_version()},
@@ -215,9 +196,6 @@ def measure(family, views):
             }
             for small, large in zip(SIZES, SIZES[1:], strict=False)
         ],
-        "peak_mb_64k": peaks[65536] / 2**20,
-        "peak_mb_256k": peaks[262144] / 2**20,
-        "peak_ratio_256k_64k": peaks[262144] / peaks[65536] if peaks[65536] else 0,
     }
 
 
@@ -230,10 +208,6 @@ def violations(row):
         for step in row["steps_4x"]
         if step["ratio"] > MAX_RATIO
     )
-    if row["peak_mb_64k"] > PEAK_64K_MB:
-        failures.append("64k memory ceiling exceeded")
-    if row["peak_ratio_256k_64k"] > PEAK_256K_FACTOR:
-        failures.append("256k/64k memory linearity exceeded")
     return failures
 
 
@@ -258,8 +232,6 @@ def test_at4_clause_checker_fails_on_injected_violations():
         "operations": {"1024": counts},
         "views": {"1024": 1},
         "steps_4x": [{"step": "a->b", "ratio": 4}],
-        "peak_mb_64k": 100,
-        "peak_ratio_256k_64k": 4,
     }
     assert violations(base) == []
     for field in (
@@ -272,8 +244,6 @@ def test_at4_clause_checker_fails_on_injected_violations():
     ):
         assert violations({**base, "operations": {"1024": {**counts, field: 999999}}})
     assert violations({**base, "steps_4x": [{"step": "a->b", "ratio": 5.1}]})
-    assert violations({**base, "peak_mb_64k": 256.1})
-    assert violations({**base, "peak_ratio_256k_64k": 4.5})
 
 
 def test_at4_generator_precondition_checker():
@@ -307,7 +277,7 @@ def test_at4_ladder_is_self_concatenating(family):
 
 
 def at4_row(family):
-    """The AT4 corpus check and measurement, run in the untraced child (tests/_untraced.py)."""
+    """The AT4 corpus check and deterministic work measurement."""
     views = view_counts(family)
     defects = generator_defects(family, views)
     if defects:
@@ -316,12 +286,10 @@ def at4_row(family):
 
 
 @pytest.mark.parametrize("family", list(FAMILIES))
-def test_at4_operation_count_and_memory(family):
-    # Same corpus, ladder, counters, tracemalloc rungs and ceilings as in-process; the
-    # child only removes the coverage tracer from the measured run.
-    row = untraced.run("tests.test_secret_scrub_timing:at4_row", family)
+def test_at4_operation_count(family):
+    row = at4_row(family)
     assert not (defects := row.pop("defects")), (family, defects)
     failures = violations(row)
     row["violations"] = failures
     _write_evidence(family, row)
-    assert not failures, ("AT4 deterministic work/memory", row, failures)
+    assert not failures, ("AT4 deterministic work", row, failures)

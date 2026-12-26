@@ -569,7 +569,7 @@ def _request_body(req: sc.Request) -> Any:
 def _is_target_request(tool: str, request: sc.Request) -> bool:
     """Distinguish a tool's collection from shared host/site resolution reads."""
     # This Network collection is also the site's resolution route. Its own tool
-    # must retain the limits from network-11.1.61.json:10300 (GET /v1/sites).
+    # must retain the limits from network-11.1.65.json:10300 (GET /v1/sites).
     return not request.resolution or (
         tool == "list_local_sites"
         and request.method == "GET"

@@ -298,7 +298,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
 
         Consequence: removes the VLAN and disconnects all clients on that network; there is no undo.
 
-        Network 11.1.61 DELETE /v1/sites/{siteId}/networks/{networkId} (deleteNetwork). The spec's optional `force` query parameter is sent only when given.
+        Network 11.1.65 DELETE /v1/sites/{siteId}/networks/{networkId} (deleteNetwork). The spec's optional `force` query parameter is sent only when given.
 
         Under dry-run policy nothing is deleted; returns {status: "dry_run", deleted: false, message, response (the preview)}.
 
@@ -767,7 +767,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
 
         Consequence: the SSID stops broadcasting and its connected clients are disconnected; there is no undo.
 
-        Network 11.1.61 DELETE /v1/sites/{siteId}/wifi/broadcasts/{wifiBroadcastId} (deleteWifiBroadcast). The spec's optional `force` query parameter is sent only when given.
+        Network 11.1.65 DELETE /v1/sites/{siteId}/wifi/broadcasts/{wifiBroadcastId} (deleteWifiBroadcast). The spec's optional `force` query parameter is sent only when given.
 
         Under dry-run policy nothing is deleted; returns {status: "dry_run", deleted: false, message, response (the preview)}.
 
@@ -5365,7 +5365,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
             site: Network site name or UUID; resolved server-side. Get it from list_local_sites (name or
                 id). Names like "Default" work.
             filter_params: Query parameters sent with the DELETE; must contain `filter`, which selects
-                the vouchers to delete (Network 11.1.61 DELETE /v1/sites/{siteId}/hotspot/vouchers),
+                the vouchers to delete (Network 11.1.65 DELETE /v1/sites/{siteId}/hotspot/vouchers),
                 e.g. {"filter": "name.eq('Conference')"}. Filter syntax as list_hotspot_vouchers.
                 Free-form JSON object; no fixed body shape is published.
             confirm: Ignored; accepted for backward compatibility. The call executes immediately when

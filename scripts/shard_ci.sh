@@ -110,7 +110,8 @@ held = sorted(p.stem for p in cache.cache_dir().glob("*.json")) if cache.cache_d
 print(f"selection cache: held {[h[:12] for h in held]}")
 dists = sorted(f"{d.metadata['Name']}=={d.version}" for d in importlib.metadata.distributions())
 files = cache._files()
-print(f"selection parts: python {digest(sys.version)}, {len(dists)} dists {digest(chr(10).join(dists))},"
+py_mm = f"{sys.version_info.major}.{sys.version_info.minor}"
+print(f"selection parts: python {digest(py_mm)}, {len(dists)} dists {digest(chr(10).join(dists))},"
       f" {len(files)} files {digest(chr(10).join(files))}")
 print("selection environment: value diagnostics retired; cache fingerprints remain unchanged")
 PY

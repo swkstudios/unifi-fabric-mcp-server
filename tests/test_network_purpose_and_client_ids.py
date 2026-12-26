@@ -150,7 +150,7 @@ def test_one_mac_validator():
 # ============================================== list_clients: every spec client type
 def test_client_types_are_the_spec_discriminator():
     spec = json.loads(
-        (pathlib.Path(__file__).parent / "fixtures/openapi/network-11.1.61.json").read_text()
+        (pathlib.Path(__file__).parent / "fixtures/openapi/network-11.1.65.json").read_text()
     )
     schemas = spec["components"]["schemas"]
     for name in ("Client overview", "Client details"):

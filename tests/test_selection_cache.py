@@ -153,3 +153,38 @@ def test_prune_removes_only_old_files_of_this_module(tmp_path, monkeypatch):
     assert not any(p.exists() for p in stale)
     assert all(p.exists() for p in foreign)
     assert len(list(tmp_path.glob("*.json"))) == 2  # the current file and notes.json
+
+
+def test_fingerprint_ignores_cross_job_paths_and_patch_level_python(monkeypatch, tmp_path):
+    source = tmp_path / "source.py"
+    source.write_text("x = 1\n")
+    monkeypatch.setattr(_selection_cache, "ROOT", tmp_path)
+
+    def fresh() -> str:
+        _selection_cache.fingerprint.cache_clear()
+        return _selection_cache.fingerprint()
+
+    try:
+        base = fresh()
+        monkeypatch.setenv("PATH", "/custom/venv/bin:/usr/bin")
+        monkeypatch.setenv("VIRTUAL_ENV", "/custom/venv")
+        monkeypatch.setenv("DEV_VENV", "/other/dev-venv")
+        monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
+        monkeypatch.setenv("CI_JOB_CPUS", "4")
+        monkeypatch.setenv("RUNNER_JOB_CPUS", "2")
+        monkeypatch.setenv("Python3_ROOT_DIR", "/opt/py312")
+        assert fresh() == base
+
+        # Patch-level CPython difference keeps the same fingerprint; major.minor invalidates.
+        import sys
+        from types import SimpleNamespace
+
+        monkeypatch.setattr(sys, "version_info", SimpleNamespace(major=3, minor=12, micro=13))
+        v12_13 = fresh()
+        monkeypatch.setattr(sys, "version_info", SimpleNamespace(major=3, minor=12, micro=15))
+        assert fresh() == v12_13
+        monkeypatch.setattr(sys, "version_info", SimpleNamespace(major=3, minor=13, micro=0))
+        assert fresh() != v12_13
+    finally:
+        monkeypatch.undo()
+        _selection_cache.fingerprint.cache_clear()

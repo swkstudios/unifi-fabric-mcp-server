@@ -212,7 +212,7 @@ merge until every check that ran is green. Run project checks on CI runners. Opt
   gate. Run it on CI; locally run only targeted test files.
 - `python3 scripts/gen_tools_doc.py --check` — `docs/TOOLS.md` must be current with the runtime
 - `python3 scripts/gen_catalog_figures.py --check`: the README and CHANGELOG catalog sizes and tool counts must match the runtime
-- `python3 scripts/check_markdown.py`, `tests/test_readme_catalog_size.py` and `tests/test_discovery_accuracy.py`: also in the `docs` job
+- `python3 scripts/check_markdown.py` (in `docs-checks.yml` on PRs to `main` in the public tree, and also in the `docs` job of `ci.yml`, with the same coverage), plus `tests/test_readme_catalog_size.py` and `tests/test_discovery_accuracy.py` in the `docs` job
 - `gitleaks detect --no-git --source . --redact` — secret scanning (pinned CLI binary, not the action)
 - `python3 .github/scripts/check_fixtures_sanitization.py` — synthetic-data assertion on fixtures
 - `changelog-check` (the `changelog-check` job in `.github/workflows/ci.yml`) — PRs that modify `src/` must carry
