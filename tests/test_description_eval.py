@@ -624,10 +624,9 @@ def test_normal_measurement_rejects_degraded_answers(monkeypatch):
         ev.build_report(selection, answers)
 
 
-def test_refreshed_report_labels_historical_control_protocol():
+def test_baseline_uses_current_protocol_and_same_protocol_degraded_control():
     fixture = Path(__file__).parent / "fixtures/description_eval"
     report = json.loads((fixture / "baseline.json").read_text())
-    control = json.loads((fixture / "beta19_degraded_after_answers.json").read_text())
     assert report["protocol_sha256"] == ev.protocol_sha256()
-    assert report["historical_degraded_protocol_sha256"] == control["protocol_sha256"]
-    assert "different protocol" in report["sensitivity_degraded_descriptions"]["what"]
+    assert "historical_degraded_protocol_sha256" not in report
+    assert "same tasks and protocol" in report["sensitivity_degraded_descriptions"]["what"]

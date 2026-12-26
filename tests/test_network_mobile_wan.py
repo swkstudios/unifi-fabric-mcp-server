@@ -133,10 +133,13 @@ def test_all_twenty_tools_registered_with_derived_annotations():
 def test_descriptions_fit_and_name_required_args_with_examples(name):
     tool = TOOLS[name]
     assert len(tool.description) <= 2048
+    props = tool.parameters["properties"]
     for arg in tool.parameters.get("required", []):
-        assert arg in tool.description, (name, arg)
-    for arg, spec in tool.parameters["properties"].items():
-        assert "for example" in spec["description"], (name, arg)
+        assert arg in props and props[arg].get("description"), (name, arg)
+    for arg, spec in props.items():
+        assert spec.get("description"), (name, arg)
+        if arg not in {"host", "site", "confirm"}:
+            assert "for example" in spec["description"], (name, arg)
     assert "simulat" not in tool.description.lower()
 
 

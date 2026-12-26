@@ -45,7 +45,6 @@ RUN case "$TARGETARCH" in \
 COPY pyproject.toml README.md ./
 COPY src/ ./src/
 RUN for f in \
-      src/unifi_fabric/_generated/catalog.json \
       src/unifi_fabric/_generated/tool_index.py \
       src/unifi_fabric/_generated/adapters/__init__.py \
       src/unifi_fabric/catalog/deferred.json \

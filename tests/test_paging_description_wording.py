@@ -46,7 +46,10 @@ def _one_page_limit_tools() -> list[tuple[str, str]]:
         if not {"offset", "limit"} <= set(props):
             continue
         text = _flat(props["limit"].get("description"))
-        if "With offset, limit is sent unchanged as one page." in text:
+        if (
+            "With offset, limit is sent unchanged as one page." in text
+            or "; with offset, one explicit page." in text
+        ):
             out.append((name, text))
     return out
 
@@ -59,22 +62,24 @@ def test_one_page_limit_inventory():
 
 @lazy_parametrize(("name", "text"), _one_page_limit_tools)
 def test_one_page_limit_text_scopes_gathered_and_names_the_clamp(name, text):
-    gathered, _, with_offset = text.partition("With offset, limit is sent unchanged as one page.")
-    # The gathered clause applies only without offset; nothing after it claims gathering.
-    assert gathered.startswith("Without offset,"), (name, text)
-    assert "gathered" not in with_offset, (name, text)
     # The route maximum: hotspot vouchers 1000, Protect 7.x door-lock unlock events 100.
     maximum = {"list_hotspot_vouchers": "1000", "list_door_lock_unlock_events": "100"}.get(
         name, "200"
     )
     if name == "list_protect_events":
+        gathered, _, with_offset = text.partition(
+            "With offset, limit is sent unchanged as one page."
+        )
+        assert gathered.startswith("Without offset,"), (name, text)
+        assert "gathered" not in with_offset, (name, text)
         assert "No size clamp is measured on this feed." in with_offset, text
     else:
-        assert f"The console clamps that page to {maximum}, so fewer can return" in (with_offset), (
+        assert f"Max records (pages of {maximum}); with offset, one explicit page." in text, (
             name,
             text,
         )
-        assert f"in pages of at most {maximum};" in gathered, (name, text)
+        assert "Omit both to drain all." in text, (name, text)
+        assert "gathered" not in text, (name, text)
 
 
 def test_one_page_wording_is_still_the_contract_phrase():

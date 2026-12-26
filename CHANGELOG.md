@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.8] - 2026-12-26
+
+Highlights: 838 tools (0 added, 0 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.8/docs/TOOLS.md).
+
+### Added
+
+### Changed
+
+#### Carrier Fabric
+
+- **Client plugins and docs:** align README and reference docs for default-off Carrier Fabric and forward `UNIFI_FAMILY_ALLOW` across client manifests and `server.json`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.8/docs/CONFIGURATION.md#opting-in-to-carrier-fabric)
+
+#### Documentation
+
+- **Documentation:** clarify `MCP_BEARER_TOKEN_SECONDARY` bearer rotation behavior and trim unused icon assets and repository fixtures. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.8/docs/AUTH-TLS.md#bearer-token-authentication-optional)
+
+#### Packaging
+
+- **Packaging:** exclude the build-time tool catalog snapshot from Python wheels, sdists, and container images while keeping lazy-loading metadata bundled. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.8/docs/CATALOG.md#mode-sizes)
+
+#### Catalog
+
+- **Catalog:** Trimmed repeated description boilerplate across the `devices` family, `firewall` family, `innerspace` family, `network` family, and `protect` family, reclaiming ~41K tokens. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.8/docs/CATALOG.md#mode-sizes)
+
+### Removed
+
+### Fixed
+
+#### Devices
+
+- **Switch ports:** handle HTTP 429 during `update_switch_port_overrides` auto-reset verification without hiding completed writes and treat empty `native_networkconf_id` values as cleared. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.8/docs/TOOL-USAGE.md#update_switch_port_overrides)
+
+### Security
+
 ## [0.7.7] - 2026-12-24
 
 Highlights: 838 tools (0 added, 0 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.7/docs/TOOLS.md).

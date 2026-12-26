@@ -10,7 +10,6 @@
 #   PYTHON -m pytest tests/ -v -n <N> --dist loadgroup --max-worker-restart=0
 #          --cov=src/unifi_fabric --cov-report=term --cov-fail-under=97
 #
-# Private checkouts also collect docs/internal; the public transform removes that directory.
 # With N = 4 unless --workers names another positive count, or "auto": the job's CPU
 # share, so shards placed side by side on one runner do not oversubscribe it.
 # auto resolves to CI_JOB_CPUS when that is set, else 2 on a host with at most 12 CPUs
@@ -268,9 +267,6 @@ elif [ -n "$shard" ]; then
   command+=(--cov=src/unifi_fabric --cov-report=)
 else
   command+=(--cov=src/unifi_fabric --cov-report=term "--cov-fail-under=$COVERAGE_FAIL_UNDER")
-fi
-if [ -d "$root/docs/internal" ]; then
-  command+=(docs/internal)
 fi
 if [ -n "$shard" ]; then
   command+=(--shard "$shard" --shard-suite "$shard_suite" --shard-report "$shard_report")

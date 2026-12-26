@@ -918,7 +918,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
         Consequence: permanently removes the scheduled action.
 
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim. Under dry-run policy nothing is sent; returns {status: "dry_run", deleted: false,
+        Returns {deleted, message, response} (response verbatim). Under dry-run policy nothing is sent; returns {status: "dry_run", deleted: false,
         message, response}, where response is the dry-run preview {status, dryRun, sent: false,
         message, preview: {method, path, params, body}}.
 

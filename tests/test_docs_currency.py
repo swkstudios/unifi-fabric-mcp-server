@@ -652,6 +652,7 @@ def test_client_integrations_store_no_key():
         "UNIFI_TOOL_MODE",
         "UNIFI_AUDIT_HMAC_KEY",
         "UNIFI_EXCLUDE",
+        "UNIFI_FAMILY_ALLOW",
     ]
 
     antigravity = json.loads(ANTIGRAVITY_MCP.read_text())["mcpServers"]["unifi-fabric"]

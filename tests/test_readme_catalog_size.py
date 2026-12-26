@@ -129,7 +129,10 @@ def test_readme_catalog_blocks_match_the_table() -> None:
     gen = _generator()
     blocks = gen._doc_blocks()
     text = README.read_text()
-    _families, tools, _kb = _table()[0]
+    rows = _table()
+    _families, tools, _kb = rows[0]
+    default_key, default_tools, _default_kb = rows[1]
+    assert default_key is None, "the second family row must be the default (unset) row"
     fig = gen.Figures(
         tools=tools,
         read_only=0,
@@ -143,6 +146,7 @@ def test_readme_catalog_blocks_match_the_table() -> None:
         domains={},
         family_counts={},
         hidden={},
+        default_tools=default_tools,
     )
     rendered = gen.readme_blocks(fig)
     for name in ("catalog-headline", "how-it-works-catalog"):
@@ -301,7 +305,9 @@ def test_generator_rewrites_every_documented_figure(tmp_path, monkeypatch) -> No
     new_coverage = gen.render_coverage(gen.COVERAGE.read_text(), fig)
     assert "19 write and action tools accept an optional `confirm`" in new_coverage
     assert "loading the entire 987-tool catalog" in new_readme
-    assert "**987 tools, loaded on demand.**" in new_readme
+    assert "**987 tools, loaded on demand.** 901 are active by default" in new_readme
+    assert "`UNIFI_FAMILY_ALLOW=all` (987 domain tools)" in new_catalog
+    assert "901 domain tools are available" in new_catalog
     assert "| Every tool runs in CI against a simulated upstream | 987 tools |" in new_readme
     # Registry level: every README block the generator owns holds exactly its rendering.
     blocks = gen._doc_blocks()

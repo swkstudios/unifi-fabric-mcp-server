@@ -1028,12 +1028,17 @@ def test_every_tool_is_a_typed_named_function_with_typed_schemas():
 
 def test_every_argument_description_carries_a_real_example():
     """Class: missing ``Args:`` descriptions. Every parameter of all 23 tools has a
-    description with an ``e.g.`` example (``confirm`` is the fixed ignored flag)."""
+    non-empty description, and every tool-specific parameter carries an ``e.g.`` example
+    (``host``, ``site``, and ``confirm`` use the shared catalog descriptions)."""
     missing = [
         f"{name}.{prop}"
         for name, tool in _registered().items()
         for prop, schema in tool.parameters["properties"].items()
-        if prop != "confirm" and "e.g." not in str(schema.get("description", ""))
+        if not str(schema.get("description", "")).strip()
+        or (
+            prop not in {"host", "site", "confirm"}
+            and "e.g." not in str(schema.get("description", ""))
+        )
     ]
     assert missing == []
 

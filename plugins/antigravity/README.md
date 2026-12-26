@@ -5,14 +5,14 @@ This folder is a Google Antigravity plugin. It runs the open-source UniFi Fabric
 ## What it runs
 
 <!-- BEGIN GENERATED: install-pins-1 -->
-`uvx --from unifi-fabric-mcp-server==0.7.7 unifi-fabric-mcp` over stdio. It needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.12 or later for you.
+`uvx --from unifi-fabric-mcp-server==0.7.8 unifi-fabric-mcp` over stdio. It needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.12 or later for you.
 <!-- END GENERATED -->
 
 ## Where the key comes from
 
 The plugin stores no key. Antigravity starts the server with the environment of the shell that started `agy`, so export the key first:
 
-<!-- doc-provenance: source=file:plugins/antigravity/plugin.json@sha256:f7d7a334f5247714e76ac71e6947402d7140ef4c35ec7e384b8fe65889a97bc8 case=antigravity-readme-1 -->
+<!-- doc-provenance: source=file:plugins/antigravity/plugin.json@sha256:173cd2fdc431ff8f17a269af5ae38b7e40b440e59297b357deb70fdb09d96d59 case=antigravity-readme-1 -->
 <!-- install-case: antigravity-readme-1 mode=antigravity -->
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
@@ -23,13 +23,13 @@ agy
 
 Antigravity passes `env` values in plugin and MCP configs literally (it does not expand `${VAR}`), which is why this plugin has no `env` block. Writes are on by default; `UNIFI_WRITE_POLICY=deny` hides every write and action tool and refuses any call to one before anything is sent to UniFi. Discovery mode is the default (five meta-tools: `search_tools`, `describe_tool`, `call_read_tool`, `call_write_tool`, `list_tool_families`); `UNIFI_TOOL_MODE=full` advertises every tool instead.
 
-Some tools depend on console-internal paths that Ubiquiti can restrict without notice. Set `UNIFI_EXCLUDE=unofficial,source:relay` for a published-API-only profile.
+Carrier Fabric (`carrier`) is disabled by default; export `UNIFI_FAMILY_ALLOW=default,carrier` (or `all`) before starting `agy` to opt in. Some tools depend on console-internal paths that Ubiquiti can restrict without notice. Set `UNIFI_EXCLUDE=unofficial,source:relay` for a published-API-only profile.
 
 ## Install
 
 From a checkout of this repository:
 
-<!-- doc-provenance: source=file:plugins/antigravity/plugin.json@sha256:f7d7a334f5247714e76ac71e6947402d7140ef4c35ec7e384b8fe65889a97bc8 case=antigravity-readme-2 -->
+<!-- doc-provenance: source=file:plugins/antigravity/plugin.json@sha256:173cd2fdc431ff8f17a269af5ae38b7e40b440e59297b357deb70fdb09d96d59 case=antigravity-readme-2 -->
 <!-- install-case: antigravity-readme-2 mode=antigravity -->
 ```bash
 agy plugin install ./plugins/antigravity

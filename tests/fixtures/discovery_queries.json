@@ -1942,22 +1942,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to upload or generate an SSL inspection CA certificate",
+      "query": "I need to upload or generate an SSL inspection CA certificate. mode \"upload\" POSTs",
       "expected": "create_ssl_inspection_certificate",
       "kind": "purpose"
     },
     {
-      "query": "Help me upload or generate an SSL inspection CA certificate",
+      "query": "Help me upload or generate an SSL inspection CA certificate. mode \"upload\" POSTs",
       "expected": "create_ssl_inspection_certificate",
       "kind": "operation"
     },
     {
-      "query": "I need to create an SSL inspection profile",
+      "query": "I need to create an SSL inspection profile. profile is a free-form JSON object sent exactly as",
       "expected": "create_ssl_inspection_profile",
       "kind": "purpose"
     },
     {
-      "query": "Help me create an SSL inspection profile",
+      "query": "Help me create an SSL inspection profile. profile is a free-form JSON object sent exactly as",
       "expected": "create_ssl_inspection_profile",
       "kind": "operation"
     },
@@ -2852,12 +2852,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to download a gateway's packet capture file",
+      "query": "I need to download a gateway's packet capture file. Returns {contentType, sizeBytes, bodyBase64}:",
       "expected": "download_packet_capture",
       "kind": "purpose"
     },
     {
-      "query": "Help me download a gateway's packet capture file",
+      "query": "Help me download a gateway's packet capture file. Returns {contentType, sizeBytes, bodyBase64}:",
       "expected": "download_packet_capture",
       "kind": "operation"
     },
@@ -3892,12 +3892,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to read the IPS (Suricata) signature status",
+      "query": "I need to read the IPS (Suricata) signature status. Returns the upstream body verbatim (a JSON array arrives as",
       "expected": "get_ips_signature_status",
       "kind": "purpose"
     },
     {
-      "query": "Help me read the IPS (Suricata) signature status",
+      "query": "Help me read the IPS (Suricata) signature status. Returns the upstream body verbatim (a JSON array arrives as",
       "expected": "get_ips_signature_status",
       "kind": "operation"
     },
@@ -4162,22 +4162,22 @@
       "kind": "operation"
     },
     {
-      "query": "I need to read a packet capture's status",
+      "query": "I need to read a packet capture's status. Returns the upstream body verbatim (a JSON array",
       "expected": "get_packet_capture_status",
       "kind": "purpose"
     },
     {
-      "query": "Help me read a packet capture's status",
+      "query": "Help me read a packet capture's status. Returns the upstream body verbatim (a JSON array",
       "expected": "get_packet_capture_status",
       "kind": "operation"
     },
     {
-      "query": "I need to read a ping test's results",
+      "query": "I need to read a ping test's results. Returns the upstream body verbatim (a JSON array",
       "expected": "get_ping_test_results",
       "kind": "purpose"
     },
     {
-      "query": "Help me read a ping test's results",
+      "query": "Help me read a ping test's results. Returns the upstream body verbatim (a JSON array",
       "expected": "get_ping_test_results",
       "kind": "operation"
     },
@@ -4692,12 +4692,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to read the site SSL inspection setting",
+      "query": "I need to read the site SSL inspection setting. Returns the upstream body verbatim (a JSON array arrives as",
       "expected": "get_ssl_inspection_settings",
       "kind": "purpose"
     },
     {
-      "query": "Help me read the site SSL inspection setting",
+      "query": "Help me read the site SSL inspection setting. Returns the upstream body verbatim (a JSON array arrives as",
       "expected": "get_ssl_inspection_settings",
       "kind": "operation"
     },
@@ -4762,12 +4762,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to read the system-log (syslog / activity log) setting",
+      "query": "I need to read the system-log (syslog / activity log) setting. Returns the upstream body verbatim (a JSON array arrives as",
       "expected": "get_system_log_settings",
       "kind": "purpose"
     },
     {
-      "query": "Help me read the system-log (syslog / activity log) setting",
+      "query": "Help me read the system-log (syslog / activity log) setting. Returns the upstream body verbatim (a JSON array arrives as",
       "expected": "get_system_log_settings",
       "kind": "operation"
     },
@@ -4802,12 +4802,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to read one v2 traffic flow's detail record",
+      "query": "I need to read one v2 traffic flow's detail record. Returns the upstream object verbatim",
       "expected": "get_traffic_flow",
       "kind": "purpose"
     },
     {
-      "query": "Help me read one v2 traffic flow's detail record",
+      "query": "Help me read one v2 traffic flow's detail record. Returns the upstream object verbatim",
       "expected": "get_traffic_flow",
       "kind": "operation"
     },
@@ -4862,12 +4862,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to project Matter nodes, Thread networks and the live IP topology into one view",
+      "query": "I need to project Matter nodes, Thread networks and the live IP topology into one view. Reads matter/nodes, thread-networks and",
       "expected": "get_unified_ip_thread_topology",
       "kind": "purpose"
     },
     {
-      "query": "Help me project Matter nodes, Thread networks and the live IP topology into one view",
+      "query": "Help me project Matter nodes, Thread networks and the live IP topology into one view. Reads matter/nodes, thread-networks and",
       "expected": "get_unified_ip_thread_topology",
       "kind": "operation"
     },
@@ -5822,12 +5822,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to list the IPS threat categories available on the site",
+      "query": "I need to list the IPS threat categories available on the site. memory_optimized is sent as the memoryOptimized query",
       "expected": "list_ips_categories",
       "kind": "purpose"
     },
     {
-      "query": "Help me list the IPS threat categories available on the site",
+      "query": "Help me list the IPS threat categories available on the site. memory_optimized is sent as the memoryOptimized query",
       "expected": "list_ips_categories",
       "kind": "operation"
     },
@@ -5842,12 +5842,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to list the IPS (intrusion prevention) signature suppressions of a site",
+      "query": "I need to list the IPS (intrusion prevention) signature suppressions of a site. Reads Classic /rest/setting/ips. Returns the upstream",
       "expected": "list_ips_suppressions",
       "kind": "purpose"
     },
     {
-      "query": "Help me list the IPS (intrusion prevention) signature suppressions of a site",
+      "query": "Help me list the IPS (intrusion prevention) signature suppressions of a site. Reads Classic /rest/setting/ips. Returns the upstream",
       "expected": "list_ips_suppressions",
       "kind": "operation"
     },
@@ -6422,32 +6422,32 @@
       "kind": "operation"
     },
     {
-      "query": "I need to read one SSL inspection reference catalog",
+      "query": "I need to read one SSL inspection reference catalog. Each catalog is one Network v2 GET under",
       "expected": "list_ssl_inspection_catalog",
       "kind": "purpose"
     },
     {
-      "query": "Help me read one SSL inspection reference catalog",
+      "query": "Help me read one SSL inspection reference catalog. Each catalog is one Network v2 GET under",
       "expected": "list_ssl_inspection_catalog",
       "kind": "operation"
     },
     {
-      "query": "I need to list SSL inspection CA certificates, or only the active one",
+      "query": "I need to list SSL inspection CA certificates, or only the active one. Returns the upstream body verbatim (a complete bare array,",
       "expected": "list_ssl_inspection_certificates",
       "kind": "purpose"
     },
     {
-      "query": "Help me list SSL inspection CA certificates, or only the active one",
+      "query": "Help me list SSL inspection CA certificates, or only the active one. Returns the upstream body verbatim (a complete bare array,",
       "expected": "list_ssl_inspection_certificates",
       "kind": "operation"
     },
     {
-      "query": "I need to enumerate ssl inspection profiles",
+      "query": "I need to enumerate ssl inspection profiles. Returns the upstream body verbatim (a complete bare array,",
       "expected": "list_ssl_inspection_profiles",
       "kind": "purpose"
     },
     {
-      "query": "Help me enumerate ssl inspection profiles",
+      "query": "Help me enumerate ssl inspection profiles. Returns the upstream body verbatim (a complete bare array,",
       "expected": "list_ssl_inspection_profiles",
       "kind": "operation"
     },
@@ -6812,12 +6812,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to mark every critical system-log entry as read",
+      "query": "I need to mark every critical system-log entry as read. body is an optional free-form JSON object sent exactly as",
       "expected": "mark_critical_logs_read",
       "kind": "purpose"
     },
     {
-      "query": "Help me mark every critical system-log entry as read",
+      "query": "Help me mark every critical system-log entry as read. body is an optional free-form JSON object sent exactly as",
       "expected": "mark_critical_logs_read",
       "kind": "operation"
     },
@@ -8922,12 +8922,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to update an SSL inspection profile by read-merge-write, verified by a read-back",
+      "query": "I need to update an SSL inspection profile by read-merge-write, verified by a read-back. Reads the profile list, deep-merges",
       "expected": "update_ssl_inspection_profile",
       "kind": "purpose"
     },
     {
-      "query": "Help me update an SSL inspection profile by read-merge-write, verified by a read-back",
+      "query": "Help me update an SSL inspection profile by read-merge-write, verified by a read-back. Reads the profile list, deep-merges",
       "expected": "update_ssl_inspection_profile",
       "kind": "operation"
     },
@@ -8982,12 +8982,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to update the system-log setting by read-merge-write, verified by a read-back",
+      "query": "I need to update the system-log setting by read-merge-write, verified by a read-back. Reads the setting, deep-merges changes and PUTs the",
       "expected": "update_system_log_settings",
       "kind": "purpose"
     },
     {
-      "query": "Help me update the system-log setting by read-merge-write, verified by a read-back",
+      "query": "Help me update the system-log setting by read-merge-write, verified by a read-back. Reads the setting, deep-merges changes and PUTs the",
       "expected": "update_system_log_settings",
       "kind": "operation"
     },

@@ -11,22 +11,15 @@ cancel-in-progress = "${{ github.event_name == 'pull_request' }}"
 # A listed workflow the tree does not carry is skipped (the public tree has no
 # private-only workflows).
 workflows = [
-  "changelog-size.yml",
   "dependency-refresh.yml",
-  "homebrew-proof.yml",
   "docs-checks.yml",
   "install-smoke.yml",
-  "public-artifact-dry-run.yml",
 ]
 # Workflows that key a concurrency block on the pull request but deliberately keep their
 # own block, which this file does not render:
 # - ci.yml: pushes to dev also share one group, and a newer dev push cancels the older
 #   in-flight run (no runner time on stale heads); the :dev image publishes from the newest
 #   dev head whose run completes green.
-# - codeql.yml: PRs cancel earlier scans of the same PR; other events use their run ID.
-# - ci-relabel.yml: one re-run at a time per pull request, none replaced.
 own-block = [
   "ci.yml",
-  "ci-relabel.yml",
-  "codeql.yml",
 ]

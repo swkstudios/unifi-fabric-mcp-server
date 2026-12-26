@@ -1,13 +1,13 @@
 {
   "name": "unifi-fabric",
-  "version": "0.7.7",
+  "version": "0.7.8",
   "description": "Runs the open-source UniFi Fabric MCP server locally (uvx, pinned release) with your own UniFi Site Manager API key, to read and manage UniFi sites, devices, clients, firewall, VPN and Protect cameras through Ubiquiti's cloud API (api.ui.com). Not affiliated with Ubiquiti Inc.",
   "mcpServers": {
     "unifi-fabric": {
       "command": "uvx",
       "args": [
         "--from",
-        "unifi-fabric-mcp-server==0.7.7",
+        "unifi-fabric-mcp-server==0.7.8",
         "unifi-fabric-mcp"
       ]
     }
@@ -29,6 +29,12 @@
       "name": "Tool mode",
       "description": "discovery is the default; enter full to advertise every domain tool (recommended for gateways). Leave empty for discovery.",
       "envVar": "UNIFI_TOOL_MODE",
+      "sensitive": false
+    },
+    {
+      "name": "Tool families",
+      "description": "Enter default (the default: 12 default families, carrier off), default,carrier (add Carrier Fabric), all (every family), or a comma-separated list of family IDs. Enter default to keep the default. Lower case; a blank or unknown value stops the server from starting.",
+      "envVar": "UNIFI_FAMILY_ALLOW",
       "sensitive": false
     }
   ]

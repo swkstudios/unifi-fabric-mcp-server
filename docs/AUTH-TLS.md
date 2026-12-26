@@ -51,8 +51,8 @@ Set `MCP_BEARER_TOKEN` (with `MCP_AUTH_MODE=bearer`, or with `MCP_AUTH_MODE` uns
 
 For zero-downtime token rotation, set `MCP_BEARER_TOKEN_SECONDARY` alongside `MCP_BEARER_TOKEN`:
 
-1. Set `MCP_BEARER_TOKEN_SECONDARY` to the newly generated token and restart the server (both tokens are accepted and share the same session `sub`, so active stateful HTTP sessions survive the switch).
-2. Update clients to send the new token.
+1. Set `MCP_BEARER_TOKEN_SECONDARY` to the newly generated token and restart the server so both tokens are accepted. Stateful MCP HTTP sessions live in process memory, so a full server process restart resets existing stateful sessions (clients receive `404` and re-initialize automatically).
+2. Update clients to send the new token. On the running dual-token server, both tokens share the same session `sub`, so clients can switch from the old token to the new token without `401` or session-identity mismatch while both tokens are configured.
 3. Promote the new token to `MCP_BEARER_TOKEN`, unset `MCP_BEARER_TOKEN_SECONDARY`, and restart the server.
 
 `MCP_BEARER_TOKEN_SECONDARY` cannot be used without a non-empty `MCP_BEARER_TOKEN`.
@@ -76,7 +76,7 @@ When unset (the default), the server runs without transport-layer authentication
 <!-- BEGIN GENERATED: install-pins-1 -->
 ```bash
 # Docker: with UNIFI_API_KEY and MCP_BEARER_TOKEN exported, -e NAME with no value passes each from your shell
-docker run -e UNIFI_API_KEY -e MCP_AUTH_MODE=bearer -e MCP_BEARER_TOKEN -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7
+docker run -e UNIFI_API_KEY -e MCP_AUTH_MODE=bearer -e MCP_BEARER_TOKEN -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8
 ```
 <!-- END GENERATED -->
 
@@ -87,7 +87,7 @@ docker run -e UNIFI_API_KEY -e MCP_AUTH_MODE=bearer -e MCP_BEARER_TOKEN -p 3000:
 # Docker Compose
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8
     environment:
       UNIFI_API_KEY: your-api-key-here
       MCP_AUTH_MODE: bearer
@@ -149,7 +149,7 @@ docker run \
   -e MCP_TLS_KEYFILE=/certs/key.pem \
   -v /path/to/certs:/certs:ro \
   -p 3000:3000 \
-  ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7
+  ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8
 ```
 <!-- END GENERATED -->
 
@@ -160,7 +160,7 @@ docker run \
 # Docker Compose — bearer auth with in-server HTTPS
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8
     environment:
       UNIFI_API_KEY: your-api-key-here
       MCP_AUTH_MODE: bearer
@@ -232,7 +232,7 @@ docker run \
   -e MCP_TLS_CA_CERTS=/certs/ca-cert.pem \
   -v /path/to/certs:/certs:ro \
   -p 3000:3000 \
-  ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7
+  ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8
 ```
 <!-- END GENERATED -->
 

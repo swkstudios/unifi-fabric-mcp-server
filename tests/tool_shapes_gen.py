@@ -39,7 +39,7 @@ GENERATED_OUTPUTS: tuple[str, ...] = ("src/unifi_fabric/generated_api_facts/_too
 for _p in (str(ROOT / "src"), str(ROOT / "scripts"), str(ROOT)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
-from generated_manifest import ensure_bootstrap_stubs  # noqa: E402
+from generated_manifest import atomic_write_text, ensure_bootstrap_stubs  # noqa: E402
 
 ensure_bootstrap_stubs(ROOT)
 
@@ -803,7 +803,7 @@ def main() -> int:
     install_instant_pacing()
     table, inventory = derive()
     if args.write:
-        OUTPUT.write_text(render(table, inventory))
+        atomic_write_text(OUTPUT, render(table, inventory))
     elif args.check:
         saved = runpy.run_path(str(OUTPUT)) if OUTPUT.is_file() else {}
         if (saved.get("TOOL_SHAPES"), saved.get("SHAPE_SOURCES")) != (table, inventory):

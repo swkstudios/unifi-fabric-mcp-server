@@ -24,28 +24,25 @@ from unifi_fabric.config import Settings
         (_ORIGINAL_HOST, HOST_DESCRIPTION),
         (
             'Console name or id from list_hosts, e.g. "my-console".',
-            "Console name, MAC or id from list_hosts: reportedState.hostname/name "
-            '(e.g. "my-console") or data[].id.',
+            "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
         ),
         (
             'Protect console name or composite id from list_hosts; for example "Home NVR".',
-            "Protect console name, MAC or id from list_hosts: reportedState.hostname/name "
-            '(for example "Home NVR") or data[].id.',
+            "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
         ),
         (
             "Console name or id from list_hosts.",
-            "Console name, MAC or id from list_hosts: reportedState.hostname/name or data[].id.",
+            "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
         ),
         (
             'Required console selector from list_hosts, for example "Home NVR".',
-            "Console name, MAC or id from list_hosts: reportedState.hostname/name "
-            '(for example "Home NVR") or data[].id.',
+            "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
         ),
         (
             'Console name or id from list_hosts, e.g. "my-console"; resolved to its owning '
             "Fabric API key.",
-            "Console name, MAC or id from list_hosts: reportedState.hostname/name "
-            '(e.g. "my-console") or data[].id. Resolved to its owning Fabric API key.',
+            "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id). "
+            "Resolved to its owning Fabric API key.",
         ),
     ],
 )
@@ -75,7 +72,7 @@ def _app(**tools: dict[str, Any]) -> SimpleNamespace:
     return SimpleNamespace(_local_provider=SimpleNamespace(_components=components))
 
 
-def test_unnamed_required_parameter_gets_the_required_arguments_line() -> None:
+def test_redundant_required_arguments_line_is_not_injected_and_stripped() -> None:
     app = _app(
         restart={
             "description": "Restart an adopted device.",
@@ -84,17 +81,25 @@ def test_unnamed_required_parameter_gets_the_required_arguments_line() -> None:
                 "required": ["host", "site", "device_id"],
             },
         },
-        named={
-            "description": "Read one host's site summary.",
+        stripped={
+            "description": (
+                "Read one host's site summary.\n\n"
+                "Required arguments: host, site (see each parameter's description)."
+            ),
+            "parameters": {"properties": {"host": {}, "site": {}}, "required": ["host", "site"]},
+        },
+        conditional={
+            "description": (
+                "Query tables.\n\nRequired arguments: host, site, and either queries or query."
+            ),
             "parameters": {"properties": {"host": {}, "site": {}}, "required": ["host", "site"]},
         },
     )
     install_compact_selector_descriptions(app)
     components = app._local_provider._components
-    assert components["restart"].description == (
-        "Restart an adopted device.\n\nRequired arguments: host, site, device_id."
-    )
-    assert components["named"].description == "Read one host's site summary."
+    assert components["restart"].description == "Restart an adopted device."
+    assert components["stripped"].description == "Read one host's site summary."
+    assert "either queries or query" in components["conditional"].description
 
 
 @pytest.fixture
@@ -116,9 +121,10 @@ async def test_tool_surface_notes_reach_tools_list(full_catalog) -> None:
         assert "UUID" in source and "8-4-4-4-12" in source and "rejected" in source
     dry = [t for t in tools.values() if "dry-run policy" in t.description.lower()]
     assert dry
+    # Dry-run switch is stated once in server.INSTRUCTIONS instead of repeated per write tool.
+    assert "UNIFI_WRITE_POLICY=dry-run" in server.INSTRUCTIONS
     for tool in dry:
-        read_only = bool(tool.annotations and tool.annotations.read_only_hint)
-        assert ("UNIFI_WRITE_POLICY=dry-run" in tool.description) is not read_only, tool.name
+        assert "Set UNIFI_WRITE_POLICY=dry-run." not in tool.description, tool.name
     # the named settings exist under those names in Settings
     assert {"write_policy", "write_exceptions"} <= set(Settings.model_fields)
     for name, key in (

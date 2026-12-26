@@ -10,7 +10,7 @@ store their signature and attestations as Sigstore bundles attached through OCI 
 older cosign releases do not read.
 
 <!-- install-case: verify-image-01 mode=non-executable reason=verification requires a published digest -->
-<!-- doc-provenance: source=file:.github/workflows/release.yml@sha256:627403c256c82c56b629f549d670fc57f55e4d34da658a0f70dd9d382357271d case=verify-image-01 -->
+<!-- doc-provenance: source=file:.github/workflows/release.yml@sha256:f08cad96e7e00467fc17f6f46d7f23e895d41d28bde98c59a1d745b636797b06 case=verify-image-01 -->
 ```bash
 IMAGE=ghcr.io/swkstudios/unifi-fabric-mcp-server@sha256:<digest>
 IDENTITY='^https://github\.com/swkstudios/unifi-fabric-mcp-server/\.github/workflows/release\.yml@refs/heads/main$'
@@ -34,7 +34,7 @@ verify the index digest with the commands above, then list the images that index
 the per-platform digest must appear next to its platform:
 
 <!-- install-case: verify-image-02 mode=non-executable reason=verification requires a published digest -->
-<!-- doc-provenance: source=file:.github/workflows/release.yml@sha256:627403c256c82c56b629f549d670fc57f55e4d34da658a0f70dd9d382357271d case=verify-image-02 -->
+<!-- doc-provenance: source=file:.github/workflows/release.yml@sha256:f08cad96e7e00467fc17f6f46d7f23e895d41d28bde98c59a1d745b636797b06 case=verify-image-02 -->
 ```bash
 docker buildx imagetools inspect "$IMAGE"
 ```

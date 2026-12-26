@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 )
 def test_ci_changelog_gate_accepts_fragments_and_monolith(tmp_path, changed, labels, expected):
     workflow = load_workflow("ci.yml")
-    # The changelog rule lives in fast-checks (public CI) or lane-gate (shared CI).
+    # The changelog rule lives in fast-checks or lane-gate.
     jobs = workflow["jobs"]
     host_job = jobs.get("fast-checks") or jobs["lane-gate"]
     step = next(

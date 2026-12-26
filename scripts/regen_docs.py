@@ -255,6 +255,110 @@ def _check_in_lanes(groups: dict[str, list[str]]) -> bool:
     return passed
 
 
+#: Parallel build waves for ``--build``. Steps in the same wave write disjoint outputs and
+#: depend only on earlier waves, so each wave runs its generators in parallel subprocesses.
+#: Any step not listed in a wave runs serially in its declared order after earlier waves.
+_BUILD_WAVES: tuple[tuple[str, ...], ...] = (
+    # Wave 1: generates _generated/tool_index.py (imported by server.py).
+    ("scripts/gen_tool_index.py",),
+    # Wave 2: generates _api_source_table.py (read by request_policy.catalog_from_tools
+    # whenever a downstream generator imports server.py and lists/inspects tools).
+    ("tests/api_sources_gen.py",),
+    # Wave 3: independent generated_api_facts tables; each reads _api_source_table.py
+    # and writes a disjoint output atomically.
+    (
+        "tests/spec_limits_gen.py",
+        "tests/tool_shapes_gen.py",
+        "scripts/gen_route_manifest.py",
+    ),
+    # Wave 4: writes catalog/deferred.json (read by server.py, so run isolated).
+    ("scripts/gen_deferred_catalog.py",),
+    # Wave 5: reads generated_api_facts + deferred.json, writes _generated/catalog.json.
+    ("scripts/gen_tool_catalog.py",),
+    # Wave 6: reads _generated/catalog.json, writes _generated/adapters/*.py.
+    ("scripts/gen_handler_adapters.py",),
+    # Wave 7: independent doc/fixture leaves with disjoint outputs.
+    (
+        "scripts/gen_tool_input_schemas.py",
+        "scripts/gen_discovery_queries.py",
+        "scripts/gen_tools_doc.py",
+        "scripts/gen_catalog_figures.py",
+    ),
+)
+
+
+def _group_build_waves(
+    steps: tuple[tuple[str, tuple[str, ...]], ...],
+) -> list[list[tuple[str, tuple[str, ...]]]]:
+    """Group ``steps`` into ordered waves, preserving serial order for unlisted scripts."""
+    wave_of: dict[str, int] = {
+        script: idx for idx, members in enumerate(_BUILD_WAVES) for script in members
+    }
+    waves: list[list[tuple[str, tuple[str, ...]]]] = []
+    cur_wave: int | None = None
+    for step in steps:
+        idx = wave_of.get(step[0])
+        if idx is not None and idx == cur_wave:
+            waves[-1].append(step)
+        else:
+            waves.append([step])
+            cur_wave = idx
+    return waves
+
+
+def _run_build_wave(wave: list[tuple[str, tuple[str, ...]]], env: dict[str, str]) -> bool:
+    """Run one build wave: single-step waves run directly; multi-step waves run in parallel."""
+    if len(wave) == 1:
+        script, step_args = wave[0]
+        print(
+            f"regen_docs: build {script} {' '.join(step_args)}".rstrip(),
+            file=sys.stderr,
+            flush=True,
+        )
+        code = subprocess.run(  # noqa: S603
+            [sys.executable, script, *step_args], cwd=ROOT, env=env, check=False
+        ).returncode
+        if code != 0:
+            print(
+                f"regen_docs: {script} failed during --build; fix the errors above and retry",
+                file=sys.stderr,
+            )
+            return False
+        return True
+
+    with tempfile.TemporaryDirectory() as logs:
+        started: list[tuple[str, Path, subprocess.Popen[bytes]]] = []
+        for idx, (script, step_args) in enumerate(wave):
+            print(
+                f"regen_docs: build {script} {' '.join(step_args)}".rstrip(),
+                file=sys.stderr,
+                flush=True,
+            )
+            log = Path(logs) / f"{idx}.log"
+            with log.open("wb") as sink:
+                child = subprocess.Popen(  # noqa: S603
+                    [sys.executable, script, *step_args],
+                    cwd=ROOT,
+                    env=env,
+                    stdout=sink,
+                    stderr=subprocess.STDOUT,
+                )
+            started.append((script, log, child))
+        ok = True
+        for script, log, child in started:
+            code = child.wait()
+            output = log.read_text(encoding="utf-8", errors="replace")
+            if output:
+                print(output, end="", file=sys.stderr, flush=True)
+            if code != 0:
+                print(
+                    f"regen_docs: {script} failed during --build; fix the errors above and retry",
+                    file=sys.stderr,
+                )
+                ok = False
+        return ok
+
+
 def _bootstrap_build(*, runtime_only: bool = False) -> int:
     """Build the untracked generated files in dependency order, from source alone.
 
@@ -270,21 +374,10 @@ def _bootstrap_build(*, runtime_only: bool = False) -> int:
         **os.environ,
         "PYTHONPATH": os.pathsep.join([str(ROOT / "src"), str(ROOT), str(ROOT / "scripts")]),
     }
+    generated_manifest.ensure_bootstrap_stubs(ROOT)
     started = time.monotonic()
-    for script, step_args in steps:
-        print(
-            f"regen_docs: build {script} {' '.join(step_args)}".rstrip(),
-            file=sys.stderr,
-            flush=True,
-        )
-        code = subprocess.run(  # noqa: S603
-            [sys.executable, script, *step_args], cwd=ROOT, env=env, check=False
-        ).returncode
-        if code != 0:
-            print(
-                f"regen_docs: {script} failed during --build; fix the errors above and retry",
-                file=sys.stderr,
-            )
+    for wave in _group_build_waves(steps):
+        if not _run_build_wave(wave, env):
             return 1
     kind = "runtime generated files" if runtime_only else "generated files"
     print(

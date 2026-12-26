@@ -1,4 +1,4 @@
-"""The seven managed pin files come from one manifest-driven refresh.
+"""The managed pin files come from one manifest-driven refresh.
 
 Offline checks of dependencies/manifest.toml, scripts/refresh_dependencies.py and the
 committed outputs. The network half (re-resolution and pip-audit) is the

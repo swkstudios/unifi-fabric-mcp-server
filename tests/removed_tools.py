@@ -53,14 +53,6 @@ def _removed_sections(changelog: str) -> list[str]:
     return sections
 
 
-def release_snapshot(version: str) -> set[str] | None:
-    """The frozen tool names of ``version`` (``0.7.0`` or ``v0.7.0``), or None if none is kept."""
-    path = FIXTURES / f"tool_input_schemas_v{version.lstrip('v').replace('.', '_')}.json"
-    if not path.is_file():
-        return None
-    return set(json.loads(path.read_text(encoding="utf-8"))["schemas"])
-
-
 def removed_since_release(live: set[str]) -> set[str]:
     """Names a release record shows as removed from the catalog, minus what is registered."""
     written: set[str] = set()
@@ -75,14 +67,3 @@ def removed_since_release(live: set[str]) -> set[str]:
     verbs = {name.split("_", 1)[0] for name in live | snapshots}
     shaped = {n for n in written if "_" in n and n.split("_", 1)[0] in verbs}
     return (shaped | snapshots) - live
-
-
-def tools_of_release(version: str, live: set[str]) -> set[str]:
-    """The tool names ``version`` shipped: its frozen snapshot, else the registry plus removals.
-
-    A release with no kept snapshot is judged against every tool registered now plus every
-    tool removed since a release, which is a superset of what it shipped; the names it cannot
-    have had (a tool added later) are only caught once its snapshot is frozen.
-    """
-    snapshot = release_snapshot(version)
-    return snapshot if snapshot is not None else live | removed_since_release(live)

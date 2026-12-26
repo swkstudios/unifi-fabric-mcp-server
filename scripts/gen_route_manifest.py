@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 GENERATED_OUTPUTS: tuple[str, ...] = ("src/unifi_fabric/generated_api_facts/route_manifest.json",)
 sys.path[:0] = [str(ROOT), str(ROOT / "src"), str(ROOT / "scripts")]
-from generated_manifest import ensure_bootstrap_stubs  # noqa: E402
+from generated_manifest import atomic_write_text, ensure_bootstrap_stubs  # noqa: E402
 
 ensure_bootstrap_stubs(ROOT)
 
@@ -190,7 +190,7 @@ def main():
             raise SystemExit("route manifest is out of date")
     else:
         args.output_dir.mkdir(parents=True, exist_ok=True)
-        path.write_text(output)
+        atomic_write_text(path, output)
 
 
 if __name__ == "__main__":

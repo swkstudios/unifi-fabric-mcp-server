@@ -114,6 +114,8 @@ CATALOG_TEMPLATE = (
     "|---|---:|---:|---:|---:|\n"
     "| `full` | 833 | 833 | 1503646 | ~1504 KB |\n"
     "| `discovery` (default) | 5 | 833 | 6530 | ~7 KB |\n"
+    "\n"
+    "Both rows above reflect `UNIFI_FAMILY_ALLOW=all` (833 domain tools). With default settings (`UNIFI_FAMILY_ALLOW` unset, `carrier` off), 822 domain tools are available (matching row 2 of the family table above).\n"
 )
 # Installation examples track the published release until the next release ships.
 README = ROOT / "README.md"
@@ -819,6 +821,7 @@ class Figures:
     official_only_deny: int = 0
     official_relays: int = 0
     catalog_delta: tuple[int, int] | None = None
+    default_tools: int | None = None
 
 
 def _kb(size: int) -> int:
@@ -919,6 +922,7 @@ def measure(readme: str) -> Figures:
         official_only_deny,
         official_relays,
         catalog_delta(),
+        default_tools=family_figures[None][0] if None in family_figures else tools,
     )
 
 
@@ -1360,6 +1364,17 @@ def verification_status(fig: Figures) -> str:
     )
 
 
+def _default_tools(fig: Figures) -> int:
+    """Default-enabled tool count (with ``carrier`` off), derived from ``fig``."""
+    if fig.default_tools is not None:
+        return fig.default_tools
+    if None in fig.families:
+        return fig.families[None][0]
+    if "carrier" in fig.family_counts:
+        return fig.tools - fig.family_counts["carrier"][0]
+    return fig.tools
+
+
 def readme_blocks(fig: Figures) -> dict[str, Callable[[], str]]:
     """The README blocks this generator owns (``BLOCKS`` in scripts/doc_blocks.py), by name.
 
@@ -1367,23 +1382,28 @@ def readme_blocks(fig: Figures) -> dict[str, Callable[[], str]]:
     no generator rewrites it.
     """
     t = fig.tools
+    default = _default_tools(fig)
+    opt_in = t - default
     return {
         "catalog-headline": lambda: "\n".join(
             (
-                f"- **{t} tools, loaded on demand.** Discovery mode gives your assistant a small",
-                "  search-and-call toolset instead of flooding its context with the whole catalog;",
-                "  the full catalog is one setting away.",
+                f"- **{t} tools, loaded on demand.** {default} are active by default (`carrier` is",
+                "  opt-in via `UNIFI_FAMILY_ALLOW=default,carrier` or `all`). Discovery mode gives",
+                "  your assistant a small search-and-call toolset instead of flooding its context",
+                "  with the whole catalog; the full catalog is one setting away.",
             )
         ),
         "how-it-works-catalog": lambda: "\n".join(
             (
                 "By default, the server exposes a small set of discovery tools to your assistant "
                 "rather",
-                f"than loading the entire {t}-tool catalog into context at once. When you ask a "
-                "question",
-                "or request a change, the assistant searches the catalog, inspects the matching "
-                "tool, and",
-                "calls it through the server.",
+                f"than loading the entire {t}-tool catalog into context at once ({default} active "
+                "by default;",
+                f"`carrier` adds {opt_in} Carrier Fabric tools via "
+                "`UNIFI_FAMILY_ALLOW=default,carrier` or `all`).",
+                "When you ask a question or request a change, the assistant searches the catalog, "
+                "inspects",
+                "the matching tool, and calls it through the server.",
             )
         ),
         "verification-status": lambda: verification_status(fig),
@@ -1435,6 +1455,14 @@ def render_catalog(text: str, fig: Figures) -> str:
     if count != 2:
         raise RuntimeError(f"README mode table: expected 2 rows, matched {count}")
     text = text[:start] + block + text[end:]
+    default = _default_tools(fig)
+    text = _sub(
+        text,
+        r"(`UNIFI_FAMILY_ALLOW=all` \()\d+( domain tools\)\. With default settings "
+        r"\(`UNIFI_FAMILY_ALLOW` unset, `carrier` off\), )\d+( domain tools are available)",
+        lambda m: f"{m[1]}{fig.tools}{m[2]}{default}{m[3]}",
+        "CATALOG",
+    )
     return render_catalog_size_prose(text, fig, "CATALOG", required=True)
 
 

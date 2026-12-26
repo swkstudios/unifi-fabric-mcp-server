@@ -225,7 +225,8 @@ async def test_physical_preview_has_consequence_and_actual_shape(name, args, mon
     doc = (await server.mcp.get_tool(name)).description or ""
     assert "Consequence:" in doc
     assert "dry-run policy" in doc
-    assert "dryRun" in doc and "message" in doc
+    assert "dry_run" in doc and "dry-run preview" in doc and "_consequence" in doc
+    assert "dryRun" in server.INSTRUCTIONS and "message" in server.INSTRUCTIONS
     await client.close()
 
 

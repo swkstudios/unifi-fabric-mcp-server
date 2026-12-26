@@ -2,18 +2,18 @@
  "tools": [
   {
    "name": "list_hotspot_operators",
-   "description": "List hotspot operator accounts for captive portal management.\n\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator…]}\nverbatim. To change one, edit its data[] entry and pass it as `fields` to\nupdate_hotspot_operator (operator_id = its _id).\n\nRequired arguments: host, site (see each parameter's description).",
+   "description": "List hotspot operator accounts for captive portal management.\n\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator…]}\nverbatim. To change one, edit its data[] entry and pass it as `fields` to\nupdate_hotspot_operator (operator_id = its _id).",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
     "properties": {
      "host": {
       "type": "string",
-      "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect."
+      "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
      },
      "site": {
       "type": "string",
-      "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work."
+      "description": "Site name or id from list_local_sites."
      }
     },
     "required": [
@@ -38,18 +38,18 @@
   },
   {
    "name": "create_hotspot_operator",
-   "description": "Create a hotspot operator account.\n\nRequest body: no published schema exists for POST network/api/s/{site}/rest/hotspotop\n(classic); the tool builds {name, x_password} plus note when you pass one.\n\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator]}\nverbatim; the new operator's _id is data[0]._id. Under dry-run policy nothing is sent:\n{status: \"dry_run\", response (the preview)}.\n\nExample call (create_hotspot_operator):\n    {\n      \"host\": \"my-console\",\n      \"site\": \"Default\",\n      \"name\": \"frontdesk\",\n      \"password\": \"change-me-123\"\n    }\n\nThe dry-run preview contains method, path, params (query parameters), and body.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "description": "Create a hotspot operator account.\n\nRequest body: no published schema exists for POST network/api/s/{site}/rest/hotspotop\n(classic); the tool builds {name, x_password} plus note when you pass one.\n\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator]}\nverbatim; the new operator's _id is data[0]._id. Under dry-run policy nothing is sent:\n{status: \"dry_run\", response (the preview)}.\n\nExample call (create_hotspot_operator):\n    {\n      \"host\": \"my-console\",\n      \"site\": \"Default\",\n      \"name\": \"frontdesk\",\n      \"password\": \"change-me-123\"\n    }",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
     "properties": {
      "host": {
       "type": "string",
-      "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect."
+      "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
      },
      "site": {
       "type": "string",
-      "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work."
+      "description": "Site name or id from list_local_sites."
      },
      "name": {
       "type": "string",
@@ -96,18 +96,18 @@
   },
   {
    "name": "update_hotspot_operator",
-   "description": "Update a hotspot operator by ID.\n\nThe id is resolved in list_hotspot_operators first: an unknown id fails listing every valid\n_id, and nothing is written.\n\nRequest body: no published schema exists for PUT network/api/s/{site}/rest/hotspotop/{id}\n(classic controller API). Pass the controller's native payload; read the current object\nfirst with list_hotspot_operators and send back the edited data[] entry. Empty strings\ninside list-valued fields are dropped before the write.\n\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator]} verbatim.\nUnder dry-run policy nothing is sent: {status: \"dry_run\", response (the preview)}.\n\nExample call (update_hotspot_operator):\n    {\n      \"host\": \"my-console\",\n      \"site\": \"Default\",\n      \"operator_id\": \"000000000000000000000107\",\n      \"fields\": {\"note\": \"Night shift\"}\n    }\n\nThe dry-run preview contains method, path, params (query parameters), and body.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "description": "Update a hotspot operator by ID.\n\nThe id is resolved in list_hotspot_operators first: an unknown id fails listing every valid\n_id, and nothing is written.\n\nRequest body: no published schema exists for PUT network/api/s/{site}/rest/hotspotop/{id}\n(classic controller API). Pass the controller's native payload; read the current object\nfirst with list_hotspot_operators and send back the edited data[] entry. Empty strings\ninside list-valued fields are dropped before the write.\n\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator]} verbatim.\nUnder dry-run policy nothing is sent: {status: \"dry_run\", response (the preview)}.\n\nExample call (update_hotspot_operator):\n    {\n      \"host\": \"my-console\",\n      \"site\": \"Default\",\n      \"operator_id\": \"000000000000000000000107\",\n      \"fields\": {\"note\": \"Night shift\"}\n    }",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
     "properties": {
      "host": {
       "type": "string",
-      "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect."
+      "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
      },
      "site": {
       "type": "string",
-      "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work."
+      "description": "Site name or id from list_local_sites."
      },
      "operator_id": {
       "type": "string",
@@ -143,18 +143,18 @@
   },
   {
    "name": "delete_hotspot_operator",
-   "description": "Delete a hotspot operator by ID.\n\nConsequence: the operator account can no longer sign in; there is no undo.\n\nThe id is resolved in list_hotspot_operators first (the controller answers a DELETE on an unknown id with HTTP 200): an unknown id fails listing every valid _id and nothing is deleted. Under dry-run policy nothing is deleted; returns {status: \"dry_run\", deleted: false, message, response (the preview)}. The dry-run preview contains method, path, params (query parameters), and body.\n\nExample call (delete_hotspot_operator):\n    {\"host\": \"my-console\", \"site\": \"Default\", \"operator_id\": \"000000000000000000000107\"}\n\nReturns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+   "description": "Delete a hotspot operator by ID.\n\nConsequence: the operator account can no longer sign in; there is no undo.\n\nThe id is resolved in list_hotspot_operators first (the controller answers a DELETE on an unknown id with HTTP 200): an unknown id fails listing every valid _id and nothing is deleted. Under dry-run policy: {status: \"dry_run\", deleted: false, message, response}.\n\nExample call (delete_hotspot_operator):\n    {\"host\": \"my-console\", \"site\": \"Default\", \"operator_id\": \"000000000000000000000107\"}\n\nReturns {deleted, message, response} (response verbatim).",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
     "properties": {
      "host": {
       "type": "string",
-      "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect."
+      "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
      },
      "site": {
       "type": "string",
-      "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work."
+      "description": "Site name or id from list_local_sites."
      },
      "operator_id": {
       "type": "string",
@@ -192,23 +192,23 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"list_hotspot_operators\",\"title\":\"List Hotspot Operators\",\"description\":\"List hotspot operator accounts for captive portal management.\\n\\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator…]}\\nverbatim. To change one, edit its data[] entry and pass it as `fields` to\\nupdate_hotspot_operator (operator_id = its _id).\\n\\nRequired arguments: host, site (see each parameter's description).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID; resolved server-side. Get it from list_local_sites\\n(name or id). Names like \\\"Default\\\" work.\"}},\"required\":[\"host\",\"site\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/read\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"list_hotspot_operators\",\"title\":\"List Hotspot Operators\",\"description\":\"List hotspot operator accounts for captive portal management.\\n\\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator…]}\\nverbatim. To change one, edit its data[] entry and pass it as `fields` to\\nupdate_hotspot_operator (operator_id = its _id).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"}},\"required\":[\"host\",\"site\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/read\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
     "name": "list_hotspot_operators",
     "title": "List Hotspot Operators",
-    "description": "List hotspot operator accounts for captive portal management.\n\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator…]}\nverbatim. To change one, edit its data[] entry and pass it as `fields` to\nupdate_hotspot_operator (operator_id = its _id).\n\nRequired arguments: host, site (see each parameter's description).",
+    "description": "List hotspot operator accounts for captive portal management.\n\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator…]}\nverbatim. To change one, edit its data[] entry and pass it as `fields` to\nupdate_hotspot_operator (operator_id = its _id).",
     "inputSchema": {
      "additionalProperties": false,
      "properties": {
       "host": {
        "type": "string",
-       "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect."
+       "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
       },
       "site": {
        "type": "string",
-       "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work."
+       "description": "Site name or id from list_local_sites."
       }
      },
      "required": [
@@ -236,23 +236,23 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"create_hotspot_operator\",\"title\":\"Create Hotspot Operator\",\"description\":\"Create a hotspot operator account.\\n\\nRequest body: no published schema exists for POST network/api/s/{site}/rest/hotspotop\\n(classic); the tool builds {name, x_password} plus note when you pass one.\\n\\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator]}\\nverbatim; the new operator's _id is data[0]._id. Under dry-run policy nothing is sent:\\n{status: \\\"dry_run\\\", response (the preview)}.\\n\\nExample call (create_hotspot_operator):\\n    {\\n      \\\"host\\\": \\\"my-console\\\",\\n      \\\"site\\\": \\\"Default\\\",\\n      \\\"name\\\": \\\"frontdesk\\\",\\n      \\\"password\\\": \\\"change-me-123\\\"\\n    }\\n\\nThe dry-run preview contains method, path, params (query parameters), and body.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID; resolved server-side. Get it from list_local_sites\\n(name or id). Names like \\\"Default\\\" work.\"},\"name\":{\"type\":\"string\",\"description\":\"Hotspot operator username (classic REST hotspotop.name).\"},\"password\":{\"type\":\"string\",\"description\":\"Operator password (sent as x_password).\"},\"note\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional free-text note.\"}},\"required\":[\"host\",\"site\",\"name\",\"password\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"create_hotspot_operator\",\"title\":\"Create Hotspot Operator\",\"description\":\"Create a hotspot operator account.\\n\\nRequest body: no published schema exists for POST network/api/s/{site}/rest/hotspotop\\n(classic); the tool builds {name, x_password} plus note when you pass one.\\n\\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator]}\\nverbatim; the new operator's _id is data[0]._id. Under dry-run policy nothing is sent:\\n{status: \\\"dry_run\\\", response (the preview)}.\\n\\nExample call (create_hotspot_operator):\\n    {\\n      \\\"host\\\": \\\"my-console\\\",\\n      \\\"site\\\": \\\"Default\\\",\\n      \\\"name\\\": \\\"frontdesk\\\",\\n      \\\"password\\\": \\\"change-me-123\\\"\\n    }\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"name\":{\"type\":\"string\",\"description\":\"Hotspot operator username (classic REST hotspotop.name).\"},\"password\":{\"type\":\"string\",\"description\":\"Operator password (sent as x_password).\"},\"note\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional free-text note.\"}},\"required\":[\"host\",\"site\",\"name\",\"password\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
     "name": "create_hotspot_operator",
     "title": "Create Hotspot Operator",
-    "description": "Create a hotspot operator account.\n\nRequest body: no published schema exists for POST network/api/s/{site}/rest/hotspotop\n(classic); the tool builds {name, x_password} plus note when you pass one.\n\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator]}\nverbatim; the new operator's _id is data[0]._id. Under dry-run policy nothing is sent:\n{status: \"dry_run\", response (the preview)}.\n\nExample call (create_hotspot_operator):\n    {\n      \"host\": \"my-console\",\n      \"site\": \"Default\",\n      \"name\": \"frontdesk\",\n      \"password\": \"change-me-123\"\n    }\n\nThe dry-run preview contains method, path, params (query parameters), and body.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+    "description": "Create a hotspot operator account.\n\nRequest body: no published schema exists for POST network/api/s/{site}/rest/hotspotop\n(classic); the tool builds {name, x_password} plus note when you pass one.\n\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator]}\nverbatim; the new operator's _id is data[0]._id. Under dry-run policy nothing is sent:\n{status: \"dry_run\", response (the preview)}.\n\nExample call (create_hotspot_operator):\n    {\n      \"host\": \"my-console\",\n      \"site\": \"Default\",\n      \"name\": \"frontdesk\",\n      \"password\": \"change-me-123\"\n    }",
     "inputSchema": {
      "additionalProperties": false,
      "properties": {
       "host": {
        "type": "string",
-       "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect."
+       "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
       },
       "site": {
        "type": "string",
-       "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work."
+       "description": "Site name or id from list_local_sites."
       },
       "name": {
        "type": "string",
@@ -302,23 +302,23 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_hotspot_operator\",\"title\":\"Update Hotspot Operator\",\"description\":\"Update a hotspot operator by ID.\\n\\nThe id is resolved in list_hotspot_operators first: an unknown id fails listing every valid\\n_id, and nothing is written.\\n\\nRequest body: no published schema exists for PUT network/api/s/{site}/rest/hotspotop/{id}\\n(classic controller API). Pass the controller's native payload; read the current object\\nfirst with list_hotspot_operators and send back the edited data[] entry. Empty strings\\ninside list-valued fields are dropped before the write.\\n\\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator]} verbatim.\\nUnder dry-run policy nothing is sent: {status: \\\"dry_run\\\", response (the preview)}.\\n\\nExample call (update_hotspot_operator):\\n    {\\n      \\\"host\\\": \\\"my-console\\\",\\n      \\\"site\\\": \\\"Default\\\",\\n      \\\"operator_id\\\": \\\"000000000000000000000107\\\",\\n      \\\"fields\\\": {\\\"note\\\": \\\"Night shift\\\"}\\n    }\\n\\nThe dry-run preview contains method, path, params (query parameters), and body.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID; resolved server-side. Get it from list_local_sites\\n(name or id). Names like \\\"Default\\\" work.\"},\"operator_id\":{\"type\":\"string\",\"description\":\"Hotspot operator _id (classic REST hotspotop). Get it from\\nlist_hotspot_operators (_id).\"},\"fields\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"spec: free-form (classic REST hotspotop). Fields to change: name, x_password,\\nnote.\\nFree-form JSON object; no fixed body shape is published.\"}},\"required\":[\"host\",\"site\",\"operator_id\",\"fields\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_hotspot_operator\",\"title\":\"Update Hotspot Operator\",\"description\":\"Update a hotspot operator by ID.\\n\\nThe id is resolved in list_hotspot_operators first: an unknown id fails listing every valid\\n_id, and nothing is written.\\n\\nRequest body: no published schema exists for PUT network/api/s/{site}/rest/hotspotop/{id}\\n(classic controller API). Pass the controller's native payload; read the current object\\nfirst with list_hotspot_operators and send back the edited data[] entry. Empty strings\\ninside list-valued fields are dropped before the write.\\n\\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator]} verbatim.\\nUnder dry-run policy nothing is sent: {status: \\\"dry_run\\\", response (the preview)}.\\n\\nExample call (update_hotspot_operator):\\n    {\\n      \\\"host\\\": \\\"my-console\\\",\\n      \\\"site\\\": \\\"Default\\\",\\n      \\\"operator_id\\\": \\\"000000000000000000000107\\\",\\n      \\\"fields\\\": {\\\"note\\\": \\\"Night shift\\\"}\\n    }\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"operator_id\":{\"type\":\"string\",\"description\":\"Hotspot operator _id (classic REST hotspotop). Get it from\\nlist_hotspot_operators (_id).\"},\"fields\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"spec: free-form (classic REST hotspotop). Fields to change: name, x_password,\\nnote.\\nFree-form JSON object; no fixed body shape is published.\"}},\"required\":[\"host\",\"site\",\"operator_id\",\"fields\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
     "name": "update_hotspot_operator",
     "title": "Update Hotspot Operator",
-    "description": "Update a hotspot operator by ID.\n\nThe id is resolved in list_hotspot_operators first: an unknown id fails listing every valid\n_id, and nothing is written.\n\nRequest body: no published schema exists for PUT network/api/s/{site}/rest/hotspotop/{id}\n(classic controller API). Pass the controller's native payload; read the current object\nfirst with list_hotspot_operators and send back the edited data[] entry. Empty strings\ninside list-valued fields are dropped before the write.\n\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator]} verbatim.\nUnder dry-run policy nothing is sent: {status: \"dry_run\", response (the preview)}.\n\nExample call (update_hotspot_operator):\n    {\n      \"host\": \"my-console\",\n      \"site\": \"Default\",\n      \"operator_id\": \"000000000000000000000107\",\n      \"fields\": {\"note\": \"Night shift\"}\n    }\n\nThe dry-run preview contains method, path, params (query parameters), and body.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+    "description": "Update a hotspot operator by ID.\n\nThe id is resolved in list_hotspot_operators first: an unknown id fails listing every valid\n_id, and nothing is written.\n\nRequest body: no published schema exists for PUT network/api/s/{site}/rest/hotspotop/{id}\n(classic controller API). Pass the controller's native payload; read the current object\nfirst with list_hotspot_operators and send back the edited data[] entry. Empty strings\ninside list-valued fields are dropped before the write.\n\nReturns: the controller's Classic REST envelope {meta: {rc}, data: [operator]} verbatim.\nUnder dry-run policy nothing is sent: {status: \"dry_run\", response (the preview)}.\n\nExample call (update_hotspot_operator):\n    {\n      \"host\": \"my-console\",\n      \"site\": \"Default\",\n      \"operator_id\": \"000000000000000000000107\",\n      \"fields\": {\"note\": \"Night shift\"}\n    }",
     "inputSchema": {
      "additionalProperties": false,
      "properties": {
       "host": {
        "type": "string",
-       "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect."
+       "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
       },
       "site": {
        "type": "string",
-       "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work."
+       "description": "Site name or id from list_local_sites."
       },
       "operator_id": {
        "type": "string",
@@ -357,23 +357,23 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"delete_hotspot_operator\",\"title\":\"Delete Hotspot Operator\",\"description\":\"Delete a hotspot operator by ID.\\n\\nConsequence: the operator account can no longer sign in; there is no undo.\\n\\nThe id is resolved in list_hotspot_operators first (the controller answers a DELETE on an unknown id with HTTP 200): an unknown id fails listing every valid _id and nothing is deleted. Under dry-run policy nothing is deleted; returns {status: \\\"dry_run\\\", deleted: false, message, response (the preview)}. The dry-run preview contains method, path, params (query parameters), and body.\\n\\nExample call (delete_hotspot_operator):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"operator_id\\\": \\\"000000000000000000000107\\\"}\\n\\nReturns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.\\n\\nSet UNIFI_WRITE_POLICY=dry-run.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name (case-insensitive reportedState.hostname/name, e.g. \\\"my-console\\\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\"},\"site\":{\"type\":\"string\",\"description\":\"Network site name or UUID; resolved server-side. Get it from list_local_sites\\n(name or id). Names like \\\"Default\\\" work.\"},\"operator_id\":{\"type\":\"string\",\"description\":\"Hotspot operator _id (classic REST hotspotop). Get it from\\nlist_hotspot_operators (_id).\"}},\"required\":[\"host\",\"site\",\"operator_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"delete_hotspot_operator\",\"title\":\"Delete Hotspot Operator\",\"description\":\"Delete a hotspot operator by ID.\\n\\nConsequence: the operator account can no longer sign in; there is no undo.\\n\\nThe id is resolved in list_hotspot_operators first (the controller answers a DELETE on an unknown id with HTTP 200): an unknown id fails listing every valid _id and nothing is deleted. Under dry-run policy: {status: \\\"dry_run\\\", deleted: false, message, response}.\\n\\nExample call (delete_hotspot_operator):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"operator_id\\\": \\\"000000000000000000000107\\\"}\\n\\nReturns {deleted, message, response} (response verbatim).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"operator_id\":{\"type\":\"string\",\"description\":\"Hotspot operator _id (classic REST hotspotop). Get it from\\nlist_hotspot_operators (_id).\"}},\"required\":[\"host\",\"site\",\"operator_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
     "name": "delete_hotspot_operator",
     "title": "Delete Hotspot Operator",
-    "description": "Delete a hotspot operator by ID.\n\nConsequence: the operator account can no longer sign in; there is no undo.\n\nThe id is resolved in list_hotspot_operators first (the controller answers a DELETE on an unknown id with HTTP 200): an unknown id fails listing every valid _id and nothing is deleted. Under dry-run policy nothing is deleted; returns {status: \"dry_run\", deleted: false, message, response (the preview)}. The dry-run preview contains method, path, params (query parameters), and body.\n\nExample call (delete_hotspot_operator):\n    {\"host\": \"my-console\", \"site\": \"Default\", \"operator_id\": \"000000000000000000000107\"}\n\nReturns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.\n\nSet UNIFI_WRITE_POLICY=dry-run.",
+    "description": "Delete a hotspot operator by ID.\n\nConsequence: the operator account can no longer sign in; there is no undo.\n\nThe id is resolved in list_hotspot_operators first (the controller answers a DELETE on an unknown id with HTTP 200): an unknown id fails listing every valid _id and nothing is deleted. Under dry-run policy: {status: \"dry_run\", deleted: false, message, response}.\n\nExample call (delete_hotspot_operator):\n    {\"host\": \"my-console\", \"site\": \"Default\", \"operator_id\": \"000000000000000000000107\"}\n\nReturns {deleted, message, response} (response verbatim).",
     "inputSchema": {
      "additionalProperties": false,
      "properties": {
       "host": {
        "type": "string",
-       "description": "Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect."
+       "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
       },
       "site": {
        "type": "string",
-       "description": "Network site name or UUID; resolved server-side. Get it from list_local_sites\n(name or id). Names like \"Default\" work."
+       "description": "Site name or id from list_local_sites."
       },
       "operator_id": {
        "type": "string",
@@ -575,7 +575,7 @@
     "content": [
      {
       "type": "text",
-      "text": "Invalid arguments for tool 'list_hotspot_operators':\n- host: missing required argument. Console name (case-insensitive reportedState.hostname/name, e.g. \"my-console\") or data[].id (MAC:numericId), from list_hosts. Serves Network and Protect.\n- site: missing required argument. Network site name or UUID; resolved server-side. Get it from list_local_sites (name or id). Names like \"Default\" work.\n- baseline_unknown_argument: not a parameter of this tool.\nValid parameters: host (required), site (required).\nCall shape (required arguments): {\"host\": \"STRING\", \"site\": \"STRING\"}"
+      "text": "Invalid arguments for tool 'list_hotspot_operators':\n- host: missing required argument. Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\n- site: missing required argument. Site name or id from list_local_sites.\n- baseline_unknown_argument: not a parameter of this tool.\nValid parameters: host (required), site (required).\nCall shape (required arguments): {\"host\": \"STRING\", \"site\": \"STRING\"}"
      }
     ],
     "structuredContent": null

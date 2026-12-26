@@ -1517,7 +1517,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
     async def delete_qos_rule(
         host: str, site: str, body: dict[str, Any] | list[str | dict[str, Any]]
     ) -> Any:
-        """Permanently remove QoS rules through Network v2 batch-delete POST. body is free-form and sent verbatim; for an array of ID strings, list_qos_rules first checks each ID and refuses unknown IDs with valid choices. There is no single-rule DELETE. Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim. For ID arrays, read-back then sets deleted false if a rule is still listed or null if the read-back failed; other bodies cannot be verified and keep deleted true. Never auto-retried. Dry-run sends nothing and returns {status:"dry_run", deleted: false, message, response:preview}.
+        """Permanently remove QoS rules through Network v2 batch-delete POST. body is free-form and sent verbatim; for an array of ID strings, list_qos_rules first checks each ID and refuses unknown IDs with valid choices. There is no single-rule DELETE. Returns {deleted, message, response} (response verbatim). For ID arrays, read-back then sets deleted false if a rule is still listed or null if the read-back failed; other bodies cannot be verified and keep deleted true. Never auto-retried. Dry-run sends nothing and returns {status:"dry_run", deleted: false, message, response:preview}.
 
         Under dry-run policy no write is sent; the dry-run preview carries status:"dry_run", dryRun, sent, message and preview (method, path, params, body).
 
@@ -2120,7 +2120,7 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         target_type: IconTarget = "client",
         confirm: bool = False,
     ) -> Any:
-        """Set or remove the UI icon of a client or Matter node; connectivity is unaffected. With icon, PUT the object to the v2 ai-icon route. Returns the upstream body for PUT. Without icon, DELETE restores the default and returns {deleted, message, response}. The unpublished body observed in the UI has icon_id, icon_set_id, request_id, selected_index and assets [{url, width, height}]; empty objects fail validation. Unknown client MACs fail locally with valid clients; a known MAC without a v2 record gets upstream 404. DELETE returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim; on dry-run, deleted: false and no write is sent. Dry-run sends nothing and previews the PUT or DELETE.
+        """Set or remove the UI icon of a client or Matter node; connectivity is unaffected. With icon, PUT the object to the v2 ai-icon route. Returns the upstream body for PUT. Without icon, DELETE restores the default and returns {deleted, message, response}. The unpublished body observed in the UI has icon_id, icon_set_id, request_id, selected_index and assets [{url, width, height}]; empty objects fail validation. Unknown client MACs fail locally with valid clients; a known MAC without a v2 record gets upstream 404. DELETE returns {deleted, message, response} (response verbatim); on dry-run, deleted: false and no write is sent. Dry-run sends nothing and previews the PUT or DELETE.
 
         Consequence: only the UI icon changes; connectivity is unaffected.
 
@@ -2156,7 +2156,7 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         override: dict[str, Any] | None = None,
         confirm: bool = False,
     ) -> Any:
-        """Override or restore a client's detected type through the Network v2 route. With override, PUT station/{mac}/fingerprint_override using required dev_id_override, mac (always set to the resolved client MAC; a mac in override is replaced), and optional search_query, dev_type, dev_vendor and dev_model. Without override, DELETE restores detection. Current has_override/dev_id_override is in list_dhcp_leases or get_local_client. Returns: PUT gives upstream data; DELETE returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim; true means accepted, without verifying absence. Dry-run previews without writing and reports deleted: false on DELETE.
+        """Override or restore a client's detected type through the Network v2 route. With override, PUT station/{mac}/fingerprint_override using required dev_id_override, mac (always set to the resolved client MAC; a mac in override is replaced), and optional search_query, dev_type, dev_vendor and dev_model. Without override, DELETE restores detection. Current has_override/dev_id_override is in list_dhcp_leases or get_local_client. Returns: PUT gives upstream data; DELETE returns {deleted, message, response} (response verbatim); true means accepted, without verifying absence. Dry-run previews without writing and reports deleted: false on DELETE.
 
         Under dry-run policy no write is sent; the dry-run preview carries status:"dry_run", dryRun, sent, message and preview (method, path, params, body).
 
@@ -2356,7 +2356,7 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         id with HTTP 200): an unknown id fails listing every valid _id and nothing is
         deleted. Route: Classic only.
 
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        Returns {deleted, message, response} (response verbatim).
 
         Under dry-run policy the tool returns {status: "dry_run", deleted: false, message,
         response},
@@ -2541,7 +2541,7 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         unknown id with HTTP 200): an unknown id fails listing every valid _id and nothing
         is deleted. Route: Classic only.
 
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        Returns {deleted, message, response} (response verbatim).
 
         Under dry-run policy the tool returns {status: "dry_run", deleted: false, message,
         response},
@@ -2575,7 +2575,7 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         on an unknown id with HTTP 200): an unknown id fails listing every file and
         nothing is deleted. Route: Classic only.
 
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        Returns {deleted, message, response} (response verbatim).
 
         Under dry-run policy the tool returns {status: "dry_run", deleted: false, message,
         response},
@@ -2711,7 +2711,7 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
         Resolves the id in list_energy_saving_policies first (an unknown id fails listing every
         valid id), then DELETE /proxy/network/v2/api/site/{site}/energy-saving-policies/{id}.
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        Returns {deleted, message, response} (response verbatim).
 
         Under dry-run policy nothing is sent and the tool returns {status: "dry_run",
         deleted: false, message, response}, where response is the dry-run preview (status,
@@ -2933,7 +2933,7 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
         Resolves the id in list_power_supervisors first (an unknown id fails listing every valid
         id), then DELETE /proxy/network/v2/api/site/{site}/power-supervisors/{id}.
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        Returns {deleted, message, response} (response verbatim).
 
         Under dry-run policy nothing is sent and the tool returns {status: "dry_run",
         deleted: false, message, response}, where response is the dry-run preview (status,
@@ -3011,7 +3011,7 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
         Resolves the id in GET .../power-supervisors/links first (an unknown id fails listing every
         valid id), then DELETE /proxy/network/v2/api/site/{site}/power-supervisors/links/{id}.
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        Returns {deleted, message, response} (response verbatim).
 
         Under dry-run policy nothing is sent and the tool returns {status: "dry_run",
         deleted: false, message, response}, where response is the dry-run preview (status,
@@ -3340,7 +3340,7 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         cannot be restored afterwards.
 
         Success is HTTP 2xx with meta.rc "ok"; anything else raises with the full upstream body.
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        Returns {deleted, message, response} (response verbatim).
 
         Under dry-run policy nothing is sent and the tool returns {status: "dry_run",
         deleted: false, message, response}, where response is the dry-run preview (status,
@@ -4378,7 +4378,7 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         group_id: str | None = None,
         group: dict[str, Any] | None = None,
     ) -> Any:
-        """Create, update or delete a Network v2 MC-LAG switch group; links may drop. create requires group, omits group_id and POSTs without identity/masked fields. update requires group_id and group, resolves the ID or lists valid IDs, merges requested leaves, PUTs and reads back. delete requires group_id, omits group, resolves the ID, DELETEs and reads back. Returns: create gives upstream data. Update adds type-strict _verified and _readAfterError; non-object bodies go under response. On verified absence, returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim. For other outcomes, deleted is true/false/null after read-back (absent/present/unverified). Never auto-retried. Dry-run sends nothing; delete reports deleted: false with dry-run preview in response.
+        """Create, update or delete a Network v2 MC-LAG switch group; links may drop. create requires group, omits group_id and POSTs without identity/masked fields. update requires group_id and group, resolves the ID or lists valid IDs, merges requested leaves, PUTs and reads back. delete requires group_id, omits group, resolves the ID, DELETEs and reads back. Returns: create gives upstream data. Update adds type-strict _verified and _readAfterError; non-object bodies go under response. On verified absence, returns {deleted, message, response} (response verbatim). For other outcomes, deleted is true/false/null after read-back (absent/present/unverified). Never auto-retried. Dry-run sends nothing; delete reports deleted: false with dry-run preview in response.
 
         Under dry-run policy no write is sent; the dry-run preview carries status:"dry_run", dryRun, sent, message and preview (method, path, params, body).
 
@@ -4528,7 +4528,7 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
         Sends DELETE matter/nodes/{node_id}. Discover ids with list_matter_nodes.
 
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim. With dry-run policy, returns {status: "dry_run", deleted: false, message, response},
+        Returns {deleted, message, response} (response verbatim). With dry-run policy, returns {status: "dry_run", deleted: false, message, response},
         where response is the dry-run preview {status, dryRun, sent: false, message, preview:
         {method, path, params, body}}, without sending a write.
 
@@ -4718,7 +4718,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
 
         Consequence: the record or forwarding rule stops being served immediately; there is no undo.
 
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        Returns {deleted, message, response} (response verbatim).
         Under dry-run policy nothing is deleted: {status: "dry_run", deleted: false, message,
         response (the preview)}.
 
@@ -4908,7 +4908,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
 
         Consequence: the list is permanently removed; there is no undo.
 
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        Returns {deleted, message, response} (response verbatim).
         Under dry-run policy nothing is deleted: {status: "dry_run", deleted: false, message,
         response (the preview)}.
 
@@ -5180,7 +5180,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
 
         Consequence: the guest's personal WiFi password stops working; there is no undo.
 
-        Returns {deleted, message, response}: deleted is true, message summarizes the revoke, response is the upstream body verbatim. Under dry-run policy nothing is revoked: {status: "dry_run", deleted: false, message, response (the preview)}. The dry-run preview contains method, path, params (query parameters), and body.
+        Returns {deleted, message, response} (response verbatim). Under dry-run policy nothing is revoked: {status: "dry_run", deleted: false, message, response (the preview)}. The dry-run preview contains method, path, params (query parameters), and body.
 
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".
@@ -5305,7 +5305,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
 
         Consequence: the voucher can no longer be redeemed; there is no undo.
 
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        Returns {deleted, message, response} (response verbatim).
         Under dry-run policy nothing is deleted: {status: "dry_run", deleted: false, message,
         response (the preview)}.
 
@@ -5345,7 +5345,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
         Consequence: every voucher matching the filter is permanently removed and can no longer be
         redeemed; there is no undo.
 
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        Returns {deleted, message, response} (response verbatim).
         Under dry-run policy nothing is deleted: {status: "dry_run", deleted: false, message,
         response (the preview)}.
 
@@ -7079,7 +7079,7 @@ def register_13(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
     async def delete_policy_engine_rule(host: str, site: str, rule_id: str) -> Any:
         """Delete one policy-engine object. Consequence: removes the selected policy and its
         enforcement. The id is resolved in the collection list first; an unknown id lists the valid
-        ids and sends no write. Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim. Under dry-run policy sends no mutation and returns {status:
+        ids and sends no write. Returns {deleted, message, response} (response verbatim). Under dry-run policy sends no mutation and returns {status:
         "dry_run", deleted: false, message, response}, where response is the dry-run preview
         {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params,
         body}}.
@@ -7191,7 +7191,7 @@ def register_13(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
     async def delete_network_members_group(host: str, site: str, group_id: str) -> Any:
         """Delete one network member group. Consequence: removes the selected member group; policies
         referencing it may be affected. The id is resolved in the collection list first; an unknown
-        id lists the valid ids and sends no write. Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim. Under dry-run policy sends no mutation and
+        id lists the valid ids and sends no write. Returns {deleted, message, response} (response verbatim). Under dry-run policy sends no mutation and
         returns {status: "dry_run", deleted: false, message, response}, where response is the
         dry-run preview {status: "dry_run", dryRun: true, sent: false, message, preview: {method,
         path, params, body}}.

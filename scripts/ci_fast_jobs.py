@@ -61,9 +61,6 @@ CI_ONLY: dict[str, dict[str, str]] = {
         "protected-branch run",
         "lint-public-language": "public repository text scan",
     },
-    "ci-relabel.yml": {
-        "rerun": "re-runs the pull request CI through the Actions API (hosted, repository token)",
-    },
     "codeql-advanced.yml": {
         "analyze": "CodeQL analysis and SARIF upload require the scanner matrix and GitHub context",
     },
@@ -75,8 +72,8 @@ CI_ONLY: dict[str, dict[str, str]] = {
         "server once per tool mode",
     },
     "dependency-refresh.yml": {
-        "refresh-check": "re-resolves the seven managed pin files against PyPI",
-        "pip-audit": "queries the vulnerability database for the seven managed pin files",
+        "refresh-check": "re-resolves the managed pin files against PyPI",
+        "pip-audit": "queries the vulnerability database for the managed pin files",
         "cap-report": "relaxed-cap resolution against PyPI, weekly and manual runs only",
     },
     "dependabot-auto-merge.yml": {

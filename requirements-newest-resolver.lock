@@ -1,3 +1,0 @@
-# Hash-pinned Linux x86_64 resolver for the self-hosted newest-dependencies job.
-uv==0.13.0 \\
-    --hash=sha256:52c7da0fd9056d9551124777ec77de53f0df7017daf8f98a19e947b7837416ed

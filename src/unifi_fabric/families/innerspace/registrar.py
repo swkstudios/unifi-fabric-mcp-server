@@ -442,7 +442,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         """Delete an InnerSpace floor plan (DELETE .../api/project/plan/{planId}).
 
         Consequence: the plan and its shapes are removed; there is no undo.
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim. The upstream body is {data: {plans, shapes}}. A plan_id that is not a UUID fails
+        Returns {deleted, message, response} (response verbatim). The upstream body is {data: {plans, shapes}}. A plan_id that is not a UUID fails
         before any request. The id is resolved in the collection list first; an unknown id lists the
         valid ids and sends no write. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny
         refuses it

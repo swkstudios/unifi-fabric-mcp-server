@@ -15,7 +15,7 @@ Use a unique, sortable filename ending in one of these category suffixes:
 `<lane>` and `<ticket>` are lower-case words or numbers joined by hyphens. Any other file in
 this directory (no suffix, a misspelt suffix, another extension or a name that is not
 lower-case kebab words) would never be folded, so regeneration, `--check` and the CI fragment
-lint refuse it. Only `README.md`, `TEMPLATE.md` and `examples/` are exempt.
+lint refuse it. Only `README.md` and `TEMPLATE.md` are exempt.
 
 ## Entry style
 
@@ -70,8 +70,8 @@ internal system names; the public-language lint rejects text it matches. Do not 
 the release section is published verbatim. After folding, the section is the only copy of
 the entry; edit it there.
 
-`TEMPLATE.md` shows the shape of every entry, and `examples/` holds complete, valid
-fragments; neither is folded. CI lints every pending fragment before it can be folded: the
+`TEMPLATE.md` shows the shape of every entry and is never folded. CI lints every pending
+fragment before it can be folded: the
 file name, the `affected:` tool names (each must be in the catalog, or for a Removed entry
 no longer in it), the pinned migration link of every breaking Changed and every Removed
 entry, the entry style above, and references that would not work in the public repository (a

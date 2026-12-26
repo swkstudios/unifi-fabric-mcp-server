@@ -264,7 +264,8 @@ def _api_source_section(tools: list[Any]) -> list[str]:
             "`private` and `private.<surface>` are the routes the controller web UIs call "
             "(no published spec); `relay/generic` is the generic connector relay. "
             "A `source:<selector>` entry of `UNIFI_EXCLUDE` removes any app, source or "
-            "access level (see docs/CONFIGURATION.md); everything is enabled by default."
+            "access level (see docs/CONFIGURATION.md); every API source is enabled by default "
+            "for active families (`carrier` is opt-in via `UNIFI_FAMILY_ALLOW`)."
         ),
         "",
     ]
@@ -345,8 +346,9 @@ def _family_section(tools: list[Any], families: dict[str, str]) -> list[str]:
             "entries of `UNIFI_EXCLUDE` take (comma-separated, lower case). `firewall` is "
             "assigned by route: a tool that calls a firewall "
             "policy, firewall zone, ACL rule or classic firewall rule or group route is in "
-            "`firewall`. Every family is enabled by default; `list_tool_families` reports the "
-            "families and counts of the running catalog."
+            "`firewall`. All families except `carrier` (opt-in via "
+            "`UNIFI_FAMILY_ALLOW=default,carrier` or `UNIFI_FAMILY_ALLOW=all`) are enabled by "
+            "default; `list_tool_families` reports the families and counts of the running catalog."
         ),
         "",
     ]
@@ -360,6 +362,16 @@ def _family_section(tools: list[Any], families: dict[str, str]) -> list[str]:
 def _access_index_section(tools: list[Any]) -> list[str]:
     """One row per tool: name (linked to its entry), family and access."""
     families = _family_index()
+    carrier_reads = sum(
+        1
+        for tool in tools
+        if families.get(_tool_name(tool)) == "carrier" and _access(tool) == "read"
+    )
+    carrier_writes = sum(
+        1
+        for tool in tools
+        if families.get(_tool_name(tool)) == "carrier" and _access(tool) == "write"
+    )
     lines = [
         "## Tool access index",
         "",
@@ -368,7 +380,9 @@ def _access_index_section(tools: list[Any]) -> list[str]:
             "take) and its access: `read` tools with `readOnlyHint` true make no "
             "change upstream. The mixed `fabric_connector_get` relay is selected as read "
             "but can reach state-changing GET routes. Both stay available in read-only mode "
-            "(`UNIFI_WRITE_POLICY=deny`); `write` tools change state and are enabled by default."
+            "(`UNIFI_WRITE_POLICY=deny`); `write` tools change state and are enabled by default "
+            f"for active families (`carrier` — {carrier_reads} reads, {carrier_writes} writes — "
+            "is opt-in via `UNIFI_FAMILY_ALLOW=default,carrier` or `UNIFI_FAMILY_ALLOW=all`)."
         ),
         "",
         "| Tool | Family | Access |",
@@ -398,9 +412,10 @@ def render_markdown(tools: list[Any]) -> str:
         "call_read_tool, call_write_tool and list_tool_families "
         "to discover and invoke these same tools through a compact catalog. "
         "Set UNIFI_TOOL_MODE=full to advertise the complete catalog. "
-        "UNIFI_FAMILY_ALLOW and UNIFI_EXCLUDE select the available tools "
-        "in either mode; UNIFI_WRITE_POLICY=deny and the deny entries of "
-        "UNIFI_WRITE_EXCEPTIONS hide the write tools they refuse.",
+        "All families except `carrier` are enabled by default; "
+        "UNIFI_FAMILY_ALLOW (for example `default,carrier` or `all`) and UNIFI_EXCLUDE "
+        "select the available tools in either mode; UNIFI_WRITE_POLICY=deny and the "
+        "deny entries of UNIFI_WRITE_EXCEPTIONS hide the write tools they refuse.",
         "",
         *_access_index_section(tools),
         "",

@@ -181,11 +181,6 @@ jobs:
       - name: No cross-family or core-to-family import
         if: ${{ !cancelled() && steps.dev.outcome == 'success' }}
         run: python3 scripts/check_family_imports.py
-      # Rendered-Markdown lint (offline): table column counts / unescaped pipes and
-      # relative links + #anchors across every tracked Markdown file.
-      - name: Rendered Markdown tables and links
-        if: ${{ !cancelled() && steps.dev.outcome == 'success' }}
-        run: python3 scripts/check_markdown.py
       # README catalog sizes (full and discovery modes) and the discovery Recall@5 baseline,
       # in one pytest session: the two files share the workers and the catalog import of each.
       - name: README catalog sizes and discovery selection accuracy
@@ -641,7 +636,7 @@ jobs:
         # a label name is free text, and a quote in it would otherwise break (or inject
         # into) the script. The labels are read live from the API, not from the event
         # payload: a pull request opened with a label carries none in its opened payload,
-        # and a re-run (ci-relabel.yml) reuses the old payload.
+        # and a workflow re-run reuses the old payload.
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}

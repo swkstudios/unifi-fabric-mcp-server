@@ -1,14 +1,14 @@
 # UniFi Fabric MCP Server
 
-> An MCP server that exposes the UniFi Fabric APIs (Site Manager, Network, Protect, InnerSpace, Carrier Fabric, Mobility) as tools for AI assistants. Version 0.7.7. Python 3.12+. Package `unifi-fabric-mcp-server`, command `unifi-fabric-mcp`.
+> An MCP server that exposes the UniFi Fabric APIs (Site Manager, Network, Protect, InnerSpace, Mobility, plus opt-in Carrier Fabric via `UNIFI_FAMILY_ALLOW=default,carrier` or `all`) as tools for AI assistants. Version 0.7.8. Python 3.12+. Package `unifi-fabric-mcp-server`, command `unifi-fabric-mcp`.
 
 This index is for AI coding agents and assistants. It points to the files that are the source of truth; it does not copy their content. There is no `llms-full.txt`: the linked files are the full text.
 
 ## Install (exact)
 
 <!-- BEGIN GENERATED: install-pins-1 -->
-- Run from PyPI: `uvx --from unifi-fabric-mcp-server==0.7.7 unifi-fabric-mcp` with `UNIFI_API_KEY` set in the environment.
-- Docker: `docker pull ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7`; HTTP deployment and the client entry are in [docs/DOCKER.md](docs/DOCKER.md).
+- Run from PyPI: `uvx --from unifi-fabric-mcp-server==0.7.8 unifi-fabric-mcp` with `UNIFI_API_KEY` set in the environment.
+- Docker: `docker pull ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8`; HTTP deployment and the client entry are in [docs/DOCKER.md](docs/DOCKER.md).
 - Client setup (Claude Code, Codex, Claude Desktop, VS Code, Cursor, Antigravity, ChatGPT): [README.md](README.md#2-connect-your-assistant), and the longer [docs/CLIENT-SETUP.md](docs/CLIENT-SETUP.md).
 <!-- END GENERATED -->
 

@@ -6,7 +6,7 @@
 #
 # .venv is built from requirements.lock with this checkout editable (--no-deps).
 # PINNED_VENV=<path>: take the dependencies from that environment of requirements.lock
-# instead of installing them. PRE_PUSH_BASE: the lane gate's base (default origin/dev).
+# instead of installing them. PRE_PUSH_BASE: base ref when scripts/lane_gate.py is present (default origin/dev).
 # PRE_PUSH_PYTHON: the interpreter that creates .venv (default python3.12).
 set -euo pipefail
 

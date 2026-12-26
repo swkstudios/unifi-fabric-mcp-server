@@ -20,8 +20,10 @@ import argparse
 import ast
 import importlib.util
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import tomllib
 import types
 from pathlib import Path
@@ -252,6 +254,20 @@ def _ensure_stub_module(name: str, attrs: dict[str, object]) -> None:
     for k, v in attrs.items():
         setattr(mod, k, v)
     sys.modules[name] = mod
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` via a sibling temp file and ``os.replace``."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def ensure_bootstrap_stubs(root: Path = ROOT) -> None:

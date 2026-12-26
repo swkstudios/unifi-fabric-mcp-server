@@ -440,7 +440,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
 
         Consequence: the zone is permanently removed; there is no undo.
 
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        Returns {deleted, message, response} (response verbatim).
         Under dry-run policy nothing is deleted: {status: "dry_run", deleted: false, message,
         response (the preview)}.
 
@@ -598,7 +598,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         Consequence: the rule stops filtering traffic immediately; there is no undo (recreate it from a
         saved copy).
 
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        Returns {deleted, message, response} (response verbatim).
         Under dry-run policy nothing is deleted: {status: "dry_run", deleted: false, message,
         response (the preview)}.
 
@@ -802,7 +802,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def batch_delete_acl_rules(host: str, site: str, ids: list[str]) -> Any:
-        """Batch-delete ACL rules (v2 POST acl-rules/batch-delete, one call). Consequence: permanently removes every listed record; there is no undo. Each id is resolved against the v2 list first (an unknown id fails with the valid ids and sends nothing), then the list is read back. Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim; deleted is false and message names the ids still listed when the read-back still has any, or says the removal is unverified when the read-back failed. Under dry-run policy sends nothing and returns {status: "dry_run", deleted: false, message, response}, where response is {status: "dry_run", dryRun, sent: false, message, preview: {method, path, params, body}}.
+        """Batch-delete ACL rules (v2 POST acl-rules/batch-delete, one call). Consequence: permanently removes every listed record; there is no undo. Each id is resolved against the v2 list first (an unknown id fails with the valid ids and sends nothing), then the list is read back. Returns {deleted, message, response} (response verbatim); deleted is false and message names the ids still listed when the read-back still has any, or says the removal is unverified when the read-back failed. Under dry-run policy sends nothing and returns {status: "dry_run", deleted: false, message, response}, where response is {status: "dry_run", dryRun, sent: false, message, preview: {method, path, params, body}}.
 
         Args:
             host: Console name or id from list_hosts, for example 'my-console'.
@@ -819,7 +819,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         annotations=WRITE,
     )
     async def batch_delete_firewall_policies(host: str, site: str, ids: list[str]) -> Any:
-        """Batch-delete firewall policies (DELETE firewall/policies/{id} per id, then read back). Consequence: permanently removes every listed record; there is no undo. The v2 batch route cannot be addressed with Integration ids, so each id goes to the Integration DELETE, then each id is read back. Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim. With several differing bodies response is the list of them in id order. When a read-back still finds an id, deleted is false and message names it; when the read-back failed, readAfterError says why. An empty ids list sends nothing and returns deleted false. A failing DELETE raises, naming the ids already deleted. Under dry-run policy sends nothing and returns {status: "dry_run", deleted: false, message, response}, where response is {status: "dry_run", dryRun, sent: false, message, preview: {method, path, params, body}} (a list of them for several ids).
+        """Batch-delete firewall policies (DELETE firewall/policies/{id} per id, then read back). Consequence: permanently removes every listed record; there is no undo. The v2 batch route cannot be addressed with Integration ids, so each id goes to the Integration DELETE, then each id is read back. Returns {deleted, message, response} (response verbatim). With several differing bodies response is the list of them in id order. When a read-back still finds an id, deleted is false and message names it; when the read-back failed, readAfterError says why. An empty ids list sends nothing and returns deleted false. A failing DELETE raises, naming the ids already deleted. Under dry-run policy sends nothing and returns {status: "dry_run", deleted: false, message, response}, where response is {status: "dry_run", dryRun, sent: false, message, preview: {method, path, params, body}} (a list of them for several ids).
 
         Args:
             host: Console name or id from list_hosts, for example 'my-console'.
@@ -837,7 +837,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         annotations=WRITE,
     )
     async def batch_delete_firewall_zones(host: str, site: str, ids: list[str]) -> Any:
-        """Batch-delete firewall zones (v2 POST firewall/zone/batch-delete, one call). Consequence: permanently removes every listed record; there is no undo. Each id is resolved against the v2 list first (an unknown id fails with the valid ids and sends nothing), then the list is read back. Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim; deleted is false and message names the ids still listed when the read-back still has any, or says the removal is unverified when the read-back failed. Under dry-run policy sends nothing and returns {status: "dry_run", deleted: false, message, response}, where response is {status: "dry_run", dryRun, sent: false, message, preview: {method, path, params, body}}.
+        """Batch-delete firewall zones (v2 POST firewall/zone/batch-delete, one call). Consequence: permanently removes every listed record; there is no undo. Each id is resolved against the v2 list first (an unknown id fails with the valid ids and sends nothing), then the list is read back. Returns {deleted, message, response} (response verbatim); deleted is false and message names the ids still listed when the read-back still has any, or says the removal is unverified when the read-back failed. Under dry-run policy sends nothing and returns {status: "dry_run", deleted: false, message, response}, where response is {status: "dry_run", dryRun, sent: false, message, preview: {method, path, params, body}}.
 
         Args:
             host: Console name or id from list_hosts, for example 'my-console'.

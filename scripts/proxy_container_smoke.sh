@@ -1,7 +1,15 @@
 #!/usr/bin/env bash
-# IMAGE is an already-built image. For TLS, provide a public,
-# synthetic localhost server certificate, private key, and trusted CA certificate.
-# Usage: scripts/proxy_container_smoke.sh IMAGE https CERT KEY CA [expect-421]
+# Reverse-proxy image smoke test.
+# Runs the already-built IMAGE on loopback inside an isolated internal Docker network
+# with a reverse proxy and synthetic UniFi upstream in its network namespace, preserving
+# a non-localhost Host header across stateful and stateless streamable HTTP MCP checks.
+# Default HTTPS mode expands the vendored CPython v3.12.0 synthetic localhost fixture
+# (tests/proxy_container/cpython-keycert.pem.gz, verified by SHA256; license in
+# tests/proxy_container/CPYTHON-LICENSE.txt). Pass CERT KEY CA to use custom fixtures,
+# or `http` for local debugging only. Optional trailing `expect-421` is a negative-control
+# oracle for images containing the regression.
+# Usage: scripts/proxy_container_smoke.sh IMAGE [https] [expect-421]
+#        scripts/proxy_container_smoke.sh IMAGE https CERT KEY CA [expect-421]
 #        scripts/proxy_container_smoke.sh IMAGE http [expect-421]
 set -euo pipefail
 if [[ $# -lt 1 ]]; then echo "usage: $0 IMAGE https CERT KEY CA [expect-421] | IMAGE http [expect-421]" >&2; exit 2; fi

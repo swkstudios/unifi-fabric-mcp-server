@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refresh, check and audit the seven managed pin files from dependencies/manifest.toml.
+"""Refresh, check and audit the managed pin files from dependencies/manifest.toml.
 
 One manifest-driven refresh replaces the per-file regeneration recipes that used to live
 in each file's header. Every output is resolved by ``uv pip compile`` for the manifest's
