@@ -1,6 +1,6 @@
 name: Dependency refresh
 
-# The six managed pin files are generated from dependencies/manifest.toml by
+# The managed pin files are generated from dependencies/manifest.toml by
 # scripts/refresh_dependencies.py. refresh-check and pip-audit run for changes to dependency
 # inputs on pull requests, protected pushes, and manual dispatches;
 # refresh-check keeps hand edits and partial lock bumps out. Branch protection does not list it
@@ -111,7 +111,7 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/dependency-tooling"
           "$RUNNER_TEMP/dependency-tooling/bin/python" -m pip install --require-hashes --only-binary :all: -r .github/install-tooling-requirements.txt
-      - name: Audit the six managed pin files
+      - name: Audit the managed pin files
         run: |
           export PATH="$RUNNER_TEMP/dependency-tooling/bin:$PATH"
           python scripts/refresh_dependencies.py --audit

@@ -15,19 +15,19 @@ This project is not affiliated with, endorsed by, or sponsored by Ubiquiti Inc. 
 
 When Claude Code starts the plugin, it runs this command:
 
-<!-- doc-provenance: source=file:plugins/claude/.claude-plugin/plugin.json@sha256:b0353d4aa5e82e9ecf313c5067cd15faf6449010d8be0f307ca72e4f7baff760 case=claude-readme-1 -->
+<!-- doc-provenance: source=file:plugins/claude/.claude-plugin/plugin.json@sha256:416e45f012010041bcbaf48a8b7f35c2463d03479fad3998650109f1515919a4 case=claude-readme-1 -->
 <!-- install-case: claude-readme-1 mode=uvx -->
 <!-- BEGIN GENERATED: install-pins-1 -->
 ```
-uvx --from unifi-fabric-mcp-server==0.7.7 unifi-fabric-mcp
+uvx --from unifi-fabric-mcp-server==0.7.8 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
 <!-- BEGIN GENERATED: install-pins-2 -->
-`uvx` (part of [uv](https://docs.astral.sh/uv/)) downloads the pinned `unifi-fabric-mcp-server` 0.7.7 package and its dependencies from PyPI, and runs it as a local MCP server over stdio. You need `uv` installed. The server needs Python 3.12 or newer; `uv` downloads a suitable Python if you do not have one. The package's own dependencies (FastMCP, httpx, pydantic and a few small libraries) resolve from PyPI at install time.
+`uvx` (part of [uv](https://docs.astral.sh/uv/)) downloads the pinned `unifi-fabric-mcp-server` 0.7.8 package and its dependencies from PyPI, and runs it as a local MCP server over stdio. You need `uv` installed. The server needs Python 3.12 or newer; `uv` downloads a suitable Python if you do not have one. The package's own dependencies (FastMCP, httpx, pydantic and a few small libraries) resolve from PyPI at install time.
 <!-- END GENERATED -->
 
-The plugin explicitly sets your API key (`UNIFI_API_KEY`), the write policy option (`UNIFI_WRITE_POLICY`: `allow`, `dry-run` or `deny`), the tool mode option (`UNIFI_TOOL_MODE`), and `FASTMCP_TRANSPORT=stdio`. The tool mode defaults to `discovery` (five meta-tools: `search_tools`, `describe_tool`, `call_read_tool`, `call_write_tool`, `list_tool_families`; four with the write policy `deny`, which hides `call_write_tool`); choose `full` to advertise every tool, or `codemode` for the experimental, read-only [Code Mode](../../docs/CONFIGURATION.md#code-mode-experimental), which does not start without `UNIFI_AUDIT_HMAC_KEY` (a per-installation key, canonical unpadded base64url of exactly 32 bytes, different for each installation): the plugin has no option for it, so export it in the shell you start Claude Code from. The server also inherits Claude Code's environment and reads the other documented settings. A nonempty `UNIFI_API_KEYS` overrides the single plugin key; unset it before starting Claude Code to use only the plugin's key. Inherited HTTP authentication or TLS settings can also prevent this stdio server from starting.
+The plugin explicitly sets your API key (`UNIFI_API_KEY`), the write policy option (`UNIFI_WRITE_POLICY`: `allow`, `dry-run` or `deny`), the tool mode option (`UNIFI_TOOL_MODE`), the tool families option (`UNIFI_FAMILY_ALLOW`: `default` leaves `carrier` off; use `default,carrier` or `all` to opt in), and `FASTMCP_TRANSPORT=stdio`. The tool mode defaults to `discovery` (five meta-tools: `search_tools`, `describe_tool`, `call_read_tool`, `call_write_tool`, `list_tool_families`; four with the write policy `deny`, which hides `call_write_tool`); choose `full` to advertise every tool, or `codemode` for the experimental, read-only [Code Mode](../../docs/CONFIGURATION.md#code-mode-experimental), which does not start without `UNIFI_AUDIT_HMAC_KEY` (a per-installation key, canonical unpadded base64url of exactly 32 bytes, different for each installation): the plugin has no option for it, so export it in the shell you start Claude Code from. The server also inherits Claude Code's environment and reads the other documented settings. A nonempty `UNIFI_API_KEYS` overrides the single plugin key; unset it before starting Claude Code to use only the plugin's key. Inherited HTTP authentication or TLS settings can also prevent this stdio server from starting.
 
 ## Where your data goes
 
@@ -70,7 +70,7 @@ Update Claude Code before installing this plugin. The manifest was validated wit
 
 In Claude Code, add this repository's marketplace and install the plugin (Claude Code 2.1.275 or later installs in one step):
 
-<!-- doc-provenance: source=file:plugins/claude/.claude-plugin/plugin.json@sha256:b0353d4aa5e82e9ecf313c5067cd15faf6449010d8be0f307ca72e4f7baff760 citation=file:plugins/claude/.claude-plugin/plugin.json@sha256:b0353d4aa5e82e9ecf313c5067cd15faf6449010d8be0f307ca72e4f7baff760 -->
+<!-- doc-provenance: source=file:plugins/claude/.claude-plugin/plugin.json@sha256:416e45f012010041bcbaf48a8b7f35c2463d03479fad3998650109f1515919a4 citation=file:plugins/claude/.claude-plugin/plugin.json@sha256:416e45f012010041bcbaf48a8b7f35c2463d03479fad3998650109f1515919a4 -->
 <!-- install-case: claude-readme-2 mode=non-executable reason=deployment-or-client-interaction -->
 ```
 /plugin marketplace add swkstudios/unifi-fabric-mcp-server
@@ -79,13 +79,13 @@ In Claude Code, add this repository's marketplace and install the plugin (Claude
 
 Or try this folder for one session from a checkout:
 
-<!-- doc-provenance: source=file:plugins/claude/.claude-plugin/plugin.json@sha256:b0353d4aa5e82e9ecf313c5067cd15faf6449010d8be0f307ca72e4f7baff760 citation=file:plugins/claude/.claude-plugin/plugin.json@sha256:b0353d4aa5e82e9ecf313c5067cd15faf6449010d8be0f307ca72e4f7baff760 -->
+<!-- doc-provenance: source=file:plugins/claude/.claude-plugin/plugin.json@sha256:416e45f012010041bcbaf48a8b7f35c2463d03479fad3998650109f1515919a4 citation=file:plugins/claude/.claude-plugin/plugin.json@sha256:416e45f012010041bcbaf48a8b7f35c2463d03479fad3998650109f1515919a4 -->
 <!-- install-case: claude-readme-3 mode=non-executable reason=deployment-or-client-interaction -->
 ```
 claude --plugin-dir ./plugins/claude
 ```
 
-Claude Code asks for your API key, Tool mode and the Write policy option (`allow`, `dry-run` or `deny`; lower case, and a blank or other value stops the server from starting) when the plugin is enabled. Claude Code stores the key in its secure credential storage (the macOS Keychain, or a credentials file in your Claude Code configuration folder where no supported keychain exists), not in a settings file. To change these values later, run `/plugin`, choose **Manage**, and open the plugin to configure it.
+Claude Code asks for your API key, Tool mode, Tool families (`default` leaves `carrier` off; `default,carrier` or `all` opts in) and the Write policy option (`allow`, `dry-run` or `deny`; lower case, and a blank or other value stops the server from starting) when the plugin is enabled. Claude Code stores the key in its secure credential storage (the macOS Keychain, or a credentials file in your Claude Code configuration folder where no supported keychain exists), not in a settings file. To change these values later, run `/plugin`, choose **Manage**, and open the plugin to configure it.
 
 ## Skills
 

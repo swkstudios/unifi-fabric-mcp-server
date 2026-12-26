@@ -30,7 +30,7 @@ GENERATED_OUTPUTS: tuple[str, ...] = ("src/unifi_fabric/generated_api_facts/_api
 for _p in (str(ROOT / "src"), str(ROOT / "scripts"), str(ROOT)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
-from generated_manifest import ensure_bootstrap_stubs  # noqa: E402
+from generated_manifest import atomic_write_text, ensure_bootstrap_stubs  # noqa: E402
 
 ensure_bootstrap_stubs(ROOT)
 
@@ -189,7 +189,7 @@ def main(argv: list[str]) -> int:
     derived = derive()
     if "--write" in argv:
         # Then run ``ruff format`` on the file; the check compares data, not text.
-        OUTPUT.write_text(render(derived), encoding="utf-8")
+        atomic_write_text(OUTPUT, render(derived))
         return 0
     if api_sources.table() != derived:
         sys.stderr.write(f"{OUTPUT} is stale: run python -m tests.api_sources_gen --write\n")

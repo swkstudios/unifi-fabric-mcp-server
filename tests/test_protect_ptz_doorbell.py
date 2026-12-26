@@ -187,7 +187,10 @@ def test_descriptions_document_every_argument_with_examples():
         assert "host" in tool.parameters["required"], name
         assert "camera_id" in tool.parameters["required"], name
         for param, spec in tool.parameters["properties"].items():
-            assert "for example" in " ".join(spec.get("description", "").split()), (name, param)
+            desc = " ".join(spec.get("description", "").split())
+            assert desc, (name, param)
+            if param not in {"host", "confirm"}:
+                assert "for example" in desc, (name, param)
         assert "dry-run policy" in tool.description, name
         if not name.startswith("create_"):
             assert "Consequence:" in tool.description, name

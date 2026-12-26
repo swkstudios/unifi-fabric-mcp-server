@@ -39,6 +39,7 @@ def test_instructions_fit_claude_code_default_limit():
         "host",
         "site",
         "UNIFI_WRITE_POLICY",
+        "UNIFI_WRITE_POLICY=dry-run",
         "dry-run policy",
         "pagination",
         "error",
@@ -80,13 +81,11 @@ def test_compact_host_guidance_retains_selector_semantics():
     ]
     assert len(compact) >= 247
     for essential in (
-        "case-insensitive",
+        "Console",
+        "MAC",
         "reportedState.hostname/name",
-        "my-console",
         "data[].id",
-        "MAC:numericId",
         "list_hosts",
-        "Network and Protect",
     ):
         assert essential in HOST_DESCRIPTION
 

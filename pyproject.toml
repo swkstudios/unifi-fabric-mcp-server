@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "unifi-fabric-mcp-server"
-version = "0.7.7"
+version = "0.7.8"
 description = "MCP server for UniFi Fabric: Network, Protect, Site Manager, InnerSpace, Carrier Fabric, Mobility."
 readme = "README.md"
 license = {text = "MIT"}
@@ -83,8 +83,8 @@ Issues = "https://github.com/swkstudios/unifi-fabric-mcp-server/issues"
 Changelog = "https://github.com/swkstudios/unifi-fabric-mcp-server/blob/main/CHANGELOG.md"
 
 [tool.hatch.build]
+exclude = ["src/unifi_fabric/_generated/catalog.json"]
 artifacts = [
-    "src/unifi_fabric/_generated/catalog.json",
     "src/unifi_fabric/_generated/tool_index.py",
     "src/unifi_fabric/_generated/adapters/*.py",
     "src/unifi_fabric/catalog/deferred.json",
@@ -146,7 +146,6 @@ known-first-party = ["unifi_fabric"]
     "ANN",   # type annotations not required on test functions
 ]
 "docs/**/live_sweep.py" = ["E501"]  # the family move lengthened cited paths
-"docs/**/write_acceptance_templates.py" = ["E501"]  # the family move lengthened cited paths
 "tests/spec_limits_gen.py" = ["E501"]  # the family move lengthened cited paths
 "tests/test_classic_resolution.py" = ["E501"]  # the family move lengthened cited paths
 "tests/test_connector.py" = ["E501"]  # the family move lengthened cited paths

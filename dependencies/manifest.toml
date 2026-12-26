@@ -6,10 +6,10 @@
 #   python3 scripts/refresh_dependencies.py --upgrade      newest jointly resolving releases
 #   python3 scripts/refresh_dependencies.py                re-resolve inputs, keep current pins
 #   python3 scripts/refresh_dependencies.py --check        regenerate in a scratch tree, exit 1 on drift
-#   python3 scripts/refresh_dependencies.py --audit        pip-audit all seven files, no ignores
+#   python3 scripts/refresh_dependencies.py --audit        pip-audit all six managed pin files, no ignores
 #   python3 scripts/refresh_dependencies.py --cap-report R relaxed-cap candidates and conflicts
 #
-# Hand edits to the seven outputs are overwritten by the next refresh and fail --check.
+# Hand edits to the managed outputs are overwritten by the next refresh and fail --check.
 
 [target]
 # The interpreter and platform every output is resolved for (uv --python-version and
@@ -86,8 +86,7 @@ advisories = ["CVE-2026-144352"]
 name = "hatchling"
 version = "1.33.0"
 
-# The managed pin files, in resolution order (the seventh, private to the source
-# repository, is declared in dependencies/manifest.private.toml). A later file is constrained by the
+# The six managed pin files, in resolution order. A later file is constrained by the
 # earlier files it names, so a package shared between files is resolved once.
 [[output]]
 path = "requirements.lock"

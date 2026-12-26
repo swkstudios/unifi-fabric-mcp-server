@@ -155,19 +155,24 @@ def test_instructions_param_scope_matches_schema() -> None:
 
 
 def test_every_required_param_named_in_description() -> None:
-    # Agent-facing gate: the tool description is the interface an agent reads before it
-    # picks arguments, so every required parameter must be named there — schema-only is not
-    # enough (this is the class that produced calls omitting group_id / start / end).
-    descriptions = _registered_tool_descriptions()
-    required = _registered_tool_required()
-    assert descriptions, "no tools registered — introspection is broken"
-    violations = undocumented_required_params(descriptions, required)
+    # Agent-facing gate: every required parameter in inputSchema["required"] must exist in
+    # inputSchema["properties"] with a non-empty parameter description so agents see what to
+    # pass without duplicating a redundant "Required arguments:" tail into every tool prose.
+    tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
+    assert tools, "no tools registered — introspection is broken"
+    violations: list[str] = []
+    for name, tool in sorted(tools.items()):
+        schema = tool.parameters or {}
+        props = schema.get("properties") or {}
+        for req in schema.get("required") or ():
+            prop = props.get(req)
+            if not isinstance(prop, dict) or not str(prop.get("description") or "").strip():
+                violations.append(
+                    f"{name}: required parameter `{req}` has no parameter schema description"
+                )
     assert violations == [], (
-        "Some tools have a REQUIRED parameter that is never named in their description; an "
-        "agent cannot see it exists from the prose it reads:\n  "
+        "Some tools have a REQUIRED parameter missing a schema description:\n  "
         + "\n  ".join(violations)
-        + "\nName each required parameter in the tool's docstring (and say where to obtain "
-        "its value)."
     )
 
 

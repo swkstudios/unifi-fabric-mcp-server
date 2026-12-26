@@ -1242,6 +1242,7 @@ class _IgnoreEmptyClearUpstream(uh.FakeUpstream):
         fail_read_after_put_count: int | None = None,
         mutate_after_first_put: list[dict[str, Any]] | None = None,
         default_network_id: str | None = "43922ca1-101d-4394-b667-18c095657a2a",
+        on_networkconf: Any = None,
     ) -> None:
         super().__init__(replay_recordings=False)
         self.overlay.update(
@@ -1254,10 +1255,16 @@ class _IgnoreEmptyClearUpstream(uh.FakeUpstream):
         self.fail_read_after_put_count = fail_read_after_put_count
         self.mutate_after_first_put = mutate_after_first_put
         self.default_network_id = default_network_id
+        self.on_networkconf = on_networkconf
         self.put_count = 0
         self.reads_after_first_put = 0
+        self.networkconf_calls = 0
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
+        if req.method == "GET" and req.url.path.endswith("/rest/networkconf"):
+            self.networkconf_calls += 1
+            if self.on_networkconf is not None:
+                return self.on_networkconf(req)
         if (
             req.method == "GET"
             and req.url.path.endswith("/rest/networkconf")
@@ -1848,3 +1855,296 @@ def test_verify_auto_reset_stormctrl_defaults_and_unchanged_native_network():
         )
         == []
     )
+
+
+async def test_auto_reset_fallback_handles_networkconf_rate_limit_without_hiding_write(
+    monkeypatch,
+):
+    """Sustained HTTP 429 on fallback rest/networkconf never raises or hides completed writes."""
+    retained_vlan = "43922ca1-101d-4394-b667-18c095657a2a"
+    sentinel = "synthetic-429-error-SENTINEL"
+    sole = [
+        {
+            "port_idx": 8,
+            "name": "probe-port",
+            "setting_preference": "manual",
+            "native_networkconf_id": retained_vlan,
+        }
+    ]
+
+    async def instant_sleep(_seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr("unifi_fabric.client.asyncio.sleep", instant_sleep)
+
+    def rate_limit_networkconf(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            429,
+            headers={"Retry-After": "0"},
+            json={"error": "rate limited", "password": sentinel},
+            request=req,
+        )
+
+    up = _IgnoreEmptyClearUpstream(
+        sole,
+        on_auto_reset=_network11_auto_reset,
+        on_networkconf=rate_limit_networkconf,
+    )
+    c, r = install(monkeypatch, up, redact_secrets=True)
+    try:
+        out = await update(c, r, remove_ports=[8])
+        assert len(puts(up)) == 2
+        assert up.networkconf_calls >= 1
+        assert "readAfter" in out
+        assert "response" in out
+        assert out["_emptyClearFallback"] is True
+        assert out["_verified"] is False
+        assert out["_outcome"] == "unknown"
+        assert "429" in out["_networkLookupError"] or "Rate limited" in out["_networkLookupError"]
+        assert sentinel not in out["_networkLookupError"]
+        assert any("rest/networkconf" in note for note in out["_warnings"])
+        assert all(sentinel not in note for note in out["_warnings"])
+        assert out["_mismatches"] == [
+            {
+                "port_idx": 8,
+                "field": "native_networkconf_id",
+                "expected": None,
+                "actual": retained_vlan,
+                "present": True,
+                "reason": "default_network_lookup_failed",
+            }
+        ]
+    finally:
+        await c.close()
+
+
+async def test_auto_reset_fallback_distinguishes_networkconf_503_from_confirmed_mismatch(
+    monkeypatch,
+):
+    """HTTP 503 on rest/networkconf reports unknown alone, or mismatch if another field failed."""
+    retained_vlan = "43922ca1-101d-4394-b667-18c095657a2a"
+    custom_vlan = "11111111-1111-4111-8111-111111111111"
+
+    def fail_503(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, json={"error": "upstream unavailable"}, request=req)
+
+    # 1) Multi-port: port 4 changed VLAN cleanly, port 8 kept prior VLAN unchanged -> unknown,
+    #    and only port 8 is listed as lookup-blocked.
+    initial = [
+        {
+            "port_idx": 4,
+            "name": "iot",
+            "setting_preference": "manual",
+            "native_networkconf_id": custom_vlan,
+        },
+        {
+            "port_idx": 8,
+            "name": "uplink",
+            "setting_preference": "manual",
+            "native_networkconf_id": retained_vlan,
+        },
+    ]
+    up_unknown = _IgnoreEmptyClearUpstream(
+        initial, on_auto_reset=_network11_auto_reset, on_networkconf=fail_503
+    )
+    c_unknown, r_unknown = install(monkeypatch, up_unknown)
+    try:
+        out = await update(c_unknown, r_unknown, remove_ports=[4, 8])
+        assert len(puts(up_unknown)) == 2
+        assert "readAfter" in out
+        assert out["_emptyClearFallback"] is True
+        assert out["_verified"] is False
+        assert out["_outcome"] == "unknown"
+        assert "503" in out["_networkLookupError"]
+        assert any("rest/networkconf" in note for note in out["_warnings"])
+        assert out["_mismatches"] == [
+            {
+                "port_idx": 8,
+                "field": "native_networkconf_id",
+                "expected": None,
+                "actual": retained_vlan,
+                "present": True,
+                "reason": "default_network_lookup_failed",
+            }
+        ]
+    finally:
+        await c_unknown.close()
+
+    # 2) Same 503 lookup failure PLUS a confirmed mismatch on another field -> mismatch.
+    sole = [
+        {
+            "port_idx": 8,
+            "name": "sticky-name",
+            "setting_preference": "manual",
+            "stormctrl_bcast_enabled": True,
+            "native_networkconf_id": retained_vlan,
+        }
+    ]
+
+    def reset_with_sticky_stormctrl(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [
+            {
+                "port_idx": row["port_idx"],
+                "setting_preference": "auto",
+                "stormctrl_bcast_enabled": True,
+                "native_networkconf_id": retained_vlan,
+            }
+            for row in rows
+        ]
+
+    up_mismatch = _IgnoreEmptyClearUpstream(
+        sole, on_auto_reset=reset_with_sticky_stormctrl, on_networkconf=fail_503
+    )
+    c_mismatch, r_mismatch = install(monkeypatch, up_mismatch)
+    try:
+        out = await update(c_mismatch, r_mismatch, remove_ports=[8])
+        assert len(puts(up_mismatch)) == 2
+        assert "readAfter" in out
+        assert out["_emptyClearFallback"] is True
+        assert out["_verified"] is False
+        assert out["_outcome"] == "mismatch"
+        assert any("rest/networkconf" in note for note in out["_warnings"])
+        assert any(
+            m.get("field") == "stormctrl_bcast_enabled" and m.get("actual") is True
+            for m in out["_mismatches"]
+        )
+        assert any(
+            m.get("field") == "native_networkconf_id"
+            and m.get("reason") == "default_network_lookup_failed"
+            for m in out["_mismatches"]
+        )
+    finally:
+        await c_mismatch.close()
+
+
+async def test_auto_reset_fallback_treats_empty_native_networkconf_id_as_cleared(monkeypatch):
+    """Empty-string native_networkconf_id is cleared; non-string falsy values still fail closed."""
+    before = [
+        {
+            "port_idx": 8,
+            "name": "empty-vlan",
+            "setting_preference": "manual",
+            "native_networkconf_id": "",
+        }
+    ]
+    after_empty = [
+        {
+            "port_idx": 8,
+            "setting_preference": "auto",
+            "native_networkconf_id": "",
+        }
+    ]
+    after_absent = [{"port_idx": 8, "setting_preference": "auto"}]
+
+    assert spo._has_unchanged_native_network(before, after_empty, [8]) is False
+    assert spo._verify_auto_reset(before, after_empty, [8]) == []
+    assert spo._verify_auto_reset(before, after_absent, [8]) == []
+
+    for bad_value in (None, False, 0):
+        after_bad = [
+            {
+                "port_idx": 8,
+                "setting_preference": "auto",
+                "native_networkconf_id": bad_value,
+            }
+        ]
+        mismatches = spo._verify_auto_reset(before, after_bad, [8])
+        assert any(
+            m.get("field") == "native_networkconf_id" and m.get("actual") is bad_value
+            for m in mismatches
+        )
+
+    up = _IgnoreEmptyClearUpstream(before, on_auto_reset=lambda _rows: after_empty)
+    c, r = install(monkeypatch, up)
+    try:
+        out = await update(c, r, remove_ports=[8])
+        assert len(puts(up)) == 2
+        assert up.networkconf_calls == 0
+        assert out["_emptyClearFallback"] is True
+        assert out["_verified"] is True
+        assert out["_outcome"] == "verified"
+        assert out["_mismatches"] == []
+    finally:
+        await c.close()
+
+
+async def test_verify_auto_reset_multi_port_mixed_default_lan_and_empty_native_networkconf_id(
+    monkeypatch,
+):
+    """Multi-port fallback accepts default LAN on one port and empty string on another."""
+    default_lan = "43922ca1-101d-4394-b667-18c095657a2a"
+    custom_vlan = "11111111-1111-4111-8111-111111111111"
+    before = [
+        {
+            "port_idx": 4,
+            "name": "uplink",
+            "setting_preference": "manual",
+            "native_networkconf_id": default_lan,
+        },
+        {
+            "port_idx": 8,
+            "name": "camera",
+            "setting_preference": "manual",
+            "native_networkconf_id": custom_vlan,
+        },
+    ]
+    after_ok = [
+        {
+            "port_idx": 4,
+            "setting_preference": "auto",
+            "native_networkconf_id": default_lan,
+        },
+        {
+            "port_idx": 8,
+            "setting_preference": "auto",
+            "native_networkconf_id": "",
+        },
+    ]
+    assert (
+        spo._verify_auto_reset(
+            before, after_ok, [4, 8], default_network_ids=frozenset({default_lan})
+        )
+        == []
+    )
+
+    after_custom_on_4 = [
+        {
+            "port_idx": 4,
+            "setting_preference": "auto",
+            "native_networkconf_id": custom_vlan,
+        },
+        {
+            "port_idx": 8,
+            "setting_preference": "auto",
+            "native_networkconf_id": "",
+        },
+    ]
+    mismatches = spo._verify_auto_reset(
+        before, after_custom_on_4, [4, 8], default_network_ids=frozenset({default_lan})
+    )
+    assert mismatches == [
+        {
+            "port_idx": 4,
+            "field": "native_networkconf_id",
+            "expected": default_lan,
+            "actual": custom_vlan,
+            "present": True,
+        }
+    ]
+
+    up = _IgnoreEmptyClearUpstream(
+        before,
+        on_auto_reset=lambda _rows: after_ok,
+        default_network_id=default_lan,
+    )
+    c, r = install(monkeypatch, up)
+    try:
+        out = await update(c, r, remove_ports=[4, 8])
+        assert len(puts(up)) == 2
+        assert up.networkconf_calls == 1
+        assert out["_emptyClearFallback"] is True
+        assert out["_verified"] is True
+        assert out["_outcome"] == "verified"
+        assert out["_mismatches"] == []
+    finally:
+        await c.close()

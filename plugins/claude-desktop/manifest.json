@@ -17,9 +17,9 @@
     { "src": "icon-light-256.png", "size": "256x256", "theme": "light" },
     { "src": "icon-light.png", "size": "512x512", "theme": "light" }
   ],
-  "version": "0.7.7",
+  "version": "0.7.8",
   "description": "Run the open-source UniFi Fabric MCP server on your own Mac or Windows PC with your own UniFi Site Manager API key.",
-  "long_description": "Launches `uvx --from unifi-fabric-mcp-server==0.7.7 unifi-fabric-mcp` on your machine with the UniFi Site Manager API key you enter at install time. Claude can then read and manage your UniFi sites, devices, clients, Wi-Fi, firewall, VPN and Protect cameras through the UniFi Fabric API in Ubiquiti's cloud (api.ui.com). Writes are on by default; set the Write policy option to deny to hide and refuse every write and action tool. Requires uv (https://docs.astral.sh/uv/). Not affiliated with Ubiquiti Inc.",
+  "long_description": "Launches `uvx --from unifi-fabric-mcp-server==0.7.8 unifi-fabric-mcp` on your machine with the UniFi Site Manager API key you enter at install time. Claude can then read and manage your UniFi sites, devices, clients, Wi-Fi, firewall, VPN and Protect cameras through the UniFi Fabric API in Ubiquiti's cloud (api.ui.com). Writes are on by default; set the Write policy option to deny to hide and refuse every write and action tool. Requires uv (https://docs.astral.sh/uv/). Not affiliated with Ubiquiti Inc.",
   "author": {
     "name": "SWK Studios",
     "url": "https://github.com/swkstudios"
@@ -38,7 +38,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "unifi-fabric-mcp-server==0.7.7",
+        "unifi-fabric-mcp-server==0.7.8",
         "unifi-fabric-mcp"
       ],
       "env": {
@@ -46,7 +46,8 @@
         "UNIFI_WRITE_POLICY": "${user_config.write_policy}",
         "FASTMCP_TRANSPORT": "stdio",
         "UNIFI_TOOL_MODE": "${user_config.tool_mode}",
-        "UNIFI_AUDIT_HMAC_KEY": "${user_config.audit_hmac_key}"
+        "UNIFI_AUDIT_HMAC_KEY": "${user_config.audit_hmac_key}",
+        "UNIFI_FAMILY_ALLOW": "${user_config.family_allow}"
       }
     }
   },
@@ -98,6 +99,13 @@
       "description": "Needed only when Tool mode is codemode, which does not start without it; leave blank otherwise. Sets UNIFI_AUDIT_HMAC_KEY: a per-installation key, canonical unpadded base64url of exactly 32 bytes (43 characters). Create one in a macOS or Linux terminal with: openssl rand -base64 32 | tr '+/' '-_' | tr -d '='. Use a different key for each installation. Claude Desktop keeps it in secure storage.",
       "sensitive": true,
       "default": "",
+      "required": false
+    },
+    "family_allow": {
+      "type": "string",
+      "title": "Tool families",
+      "description": "default (default) enables the 12 default families and leaves carrier (Carrier Fabric) off. Use default,carrier to add Carrier Fabric, all for every family, or a comma-separated list of family IDs (for example network,firewall,site_manager). Sets UNIFI_FAMILY_ALLOW. Lower case; a blank or unknown value stops the server from starting.",
+      "default": "default",
       "required": false
     }
   }

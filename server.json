@@ -54,7 +54,7 @@
       "theme": "light"
     }
   ],
-  "version": "0.7.7",
+  "version": "0.7.8",
   "repository": {
     "url": "https://github.com/swkstudios/unifi-fabric-mcp-server",
     "source": "github"
@@ -63,7 +63,7 @@
     {
       "registryType": "pypi",
       "identifier": "unifi-fabric-mcp-server",
-      "version": "0.7.7",
+      "version": "0.7.8",
       "transport": {
         "type": "stdio"
       },
@@ -106,12 +106,18 @@
           "name": "UNIFI_EXCLUDE",
           "description": "Comma-separated exclusions applied at startup, for example unofficial,source:relay for the published-API-only profile. Leave unset for none; a blank value stops the server.",
           "isRequired": false
+        },
+        {
+          "name": "UNIFI_FAMILY_ALLOW",
+          "description": "Comma-separated family allowlist applied at startup: default (12 default families, carrier off), default,carrier (add Carrier Fabric), all (every family), or explicit family IDs. A blank or unknown value stops the server.",
+          "default": "default",
+          "isRequired": false
         }
       ]
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7",
+      "identifier": "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8",
       "transport": {
         "type": "streamable-http",
         "url": "http://localhost:3000/mcp",
@@ -186,6 +192,12 @@
         {
           "name": "UNIFI_EXCLUDE",
           "description": "Comma-separated exclusions applied at startup, for example unofficial,source:relay for the published-API-only profile. Leave unset for none; a blank value stops the server.",
+          "isRequired": false
+        },
+        {
+          "name": "UNIFI_FAMILY_ALLOW",
+          "description": "Comma-separated family allowlist applied at startup: default (12 default families, carrier off), default,carrier (add Carrier Fabric), all (every family), or explicit family IDs. A blank or unknown value stops the server.",
+          "default": "default",
           "isRequired": false
         }
       ]

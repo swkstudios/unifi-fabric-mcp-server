@@ -1,6 +1,6 @@
 {
-  "catalog_sha256": "6929c7720c7968b87332800bcc9ee8b786f912be2cf5b0b2bf3235fc158a9f28",
-  "protocol_sha256": "0d8bad74633a691c99f4752af8e9754a9b346981827ffb941e8b333b83f08dd8",
+  "catalog_sha256": "50027f643c4013ef7cb4d8cb8fe0f46a2edbe6602ef1f976b8cba041da765ce2",
+  "protocol_sha256": "b86834d3be2bcacc1c93e73fa8ae6d8e6d2c0b3aebfc3853dceeebe69b8c842c",
   "catalog_names": [
     "accept_ironclad_terms",
     "acknowledge_critical_alert",
@@ -850,39 +850,39 @@
   "selection": {
     "overall": {
       "tasks": 120,
-      "top1": 54,
-      "top5": 99,
-      "top1_rate": 0.45,
-      "top5_rate": 0.825
+      "top1": 53,
+      "top5": 97,
+      "top1_rate": 0.4417,
+      "top5_rate": 0.8083
     },
     "near_duplicate_pairs": {
       "tasks": 44,
-      "top1": 22,
-      "top5": 37,
-      "top1_rate": 0.5,
-      "top5_rate": 0.8409
+      "top1": 24,
+      "top5": 38,
+      "top1_rate": 0.5455,
+      "top5_rate": 0.8636
     },
     "other_tasks": {
       "tasks": 76,
-      "top1": 32,
-      "top5": 62,
-      "top1_rate": 0.4211,
-      "top5_rate": 0.8158
+      "top1": 29,
+      "top5": 59,
+      "top1_rate": 0.3816,
+      "top5_rate": 0.7763
     },
     "hard_tasks": {
       "tasks": 62,
       "top1": 34,
-      "top5": 53,
+      "top5": 52,
       "top1_rate": 0.5484,
-      "top5_rate": 0.8548
+      "top5_rate": 0.8387
     },
     "by_family": {
       "carrier": {
         "tasks": 2,
         "top1": 0,
-        "top5": 2,
+        "top5": 0,
         "top1_rate": 0.0,
-        "top5_rate": 1.0
+        "top5_rate": 0.0
       },
       "clients": {
         "tasks": 2,
@@ -914,9 +914,9 @@
       },
       "hotspot": {
         "tasks": 1,
-        "top1": 1,
+        "top1": 0,
         "top5": 1,
-        "top1_rate": 1.0,
+        "top1_rate": 0.0,
         "top5_rate": 1.0
       },
       "innerspace": {
@@ -975,7 +975,6 @@
       "t021",
       "t025",
       "t031",
-      "t032",
       "t044",
       "t047",
       "t058",
@@ -984,81 +983,84 @@
       "t077",
       "t081",
       "t083",
+      "t084",
+      "t091",
       "t093",
       "t094",
-      "t098",
       "t102",
       "t106",
       "t107",
-      "t112"
+      "t112",
+      "t116",
+      "t117"
     ]
   },
   "search_mode": {
     "selection_accuracy": {
-      "mean": 0.825,
-      "min": 0.825,
-      "max": 0.825,
+      "mean": 0.8,
+      "min": 0.8,
+      "max": 0.8,
       "range": 0.0,
       "stdev": 0.0
     },
     "argument_accuracy_end_to_end": {
-      "mean": 0.8167,
-      "min": 0.8167,
-      "max": 0.8167,
-      "range": 0.0,
-      "stdev": 0.0
+      "mean": 0.7972,
+      "min": 0.7917,
+      "max": 0.8,
+      "range": 0.0083,
+      "stdev": 0.0039
     },
     "argument_accuracy_given_right_tool": {
-      "mean": 0.9899,
-      "min": 0.9899,
-      "max": 0.9899,
-      "range": 0.0,
-      "stdev": 0.0
+      "mean": 0.9965,
+      "min": 0.9896,
+      "max": 1.0,
+      "range": 0.0104,
+      "stdev": 0.0049
     },
     "near_duplicate_pairs": {
       "selection": {
-        "mean": 0.8409,
-        "min": 0.8409,
-        "max": 0.8409,
+        "mean": 0.8636,
+        "min": 0.8636,
+        "max": 0.8636,
         "range": 0.0,
         "stdev": 0.0
       },
       "arguments": {
-        "mean": 0.8409,
-        "min": 0.8409,
-        "max": 0.8409,
+        "mean": 0.8636,
+        "min": 0.8636,
+        "max": 0.8636,
         "range": 0.0,
         "stdev": 0.0
       }
     },
     "hard_tasks": {
       "selection": {
-        "mean": 0.8548,
-        "min": 0.8548,
-        "max": 0.8548,
+        "mean": 0.8226,
+        "min": 0.8226,
+        "max": 0.8226,
         "range": 0.0,
         "stdev": 0.0
       },
       "arguments": {
-        "mean": 0.8387,
-        "min": 0.8387,
-        "max": 0.8387,
-        "range": 0.0,
-        "stdev": 0.0
+        "mean": 0.8172,
+        "min": 0.8065,
+        "max": 0.8226,
+        "range": 0.0161,
+        "stdev": 0.0076
       }
     },
     "easy_tasks": {
       "selection": {
-        "mean": 0.7931,
-        "min": 0.7931,
-        "max": 0.7931,
+        "mean": 0.7759,
+        "min": 0.7759,
+        "max": 0.7759,
         "range": 0.0,
         "stdev": 0.0
       },
       "arguments": {
-        "mean": 0.7931,
-        "min": 0.7931,
-        "max": 0.7931,
+        "mean": 0.7759,
+        "min": 0.7759,
+        "max": 0.7759,
         "range": 0.0,
         "stdev": 0.0
       }
@@ -1086,38 +1088,39 @@
         "stdev": 0.0
       },
       "similar_params": {
-        "mean": 0.7273,
-        "min": 0.7273,
-        "max": 0.7273,
+        "mean": 0.5455,
+        "min": 0.5455,
+        "max": 0.5455,
         "range": 0.0,
         "stdev": 0.0
       },
       "unit": {
-        "mean": 0.8182,
+        "mean": 0.8788,
         "min": 0.8182,
-        "max": 0.8182,
-        "range": 0.0,
-        "stdev": 0.0
+        "max": 0.9091,
+        "range": 0.0909,
+        "stdev": 0.0429
       }
     },
     "per_run_selection": [
-      0.825,
-      0.825,
-      0.825
+      0.8,
+      0.8,
+      0.8
     ],
     "per_run_arguments": [
-      0.8167,
-      0.8167,
-      0.8167
+      0.8,
+      0.8,
+      0.7917
     ],
-    "tasks_that_flip_between_runs": [],
+    "tasks_that_flip_between_runs": [
+      "t113"
+    ],
     "tasks_wrong_in_every_run": [
       "t003",
       "t012",
       "t021",
       "t025",
       "t031",
-      "t032",
       "t044",
       "t047",
       "t058",
@@ -1126,6 +1129,8 @@
       "t077",
       "t081",
       "t083",
+      "t084",
+      "t091",
       "t093",
       "t094",
       "t098",
@@ -1133,9 +1138,10 @@
       "t106",
       "t107",
       "t112",
-      "t113"
+      "t116",
+      "t117"
     ],
-    "calls_without_an_answer": 0
+    "calls_without_an_answer": 9
   },
   "full_mode": {
     "selection_accuracy": {
@@ -1261,145 +1267,139 @@
     "calls_without_an_answer": 0
   },
   "tokens": {
-    "total": 2774813,
-    "search_mode": 1096629,
-    "full_mode": 1678184,
+    "total": 2446879,
+    "search_mode": 971747,
+    "full_mode": 1475132,
     "budget": 3000000
   },
-  "measured_on": "98d781697c2490cd4c98dc0379a12262a179ba21",
-  "source_dirty": false,
-  "measured_at": "2026-12-20T10:10:10.224646+00:00",
-  "historical_degraded_protocol_sha256": "a0de4573bec3e702f0ad3b54df7dc0cb44266029c5922ab7a3b5360fd39a879b",
-  "historical_search_and_control_catalog_sha256": "19ff8a11f2ff1309ccb621991fe0212d81c6f3d79e86627fed45bdb88f04f77b",
-  "measurement_scope": "Search-mode and full-mode 120-task three-repeat refresh on the measured head; the degraded control (sensitivity_degraded_descriptions) is a historical P19 measurement on a different protocol and catalog, not remeasured.",
+  "measured_on": "eb0a3bbff259fa9a0e2ab297bf7e04ecc8d8c0a9",
+  "source_dirty": true,
+  "measured_at": "2026-12-25T20:37:32.103710+00:00",
   "sensitivity_degraded_descriptions": {
-    "what": "Historical degraded P19 measurement; different protocol and catalog from the current full-mode measurement. Not a current same-protocol sensitivity comparison.",
+    "what": "same tasks and protocol, but every tool shows only the first sentence of its description and no parameter descriptions",
     "runs": 3,
-    "tokens": 883908,
+    "tokens": 901580,
     "search_mode": {
       "selection_accuracy": {
-        "mean": 0.825,
-        "min": 0.825,
-        "max": 0.825,
+        "mean": 0.8,
+        "min": 0.8,
+        "max": 0.8,
         "range": 0.0,
         "stdev": 0.0
       },
       "argument_accuracy_end_to_end": {
-        "mean": 0.6944,
-        "min": 0.6917,
+        "mean": 0.6889,
+        "min": 0.675,
         "max": 0.7,
-        "range": 0.0083,
-        "stdev": 0.0039
+        "range": 0.025,
+        "stdev": 0.0104
       },
       "argument_accuracy_given_right_tool": {
-        "mean": 0.8418,
-        "min": 0.8384,
-        "max": 0.8485,
-        "range": 0.0101,
-        "stdev": 0.0048
+        "mean": 0.8611,
+        "min": 0.8438,
+        "max": 0.875,
+        "range": 0.0312,
+        "stdev": 0.013
       },
       "near_duplicate_pairs": {
         "selection": {
-          "mean": 0.8409,
-          "min": 0.8409,
-          "max": 0.8409,
+          "mean": 0.8636,
+          "min": 0.8636,
+          "max": 0.8636,
           "range": 0.0,
           "stdev": 0.0
         },
         "arguments": {
-          "mean": 0.75,
-          "min": 0.75,
-          "max": 0.75,
+          "mean": 0.7727,
+          "min": 0.7727,
+          "max": 0.7727,
           "range": 0.0,
           "stdev": 0.0
         }
       },
       "hard_tasks": {
         "selection": {
-          "mean": 0.8548,
-          "min": 0.8548,
-          "max": 0.8548,
+          "mean": 0.8226,
+          "min": 0.8226,
+          "max": 0.8226,
           "range": 0.0,
           "stdev": 0.0
         },
         "arguments": {
-          "mean": 0.6022,
-          "min": 0.5968,
-          "max": 0.6129,
-          "range": 0.0161,
-          "stdev": 0.0076
+          "mean": 0.6075,
+          "min": 0.5806,
+          "max": 0.629,
+          "range": 0.0484,
+          "stdev": 0.0201
         }
       },
       "easy_tasks": {
         "selection": {
-          "mean": 0.7931,
-          "min": 0.7931,
-          "max": 0.7931,
+          "mean": 0.7759,
+          "min": 0.7759,
+          "max": 0.7759,
           "range": 0.0,
           "stdev": 0.0
         },
         "arguments": {
-          "mean": 0.7931,
-          "min": 0.7931,
-          "max": 0.7931,
+          "mean": 0.7759,
+          "min": 0.7759,
+          "max": 0.7759,
           "range": 0.0,
           "stdev": 0.0
         }
       },
       "by_hard_category": {
         "body_shape": {
-          "mean": 0.6078,
+          "mean": 0.6667,
           "min": 0.5882,
-          "max": 0.6471,
-          "range": 0.0588,
-          "stdev": 0.0277
+          "max": 0.7059,
+          "range": 0.1176,
+          "stdev": 0.0555
         },
         "enum_words": {
-          "mean": 0.5,
-          "min": 0.4286,
+          "mean": 0.5238,
+          "min": 0.5,
           "max": 0.5714,
-          "range": 0.1429,
-          "stdev": 0.0583
+          "range": 0.0714,
+          "stdev": 0.0337
         },
         "implied": {
-          "mean": 0.7037,
-          "min": 0.6667,
+          "mean": 0.7778,
+          "min": 0.7778,
           "max": 0.7778,
-          "range": 0.1111,
-          "stdev": 0.0524
+          "range": 0.0,
+          "stdev": 0.0
         },
         "similar_params": {
-          "mean": 0.7273,
-          "min": 0.7273,
-          "max": 0.7273,
+          "mean": 0.5455,
+          "min": 0.5455,
+          "max": 0.5455,
           "range": 0.0,
           "stdev": 0.0
         },
         "unit": {
-          "mean": 0.5152,
-          "min": 0.4545,
+          "mean": 0.5455,
+          "min": 0.5455,
           "max": 0.5455,
-          "range": 0.0909,
-          "stdev": 0.0429
+          "range": 0.0,
+          "stdev": 0.0
         }
       },
       "per_run_selection": [
-        0.825,
-        0.825,
-        0.825
+        0.8,
+        0.8,
+        0.8
       ],
       "per_run_arguments": [
         0.7,
-        0.6917,
+        0.675,
         0.6917
       ],
       "tasks_that_flip_between_runs": [
         "t050",
-        "t059",
         "t069",
-        "t071",
         "t076",
-        "t078",
         "t080",
         "t082",
         "t115"
@@ -1413,7 +1413,6 @@
         "t025",
         "t029",
         "t031",
-        "t032",
         "t037",
         "t044",
         "t045",
@@ -1427,8 +1426,10 @@
         "t079",
         "t081",
         "t083",
+        "t084",
         "t085",
         "t087",
+        "t091",
         "t093",
         "t094",
         "t098",
@@ -1436,46 +1437,48 @@
         "t106",
         "t107",
         "t112",
-        "t113"
+        "t113",
+        "t116",
+        "t117"
       ],
-      "calls_without_an_answer": 3
+      "calls_without_an_answer": 1
     },
     "full_mode": {
       "selection_accuracy": {
-        "mean": 0.9806,
-        "min": 0.975,
-        "max": 0.9833,
+        "mean": 0.9889,
+        "min": 0.9833,
+        "max": 0.9917,
         "range": 0.0083,
         "stdev": 0.0039
       },
       "argument_accuracy_end_to_end": {
-        "mean": 0.8667,
-        "min": 0.8583,
-        "max": 0.875,
-        "range": 0.0167,
-        "stdev": 0.0068
+        "mean": 0.8778,
+        "min": 0.8667,
+        "max": 0.8917,
+        "range": 0.025,
+        "stdev": 0.0104
       },
       "argument_accuracy_given_right_tool": {
-        "mean": 0.8839,
-        "min": 0.8729,
-        "max": 0.8974,
-        "range": 0.0246,
-        "stdev": 0.0102
+        "mean": 0.8876,
+        "min": 0.8814,
+        "max": 0.8992,
+        "range": 0.0178,
+        "stdev": 0.0082
       },
       "near_duplicate_pairs": {
         "selection": {
-          "mean": 0.9697,
-          "min": 0.9545,
-          "max": 0.9773,
+          "mean": 0.9924,
+          "min": 0.9773,
+          "max": 1.0,
           "range": 0.0227,
           "stdev": 0.0107
         },
         "arguments": {
-          "mean": 0.8864,
-          "min": 0.8864,
-          "max": 0.8864,
-          "range": 0.0,
-          "stdev": 0.0
+          "mean": 0.9167,
+          "min": 0.9091,
+          "max": 0.9318,
+          "range": 0.0227,
+          "stdev": 0.0107
         }
       },
       "hard_tasks": {
@@ -1487,50 +1490,50 @@
           "stdev": 0.0076
         },
         "arguments": {
-          "mean": 0.7581,
+          "mean": 0.7634,
           "min": 0.7419,
-          "max": 0.7742,
-          "range": 0.0323,
-          "stdev": 0.0132
+          "max": 0.7903,
+          "range": 0.0484,
+          "stdev": 0.0201
         }
       },
       "easy_tasks": {
         "selection": {
-          "mean": 0.9828,
-          "min": 0.9828,
-          "max": 0.9828,
+          "mean": 1.0,
+          "min": 1.0,
+          "max": 1.0,
           "range": 0.0,
           "stdev": 0.0
         },
         "arguments": {
-          "mean": 0.9828,
-          "min": 0.9828,
-          "max": 0.9828,
+          "mean": 1.0,
+          "min": 1.0,
+          "max": 1.0,
           "range": 0.0,
           "stdev": 0.0
         }
       },
       "by_hard_category": {
         "body_shape": {
-          "mean": 0.8627,
-          "min": 0.8235,
-          "max": 0.8824,
+          "mean": 0.8039,
+          "min": 0.7647,
+          "max": 0.8235,
           "range": 0.0588,
           "stdev": 0.0277
         },
         "enum_words": {
-          "mean": 0.619,
-          "min": 0.5714,
-          "max": 0.6429,
+          "mean": 0.6667,
+          "min": 0.6429,
+          "max": 0.7143,
           "range": 0.0714,
           "stdev": 0.0337
         },
         "implied": {
-          "mean": 0.7778,
+          "mean": 0.8148,
           "min": 0.7778,
-          "max": 0.7778,
-          "range": 0.0,
-          "stdev": 0.0
+          "max": 0.8889,
+          "range": 0.1111,
+          "stdev": 0.0524
         },
         "similar_params": {
           "mean": 1.0,
@@ -1540,42 +1543,40 @@
           "stdev": 0.0
         },
         "unit": {
-          "mean": 0.5152,
+          "mean": 0.5455,
           "min": 0.4545,
-          "max": 0.5455,
-          "range": 0.0909,
-          "stdev": 0.0429
+          "max": 0.6364,
+          "range": 0.1818,
+          "stdev": 0.0742
         }
       },
       "per_run_selection": [
-        0.975,
         0.9833,
-        0.9833
+        0.9917,
+        0.9917
       ],
       "per_run_arguments": [
+        0.8667,
         0.875,
-        0.8583,
-        0.8667
+        0.8917
       ],
       "tasks_that_flip_between_runs": [
-        "t062",
+        "t024",
         "t069",
+        "t071",
         "t074",
-        "t078",
-        "t080"
+        "t085"
       ],
       "tasks_wrong_in_every_run": [
         "t006",
-        "t024",
-        "t027",
         "t029",
         "t037",
+        "t045",
         "t057",
+        "t062",
         "t064",
-        "t071",
         "t076",
         "t079",
-        "t085",
         "t087",
         "t098",
         "t113"

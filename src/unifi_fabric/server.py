@@ -289,27 +289,27 @@ async def lifespan(app: FastMCP) -> AsyncIterator[None]:
                     close_error.add_note(f"JWKS HTTP client cleanup also failed: {exc!r}")
 
 
-INSTRUCTIONS = """UniFi: Site Manager/Fabric.
-list_hosts: consoles;host=reportedState.hostname/name or composite id.
-Use site names: list_sites=Fabric ids;list_local_sites=Network UUIDs.
-Ambiguity: choices;devices=infrastructure;clients=end-user devices.
-Schemas: ids/time units/bodies;Shape aliases end "where T1=...".
-Zone-based firewall unless the user asks for ACL/classic;zones=list_firewall_zones_proxy;
+INSTRUCTIONS = """UniFi: list_hosts=consoles;host=reportedState.hostname/name or id.
+Site names: list_sites=Fabric;list_local_sites=Network UUIDs.
+Ambiguity=choices;devices=infra;clients=endpoints.
+Schemas: ids/units/bodies;aliases end "where T1=...".
+Zone firewall unless the user asks for ACL;zones=list_firewall_zones_proxy;
 ports=destination.trafficFilter.
-Fetch before full PUT;deletes/physical actions may be irreversible.
-UNIFI_FAMILY_ALLOW/UNIFI_EXCLUDE select tools;writes default allow.
-UNIFI_WRITE_POLICY=deny: hide writes except fabric_connector_get;block mutating GETs.
-UNIFI_WRITE_EXCEPTIONS family:ID=deny hides writes:
+Read before PUT;deletes/physical ops may be irreversible.
+UNIFI_FAMILY_ALLOW/UNIFI_EXCLUDE filter;writes default allow.
+UNIFI_WRITE_POLICY=deny hides writes except fabric_connector_get;no mutating GETs.
+UNIFI_WRITE_EXCEPTIONS family:ID=deny hides:
 network/protect/mobility/carrier/innerspace/connector;
 network=firewall/clients/devices/vpn/hotspot/statistics;connector=typed relays.
-Other denies refuse;a dry-run policy previews unsent writes;may read.
-UNIFI_REDACT_SECRETS opt-in;previews may hold secrets.
-List pagination drains all;UNIFI_PAGINATE_MAX_PAGES caps: incomplete=true or _incomplete=true.
-Schema page bases;use cursor/offset/_continuation/_nextPage.
-Multi-key org cursor: key_label;unscoped lists: per-key failures.
-Keep bodies/reasons;typed 4xx/5xx errors.
+Other denies refuse;UNIFI_WRITE_POLICY=dry-run (dry-run policy):
+{status:"dry_run",dryRun:true,sent:false,message,preview:{method,path,params,body}};
+deletes:{status:"dry_run",deleted:false,message,response};may read.
+UNIFI_REDACT_SECRETS opt-in;previews hold secrets.
+List pagination drains all;UNIFI_PAGINATE_MAX_PAGES: incomplete=true/_incomplete=true.
+Paging: cursor/offset/_continuation/_nextPage.
+Multi-key: key_label;unscoped: per-key errors.
+Keep bodies/reasons;typed 4xx/5xx errors;never hide or infer unsupported.
 fabric_connector_* returns upstream 4xx/5xx as a result: check status.
-Never hide failures or infer unsupported from one error.
 https://github.com/swkstudios/unifi-fabric-mcp-server/blob/main/docs/TOOLS.md;
 https://github.com/swkstudios/unifi-fabric-mcp-server/blob/main/docs/TOOL-USAGE.md."""
 

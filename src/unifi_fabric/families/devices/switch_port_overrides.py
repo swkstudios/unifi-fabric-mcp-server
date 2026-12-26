@@ -29,6 +29,7 @@ from copy import deepcopy
 from typing import Any
 
 from ...client import (
+    RateLimitError,
     UniFiClient,
     UniFiConnectionError,
     WriteNotSentError,
@@ -445,7 +446,7 @@ def _has_unchanged_native_network(
     after: list[dict[str, Any]],
     removed: list[int],
 ) -> bool:
-    """True when any removed port kept the exact prior ``native_networkconf_id`` on read-back."""
+    """True when any removed port kept a non-empty prior ``native_networkconf_id``."""
     old, new = _by_port(before), _by_port(after)
     for port in removed:
         prior = old.get(port, {})
@@ -454,7 +455,8 @@ def _has_unchanged_native_network(
             row is not None
             and "native_networkconf_id" in prior
             and "native_networkconf_id" in row
-            and isinstance(row["native_networkconf_id"], str)
+            and type(row["native_networkconf_id"]) is str
+            and bool(row["native_networkconf_id"])
             and row["native_networkconf_id"] == prior["native_networkconf_id"]
         ):
             return True
@@ -467,6 +469,7 @@ def _verify_auto_reset(
     removed: list[int],
     *,
     default_network_ids: frozenset[str] | None = None,
+    default_network_lookup_failed: bool = False,
 ) -> list[dict[str, Any]]:
     """Verify fallback ``setting_preference="auto"`` reset after empty-array clear was ignored.
 
@@ -526,6 +529,8 @@ def _verify_auto_reset(
                         }
                     )
                     continue
+                if actual == "":
+                    continue
                 if default_network_ids is not None:
                     if actual not in default_network_ids:
                         expected_id = next(iter(sorted(default_network_ids)), None)
@@ -540,15 +545,16 @@ def _verify_auto_reset(
                         )
                     continue
                 if actual == prior.get("native_networkconf_id"):
-                    mismatches.append(
-                        {
-                            "port_idx": port,
-                            "field": field,
-                            "expected": None,
-                            "actual": actual,
-                            "present": True,
-                        }
-                    )
+                    mismatch: dict[str, Any] = {
+                        "port_idx": port,
+                        "field": field,
+                        "expected": None,
+                        "actual": actual,
+                        "present": True,
+                    }
+                    if default_network_lookup_failed:
+                        mismatch["reason"] = "default_network_lookup_failed"
+                    mismatches.append(mismatch)
                 continue
             if field in _AUTO_RESET_DEFAULTS and leaf_equal(actual, _AUTO_RESET_DEFAULTS[field]):
                 continue
@@ -960,13 +966,19 @@ async def _edit_switch_port_overrides(
         context["_mismatches"] = None
     elif "readAfter" in result:
         default_network_ids: frozenset[str] | None = None
+        network_lookup_error: str | None = None
         if empty_clear_fallback and _has_unchanged_native_network(
             before, result["readAfter"], removed
         ):
             try:
                 _net_names, net_rows = await _networks(client, host_id, site_slug, key)
-            except (UniFiConnectionError, ValueError):
-                default_network_ids = frozenset()
+            except (UniFiConnectionError, RateLimitError, ValueError) as exc:
+                network_lookup_error = upstream_error_text(exc, client)
+                context["_networkLookupError"] = network_lookup_error
+                warnings.append(
+                    "Could not fetch rest/networkconf to verify whether retained "
+                    f"native_networkconf_id matches the site default LAN: {network_lookup_error}"
+                )
             else:
                 default_network_ids = _default_native_network_ids(net_rows)
         mismatches = (
@@ -975,13 +987,23 @@ async def _edit_switch_port_overrides(
                 result["readAfter"],
                 removed,
                 default_network_ids=default_network_ids,
+                default_network_lookup_failed=network_lookup_error is not None,
             )
             if empty_clear_fallback
             else _verify(before, result["readAfter"], updates, removed, desired)
         )
         context["_mismatches"] = mismatches
-        context["_outcome"] = "verified" if not mismatches else "mismatch"
-        result = {**result, "_verified": not mismatches}
+        if not mismatches:
+            context["_outcome"] = "verified"
+            result = {**result, "_verified": True}
+        elif network_lookup_error is not None and all(
+            m.get("reason") == "default_network_lookup_failed" for m in mismatches
+        ):
+            context["_outcome"] = "unknown"
+            result = {**result, "_verified": False}
+        else:
+            context["_outcome"] = "mismatch"
+            result = {**result, "_verified": False}
     else:
         context["_outcome"] = "preview"
     return with_context(result, context)

@@ -66,7 +66,16 @@ from typing import Any, Literal, get_args, get_origin
 
 from pydantic_core import PydanticUndefined
 
-from unifi_fabric import audit, audit_remote, code_mode, config, discovery, families, switches
+from unifi_fabric import (
+    audit,
+    audit_remote,
+    code_mode,
+    config,
+    discovery,
+    families,
+    policy,
+    switches,
+)
 from unifi_fabric.config import Settings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -390,11 +399,16 @@ def tool_families() -> str:
         ((FAMILY_LABELS[f], n) for f, n in counts.items() if f in FAMILY_LABELS),
         key=lambda item: (-item[1], item[0]),
     )
+    opt_in = sum(n for f, n in counts.items() if f not in policy.DEFAULT_FAMILIES)
+    default_active = total - opt_in
     lines = [
-        f"Catalog: **{total} registered tools**; **{total - rest}** are in the product",
+        f"Catalog: **{total} registered tools** ({default_active} active by default); "
+        f"**{total - rest}** are in the product",
         f"families listed below. The remaining {rest} cover Ubiquiti's ISP and",
         "mobile-routing products (Carrier Fabric and Mobility), which this overview",
-        "leaves out. Availability depends on your hardware, permissions and API routes;",
+        f"leaves out; Carrier Fabric (`carrier`, {opt_in} opt-in tools) is disabled by default",
+        "(opt in with `UNIFI_FAMILY_ALLOW=default,carrier` or `UNIFI_FAMILY_ALLOW=all`).",
+        "Availability depends on your hardware, permissions and API routes;",
         "see [coverage and limitations](docs/COVERAGE.md).",
         "",
         "| Family | Tools | Family | Tools |",

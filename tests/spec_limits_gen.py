@@ -47,7 +47,7 @@ GENERATED_OUTPUTS: tuple[str, ...] = ("src/unifi_fabric/generated_api_facts/_spe
 for _p in (str(ROOT / "src"), str(ROOT / "scripts"), str(ROOT)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
-from generated_manifest import ensure_bootstrap_stubs  # noqa: E402
+from generated_manifest import atomic_write_text, ensure_bootstrap_stubs  # noqa: E402
 
 ensure_bootstrap_stubs(ROOT)
 
@@ -771,7 +771,7 @@ def render(table: dict[str, dict[str, Any]]) -> str:
 if __name__ == "__main__":
     table, report = derive()
     if "--write" in sys.argv:
-        TABLE_PATH.write_text(render(table), encoding="utf-8")
+        atomic_write_text(TABLE_PATH, render(table))
     print(json.dumps({"tools": len(table), **report}, indent=1))
     if "--show" in sys.argv:
         print(json.dumps(table, indent=1))

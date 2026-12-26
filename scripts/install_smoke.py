@@ -287,7 +287,13 @@ def validate_key_wiring(server: dict) -> dict[str, str]:
             raise ValueError("client API key must use the documented placeholder")
     elif "UNIFI_API_KEY" not in forwarded:
         raise ValueError("client does not configure or forward UNIFI_API_KEY")
-    if set(env) - {"UNIFI_API_KEY", "UNIFI_WRITE_POLICY", "FASTMCP_TRANSPORT", "UNIFI_TOOL_MODE"}:
+    if set(env) - {
+        "UNIFI_API_KEY",
+        "UNIFI_WRITE_POLICY",
+        "FASTMCP_TRANSPORT",
+        "UNIFI_TOOL_MODE",
+        "UNIFI_FAMILY_ALLOW",
+    }:
         raise ValueError("unexpected client environment setting")
     if set(forwarded) - {
         "UNIFI_API_KEY",
@@ -295,6 +301,7 @@ def validate_key_wiring(server: dict) -> dict[str, str]:
         "UNIFI_TOOL_MODE",
         "UNIFI_AUDIT_HMAC_KEY",
         "UNIFI_EXCLUDE",
+        "UNIFI_FAMILY_ALLOW",
     }:
         raise ValueError("unexpected client environment forwarding")
     if env.get("FASTMCP_TRANSPORT", "stdio") != "stdio":

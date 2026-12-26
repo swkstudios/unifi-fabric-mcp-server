@@ -102,6 +102,42 @@ def test_every_manifest_setting_is_declared_in_each_registry_package(pkg: dict) 
     assert not missing, f"server.json {pkg['registryType']} package does not declare {missing}"
 
 
+def test_family_allow_forwarded_with_safe_defaults() -> None:
+    """Every client manifest and server.json package forwards UNIFI_FAMILY_ALLOW safely."""
+    codex = json.loads((ROOT / "plugins/codex/.mcp.json").read_text())["mcpServers"]["unifi-fabric"]
+    assert "UNIFI_FAMILY_ALLOW" in codex["env_vars"]
+
+    desktop = json.loads((ROOT / "plugins/claude-desktop/manifest.json").read_text())
+    assert (
+        desktop["server"]["mcp_config"]["env"]["UNIFI_FAMILY_ALLOW"]
+        == "${user_config.family_allow}"
+    )
+    assert desktop["user_config"]["family_allow"]["default"] == "default"
+    assert desktop["user_config"]["family_allow"]["required"] is False
+
+    claude = json.loads((ROOT / "plugins/claude/.claude-plugin/plugin.json").read_text())
+    assert (
+        claude["mcpServers"]["unifi-fabric"]["env"]["UNIFI_FAMILY_ALLOW"]
+        == "${user_config.family_allow}"
+    )
+    assert claude["userConfig"]["family_allow"]["default"] == "default"
+    assert claude["userConfig"]["family_allow"]["required"] is False
+
+    gemini = json.loads((ROOT / "gemini-extension.json").read_text())
+    gemini_vars = {s["envVar"]: s for s in gemini["settings"]}
+    assert "UNIFI_FAMILY_ALLOW" in gemini_vars
+    assert gemini_vars["UNIFI_FAMILY_ALLOW"]["sensitive"] is False
+
+    for pkg in PACKAGES:
+        declared = {v["name"]: v for v in pkg["environmentVariables"]}
+        var = declared["UNIFI_FAMILY_ALLOW"]
+        assert var["isRequired"] is False
+        assert var["default"] == "default"
+        assert "choices" not in var
+
+    assert policy.parse_family_allow("default") == tuple(sorted(policy.DEFAULT_FAMILIES))
+
+
 # --- listing metadata and icons ------------------------------------------------------------------
 #
 # The icon is the "T" set (a dot-matrix globe, light and dark variants) in docs/assets/icon/. The
@@ -120,38 +156,21 @@ PROJECT_VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="ut
 
 # name -> (sha256, size in bytes)
 ICON_PINS = {
-    "T-dark-1024.png": ("5465c6ccacc80146bc6d57e7ba840b82afb960970e4cc4b9794bddd7a58366a9", 492369),
     "T-dark-128.png": ("1dd6f55381eab93dd34f5afd498821d2a78f989e350544d2ba02b559dc3d04f6", 1748),
-    "T-dark-128.svg": ("18a8eb4db2e64c0975cd448a291179dfb67fd3bd91ed121ae2a3db25c60ddc16", 39037),
     "T-dark-16.png": ("52a3e88664a257cf56bc4b5fd7b44752a2c0dc42df8b5c7c12a21295c65fa439", 211),
-    "T-dark-16.svg": ("447652e722efc9653054f588cb3efb3b588427c2655ac1736aea18df473c3182", 1774),
     "T-dark-256.png": ("739e792523cf46244b706b452e4bdf95b964f278ee96881d1e5b913ed745764f", 56446),
     "T-dark-32.png": ("6c7e675087eb8259f1a68142c0a1277f2dd4ec7716e41b19b5be73a3c47798f5", 423),
-    "T-dark-32.svg": ("21cb2f0b3be63126df3ab667d293bffaa9970fd92b3f8fb3c18fd1287dc00ee0", 5867),
     "T-dark-48.png": ("97fb751b7bc343e4302ba11f2c06fbf8dde5b651975a9c23fec40a4d6019af78", 635),
-    "T-dark-48.svg": ("0e41c4aebad848b5111ff76e7a8bff1211e2e373cee692975d634513a06f7b82", 8717),
     "T-dark-512.png": ("6c381c482c9fc8253b033180382b4479765a9562968ea85407a063eb0c55e38d", 180382),
     "T-dark-64.png": ("4e4123e5f5fe03718a84f322b5d52982243ad7b430acf57fec6801895763921b", 748),
-    "T-dark-64.svg": ("be70830cedc0e3b9564c15ecce911336dd4f2a8bdb0e5ec3e276513d5cab1dd2", 13501),
-    "T-dark-small.svg": ("21cb2f0b3be63126df3ab667d293bffaa9970fd92b3f8fb3c18fd1287dc00ee0", 5867),
     "T-dark.svg": ("00d532e34d6f359625f64c5da5eab1bf65fe3b77b93a3378b8c563d9a594b32b", 14283),
-    "T-light-1024.png": (
-        "16a484f80df89c6101a7e0ee6a9a4bfd0fc9a5c15d39fd8d9be3461eca901e7b",
-        400166,
-    ),
     "T-light-128.png": ("14c668cbb581f7d65a27c2ffe3e92b6150417de6cec62ea874d9bcc58074bbf6", 1747),
-    "T-light-128.svg": ("ec2335d0c32cd6c00b22a3fe0e3cda10edfd3f2f61590970828c3c11b4bcabf4", 39025),
     "T-light-16.png": ("852d568b03f9112761b04b9044f09ce4fe65b5d8380debeba58beef89e8aa632", 233),
-    "T-light-16.svg": ("0fdaccc36d7e3e13a2aa8cf3c793d3040281a01fc6f3772cbe2a60c89375685b", 1941),
     "T-light-256.png": ("9a6e785d858667d9580abedb4cea69b90692b2cb10ce6ab70eb18f8d313a26ad", 48689),
     "T-light-32.png": ("9c3fecc2a212e4f06cb02f8b8c9f805a8b0f2f234c03c8ef38b404cb1b780fad", 442),
-    "T-light-32.svg": ("370e84e73c9f5655c91a4892cfb1043b2ff91ff53c175d1e98ccd68847c81567", 5855),
     "T-light-48.png": ("ae3a32c4c1edfd34ccac3a5966883ca6c5c5722221fd92f8c84b446829f99265", 635),
-    "T-light-48.svg": ("dac0e3fb01ed301fb1c19933c9e3eb3032da9f78985dbd6bbaff368121914f97", 8705),
     "T-light-512.png": ("9d9354683fe052ad96a452b4d4434e450c963767bf129dc9ebb403aab02ff58f", 153697),
     "T-light-64.png": ("c1370d3010de964db29f36082250490954e49a694683ea9d3ac647620b984db5", 751),
-    "T-light-64.svg": ("2683866998aab6ef2f9d6948d47427a9af737ee418bc215a4875ebd2641118a0", 13489),
-    "T-light-small.svg": ("370e84e73c9f5655c91a4892cfb1043b2ff91ff53c175d1e98ccd68847c81567", 5855),
     "T-light.svg": ("ff4dcc2cae4b7acc80253fd7c31c6a8cf6866482005c99f3437cdae0a4ef2bc2", 14264),
     "favicon.ico": ("3faffd35a5e871e779adf4bb30689ad9ac729c5a2b3fdad47ffaa4127434ecbe", 1323),
 }
@@ -215,10 +234,9 @@ def test_each_icon_file_matches_its_pinned_hash_and_size(name):
 
 def test_every_icon_variant_exists_at_every_size():
     for theme in ("light", "dark"):
-        for pixels in (16, 32, 48, 64, 128, 256, 512, 1024):
+        for pixels in (16, 32, 48, 64, 128, 256, 512):
             assert f"T-{theme}-{pixels}.png" in ICON_PINS
-        for pixels in (16, 32, 48, 64, 128):
-            assert f"T-{theme}-{pixels}.svg" in ICON_PINS
+        assert f"T-{theme}.svg" in ICON_PINS
     assert "favicon.ico" in ICON_PINS
 
 

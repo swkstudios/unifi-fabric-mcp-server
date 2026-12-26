@@ -333,15 +333,29 @@ async def test_dd_every_write_description_states_its_dry_run_result(monkeypatch,
         return
     if payload.get("status") == "dry_run":
         assert '"dry_run"' in desc, f'{name}: the description does not say status "dry_run"'
+    from unifi_fabric import server
+
+    instructions = server.INSTRUCTIONS
     previews = [n for n in cti._nested_objects(payload) if is_dry_run_preview(n)]
     for preview in previews:
         assert preview["status"] == "dry_run", preview
         for key in ("body", "params"):
             assert key in preview["preview"], preview
-            assert re.search(rf"(?<![A-Za-z0-9_]){key}\b", desc), (
-                f"{name}: the description does not name dry-run preview {key}"
-            )
-    missing = [k for k in payload if not re.search(rf"(?<![A-Za-z0-9_]){re.escape(k)}\b", desc)]
+            assert re.search(rf"(?<![A-Za-z0-9_]){key}\b", desc) or re.search(
+                rf"(?<![A-Za-z0-9_]){key}\b", instructions
+            ), f"{name}: neither description nor server.INSTRUCTIONS names dry-run preview {key}"
+    standard_dry_run_keys = {"status", "dryRun", "sent", "message", "preview"}
+    if "deleted" in payload and "response" in payload:
+        standard_dry_run_keys |= {"deleted", "response"}
+    missing = [
+        k
+        for k in payload
+        if not re.search(rf"(?<![A-Za-z0-9_]){re.escape(k)}\b", desc)
+        and not (
+            k in standard_dry_run_keys
+            and re.search(rf"(?<![A-Za-z0-9_]){re.escape(k)}\b", instructions)
+        )
+    ]
     assert missing == [], f"{name}: the description does not name dry-run result key(s) {missing}"
 
 

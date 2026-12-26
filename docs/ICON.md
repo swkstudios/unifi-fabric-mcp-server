@@ -10,10 +10,9 @@ holds 3:1 contrast on both light and dark backgrounds.
 
 | Files | Use |
 |---|---|
-| `T-<variant>-1024.png`, `T-<variant>-512.png` | README hero (`<picture>`, 1x and 2x), the registry listing, the Claude Code plugin, the Claude Desktop bundle |
+| `T-<variant>-512.png` | the registry listing, the Claude Code plugin, the Claude Desktop bundle |
 | `T-<variant>-256.png` | any 256 px slot, such as a package-manager README |
-| `T-<variant>-128.png/.svg`, `-64`, `-48`, `-32`, `-16` | connector and list icons, drawn on their own pixel grid: pick the nearest size, never rescale |
-| `T-<variant>-small.svg` | the 32 px glyph as one small SVG |
+| `T-<variant>-128.png`, `-64`, `-48`, `-32`, `-16` | connector and list icons, drawn on their own pixel grid: pick the nearest size, never rescale |
 | `T-<variant>.svg` | a flat-colour vector twin of the 512 px render |
 | `favicon.ico` | 16, 32 and 48 px of the dark variant |
 

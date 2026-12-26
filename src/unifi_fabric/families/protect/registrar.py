@@ -262,17 +262,9 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
     ) -> dict[str, Any]:
         """Change camera recording, zones, image, IR, lux index, audio, motion detection and tracking by read-merge-PATCH. Nested siblings remain; zone arrays replace in full, so include every wanted zone. Consequence: settings persist; restore readBefore to reverse them, but footage gaps and privacy-masked imagery cannot be recovered. Disabling motion detection loses footage in motion/detection recording modes; mode="always" still records.
 
-        Returns the relay envelope with numeric HTTP status plus writeEnabled, readBefore/readAfter, noOp, changed (type-strict leaf comparison) and _verified for requested fields. Missing fields in both reads give noOpReason; failed read-back leaves _verified/_noOp null with readAfterError and _verificationWarning. Dry-run sends nothing and returns the merged preview with _verified null.
+        Returns the relay envelope {method, routeClass, scope, path, resolvedPath, status, contentType, body} plus writeEnabled, readBefore/readAfter, noOp, changed (type-strict leaf comparison) and _verified for requested fields. Missing fields in both reads give noOpReason; failed read-back leaves _verified/_noOp null with readAfterError and _verificationWarning. Dry-run sends nothing and returns the merged preview with _verified null.
 
         Under dry-run policy no write is sent; the dry-run preview carries status:"dry_run", dryRun, sent, message and preview (method, path, params, body).
-
-        Result metadata includes contentType.
-
-        Result metadata includes resolvedPath.
-
-        Result metadata includes routeClass.
-
-        Result metadata includes scope.
 
         Args:
             host: Console short name from list_hosts (reportedState.hostname/name,
@@ -289,17 +281,9 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
     async def update_nvr(host: str, settings: NvrSettings) -> dict[str, Any]:
         """Change NVR doorbell messages, insights, analytics and retention by read-merge-PATCH (nested objects merge; arrays replace). DANGER: shortening retention can permanently delete older footage; retention coupling is controller-dependent. Consequence: other settings can be reversed using readBefore, but deleted footage cannot be restored.
 
-        Returns relay envelope with numeric HTTP status plus writeEnabled, readBefore/readAfter, noOp, changed (type-strict leaf comparison), _verified and _warnings for retention changes. Missing requested fields in both reads give noOpReason; failed or non-object read-back leaves _verified/_noOp null with readAfterError and _verificationWarning. Dry-run sends nothing and returns the merged preview.
+        Returns the relay envelope {method, routeClass, scope, path, resolvedPath, status, contentType, body} plus writeEnabled, readBefore/readAfter, noOp, changed (type-strict leaf comparison), _verified and _warnings for retention changes. Missing requested fields in both reads give noOpReason; failed or non-object read-back leaves _verified/_noOp null with readAfterError and _verificationWarning. Dry-run sends nothing and returns the merged preview.
 
         Under dry-run policy no write is sent; the dry-run preview carries status:"dry_run", dryRun, sent, message and preview (method, path, params, body).
-
-        Result metadata includes contentType.
-
-        Result metadata includes resolvedPath.
-
-        Result metadata includes routeClass.
-
-        Result metadata includes scope.
 
         Args:
             host: Console name or id: the short name from list_hosts
@@ -1623,14 +1607,12 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 events at/after the call are collected. A negative or millisecond-magnitude value
                 (>= 1e11) is not refused: it is converted to milliseconds like any time, and the result
                 carries a _warnings entry.
-            types: same filters and validation as `list_protect_events` (camera names resolve to IDs;
-                smart_detect_types without types is sent with a _warnings entry).
+            types: Event type filter (same validation as `list_protect_events`).
                 Shape: string|string[]
-            cameras: same filters and validation as `list_protect_events` (camera names resolve to IDs;
-                smart_detect_types without types is sent with a _warnings entry).
+            cameras: Camera IDs or names (resolved to IDs; same as `list_protect_events`).
                 Shape: string|string[]
-            smart_detect_types: same filters and validation as `list_protect_events` (camera names
-                resolve to IDs; smart_detect_types without types is sent with a _warnings entry).
+            smart_detect_types: Smart-detect filter (without types, sent with a _warnings entry;
+                same as `list_protect_events`).
                 Shape: string|string[]
             poll_interval_seconds: pacing delay between completed polls (default 2). This never
                 bounds request duration or cancels active work.
@@ -4360,7 +4342,7 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         """Delete a device tag. Consequence: assignments are removed.
 
         tag_id is resolved in list_protect_device_tags first, then DELETE
-        protect/api/device-tags/{id}. Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        protect/api/device-tags/{id}. Returns {deleted, message, response} (response verbatim).
 
         Under dry-run policy nothing is sent and the tool returns {status: "dry_run",
         deleted: false, message, response}, where response is the dry-run preview
@@ -4440,7 +4422,7 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         """Delete a Protect user group. Consequence: its permissions disappear.
 
         group_id is resolved in the Protect bootstrap groups first, then DELETE
-        protect/api/groups/{id}. Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        protect/api/groups/{id}. Returns {deleted, message, response} (response verbatim).
 
         Under dry-run policy nothing is sent and the tool returns {status: "dry_run",
         deleted: false, message, response}, where response is the dry-run preview
@@ -4593,7 +4575,7 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         """Delete an uploaded file. Consequence: the selected asset is permanently removed.
 
         DELETE protect/api/files/{file_id}/{asset_id} with ignoreFileExtension.
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        Returns {deleted, message, response} (response verbatim).
 
         Under dry-run policy nothing is sent and the tool returns {status: "dry_run",
         deleted: false, message, response}, where response is the dry-run preview
@@ -4648,7 +4630,7 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
     async def delete_ringtone(host: str, ringtone_id: str, confirm: bool = False) -> Any:
         """Delete a ringtone. Consequence: the sound is permanently removed.
 
-        DELETE protect/api/ringtones/{ringtone_id}. Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        DELETE protect/api/ringtones/{ringtone_id}. Returns {deleted, message, response} (response verbatim).
 
         Under dry-run policy nothing is sent and the tool returns {status: "dry_run",
         deleted: false, message, response}, where response is the dry-run preview
@@ -4681,7 +4663,7 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
     async def delete_liveview(host: str, liveview_id: str, confirm: bool = False) -> Any:
         """Delete a liveview. Consequence: its layout is permanently removed.
 
-        DELETE protect/api/liveviews/{liveview_id}. Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        DELETE protect/api/liveviews/{liveview_id}. Returns {deleted, message, response} (response verbatim).
 
         Under dry-run policy nothing is sent and the tool returns {status: "dry_run",
         deleted: false, message, response}, where response is the dry-run preview
@@ -4780,7 +4762,7 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
         Lists automations to check automation_id exists (an unknown id fails listing the valid ids,
         before any write), then sends DELETE protect/api/automations/{id}.
-        Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim.
+        Returns {deleted, message, response} (response verbatim).
 
         Consequence: the automation is removed permanently and its triggers stop running
         its actions; there is no undo.
@@ -5773,7 +5755,7 @@ def register_10(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Under dry-run policy it returns {status: "dry_run", deleted: false, message, response} where
         response is the dry-run preview. Honours UNIFI_WRITE_POLICY=deny and
         family:protect=deny. Consequence: the enrolled face or vehicle and its name
-        are removed from the console; there is no undo. Returns {deleted, message, response}: deleted is true, message summarizes the delete, response is the upstream body verbatim. The dry-run preview under response
+        are removed from the console; there is no undo. Returns {deleted, message, response} (response verbatim). The dry-run preview under response
         is {status: "dry_run", dryRun, sent: false, message, preview: {method, path, params, body}}.
 
         Args:

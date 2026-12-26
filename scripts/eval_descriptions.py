@@ -142,13 +142,19 @@ async def run_selection() -> dict[str, Any]:
         from unifi_fabric.families import build_family_index
 
         app = FastMCP("description-eval")
+        app_all = FastMCP("description-eval-all")
         # Measure source definitions, never a stale deferred listing snapshot.
         deferred.load_all(server.mcp)
+        default_catalog = await server.mcp.list_tools()
+        for tool in default_catalog:
+            app.add_tool(tool)
+        os.environ["UNIFI_FAMILY_ALLOW"] = "all"
         catalog = await server.mcp.list_tools()
         for tool in catalog:
-            app.add_tool(tool)
+            app_all.add_tool(tool)
         family_of = dict(build_family_index())
         cleanup = await apply_tool_mode(app, "discovery")
+        cleanup_all = await apply_tool_mode(app_all, "discovery")
     finally:
         os.environ.clear()
         os.environ.update(saved)
@@ -166,12 +172,14 @@ async def run_selection() -> dict[str, Any]:
                         "top": [i["name"] for i in found.structured_content["result"]],
                     }
                 )
+        async with Client(app_all) as client_all:
             for tool in catalog:
                 entry = (
-                    await client.call_tool("describe_tool", {"name": tool.name})
+                    await client_all.call_tool("describe_tool", {"name": tool.name})
                 ).structured_content
                 tools[tool.name] = {k: entry[k] for k in ENTRY_KEYS}
     finally:
+        cleanup_all()
         cleanup()
     return {
         "source_head": _git("rev-parse", "HEAD"),

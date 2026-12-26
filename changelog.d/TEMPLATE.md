@@ -44,9 +44,7 @@ A Removed entry keeps one shape, with a short reason and either the replacement 
 - **Breaking (tool removed): `<tool_name>`.** <reason in a few words>. Use `<other_tool>`; affected: `<tool_name>`. [Migration details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v<X.Y.Z>/docs/MIGRATING-<X.Y>.md#<anchor>)
 ```
 
-The anchor is a heading in that migration guide. For complete, valid fragments see
-[examples/example-1.changed.md](examples/example-1.changed.md) and
-[examples/example-2.added.md](examples/example-2.added.md).
+The anchor is a heading in that migration guide.
 
 References must work in the public repository: link a public issue as
 `[#N](https://github.com/swkstudios/unifi-fabric-mcp-server/issues/N)`, never a bare

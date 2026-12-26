@@ -50,9 +50,11 @@ def test_accounting_and_table_sums(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gen.families, "build_family_index", lambda: _index(counts))
     out = gen.tool_families()
 
-    assert "**17 registered tools**" in out
+    assert "**17 registered tools** (13 active by default)" in out
     assert "**11** are in the product" in out
     assert "The remaining 6 cover" in out
+    assert "4 opt-in tools" in out
+    assert "UNIFI_FAMILY_ALLOW=default,carrier" in out
 
     # Each row holds two (family, count) pairs, so split cells rather than match pairs.
     table: dict[str, int] = {}

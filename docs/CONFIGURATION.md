@@ -217,7 +217,7 @@ that ships only some product areas selects them by configuration, never by editi
 registration file:
 
 - `UNIFI_FAMILY_ALLOW=carrier,vpn` serves the `carrier` and `vpn` tools only (an allowlist);
-- `UNIFI_EXCLUDE=family:protect` serves everything except `protect`;
+- `UNIFI_EXCLUDE=family:protect` serves every other enabled family except `protect` (`carrier` stays off unless opted in via `UNIFI_FAMILY_ALLOW`);
 - `UNIFI_EXCLUDE=module:network_vpn_dns` removes one sub-area module, here the DNS tools of
   `vpn`, where a whole family is the wrong cut. The modules are the sub-area keys of the
   explicit inventory; an unknown one fails startup naming the setting, never the value,
@@ -271,7 +271,7 @@ For example, with Claude Code:
 <!-- BEGIN GENERATED: install-pins-1 -->
 ```bash
 export UNIFI_API_KEY="your-api-key-here"
-claude mcp add unifi-fabric -e 'UNIFI_API_KEY=${UNIFI_API_KEY}' -e UNIFI_WRITE_POLICY=deny -- uvx --from unifi-fabric-mcp-server==0.7.7 unifi-fabric-mcp
+claude mcp add unifi-fabric -e 'UNIFI_API_KEY=${UNIFI_API_KEY}' -e UNIFI_WRITE_POLICY=deny -- uvx --from unifi-fabric-mcp-server==0.7.8 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
@@ -352,9 +352,9 @@ they always agree.
 
 ### Enabling / disabling connector writes
 
-Connector writes and each area's writes are enabled by default. To make one area read-only, add its entry to `UNIFI_WRITE_EXCEPTIONS` (one semicolon-separated list, for example `family:network=deny;family:protect=deny`) in the server's environment: the service's `environment:` block of the docker-compose file that deploys this server (then recreate the container, restarting the whole compose group if a sidecar shares its network namespace), or for a local install the client's server `env` block or a shell `export` before the client starts (Codex forwards only the variables listed in the server’s `env_vars`; the Codex plugin forwards `UNIFI_API_KEY`, `UNIFI_WRITE_POLICY`, `UNIFI_TOOL_MODE`, `UNIFI_AUDIT_HMAC_KEY` and `UNIFI_EXCLUDE`). At startup an opted-out area's write tools are hidden from `tools/list` and from discovery search, descriptions and family counts, so a client sees only tools it can call. A client that calls a hidden write by name still gets the refusal, which names the entry, and the refusal is audited. `confirm` is accepted and ignored. What each entry governs (including a `fabric_connector_get` of a state-changing route), the grammar and an example are in [Write switches](#write-switches) above.
+Connector writes and each area's writes are enabled by default. To make one area read-only, add its entry to `UNIFI_WRITE_EXCEPTIONS` (one semicolon-separated list, for example `family:network=deny;family:protect=deny`) in the server's environment: the service's `environment:` block of the docker-compose file that deploys this server (then recreate the container, restarting the whole compose group if a sidecar shares its network namespace), or for a local install the client's server `env` block or a shell `export` before the client starts (Codex forwards only the variables listed in the server’s `env_vars`; the Codex plugin forwards `UNIFI_API_KEY`, `UNIFI_WRITE_POLICY`, `UNIFI_TOOL_MODE`, `UNIFI_AUDIT_HMAC_KEY`, `UNIFI_EXCLUDE` and `UNIFI_FAMILY_ALLOW`). At startup an opted-out area's write tools are hidden from `tools/list` and from discovery search, descriptions and family counts, so a client sees only tools it can call. A client that calls a hidden write by name still gets the refusal, which names the entry, and the refusal is audited. `confirm` is accepted and ignored. What each entry governs (including a `fabric_connector_get` of a state-changing route), the grammar and an example are in [Write switches](#write-switches) above.
 
-The six area entries hide the write tools they cover: `family:network=deny` keeps the reach of the Network area and covers `network`, `firewall`, `devices`, `clients`, `vpn`, `hotspot` and `statistics` plus every write to a Network console route (the relay included); `family:protect=deny`, `family:mobility=deny`, `family:carrier=deny` and `family:innerspace=deny` each cover their own family and routes; and `family:connector=deny` covers the relay's write tools and the typed tools it also governs (listed under **Scope of `family:connector=deny`** above). Any other `family:<id>=deny` (for example `family:vpn=deny`) and every `tool:<name>=deny` entry keeps its tools listed and refuses them when called. Tool counts in this release are the same in full mode and in discovery search:
+The six area entries hide the write tools they cover: `family:network=deny` keeps the reach of the Network area and covers `network`, `firewall`, `devices`, `clients`, `vpn`, `hotspot` and `statistics` plus every write to a Network console route (the relay included); `family:protect=deny`, `family:mobility=deny`, `family:carrier=deny` and `family:innerspace=deny` each cover their own family and routes; and `family:connector=deny` covers the relay's write tools and the typed tools it also governs (listed under **Scope of `family:connector=deny`** above). Any other `family:<id>=deny` (for example `family:vpn=deny`) and every `tool:<name>=deny` entry keeps its tools listed and refuses them when called. Full-catalog (`UNIFI_FAMILY_ALLOW=all`) tool counts in this release are the same in full mode and in discovery search:
 
 | Setting | Write tools hidden | Tools listed |
 |---|---:|---:|
@@ -545,7 +545,7 @@ To use a different transport, override the environment variable at runtime:
 <!-- BEGIN GENERATED: install-pins-2 -->
 ```bash
 # SSE transport (UNIFI_API_KEY exported; -e with no value passes it from your shell)
-docker run -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=sse -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7
+docker run -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=sse -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8
 ```
 <!-- END GENERATED -->
 
@@ -581,7 +581,7 @@ after inspecting the response.
 <!-- BEGIN GENERATED: install-pins-3 -->
 ```bash
 # Stdio transport (UNIFI_API_KEY exported; -e with no value passes it from your shell)
-docker run --no-healthcheck --rm -i -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=stdio ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7
+docker run --no-healthcheck --rm -i -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=stdio ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8
 ```
 <!-- END GENERATED -->
 
@@ -598,7 +598,7 @@ With stdio transport the MCP client must **spawn** the container as a subprocess
       "args": ["run", "--no-healthcheck", "--rm", "-i",
                "-e", "UNIFI_API_KEY",
                "-e", "FASTMCP_TRANSPORT=stdio",
-               "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7"],
+               "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8"],
       "env": { "UNIFI_API_KEY": "your-api-key-here" }
     }
   }
@@ -616,7 +616,7 @@ With stdio transport the MCP client must **spawn** the container as a subprocess
 ```yaml
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8
     environment:
       UNIFI_API_KEY: your-api-key-here
       FASTMCP_TRANSPORT: sse  # or stdio
@@ -652,7 +652,7 @@ To restore per-client sessions, override the variable:
 <!-- BEGIN GENERATED: install-pins-6 -->
 ```bash
 # UNIFI_API_KEY exported; -e with no value passes it from your shell
-docker run -e UNIFI_API_KEY -e FASTMCP_STATELESS_HTTP=false -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.7
+docker run -e UNIFI_API_KEY -e FASTMCP_STATELESS_HTTP=false -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8
 ```
 <!-- END GENERATED -->
 
@@ -756,7 +756,7 @@ Design credit: the file and helper-command providers of [sirkirby/unifi-mcp](htt
 
 ### Dry-run behavior
 
-The Mobility and Carrier Fabric tools are registered and follow this setting like every other family, so the rules below cover them too.
+The Mobility tools are enabled by default and the Carrier Fabric tools are registered (opt in via `UNIFI_FAMILY_ALLOW=default,carrier` or `all`); both follow this setting like every other family, so the rules below cover them too.
 
 Set `UNIFI_WRITE_POLICY=dry-run` to make **every** write/action tool — across all
 product areas (network, Protect, hotspot, device management, clients, Carrier Fabric,

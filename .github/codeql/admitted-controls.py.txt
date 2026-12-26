@@ -1,5 +1,0 @@
-def p35_admitted_scrub_controls(password):
-    _logger.warning(scrub(password, []))  # B1
-    _logger.warning(scrub(password, ["unrelated"]))  # B2
-    _logger.warning(_safe_reason(password, []))  # B3
-    _logger.warning(_safe_reason(password, ["unrelated"]))  # B4

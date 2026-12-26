@@ -7,6 +7,7 @@ Hermetic: stub generators in ``tmp_path``, and one end-to-end case that runs the
 from __future__ import annotations
 
 import importlib.util
+import os
 from pathlib import Path
 
 import pytest
@@ -349,3 +350,71 @@ def test_build_flags_are_validated(capsys: pytest.CaptureFixture[str]) -> None:
             regen.main(argv)
         assert raised.value.code == 2
     assert "--build" in capsys.readouterr().err
+
+
+def test_group_build_waves_groups_parallel_waves_and_keeps_unlisted_serial() -> None:
+    steps = (
+        ("scripts/gen_tool_index.py", ("--write",)),
+        ("tests/api_sources_gen.py", ("--write",)),
+        ("tests/spec_limits_gen.py", ("--write",)),
+        ("tests/tool_shapes_gen.py", ("--write",)),
+        ("scripts/gen_route_manifest.py", ("--write",)),
+        ("scripts/gen_handler_adapters.py", ("--write",)),
+        ("scripts/custom_unknown.py", ()),
+        ("scripts/gen_tools_doc.py", ("--standalone",)),
+        ("scripts/gen_catalog_figures.py", ("--standalone",)),
+    )
+    waves = regen._group_build_waves(steps)
+    assert [tuple(s[0] for s in w) for w in waves] == [
+        ("scripts/gen_tool_index.py",),
+        ("tests/api_sources_gen.py",),
+        (
+            "tests/spec_limits_gen.py",
+            "tests/tool_shapes_gen.py",
+            "scripts/gen_route_manifest.py",
+        ),
+        ("scripts/gen_handler_adapters.py",),
+        ("scripts/custom_unknown.py",),
+        ("scripts/gen_tools_doc.py", "scripts/gen_catalog_figures.py"),
+    ]
+    assert tuple(step for wave in waves for step in wave) == steps
+
+
+def test_run_build_wave_fails_when_any_parallel_child_fails(tmp_path: Path) -> None:
+    ok_script = tmp_path / "ok.py"
+    bad_script = tmp_path / "bad.py"
+    ok_script.write_text("import sys; sys.exit(0)\n", encoding="utf-8")
+    bad_script.write_text("import sys; print('boom'); sys.exit(1)\n", encoding="utf-8")
+    assert (
+        regen._run_build_wave([(str(ok_script), ()), (str(bad_script), ())], dict(os.environ))
+        is False
+    )
+
+
+def test_build_waves_preserve_real_manifest_dependency_boundaries() -> None:
+    from scripts import generated_manifest
+
+    for runtime_only in (True, False):
+        steps = generated_manifest.build_steps(regen.ROOT, runtime_only=runtime_only)
+        waves = regen._group_build_waves(steps)
+        assert tuple(step for wave in waves for step in wave) == steps
+        wave_idx = {script: i for i, wave in enumerate(waves) for script, _ in wave}
+        assert wave_idx["scripts/gen_tool_index.py"] < wave_idx["tests/api_sources_gen.py"]
+        assert wave_idx["tests/api_sources_gen.py"] < wave_idx["tests/spec_limits_gen.py"]
+        assert wave_idx["tests/spec_limits_gen.py"] == wave_idx["tests/tool_shapes_gen.py"]
+        assert wave_idx["tests/spec_limits_gen.py"] == wave_idx["scripts/gen_route_manifest.py"]
+        assert (
+            wave_idx["scripts/gen_route_manifest.py"] < wave_idx["scripts/gen_deferred_catalog.py"]
+        )
+        assert wave_idx["scripts/gen_deferred_catalog.py"] < wave_idx["scripts/gen_tool_catalog.py"]
+        assert wave_idx["scripts/gen_tool_catalog.py"] < wave_idx["scripts/gen_handler_adapters.py"]
+        if not runtime_only:
+            post = {
+                "scripts/gen_tool_input_schemas.py",
+                "scripts/gen_discovery_queries.py",
+                "scripts/gen_tools_doc.py",
+                "scripts/gen_catalog_figures.py",
+            }
+            post_waves = {wave_idx[s] for s in post}
+            assert len(post_waves) == 1
+            assert next(iter(post_waves)) > wave_idx["scripts/gen_handler_adapters.py"]

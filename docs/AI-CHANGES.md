@@ -75,7 +75,7 @@ One more script takes `--check` in a workflow but writes no tracked file. `scrip
 
 Before a push, run one command from the repository root:
 
-<!-- doc-provenance: source=file:scripts/pre_push.sh@sha256:583a301828123ad2b96afdf56fb0baf4c9335181e79e2711eda39c63bd08a150 citation=file:scripts/pre_push.sh@sha256:583a301828123ad2b96afdf56fb0baf4c9335181e79e2711eda39c63bd08a150 -->
+<!-- doc-provenance: source=file:scripts/pre_push.sh@sha256:a86f2b4e016acbf9f23a9132740d0c8d740e0b666cb32e2a6b17013a936348de citation=file:scripts/pre_push.sh@sha256:a86f2b4e016acbf9f23a9132740d0c8d740e0b666cb32e2a6b17013a936348de -->
 ```bash
 bash scripts/pre_push.sh
 ```
