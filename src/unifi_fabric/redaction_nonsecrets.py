@@ -19,11 +19,11 @@ NONSECRET_FIELDS: dict[str, str] = {
     "grantedAuthorization": "Network authorization response: granted authorization details object.",
     "revokedAuthorization": "Network unauthorization response: revoked guest details object.",
     "personalWifiPassword": (
-        "Network 11.1.61 Hotspot guest: personal WiFi password object {chosenByGuest, ssid,"
+        "Network 11.1.65 Hotspot guest: personal WiFi password object {chosenByGuest, ssid,"
         " password}; its nested password field is masked."
     ),
     "unauthorizedGuestDeviceCount": (
-        "Network 11.1.61 Hotspot guest unauthorization result: int64 device count."
+        "Network 11.1.65 Hotspot guest unauthorization result: int64 device count."
     ),
     "macAuthenticationConfiguration": "Network RADIUS MAC configuration: MAC address format enum.",
     "inputToken": "Protect digital-input event: ONVIF camera digital-input identifier.",

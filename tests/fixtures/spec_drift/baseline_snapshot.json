@@ -7741,8 +7741,8 @@
       "info_version": "1.0.0"
     },
     "network": {
-      "version": "11.1.61",
-      "spec_url": "https://developer.ui.com/network/v11.1.61/openapi.json",
+      "version": "11.1.65",
+      "spec_url": "https://developer.ui.com/network/v11.1.65/openapi.json",
       "endpoints": {
         "DELETE /v1/sites/{siteId}/acl-rules/{aclRuleId}": "sha256:5d6f2df84992710ad0326f91c07b008bc3539850381c4b44a00ef04f6f290765",
         "DELETE /v1/sites/{siteId}/devices/{deviceId}": "sha256:f1e3d5ea3ea62f6238b664a6738d4ed7c3df0c124d0fdca4f9934990e3765f5f",
@@ -20095,7 +20095,7 @@
           }
         }
       },
-      "info_version": "11.1.61"
+      "info_version": "11.1.65"
     },
     "protect": {
       "version": "7.4.119",

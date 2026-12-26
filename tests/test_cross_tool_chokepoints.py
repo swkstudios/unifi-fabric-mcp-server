@@ -585,7 +585,7 @@ async def test_bq_full_replace_missing_spec_required_key_raises(monkeypatch, nam
 def test_bq_required_body_keys_match_the_published_spec():
     """REQUIRED_BODY_KEYS is the vendored spec's ``required`` list of each operation."""
     spec = json.loads(
-        (pathlib.Path(__file__).parent / "fixtures/openapi/network-11.1.61.json").read_text()
+        (pathlib.Path(__file__).parent / "fixtures/openapi/network-11.1.65.json").read_text()
     )
     paths = {
         "set_acl_rule_ordering": "/v1/sites/{siteId}/acl-rules/ordering",

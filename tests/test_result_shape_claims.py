@@ -65,7 +65,7 @@ UPSTREAM_CARRIERS = frozenset({"response"})
 #: body follows: (OpenAPI fixture, path, method).
 PASS_THROUGH_SPEC = {
     "get_network_references": (
-        "network-11.1.61.json",
+        "network-11.1.65.json",
         "/v1/sites/{siteId}/networks/{networkId}/references",
         "get",
     ),

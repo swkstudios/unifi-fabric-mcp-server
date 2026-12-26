@@ -5,7 +5,7 @@ Route choice (the official published API when it can do the job or
 reach the same outcome, else the newer private v2 API, else the older Classic API). The
 choice and the reason are recorded per tool in ``ROUTE_CHOICES``. In short:
 
-* The official Network Integration API (pinned 11.1.61) has none of these capabilities
+* The official Network Integration API (pinned 11.1.65) has none of these capabilities
   (its ``/v1/info`` carries only ``applicationVersion``).
 * The official Site Manager API was compared key by key on a live console:
   ``/v1/sites`` carries the same 16 per-site counts as the v2 sites overview but not the

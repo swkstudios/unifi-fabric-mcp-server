@@ -1089,7 +1089,7 @@
         },
         "filter_params": {
           "additionalProperties": true,
-          "description": "Query parameters sent with the DELETE; must contain `filter`, which selects\nthe vouchers to delete (Network 11.1.61 DELETE /v1/sites/{siteId}/hotspot/vouchers),\ne.g. {\"filter\": \"name.eq('Conference')\"}. Filter syntax as list_hotspot_vouchers.\nFree-form JSON object; no fixed body shape is published.",
+          "description": "Query parameters sent with the DELETE; must contain `filter`, which selects\nthe vouchers to delete (Network 11.1.65 DELETE /v1/sites/{siteId}/hotspot/vouchers),\ne.g. {\"filter\": \"name.eq('Conference')\"}. Filter syntax as list_hotspot_vouchers.\nFree-form JSON object; no fixed body shape is published.",
           "type": "object"
         },
         "host": {
@@ -8062,7 +8062,7 @@
             }
           ],
           "default": null,
-          "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.61 for network/integration/v1). Optional for DELETE.\nOmit to send no body; an explicit null is sent as the JSON body null.\nFree-form JSON object; the caller-chosen route determines its shape."
+          "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.65 for network/integration/v1). Optional for DELETE.\nOmit to send no body; an explicit null is sent as the JSON body null.\nFree-form JSON object; the caller-chosen route determines its shape."
         },
         "confirm": {
           "default": false,
@@ -8201,7 +8201,7 @@
             }
           ],
           "default": null,
-          "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.61 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
+          "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.65 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
         },
         "confirm": {
           "default": false,
@@ -8285,7 +8285,7 @@
             }
           ],
           "default": null,
-          "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.61 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
+          "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.65 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
         },
         "confirm": {
           "default": false,
@@ -8369,7 +8369,7 @@
             }
           ],
           "default": null,
-          "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.61 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
+          "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.65 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
         },
         "confirm": {
           "default": false,
@@ -27863,7 +27863,7 @@
         },
         "policy": {
           "additionalProperties": true,
-          "description": "Nonempty partial official policy object, for example {'enabled': False}.\nFields use the published Network 11.1.61 shape; see its properties.\nRead-only id, index and metadata are not sent; all unrequested\nwritable fields are preserved.\nAdvisory spec fields; any JSON passes. Required: action, destination, enabled, ipProtocolScope, loggingEnabled, name, source.",
+          "description": "Nonempty partial official policy object, for example {'enabled': False}.\nFields use the published Network 11.1.65 shape; see its properties.\nRead-only id, index and metadata are not sent; all unrequested\nwritable fields are preserved.\nAdvisory spec fields; any JSON passes. Required: action, destination, enabled, ipProtocolScope, loggingEnabled, name, source.",
           "properties": {
             "action": {
               "anyOf": [

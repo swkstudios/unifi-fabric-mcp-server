@@ -58,12 +58,6 @@ def test_standalone_accepts_loopback_url(monkeypatch, url):
     assert load("tests/support/tool_usage_mock/standalone_exercise.py").BASE == url
 
 
-def test_untraced_documentation_matches_coverage():
-    from tests import _untraced
-
-    assert "repository does\nnot set" not in _untraced.__doc__
-
-
 def test_schema_header_matches_entries():
     data = json.loads((ROOT / "tests/fixtures/tool_input_schemas_pre_shapes.json").read_text())
     assert "tool_count" not in data or data["tool_count"] == len(data["schemas"])

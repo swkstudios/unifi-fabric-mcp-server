@@ -10,7 +10,8 @@ Three measurements:
 1. ``select`` (deterministic, no model): each task goes through the real discovery path,
    ``search_tools`` of the discovery-mode server. Top-1 and top-5 are recorded. The same step saves
    the ``describe_tool`` entry (name, description, input schema) of every tool.
-2. ``llm`` search mode (a model): ``claude -p --model claude-haiku-5-5`` gets the task and the
+2. ``llm`` search mode (a small-tier model): the configured small-tier model
+   (e.g. ``claude-haiku-5-5``, ``gemini-helium-xhigh``, ``gpt-6-luna``) gets the task and the
    ``describe_tool`` entries of its five search results, picks one of the five and writes its
    arguments.
 3. ``llm`` full mode (a model): the same model gets the task and the full ``tools/list`` entries of
@@ -28,7 +29,7 @@ tests/fixtures/description_eval/baseline.json: selection accuracy and argument a
 modes, the run-to-run spread, the hard tasks on their own, and the tokens spent.
 
 Usage (``select`` needs the project environment; ``llm`` and ``report`` use the standard library and
-the ``claude`` CLI, logged in)::
+a logged-in small-tier CLI — ``claude``, ``agy``, or ``codex``)::
 
     python3 scripts/eval_descriptions.py select --out /tmp/selection.json
     python3 scripts/eval_descriptions.py llm --selection /tmp/selection.json --out /tmp/llm.json
@@ -36,7 +37,7 @@ the ``claude`` CLI, logged in)::
         --llm /tmp/llm.json [--write-baseline]
     python3 scripts/eval_descriptions.py select --floor   # CI: selection vs the baseline floor
 
-``llm`` refuses to start when its estimate exceeds ``--token-budget`` (default 3,000,000 tokens for
+``llm`` refuses to start when its estimate exceeds ``--token-budget`` (default 4,500,000 tokens for
 the whole run, both modes and every repeat included) and stops before a call that would pass it.
 """
 
@@ -64,8 +65,18 @@ FIXTURES = ROOT / "tests" / "fixtures" / "description_eval"
 TASKS = FIXTURES / "tasks.json"
 BASELINE = FIXTURES / "baseline.json"
 MODEL = "claude-haiku-5-5"
+SMALL_TIER_MODELS: frozenset[str] = frozenset(
+    {
+        "claude-haiku-5-5",
+        "gemini-helium-xhigh",
+        "gemini-helium-high",
+        "gemini-helium-medium",
+        "gemini-helium-low",
+        "gpt-6-luna",
+    }
+)
 RUNS = 3
-TOKEN_BUDGET = 3_000_000
+TOKEN_BUDGET = 4_500_000
 TOP_N = 5
 #: Tasks per call in search mode (of one family; their candidate entries are sent once).
 SEARCH_BATCH = 20
@@ -321,14 +332,97 @@ def transient_model_error(data: dict[str, Any]) -> bool:
     return bool(re.search(r"\brate[ _-]limit(?:ed|_error)?\b|\boverloaded(?:_error)?\b", text))
 
 
+def infer_runner(model: str) -> str:
+    """Pick the small-tier CLI harness from the model name."""
+    if model.startswith("gemini-"):
+        return "agy"
+    if model.startswith("gpt-"):
+        return "codex"
+    return "claude"
+
+
+def _parse_agy_stream(stdout: str, returncode: int) -> tuple[dict[str, Any], int]:
+    result_obj: dict[str, Any] | None = None
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            ev_obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if ev_obj.get("event") == "result" and isinstance(ev_obj.get("result"), dict):
+            result_obj = ev_obj["result"]
+    if result_obj is None:
+        return {"is_error": True, "result": f"unparseable output (exit {returncode})"}, 0
+    usage = result_obj.get("usage") or {}
+    used = int(usage.get("input_tokens") or 0) + int(usage.get("output_tokens") or 0)
+    if result_obj.get("status") == "SUCCESS":
+        return {"is_error": False, "result": str(result_obj.get("response") or "")}, used
+    err_msg = str(result_obj.get("error") or result_obj.get("response") or f"exit {returncode}")
+    return {"is_error": True, "result": err_msg}, used
+
+
+def _parse_codex_stream(stdout: str, returncode: int) -> tuple[dict[str, Any], int]:
+    text_parts: list[str] = []
+    used = 0
+    err_msg = ""
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            ev_obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        ev_type = ev_obj.get("type")
+        if ev_type == "item.completed":
+            item = ev_obj.get("item") or {}
+            if item.get("type") == "agent_message" and isinstance(item.get("text"), str):
+                text_parts.append(item["text"])
+        elif ev_type == "turn.completed":
+            usage = ev_obj.get("usage") or {}
+            used += int(usage.get("input_tokens") or 0) + int(usage.get("output_tokens") or 0)
+        elif ev_type == "error":
+            err_msg = str(ev_obj.get("message") or "")
+    if text_parts and returncode == 0:
+        return {"is_error": False, "result": "\n".join(text_parts)}, used
+    return {
+        "is_error": True,
+        "result": err_msg or f"unparseable output (exit {returncode})",
+    }, used
+
+
 def call_model(prompt: str, model: str, retries: int = 2) -> dict[str, Any]:
-    """One ``claude -p`` call. The prompt goes in on stdin; nothing secret is in argv."""
-    command = [
-        "claude", "-p", "--model", model, "--output-format", "json", "--tools", "",
-        "--no-session-persistence", "--system-prompt", SYSTEM_PROMPT,
-        "--setting-sources", "", "--disable-slash-commands", "--strict-mcp-config",
-        "--effort", "low",
-    ]  # fmt: skip
+    """One small-tier CLI call (``claude``, ``agy``, or ``codex``). Prompt goes on stdin."""
+    runner = infer_runner(model)
+    if runner == "agy":
+        command = [
+            "agy", "--model", model, "--input-format", "stream-json",
+            "--output-format", "stream-json", "--disable-slash-commands", "-p=",
+        ]  # fmt: skip
+        stdin_text = (
+            json.dumps({"event": "user", "message": {"content": f"{SYSTEM_PROMPT}\n\n{prompt}"}})
+            + "\n"
+        )
+    elif runner == "codex":
+        command = [
+            "codex", "exec", "--json", "--ephemeral", "--skip-git-repo-check",
+            "--sandbox", "read-only", "--model", model, "-c", "mcp_servers={}",
+            "--effort", "low", "-",
+        ]  # fmt: skip
+        stdin_text = (
+            f"{SYSTEM_PROMPT} Do not call any tools or run any shell commands; "
+            f"answer directly from the JSON provided below.\n\n{prompt}"
+        )
+    else:
+        command = [
+            "claude", "-p", "--model", model, "--output-format", "json", "--tools", "",
+            "--no-session-persistence", "--system-prompt", SYSTEM_PROMPT,
+            "--setting-sources", "", "--disable-slash-commands", "--strict-mcp-config",
+            "--effort", "low",
+        ]  # fmt: skip
+        stdin_text = prompt
     tokens = 0
     # no-timeouts: retry transient=429,overload attempts=retries+1 operation=subprocess.run; # noqa: E501
     for attempt in range(retries + 1):
@@ -336,18 +430,25 @@ def call_model(prompt: str, model: str, retries: int = 2) -> dict[str, Any]:
         with tempfile.TemporaryDirectory(prefix="description-eval-") as cwd:  # no CLAUDE.md to load
             proc = subprocess.run(  # noqa: S603
                 command,
-                input=prompt,
+                input=stdin_text,
                 capture_output=True,
                 text=True,
                 cwd=cwd,
                 check=False,
             )
-        try:
-            data = json.loads(proc.stdout)
-        except json.JSONDecodeError:
-            data = {"is_error": True, "result": f"unparseable output (exit {proc.returncode})"}
-        usage = data.get("usage") or {}
-        tokens += sum(int(usage.get(k) or 0) for k in USAGE_KEYS)
+        if runner == "agy":
+            data, call_tokens = _parse_agy_stream(proc.stdout, proc.returncode)
+            tokens += call_tokens
+        elif runner == "codex":
+            data, call_tokens = _parse_codex_stream(proc.stdout, proc.returncode)
+            tokens += call_tokens
+        else:
+            try:
+                data = json.loads(proc.stdout)
+            except json.JSONDecodeError:
+                data = {"is_error": True, "result": f"unparseable output (exit {proc.returncode})"}
+            usage = data.get("usage") or {}
+            tokens += sum(int(usage.get(k) or 0) for k in USAGE_KEYS)
         if not data.get("is_error"):
             return {
                 "error": None,
@@ -691,7 +792,9 @@ def main(argv: list[str] | None = None) -> int:
     p_sel = sub.add_parser("select", help="deterministic part: search_tools top-1 / top-5")
     p_sel.add_argument("--out", type=Path)
     p_sel.add_argument("--floor", action="store_true", help="compare with the committed floor")
-    p_llm = sub.add_parser("llm", help="model part: claude -p, search mode and full mode, repeated")
+    p_llm = sub.add_parser(
+        "llm", help="model part: small-tier CLI, search mode and full mode, repeated"
+    )
     p_llm.add_argument("--selection", type=Path, required=True)
     p_llm.add_argument("--out", type=Path, required=True)
     p_llm.add_argument("--model", default=MODEL)

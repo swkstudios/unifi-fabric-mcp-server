@@ -424,7 +424,7 @@ def not_holders(root: Path) -> dict[tuple[str, str], str]:
 
 
 def _token(version: str) -> re.Pattern[str]:
-    """``version`` as a whole release token (``v`` allowed; not ``0.7.10``, not a suffix)."""
+    """``version`` as a whole release token (``v`` allowed; not a longer version or a suffix)."""
     return re.compile(r"(?<![\w.])v?" + re.escape(version) + r"(?![\w.]*\d)")
 
 

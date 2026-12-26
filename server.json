@@ -54,7 +54,7 @@
       "theme": "light"
     }
   ],
-  "version": "0.7.8",
+  "version": "0.7.9",
   "repository": {
     "url": "https://github.com/swkstudios/unifi-fabric-mcp-server",
     "source": "github"
@@ -63,7 +63,7 @@
     {
       "registryType": "pypi",
       "identifier": "unifi-fabric-mcp-server",
-      "version": "0.7.8",
+      "version": "0.7.9",
       "transport": {
         "type": "stdio"
       },
@@ -117,7 +117,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8",
+      "identifier": "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.9",
       "transport": {
         "type": "streamable-http",
         "url": "http://localhost:3000/mcp",

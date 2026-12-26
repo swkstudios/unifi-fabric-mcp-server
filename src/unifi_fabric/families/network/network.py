@@ -193,7 +193,7 @@ async def create_network(
     discriminator is validated here; for ``management="GATEWAY"`` the API additionally
     requires ``name``, ``vlanId``, ``enabled``, ``internetAccessEnabled``,
     ``isolationEnabled``, ``cellularBackupEnabled`` and ``ipv4Configuration`` (Network
-    11.1.61 spec key, lower-case v). The body is forwarded verbatim — keys are never
+    11.1.65 spec key, lower-case v). The body is forwarded verbatim — keys are never
     renamed.
     """
     require_fields("create_network", network, {"management"})

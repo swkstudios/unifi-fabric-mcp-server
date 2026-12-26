@@ -27,12 +27,12 @@ _FIXED_IP_HINT = (
 
 _CLASSIC_CMD_BASE = "/v1/connector/consoles/{host_id}/proxy/network/api/s/{site_slug}/cmd"
 
-#: Every connected-client type the published Network spec lists (Network 11.1.61
+#: Every connected-client type the published Network spec lists (Network 11.1.65
 #: "Client overview" / "Client details" discriminator on ``type``; pinned to the vendored
 #: spec by a test, so a type the spec adds fails until it is accepted here).
 CLIENT_TYPES = ("WIRED", "WIRELESS", "VPN", "TELEPORT")
 
 # The actions the published executeConnectedClientAction operation accepts (Network
-# 11.1.61 "Client action request": a discriminator on ``action``). Block, unblock and
+# 11.1.65 "Client action request": a discriminator on ``action``). Block, unblock and
 # reconnect are NOT among them: they are block_client / unblock_client / reconnect_client.
 _CLIENT_ACTIONS = ("AUTHORIZE_GUEST_ACCESS", "UNAUTHORIZE_GUEST_ACCESS")

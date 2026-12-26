@@ -1,7 +1,7 @@
 # The current UNIFI_* settings the published release accepts, read by
 # scripts/check_launcher_settings.py; written by its --record after the published
 # flip (scripts/prepare_release.py VERSION --published --write).
-release 0.7.8
+release 0.7.9
 UNIFI_API_BASE_URL
 UNIFI_API_KEY
 UNIFI_API_KEYS

@@ -256,5 +256,5 @@ list_clients(host="HQ", site="Default", filter="macAddress.eq('AA:BB:CC:DD:EE:FF
 list_site_devices(host="HQ", site="Default", filter="state.eq('ONLINE')")
 ```
 
-See the [Network v11.1.61 OpenAPI](https://developer.ui.com/network/v11.1.61/openapi.json)
+See the [Network v11.1.65 OpenAPI](https://developer.ui.com/network/v11.1.65/openapi.json)
 for the filterable properties and grammar for each collection resource.

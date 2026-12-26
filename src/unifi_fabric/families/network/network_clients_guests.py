@@ -4,7 +4,7 @@ Route choice: the official published API when it can do the job, else the newer 
 else the Classic API. Per tool:
 
 * ``authorize_guest`` / ``revoke_guest_access``: the official client actions
-  ``AUTHORIZE_GUEST_ACCESS`` / ``UNAUTHORIZE_GUEST_ACCESS`` (Network 11.1.61
+  ``AUTHORIZE_GUEST_ACCESS`` / ``UNAUTHORIZE_GUEST_ACCESS`` (Network 11.1.65
   ``executeConnectedClientAction``) for a CONNECTED client. The official action exists only
   for connected clients, so a MAC that is not connected (pre-authorizing a guest that has
   not joined yet, or revoking an offline one) uses Classic ``cmd/stamgr``

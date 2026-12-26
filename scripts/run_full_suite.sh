@@ -67,6 +67,7 @@ print_command=false
 shard=""
 shard_report=""
 shard_suite=""
+shard_anchor=""
 collect_only=false
 identity_out=""
 summary=""
@@ -113,6 +114,15 @@ while [ "$#" -gt 0 ]; do
       ;;
     --shard-suite=*)
       shard_suite="${1#--shard-suite=}"
+      shift
+      ;;
+    --shard-anchor)
+      [ "$#" -ge 2 ] || usage
+      shard_anchor="$2"
+      shift 2
+      ;;
+    --shard-anchor=*)
+      shard_anchor="${1#--shard-anchor=}"
       shift
       ;;
     --collect-only)
@@ -193,6 +203,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # The combine directory is read again after the script changes into the repository root, so a
 # relative one is made absolute against the caller's directory first (issue 932).
 case "$combine" in "" | /*) ;; *) combine="$PWD/$combine" ;; esac
+case "$shard_anchor" in "" | /*) ;; *) shard_anchor="$PWD/$shard_anchor" ;; esac
 
 if [ -n "$combine" ] || [ -n "$shard_count" ] || [ -n "$summary" ]; then
   if [ -n "$shard" ] || [ -n "$shard_report" ] || [ -n "$shard_suite" ] || [ "$collect_only" = true ] \
@@ -244,7 +255,7 @@ fi
 if [ -n "$identity_out" ] && [ "$collect_only" != true ]; then
   usage
 fi
-if { [ -n "$shard_report" ] || [ -n "$shard_suite" ]; } && [ -z "$shard" ]; then
+if { [ -n "$shard_report" ] || [ -n "$shard_suite" ] || [ -n "$shard_anchor" ]; } && [ -z "$shard" ]; then
   usage
 fi
 if [ -n "$shard" ]; then
@@ -256,10 +267,21 @@ if [ -n "$shard" ]; then
   : "${shard_report:=shard-${BASH_REMATCH[1]}-of-${BASH_REMATCH[2]}.json}"
 fi
 
-command=("$python" -m pytest tests/ -v -n "$workers" --dist loadgroup --max-worker-restart=0)
+targets=(tests/)
+if [ -n "$shard_anchor" ]; then
+  [ -s "$shard_anchor" ] || { echo "run_full_suite: shard anchor '$shard_anchor' is missing or empty" >&2; exit 2; }
+  shard_k="${shard%%/*}"
+  shard_n="${shard#*/}"
+  mapfile -t targets < <("$python" "$root/scripts/shard_partition.py" slice-files     --anchor "$shard_anchor" --shards "$shard_n" --k "$shard_k")
+  if [ "${#targets[@]}" -eq 0 ]; then
+    echo "run_full_suite: shard $shard has no files in anchor $shard_anchor" >&2
+    exit 1
+  fi
+fi
+command=("$python" -m pytest "${targets[@]}" -v -n "$workers" --dist loadgroup --max-worker-restart=0)
 if [ "$collect_only" = true ]; then
   # -v would turn the --collect-only listing into a tree; -q alone prints one node ID per line.
-  command=("$python" -m pytest tests/ -n "$workers" --dist loadgroup --max-worker-restart=0)
+  command=("$python" -m pytest "${targets[@]}" -n "$workers" --dist loadgroup --max-worker-restart=0)
 fi
 if [ "$collect_only" = true ]; then
   :  # the anchor lists the tests; it measures nothing
@@ -270,6 +292,9 @@ else
 fi
 if [ -n "$shard" ]; then
   command+=(--shard "$shard" --shard-suite "$shard_suite" --shard-report "$shard_report")
+  if [ -n "$shard_anchor" ]; then
+    command+=(--shard-anchor "$shard_anchor")
+  fi
 fi
 if [ "$collect_only" = true ]; then
   command+=(--collect-only -q)

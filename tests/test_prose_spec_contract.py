@@ -9,7 +9,7 @@ from unifi_fabric.catalog.loaders import LOADERS
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests/fixtures/openapi"
-NETWORK = json.loads((FIXTURES / "network-11.1.61.json").read_text())
+NETWORK = json.loads((FIXTURES / "network-11.1.65.json").read_text())
 PROTECT = json.loads((FIXTURES / "protect-7.4.119.json").read_text())
 SITE = json.loads((FIXTURES / "site-manager-1.0.0.json").read_text())
 

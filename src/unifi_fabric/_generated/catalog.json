@@ -1017,7 +1017,7 @@
     "openWorldHint": true,
     "api_class": "official"
    },
-   "description": "Execute a guest-access client action: AUTHORIZE_GUEST_ACCESS or UNAUTHORIZE_GUEST_ACCESS (the only accepted actions; others fail before any request, listing the valid ones). To block, unblock or reconnect use block_client, unblock_client or reconnect_client.\n\nConsequence: AUTHORIZE_GUEST_ACCESS lets the guest onto the network now; UNAUTHORIZE_GUEST_ACCESS revokes access and disconnects the guest.\n\n`action` is the body (Network 11.1.61, POST /v1/sites/{siteId}/clients/{clientId}/actions): {\"action\": ...}; AUTHORIZE_GUEST_ACCESS also takes optional integers timeLimitMinutes (1-1000000; omitted, the site default applies), dataUsageLimitMBytes (1-1048576), rxRateLimitKbps and txRateLimitKbps (2-100000). Returns the action-result object verbatim (under dry-run policy, the dry-run preview).\n\nUnder dry-run policy: status: \"dry_run\" dry-run preview.",
+   "description": "Execute a guest-access client action: AUTHORIZE_GUEST_ACCESS or UNAUTHORIZE_GUEST_ACCESS (the only accepted actions; others fail before any request, listing the valid ones). To block, unblock or reconnect use block_client, unblock_client or reconnect_client.\n\nConsequence: AUTHORIZE_GUEST_ACCESS lets the guest onto the network now; UNAUTHORIZE_GUEST_ACCESS revokes access and disconnects the guest.\n\n`action` is the body (Network 11.1.65, POST /v1/sites/{siteId}/clients/{clientId}/actions): {\"action\": ...}; AUTHORIZE_GUEST_ACCESS also takes optional integers timeLimitMinutes (1-1000000; omitted, the site default applies), dataUsageLimitMBytes (1-1048576), rxRateLimitKbps and txRateLimitKbps (2-100000). Returns the action-result object verbatim (under dry-run policy, the dry-run preview).\n\nUnder dry-run policy: status: \"dry_run\" dry-run preview.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -2137,7 +2137,7 @@
        }
       ],
       "default": null,
-      "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.61 for network/integration/v1). Optional for DELETE.\nOmit to send no body; an explicit null is sent as the JSON body null.\nFree-form JSON object; the caller-chosen route determines its shape."
+      "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.65 for network/integration/v1). Optional for DELETE.\nOmit to send no body; an explicit null is sent as the JSON body null.\nFree-form JSON object; the caller-chosen route determines its shape."
      },
      "confirm": {
       "default": false,
@@ -2179,7 +2179,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.5.0",
+   "version": "1.6.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/connector.json"
    ],
@@ -2328,7 +2328,7 @@
        }
       ],
       "default": null,
-      "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.61 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
+      "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.65 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
      },
      "confirm": {
       "default": false,
@@ -2370,7 +2370,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.6.0",
+   "version": "1.7.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/connector.json"
    ],
@@ -2438,7 +2438,7 @@
        }
       ],
       "default": null,
-      "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.61 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
+      "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.65 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
      },
      "confirm": {
       "default": false,
@@ -2480,7 +2480,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.6.0",
+   "version": "1.7.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/connector.json"
    ],
@@ -2548,7 +2548,7 @@
        }
       ],
       "default": null,
-      "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.61 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
+      "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.65 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
      },
      "confirm": {
       "default": false,
@@ -2590,7 +2590,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.6.0",
+   "version": "1.7.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/connector.json"
    ],
@@ -2611,7 +2611,7 @@
     "openWorldHint": true,
     "api_class": "official"
    },
-   "description": "Adopt a device onto a site.\n\nConsequence: the site's controller takes over and provisions the device, which may restart\nwhile it applies its new configuration.\n\nReturns the upstream response body verbatim: the adopted device object the API answers with.\n\nRequest body (Network 11.1.61, POST /v1/sites/{siteId}/devices (adoptDevice); schema\n\"IntegrationDeviceAdoptionRequestDto\") is passed in `device`. Required keys —\nignoreDeviceLimit, macAddress.\n- ignoreDeviceLimit: boolean\n- macAddress: string\n\nUnder dry-run policy: status: \"dry_run\" dry-run preview (+_consequence).\n\nExample: docs/TOOL-USAGE.md#adopt_device.",
+   "description": "Adopt a device onto a site.\n\nConsequence: the site's controller takes over and provisions the device, which may restart\nwhile it applies its new configuration.\n\nReturns the upstream response body verbatim: the adopted device object the API answers with.\n\nRequest body (Network 11.1.65, POST /v1/sites/{siteId}/devices (adoptDevice); schema\n\"IntegrationDeviceAdoptionRequestDto\") is passed in `device`. Required keys —\nignoreDeviceLimit, macAddress.\n- ignoreDeviceLimit: boolean\n- macAddress: string\n\nUnder dry-run policy: status: \"dry_run\" dry-run preview (+_consequence).\n\nExample: docs/TOOL-USAGE.md#adopt_device.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -2755,7 +2755,7 @@
     "openWorldHint": true,
     "api_class": "official"
    },
-   "description": "Approve (adopt) a pending device onto a site.\n\nConsequence: the site's controller takes over and provisions the device, which may restart while it applies its new configuration.\n\nUses the published adoptDevice route (Network 11.1.61, POST /v1/sites/{siteId}/devices), the same as adopt_device, with body {\"macAddress\": device_id, \"ignoreDeviceLimit\": ignore_device_limit}. Both keys are required by the spec, so the caller chooses ignore_device_limit (no default). Returns the upstream body (the adopted device details) verbatim. Under dry-run policy nothing is sent: the result is the bare dry-run preview {status: \"dry_run\", dryRun: true, sent: false, message, preview: {method, path, params, body}} in place of the upstream body; physical previews carry an additive _consequence warning.\n\nExample call (approve_pending_device):\n    {\"host\": \"my-console\", \"site\": \"Default\", \"device_id\": \"02:00:5e:00:00:a1\",\n     \"ignore_device_limit\": false}",
+   "description": "Approve (adopt) a pending device onto a site.\n\nConsequence: the site's controller takes over and provisions the device, which may restart while it applies its new configuration.\n\nUses the published adoptDevice route (Network 11.1.65, POST /v1/sites/{siteId}/devices), the same as adopt_device, with body {\"macAddress\": device_id, \"ignoreDeviceLimit\": ignore_device_limit}. Both keys are required by the spec, so the caller chooses ignore_device_limit (no default). Returns the upstream body (the adopted device details) verbatim. Under dry-run policy nothing is sent: the result is the bare dry-run preview {status: \"dry_run\", dryRun: true, sent: false, message, preview: {method, path, params, body}} in place of the upstream body; physical previews carry an additive _consequence warning.\n\nExample call (approve_pending_device):\n    {\"host\": \"my-console\", \"site\": \"Default\", \"device_id\": \"02:00:5e:00:00:a1\",\n     \"ignore_device_limit\": false}",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -3137,7 +3137,7 @@
     "openWorldHint": true,
     "api_class": "official"
    },
-   "description": "Execute an action on an adopted device via the Network Integration actions route (POST /v1/sites/{siteId}/devices/{deviceId}/actions, Network 11.1.61).\n\nConsequence: RESTART reboots the device, offline (and its clients or downstream devices interrupted) until it comes back.\n\n`action` is {\"action\": \"RESTART\"}; RESTART is the only variant in the published schema, and the controller rejects any other value with HTTP 400 api.request.unknown-type-id (verified live). For the locate LED use locate_device, for firmware upgrade_device (both Classic cmd/devmgr); adopt a pending device with adopt_device or approve_pending_device. Returns the upstream action-result object verbatim. Not auto-retried on HTTP 429: a retry could repeat the action. Under dry-run policy: status: \"dry_run\" dry-run preview (+_consequence).\n\nDetails: docs/TOOL-USAGE.md#execute_device_action.",
+   "description": "Execute an action on an adopted device via the Network Integration actions route (POST /v1/sites/{siteId}/devices/{deviceId}/actions, Network 11.1.65).\n\nConsequence: RESTART reboots the device, offline (and its clients or downstream devices interrupted) until it comes back.\n\n`action` is {\"action\": \"RESTART\"}; RESTART is the only variant in the published schema, and the controller rejects any other value with HTTP 400 api.request.unknown-type-id (verified live). For the locate LED use locate_device, for firmware upgrade_device (both Classic cmd/devmgr); adopt a pending device with adopt_device or approve_pending_device. Returns the upstream action-result object verbatim. Not auto-retried on HTTP 429: a retry could repeat the action. Under dry-run policy: status: \"dry_run\" dry-run preview (+_consequence).\n\nDetails: docs/TOOL-USAGE.md#execute_device_action.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -4153,7 +4153,7 @@
     "openWorldHint": true,
     "api_class": "unofficial"
    },
-   "description": "Restart an adopted device.\n\nConsequence: the device reboots and is offline (and its clients or downstream devices interrupted) until it comes back.\n\nOmit reboot_type to use the Integration restart: {\"action\": \"RESTART\"} to POST /v1/sites/{siteId}/devices/{deviceId}/actions (Network 11.1.61; its only variant). Set reboot_type soft or hard to use Classic cmd/devmgr with {cmd: restart, macs: [mac], reboot_type}; hard also power-cycles PoE ports, interrupting powered downstream devices. Transport failure leaves the outcome unknown; read back before retrying. Returns the upstream body verbatim. Not auto-retried on HTTP 429. Under dry-run policy: status: \"dry_run\" dry-run preview (+_consequence).\n\nExample: docs/TOOL-USAGE.md#restart_device.",
+   "description": "Restart an adopted device.\n\nConsequence: the device reboots and is offline (and its clients or downstream devices interrupted) until it comes back.\n\nOmit reboot_type to use the Integration restart: {\"action\": \"RESTART\"} to POST /v1/sites/{siteId}/devices/{deviceId}/actions (Network 11.1.65; its only variant). Set reboot_type soft or hard to use Classic cmd/devmgr with {cmd: restart, macs: [mac], reboot_type}; hard also power-cycles PoE ports, interrupting powered downstream devices. Transport failure leaves the outcome unknown; read back before retrying. Returns the upstream body verbatim. Not auto-retried on HTTP 429. Under dry-run policy: status: \"dry_run\" dry-run preview (+_consequence).\n\nExample: docs/TOOL-USAGE.md#restart_device.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -5535,7 +5535,7 @@
     "openWorldHint": true,
     "api_class": "official"
    },
-   "description": "Create a new firewall zone on a site via connector proxy.\n\nReturns the upstream response body verbatim: the created firewall zone object the API answers with (under dry-run policy, the dry-run preview {status: \"dry_run\", dryRun, sent: false, message, preview: {method, path, params, body}} instead).\n\n`zone`: must include {'name': str, 'networkIds': [str]} — both required, validated locally (a missing field raises ValueError naming it) and verified against the live controller. Get network IDs from list_networks.\n\nRequest body (Network 11.1.61, POST /v1/sites/{siteId}/firewall/zones (createFirewallZone);\nschema \"Create or update firewall zone\") is passed in `zone`. Required keys — name, networkIds.\n- name: string\n- networkIds: array of string (uuid)\n\nExample call (create_firewall_zone_proxy):\n    {\"host\": \"my-console\", \"site\": \"Default\",\n     \"zone\": {\"name\": \"Hotspot\", \"networkIds\": [\"00000000-0000-4000-8000-000000000001\"]}}\n\n_proxy suffix: calls the Network Integration API through the connector proxy.",
+   "description": "Create a new firewall zone on a site via connector proxy.\n\nReturns the upstream response body verbatim: the created firewall zone object the API answers with (under dry-run policy, the dry-run preview {status: \"dry_run\", dryRun, sent: false, message, preview: {method, path, params, body}} instead).\n\n`zone`: must include {'name': str, 'networkIds': [str]} — both required, validated locally (a missing field raises ValueError naming it) and verified against the live controller. Get network IDs from list_networks.\n\nRequest body (Network 11.1.65, POST /v1/sites/{siteId}/firewall/zones (createFirewallZone);\nschema \"Create or update firewall zone\") is passed in `zone`. Required keys — name, networkIds.\n- name: string\n- networkIds: array of string (uuid)\n\nExample call (create_firewall_zone_proxy):\n    {\"host\": \"my-console\", \"site\": \"Default\",\n     \"zone\": {\"name\": \"Hotspot\", \"networkIds\": [\"00000000-0000-4000-8000-000000000001\"]}}\n\n_proxy suffix: calls the Network Integration API through the connector proxy.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -7061,7 +7061,7 @@
     "openWorldHint": true,
     "api_class": "official"
    },
-   "description": "Update a firewall zone by ID via connector proxy.\n\nReturns the upstream response body verbatim: the updated firewall zone object the API answers\nwith (under dry-run policy, the dry-run preview {status: \"dry_run\", dryRun: true, sent: false,\nmessage,\npreview: {method, path, params (query parameters), body}} instead).\n\nRequest body (Network 11.1.61, PUT /v1/sites/{siteId}/firewall/zones/{firewallZoneId}\n(updateFirewallZone); schema \"Create or update firewall zone\") is passed in `zone`. Required\nkeys — name, networkIds.\n- name: string\n- networkIds: array of string (uuid)\n\nExample call (update_firewall_zone_proxy):\n    {\n      \"host\": \"my-console\",\n      \"site\": \"Default\",\n      \"zone_id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\n      \"zone\": {\"name\": \"Hotspot\", \"networkIds\": [\"00000000-0000-4000-8000-000000000001\"]}\n    }\n\n_proxy suffix: calls the Network Integration API through the connector proxy.",
+   "description": "Update a firewall zone by ID via connector proxy.\n\nReturns the upstream response body verbatim: the updated firewall zone object the API answers\nwith (under dry-run policy, the dry-run preview {status: \"dry_run\", dryRun: true, sent: false,\nmessage,\npreview: {method, path, params (query parameters), body}} instead).\n\nRequest body (Network 11.1.65, PUT /v1/sites/{siteId}/firewall/zones/{firewallZoneId}\n(updateFirewallZone); schema \"Create or update firewall zone\") is passed in `zone`. Required\nkeys — name, networkIds.\n- name: string\n- networkIds: array of string (uuid)\n\nExample call (update_firewall_zone_proxy):\n    {\n      \"host\": \"my-console\",\n      \"site\": \"Default\",\n      \"zone_id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\n      \"zone\": {\"name\": \"Hotspot\", \"networkIds\": [\"00000000-0000-4000-8000-000000000001\"]}\n    }\n\n_proxy suffix: calls the Network Integration API through the connector proxy.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -7151,7 +7151,7 @@
      "policy": {
       "additionalProperties": true,
       "type": "object",
-      "description": "Nonempty partial official policy object, for example {'enabled': False}.\nFields use the published Network 11.1.61 shape; see its properties.\nRead-only id, index and metadata are not sent; all unrequested\nwritable fields are preserved.\nAdvisory spec fields; any JSON passes. Required: action, destination, enabled, ipProtocolScope, loggingEnabled, name, source.",
+      "description": "Nonempty partial official policy object, for example {'enabled': False}.\nFields use the published Network 11.1.65 shape; see its properties.\nRead-only id, index and metadata are not sent; all unrequested\nwritable fields are preserved.\nAdvisory spec fields; any JSON passes. Required: action, destination, enabled, ipProtocolScope, loggingEnabled, name, source.",
       "properties": {
        "action": {
         "anyOf": [
@@ -7272,7 +7272,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.5.0",
+   "version": "1.6.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.firewall:update_predefined_firewall_policy"
   },
@@ -10685,7 +10685,7 @@
      "filter_params": {
       "additionalProperties": true,
       "type": "object",
-      "description": "Query parameters sent with the DELETE; must contain `filter`, which selects\nthe vouchers to delete (Network 11.1.61 DELETE /v1/sites/{siteId}/hotspot/vouchers),\ne.g. {\"filter\": \"name.eq('Conference')\"}. Filter syntax as list_hotspot_vouchers.\nFree-form JSON object; no fixed body shape is published."
+      "description": "Query parameters sent with the DELETE; must contain `filter`, which selects\nthe vouchers to delete (Network 11.1.65 DELETE /v1/sites/{siteId}/hotspot/vouchers),\ne.g. {\"filter\": \"name.eq('Conference')\"}. Filter syntax as list_hotspot_vouchers.\nFree-form JSON object; no fixed body shape is published."
      },
      "confirm": {
       "default": false,
@@ -10703,7 +10703,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.4.0",
+   "version": "1.5.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/network.json"
    ],
@@ -14407,7 +14407,7 @@
     "openWorldHint": true,
     "api_class": "official"
    },
-   "description": "Delete a network/VLAN. Set force=true to request deletion even when references to this network remain.\n\nConsequence: removes the VLAN and disconnects all clients on that network; there is no undo.\n\nNetwork 11.1.61 DELETE /v1/sites/{siteId}/networks/{networkId} (deleteNetwork). The spec's optional `force` query parameter is sent only when given.\n\nUnder dry-run policy: {status: \"dry_run\", deleted: false, message, response}.\n\nExample call (delete_network):\n    {\"host\": \"my-console\", \"site\": \"Default\",\n     \"network_id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\"}\n\nReturns {deleted, message, response} (response verbatim).",
+   "description": "Delete a network/VLAN. Set force=true to request deletion even when references to this network remain.\n\nConsequence: removes the VLAN and disconnects all clients on that network; there is no undo.\n\nNetwork 11.1.65 DELETE /v1/sites/{siteId}/networks/{networkId} (deleteNetwork). The spec's optional `force` query parameter is sent only when given.\n\nUnder dry-run policy: {status: \"dry_run\", deleted: false, message, response}.\n\nExample call (delete_network):\n    {\"host\": \"my-console\", \"site\": \"Default\",\n     \"network_id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\"}\n\nReturns {deleted, message, response} (response verbatim).",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -15421,7 +15421,7 @@
     "openWorldHint": true,
     "api_class": "official"
    },
-   "description": "Delete a WiFi broadcast SSID.\n\nConsequence: the SSID stops broadcasting and its connected clients are disconnected; there is no undo.\n\nNetwork 11.1.61 DELETE /v1/sites/{siteId}/wifi/broadcasts/{wifiBroadcastId} (deleteWifiBroadcast). The spec's optional `force` query parameter is sent only when given.\n\nUnder dry-run policy: {status: \"dry_run\", deleted: false, message, response}.\n\nExample call (delete_wifi_broadcast):\n    {\"host\": \"my-console\", \"site\": \"Default\",\n     \"broadcast_id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\"}\n\nReturns {deleted, message, response} (response verbatim).",
+   "description": "Delete a WiFi broadcast SSID.\n\nConsequence: the SSID stops broadcasting and its connected clients are disconnected; there is no undo.\n\nNetwork 11.1.65 DELETE /v1/sites/{siteId}/wifi/broadcasts/{wifiBroadcastId} (deleteWifiBroadcast). The spec's optional `force` query parameter is sent only when given.\n\nUnder dry-run policy: {status: \"dry_run\", deleted: false, message, response}.\n\nExample call (delete_wifi_broadcast):\n    {\"host\": \"my-console\", \"site\": \"Default\",\n     \"broadcast_id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\"}\n\nReturns {deleted, message, response} (response verbatim).",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,

@@ -119,8 +119,8 @@ def test_heavy_units_go_longest_first_with_name_tie_break():
 def test_the_committed_heavy_list_spreads_its_units_and_names_real_tests():
     weights = _sharding.heavy_weights()
     assert {
-        "tests/test_secret_scrub_memory.py::test_one_megabyte_mixed_body_has_bounded_allocation",
         "catalog-contract",
+        "secret-argument-echo",
     } <= set(weights)
     placed = part.assign(weights, weights, N)
     assert len(set(placed.values())) == N or len(weights) < N
@@ -1561,3 +1561,30 @@ def test_split_floor_counts_passed(tmp_path, outcome, expected):
 def test_no_env_value_digest_diagnostic():
     text = (ROOT / "scripts/shard_ci.sh").read_text()
     assert "digest(v)" not in text
+
+
+def test_file_level_shard_anchor_slices_files_and_verifies_disjoint_coverage(suite):
+    anchor = collected(suite)
+    anchor_file = suite / "anchor.txt"
+    anchor_file.write_text("\n".join(anchor) + "\n", encoding="utf-8")
+    placed = part.assign_files(anchor, {"test_alpha.py::test_a1": 100.0}, 3)
+    assert set(placed) == {"test_alpha.py", "test_beta.py", "test_gamma.py"}
+    assert placed["test_alpha.py"] == 1
+    reports = []
+    for k in (1, 2, 3):
+        files = sorted(f for f, sk in placed.items() if sk == k)
+        assert files
+        report_path = suite / f"file-shard-{k}.json"
+        run_pytest(
+            suite,
+            *files,
+            "-q",
+            *shard_args(k, 3, report_path),
+            "--shard-anchor",
+            str(anchor_file),
+        )
+        reports.append(json.loads(report_path.read_text(encoding="utf-8")))
+    assert {r["full_sha256"] for r in reports} == {part.ids_digest(anchor)}
+    assert sorted(i for r in reports for i in r["selected"]) == sorted(anchor)
+    errors = part.verify(anchor, reports, n=3, suite="test", run=str(reports[0]["run"]))
+    assert errors == []

@@ -57,7 +57,7 @@ Run the server as a container. The MCP client connects over HTTP to the `/mcp` e
 export MCP_BEARER_TOKEN="$(openssl rand -hex 32)"
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
 docker run -e UNIFI_API_KEY -e MCP_AUTH_MODE=bearer -e MCP_BEARER_TOKEN \
-  -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8
+  -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.9
 ```
 <!-- END GENERATED -->
 
@@ -109,7 +109,7 @@ Without `MCP_AUTH_MODE` and `MCP_BEARER_TOKEN` the server accepts every request:
 <!-- BEGIN GENERATED: install-pins-2 -->
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
-docker run -e UNIFI_API_KEY -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8
+docker run -e UNIFI_API_KEY -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.9
 ```
 <!-- END GENERATED -->
 
@@ -129,7 +129,7 @@ FROM python:3.12-slim-bookworm AS otel
 RUN pip install --no-cache-dir --target /otel \
     "opentelemetry-sdk>=1.30" "opentelemetry-exporter-otlp-proto-http>=1.30"
 
-FROM ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8
+FROM ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.9
 COPY --from=otel /otel /venv/lib/python3.12/site-packages
 ```
 <!-- END GENERATED -->

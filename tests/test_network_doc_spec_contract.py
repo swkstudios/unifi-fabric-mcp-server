@@ -13,7 +13,7 @@ import pytest
 from unifi_fabric.families.network import network
 from unifi_fabric.shared_shapes._payload import integration_update_body
 
-SPEC = json.loads((Path(__file__).parent / "fixtures/openapi/network-11.1.61.json").read_text())
+SPEC = json.loads((Path(__file__).parent / "fixtures/openapi/network-11.1.65.json").read_text())
 
 
 def _branches(schema, seen=frozenset()):

@@ -80,34 +80,34 @@ SPEC_REQUIRED_FIELDS: dict[str, tuple[str, frozenset[str], str]] = {
     "create_network": (
         "create_network",
         frozenset({"management"}),
-        "network-11.1.61 POST /v1/sites/{siteId}/networks: required management "
+        "network-11.1.65 POST /v1/sites/{siteId}/networks: required management "
         "(the discriminator of the Network create schema)",
     ),
     "create_wifi_broadcast": (
         "create_wifi_broadcast",
         frozenset({"type"}),
-        "network-11.1.61 POST /v1/sites/{siteId}/wifi/broadcasts: required type (discriminator)",
+        "network-11.1.65 POST /v1/sites/{siteId}/wifi/broadcasts: required type (discriminator)",
     ),
     "create_dns_policy": (
         "create_dns_policy",
         frozenset({"type"}),
-        "network-11.1.61 POST /v1/sites/{siteId}/dns/policies: required type (discriminator)",
+        "network-11.1.65 POST /v1/sites/{siteId}/dns/policies: required type (discriminator)",
     ),
     "create_traffic_matching_list": (
         "create_traffic_matching_list",
         frozenset({"type"}),
-        "network-11.1.61 POST /v1/sites/{siteId}/traffic-matching-lists: required type "
+        "network-11.1.65 POST /v1/sites/{siteId}/traffic-matching-lists: required type "
         "(discriminator)",
     ),
     "create_hotspot_vouchers": (
         "create_hotspot_vouchers",
         frozenset({"name", "timeLimitMinutes"}),
-        "network-11.1.61 POST /v1/sites/{siteId}/hotspot/vouchers: required name, timeLimitMinutes",
+        "network-11.1.65 POST /v1/sites/{siteId}/hotspot/vouchers: required name, timeLimitMinutes",
     ),
     "bulk_delete_hotspot_vouchers filter_params": (
         "bulk_delete_hotspot_vouchers",
         frozenset({"filter"}),
-        "network-11.1.61 DELETE /v1/sites/{siteId}/hotspot/vouchers: query filter required: true",
+        "network-11.1.65 DELETE /v1/sites/{siteId}/hotspot/vouchers: query filter required: true",
     ),
     "create_firewall_policy": (
         "create_firewall_policy",
@@ -115,18 +115,18 @@ SPEC_REQUIRED_FIELDS: dict[str, tuple[str, frozenset[str], str]] = {
             {"action", "destination", "enabled", "ipProtocolScope", "loggingEnabled", "name"}
             | {"source"}
         ),
-        "network-11.1.61 POST /v1/sites/{siteId}/firewall/policies: required action, "
+        "network-11.1.65 POST /v1/sites/{siteId}/firewall/policies: required action, "
         "destination, enabled, ipProtocolScope, loggingEnabled, name, source",
     ),
     "create_firewall_zone": (
         "create_firewall_zone_proxy",
         frozenset({"name", "networkIds"}),
-        "network-11.1.61 POST /v1/sites/{siteId}/firewall/zones: required name, networkIds",
+        "network-11.1.65 POST /v1/sites/{siteId}/firewall/zones: required name, networkIds",
     ),
     "create_acl_rule": (
         "create_acl_rule",
         frozenset({"type"}),
-        "network-11.1.61 POST /v1/sites/{siteId}/acl-rules: required type (discriminator)",
+        "network-11.1.65 POST /v1/sites/{siteId}/acl-rules: required type (discriminator)",
     ),
 }
 
@@ -780,7 +780,7 @@ REFUSALS: tuple[Refusal, ...] = (
         "spec-required-body-keys",
         SPEC,
         "write_body.REQUIRED_BODY_KEYS: orderedAclRuleIds / orderedFirewallPolicyIds, "
-        "required by the full-replace ordering operations (network-11.1.61)",
+        "required by the full-replace ordering operations (network-11.1.65)",
         r"^Missing required field\(s\) .* the published request schema requires",
         ("write_body.py:EmptyUpdateMiddleware.on_call_tool",),
     ),
@@ -859,7 +859,7 @@ REFUSALS: tuple[Refusal, ...] = (
     Refusal(
         "client-action",
         SPEC,
-        "network-11.1.61 executeConnectedClientAction: the action discriminator "
+        "network-11.1.65 executeConnectedClientAction: the action discriminator "
         "[AUTHORIZE_GUEST_ACCESS, UNAUTHORIZE_GUEST_ACCESS]",
         r"^action\.action must be one of ",
         ("families/clients/clients.py:_check_client_action",),

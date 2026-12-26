@@ -1,8 +1,4 @@
-"""Allocation and exact-offset regressions for the count oracle and decoded token runs.
-
-The tracemalloc peak measurements run in an untraced child interpreter
-(tests/_untraced.py) so they do not also pay for the coverage tracer of the test run.
-"""
+"""Allocation and exact-offset regressions for the count oracle and decoded token runs."""
 
 from __future__ import annotations
 
@@ -12,7 +8,6 @@ import tracemalloc
 
 import pytest
 
-from tests import _untraced as untraced
 from tests import scrub_oracle
 from tests.test_secret_scrub_timing import TOKENS, family_text
 from unifi_fabric import secret_scrub
@@ -55,7 +50,7 @@ def test_packed_count_oracle_agrees_on_random_mixed_tokens():
 
 
 def count_oracle_peak():
-    """Run in the untraced child (tests/_untraced.py): views and peak bytes at 64 KiB."""
+    """Measure views and peak bytes at 64 KiB."""
     text = family_text("mixed", 65536)
     tracemalloc.start()
     try:
@@ -67,13 +62,13 @@ def count_oracle_peak():
 
 
 def test_count_oracle_has_bounded_allocation():
-    count, peak = untraced.run("tests.test_secret_scrub_memory_oracle:count_oracle_peak")
+    count, peak = count_oracle_peak()
     assert count == 128
     assert peak < 40 * 1024 * 1024, peak
 
 
 def decoded_token_offsets_peak():
-    """Run in the untraced child (tests/_untraced.py): views, offsets and peak bytes."""
+    """Measure views, offsets and peak bytes."""
     text = r"\x41" * 131072
     tracemalloc.start()
     try:
@@ -88,9 +83,7 @@ def decoded_token_offsets_peak():
 
 
 def test_decoded_token_offsets_have_bounded_allocation():
-    views_ok, start, end, length, peak = untraced.run(
-        "tests.test_secret_scrub_memory_oracle:decoded_token_offsets_peak"
-    )
+    views_ok, start, end, length, peak = decoded_token_offsets_peak()
     assert views_ok
     assert start == 524284
     assert end == length

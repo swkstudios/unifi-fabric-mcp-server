@@ -7,13 +7,13 @@
  },
  "docs/CONFIGURATION.md": {
   "sha256":
-                                "b158a785-01b26026-4cd2747a-cc7c5b50-a9d19ffc-cf18b81d-a17813ae-0338b234",
+                                "91fea679-a515192a-24e88278-a35dfbe3-244ca16b-036aec1f-a7d37f14-14034f1e",
   "sections": {},
   "cited_by": []
  },
  "docs/TOOL-USAGE.md": {
   "sha256":
-                                "2a3efdf3-5317ab1d-d0284ebb-fb953ac5-02a6fb24-ece36f25-aab4f4b1-697390aa",
+                                "84a9320f-ec37b111-c8a21103-f8d327c1-b4f473fc-40ac95e1-1a5cdadc-2c82a202",
   "sections": {
    "adopt_device":
                                 "c9d79cd9-8fbeb1f1-8f6ace80-c812471d-9c4188a1-cb38fafb-c1f269bc-ff5c757e",
@@ -32,23 +32,23 @@
    "create_backup":
                                 "b3f21154-3fa453bf-98c7ef5b-ed6ed485-b3ecfb21-23e63acb-10c8686f-4892598b",
    "create_dns_policy":
-                                "0f5533a5-87812b54-d60de5ce-900ee013-688ee254-ef59f3a8-f6b06403-d4e6a762",
+                                "cea2d733-3a2c357a-a796bc04-1a583de5-c4cb5d2a-224801b5-3d0321ce-031d38f3",
    "create_firewall_policy":
-                                "0953a917-52f394c0-ec21303e-cf225cf7-1047ebbd-b68febe8-ae4398fb-16620af5",
+                                "ae6a61b8-908638a8-4d04f8d1-b553e6eb-c19428aa-edd3a9bf-36c19f9e-3d3e3ad0",
    "create_hotspot_package":
                                 "64f2953a-7230cd14-2597db8b-45eb168b-f9df5c5b-9d5d20f1-4db25625-3b1791ea",
    "create_hotspot_vouchers":
-                                "d2988214-02d712ba-db973361-6f04747e-520677da-93718f83-1c572bc0-5168ae1d",
+                                "999206f1-92a475c4-61a38549-caac14fb-e6c5299a-49cd7293-15d83017-daabe5f8",
    "create_liveview":
                                 "13e6ca03-bf7b44a8-765a22bd-8d15762f-9f747ab0-32b2f711-242dac7c-a1207577",
    "create_network":
-                                "fdcfec3c-9dfeca65-73a66b67-1f8a051c-39fefbb3-adc00e84-0bf653a9-01d01daf",
+                                "2f17460c-657607c3-732b1a9d-0356037d-7e8e7eb7-0121ede7-e92d34de-149ef5cd",
    "create_scheduled_task":
                                 "ae536be0-7fcb29da-b000458d-d7d66cb7-c0e76123-590ac6ba-f8abeaff-6e60dc7c",
    "create_traffic_matching_list":
-                                "f32b43c9-19e1cbe4-868a66ea-f03b059f-ce5a2822-9e926793-aded9734-67a25d61",
+                                "7ce711dd-5a5e4a8c-5e79283d-d6090004-2ad413cf-5e3ab190-eac51a21-45f684c0",
    "create_wifi_broadcast":
-                                "2fa7d7a8-6a5531e8-29fb2840-8ece372b-7e0dc056-0c4e08aa-b68cb1d6-fafdb37b",
+                                "f730cabf-8fe534b1-86240fb6-88eb0a58-508d12b9-f4e8c5d8-9a0c2e22-6332bbdd",
    "delete_scheduled_task":
                                 "da0cf0bf-7a2377e1-c85b1195-8924b65d-abd662e3-2a05706b-4ce88077-fde74f7c",
    "execute_device_action":
@@ -72,7 +72,7 @@
    "move_device_to_site":
                                 "c4439ec6-bf619723-77db218f-f4c29fd3-ab06998b-4a9bb074-b4e8de82-e024fa8b",
    "patch_firewall_policy":
-                                "90fc2264-0265020c-24193719-ea6fcef6-7cae66cb-e34b5302-bbdc04bf-cd83235f",
+                                "5282bee9-2df6305c-bc1e56f9-da17a651-b48f9947-35458450-8034b171-0ff8bbed",
    "provision_device":
                                 "fda3af51-3247dfc5-14d52d60-fb6525cf-0baabb0c-49d42853-681bc12c-ad518d6a",
    "restart_device":
@@ -98,15 +98,15 @@
    "update_dhcp_option":
                                 "745f8ac9-cec42d6f-faea9577-1b7adb1e-b1f77979-e6fb51c1-67ba6233-93dd65ea",
    "update_dns_policy":
-                                "f6207fd2-7126d587-8d31c484-888c52ec-f32248bc-4fdc1d48-0e9cbbc0-d25e1025",
+                                "277ce3a9-d1f71455-2b45b0a6-fc8b31e4-21861862-416e432f-242fb054-c61b65b8",
    "update_firewall_policy":
-                                "b46edb2f-556a8477-eb8dc05c-22e4ce86-f8531b2a-92e0c8b0-3934f4a5-2add4fff",
+                                "5bc0b083-6ab53494-3adb31db-070aa42c-349c9f7a-76abfc13-e3ee20f8-d4c894eb",
    "update_hotspot_package":
                                 "92898866-54ac2729-d3eb08e3-edea5c06-90c7161f-d80c23be-baa91d9a-d6517dd9",
    "update_light":
                                 "a104ab81-5a531b1b-5707acf4-02108ccf-00dd2aa6-894f10f1-dc4190b3-fffc02d8",
    "update_network":
-                                "4b5cc5b6-8505eafc-c7bc652d-7b0d7280-c7289c35-03be4d0e-ca79bbce-6d8d1d2d",
+                                "0eb55b77-3fa5a90c-d583e7a2-db5acd8e-620d10da-ce5eb031-387ec5a5-d9cd3e41",
    "update_scheduled_task":
                                 "5d011494-a2565696-12011114-332c9336-9098f0a4-0e15579a-f75bbb88-b3942d1c",
    "update_sensor":
@@ -116,11 +116,11 @@
    "update_speaker":
                                 "d9167247-1b742693-b91889cf-10b0937a-dacf9eb8-d007072f-33a58b43-39e3aa8c",
    "update_traffic_matching_list":
-                                "3f462371-8476b35b-1df21c9c-dab4624b-58364283-5033314a-4fa24284-549f24ca",
+                                "952a69de-a2d8bb20-1a18aa81-3be80a48-bfc3fa74-c2b844ef-ae79327d-474c573d",
    "update_wan_interface":
                                 "1440b412-17fc2ef7-a4eea5b8-6f411295-ff725716-c05d1427-df1a94aa-f78cd762",
    "update_wifi_broadcast":
-                                "f2e5471e-b59dff78-b90759b5-1bb48058-4a41f145-f8df6c7d-6f51ebb9-97b65c92",
+                                "033f8651-bc1e67a2-ae1c3474-cd966455-cd389156-a9508697-a4d57b5f-e7eeac56",
    "upgrade_all_devices":
                                 "ab7626e3-3216b33c-e712b505-faa7525a-9507dbe3-7c80da6b-676bd26f-db652159"
   },
@@ -183,7 +183,7 @@
  },
  "docs/TOOLS.md": {
   "sha256":
-                                "c2cb9782-aaf614e5-dddd3df1-5f7374db-b45e505b-fde03b98-b6d26836-6d81bfa7",
+                                "b396fef6-58d2bfb0-9da9cc4a-ced4c870-e68e5d95-798a55c7-e2b99aea-1827e5e1",
   "sections": {},
   "cited_by": []
  }

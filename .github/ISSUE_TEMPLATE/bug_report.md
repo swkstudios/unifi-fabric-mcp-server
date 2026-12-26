@@ -28,7 +28,7 @@ labels: bug
 <!-- BEGIN GENERATED: install-pins-1 -->
 | Item | Value |
 |------|-------|
-| Server version / image tag | <!-- e.g. v0.7.8 or ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.8 --> |
+| Server version / image tag | <!-- e.g. v0.7.9 or ghcr.io/swkstudios/unifi-fabric-mcp-server:0.7.9 --> |
 | Transport | <!-- stdio / streamable-http / sse --> |
 | Auth mode | <!-- none / bearer / oauth --> |
 | Python version (if not Docker) | <!-- python3 --version --> |

@@ -2942,12 +2942,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to execute an action on an adopted device via the Network Integration actions route (POST /v1/sites/{siteId}/devices/{deviceId}/actions, Network 11.1.61)",
+      "query": "I need to execute an action on an adopted device via the Network Integration actions route (POST /v1/sites/{siteId}/devices/{deviceId}/actions, Network 11.1.65)",
       "expected": "execute_device_action",
       "kind": "purpose"
     },
     {
-      "query": "Help me execute an action on an adopted device via the Network Integration actions route (POST /v1/sites/{siteId}/devices/{deviceId}/actions, Network 11.1.61)",
+      "query": "Help me execute an action on an adopted device via the Network Integration actions route (POST /v1/sites/{siteId}/devices/{deviceId}/actions, Network 11.1.65)",
       "expected": "execute_device_action",
       "kind": "operation"
     },

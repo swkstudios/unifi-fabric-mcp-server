@@ -1,7 +1,7 @@
 {
   "name": "unifi-fabric",
   "displayName": "UniFi Fabric MCP",
-  "version": "0.7.8",
+  "version": "0.7.9",
   "icon": "./.claude-plugin/icon.png",
   "description": "Runs the open-source UniFi Fabric MCP server on your own machine with your own UniFi Site Manager API key, so Claude Code can read and manage your UniFi sites, devices, clients, firewall, VPN and Protect cameras through Ubiquiti's cloud API (api.ui.com). Not affiliated with Ubiquiti Inc.",
   "author": {
@@ -56,7 +56,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "unifi-fabric-mcp-server==0.7.8",
+        "unifi-fabric-mcp-server==0.7.9",
         "unifi-fabric-mcp"
       ],
       "env": {

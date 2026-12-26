@@ -27,6 +27,7 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import _install_probe
@@ -52,10 +53,22 @@ WORK_HOME: Path | None = None
 
 def clean_env() -> dict[str, str]:
     # Do not read or pass any service credential from the host.
-    allowed = ("PATH", "LD_LIBRARY_PATH", "SYSTEMROOT", "COMSPEC", "WINDIR", "TEMP", "TMP")
+    allowed = (
+        "PATH",
+        "LD_LIBRARY_PATH",
+        "SYSTEMROOT",
+        "COMSPEC",
+        "WINDIR",
+        "TEMP",
+        "TMP",
+        "PIP_CACHE_DIR",
+        "UV_CACHE_DIR",
+    )
     env = {name: os.environ[name] for name in allowed if name in os.environ}
     if WORK_HOME:
         env["HOME"] = str(WORK_HOME)
+        env.setdefault("PIP_CACHE_DIR", str(WORK_HOME / ".pip-cache"))
+        env.setdefault("UV_CACHE_DIR", str(WORK_HOME / ".uv-cache"))
     return env
 
 
@@ -1056,91 +1069,199 @@ def main() -> int:
             # HOME and all installer state are task-owned; never use a client credential store.
             global WORK_HOME
             WORK_HOME = work
-            for case in cases:
-                if args.only and case["id"] not in args.only:
-                    continue
-                if case["mode"] == "non-executable":
-                    results.append(
-                        {"id": case["id"], "status": "NON-EXECUTABLE", "reason": case["reason"]}
+            pipx_bin = shutil.which("pipx") or "pipx"
+            # Modes whose prepare() only parses/validates config and returns a pinned uvx
+            # launcher without installing a dedicated venv. Cases that parse to the exact
+            # same (launcher argv, client settings, key-file mode) share one real live probe
+            # instead of repeating 20+ identical uvx cold launches serially.
+            _DEDUP_MODES = frozenset({"desktop", "codex", "plugin", "antigravity", "cli", "uvx"})
+
+            def _status_of(row: dict) -> str:
+                return (
+                    "TESTED-LIVE"
+                    if all(
+                        row[k]
+                        for k in (
+                            "starts",
+                            "tools_ok",
+                            "read",
+                            "missing_key",
+                            "wrong_key",
+                            "version_ok",
+                        )
                     )
+                    else "FAIL"
+                )
+
+            selected_cases = [c for c in cases if not args.only or c["id"] in args.only]
+            slot_results: list[dict | None] = [None] * len(selected_cases)
+            # Each pending work item runs independently in a bounded thread pool:
+            # - ("dedup", sig, [(idx, case, cmd, configured_target), ...])
+            # - ("isolated", idx, case) for pipx / pip / source (always clean install + own probe)
+            dedup_groups: dict[tuple, list[tuple[int, dict, list[str], dict]]] = {}
+            isolated_items: list[tuple[int, dict]] = []
+            docker_items: list[tuple[int, dict]] = []
+
+            for idx, case in enumerate(selected_cases):
+                if case["mode"] == "non-executable":
+                    slot_results[idx] = {
+                        "id": case["id"],
+                        "status": "NON-EXECUTABLE",
+                        "reason": case["reason"],
+                    }
                     continue
                 if args.skip_docker and case["mode"] == "docker":
-                    results.append(
-                        {
-                            "id": case["id"],
-                            "status": "NOT-TESTED",
-                            "reason": DOCKER_DEFERRED_REASON,
-                        }
-                    )
+                    slot_results[idx] = {
+                        "id": case["id"],
+                        "status": "NOT-TESTED",
+                        "reason": DOCKER_DEFERRED_REASON,
+                    }
                     continue
                 required = PLATFORM_ONLY.get(case["mode"])
                 if required is not None and system != required:
-                    results.append(
-                        {
-                            "id": case["id"],
-                            "status": "NOT-TESTED",
-                            "reason": PLATFORM_ONLY_REASON[case["mode"]],
-                        }
-                    )
+                    slot_results[idx] = {
+                        "id": case["id"],
+                        "status": "NOT-TESTED",
+                        "reason": PLATFORM_ONLY_REASON[case["mode"]],
+                    }
                     continue
-                try:
-                    if case["mode"] == "docker":
-                        validate_docker_case(case, version, published)
-                        if image is None:
-                            _, image = docker_launcher(wheel, work)
-                        result = check_docker(
-                            case, image, version, target, expected_names, published
-                        )
-                    else:
+                if case["mode"] == "docker":
+                    docker_items.append((idx, case))
+                    continue
+                if case["mode"] in _DEDUP_MODES:
+                    try:
                         cmd = prepare(
-                            case,
-                            wheel,
-                            sdist,
-                            version,
-                            work,
-                            shutil.which("pipx") or "pipx",
-                            published=published,
+                            case, wheel, sdist, version, work, pipx_bin, published=published
                         )
                         settings = client_settings(case)
                         settings.pop("UNIFI_WRITE_POLICY", None)
+                        key_file = registers_key_file(case)
                         configured_target = {
                             key: {**value, **settings} for key, value in target.items()
                         }
-                        if registers_key_file(case):
+                        if key_file:
                             configured_target = with_key_files(
                                 configured_target, work / f"{case['id']}-keys"
                             )
-                        result = check_row(
-                            case["id"],
-                            cmd,
-                            configured_target,
-                            expect,
-                            expected_names,
-                            expected_version=version,
-                        )
-                    result["id"] = case["id"]
-                    result["status"] = (
-                        "TESTED-LIVE"
-                        if all(
-                            result[k]
-                            for k in (
-                                "starts",
-                                "tools_ok",
-                                "read",
-                                "missing_key",
-                                "wrong_key",
-                                "version_ok",
-                            )
-                        )
-                        else "FAIL"
+                        sig = (tuple(cmd), tuple(sorted(settings.items())), key_file)
+                        dedup_groups.setdefault(sig, []).append((idx, case, cmd, configured_target))
+                    except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                        slot_results[idx] = {
+                            "id": case["id"],
+                            "status": "FAIL",
+                            "detail": str(exc),
+                        }
+                        print(case["id"], "FAIL", str(exc), flush=True)
+                else:
+                    isolated_items.append((idx, case))
+
+            def _run_dedup_group(
+                members: list[tuple[int, dict, list[str], dict]],
+            ) -> list[tuple[int, dict]]:
+                lead_idx, lead_case, cmd, configured_target = members[0]
+                try:
+                    base_result = check_row(
+                        lead_case["id"],
+                        cmd,
+                        configured_target,
+                        expect,
+                        expected_names,
+                        expected_version=version,
                     )
-                    results.append(result)
-                    save_report()
-                    print(case["id"], result["status"], flush=True)
+                    status = _status_of(base_result)
+                    out = []
+                    for member_idx, member_case, _, _ in members:
+                        row = {
+                            **base_result,
+                            "row": member_case["id"],
+                            "id": member_case["id"],
+                            "status": status,
+                        }
+                        print(member_case["id"], status, flush=True)
+                        out.append((member_idx, row))
+                    return out
                 except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
-                    results.append({"id": case["id"], "status": "FAIL", "detail": str(exc)})
-                    save_report()
+                    out = []
+                    for member_idx, member_case, _, _ in members:
+                        row = {"id": member_case["id"], "status": "FAIL", "detail": str(exc)}
+                        print(member_case["id"], "FAIL", str(exc), flush=True)
+                        out.append((member_idx, row))
+                    return out
+
+            def _run_isolated(idx: int, case: dict) -> list[tuple[int, dict]]:
+                try:
+                    cmd = prepare(case, wheel, sdist, version, work, pipx_bin, published=published)
+                    settings = client_settings(case)
+                    settings.pop("UNIFI_WRITE_POLICY", None)
+                    configured_target = {
+                        key: {**value, **settings} for key, value in target.items()
+                    }
+                    if registers_key_file(case):
+                        configured_target = with_key_files(
+                            configured_target, work / f"{case['id']}-keys"
+                        )
+                    row = check_row(
+                        case["id"],
+                        cmd,
+                        configured_target,
+                        expect,
+                        expected_names,
+                        expected_version=version,
+                    )
+                    row["id"] = case["id"]
+                    row["status"] = _status_of(row)
+                    print(case["id"], row["status"], flush=True)
+                    return [(idx, row)]
+                except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                    row = {"id": case["id"], "status": "FAIL", "detail": str(exc)}
                     print(case["id"], "FAIL", str(exc), flush=True)
+                    return [(idx, row)]
+
+            tasks: list[tuple] = [("dedup", members) for members in dedup_groups.values()] + [
+                ("isolated", idx, case) for idx, case in isolated_items
+            ]
+            if len(tasks) > 1:
+                try:
+                    cpu_env = int(os.environ.get("CI_JOB_CPUS") or "4")
+                except ValueError:
+                    cpu_env = 4
+                pool_size = max(1, min(len(tasks), cpu_env, os.cpu_count() or 1, 4))
+                with ThreadPoolExecutor(max_workers=pool_size) as pool:
+                    futures = [
+                        pool.submit(_run_dedup_group, item[1])
+                        if item[0] == "dedup"
+                        else pool.submit(_run_isolated, item[1], item[2])
+                        for item in tasks
+                    ]
+                    for fut in futures:
+                        for slot_idx, row in fut.result():
+                            slot_results[slot_idx] = row
+            else:
+                for item in tasks:
+                    pairs = (
+                        _run_dedup_group(item[1])
+                        if item[0] == "dedup"
+                        else _run_isolated(item[1], item[2])
+                    )
+                    for slot_idx, row in pairs:
+                        slot_results[slot_idx] = row
+
+            for idx, case in docker_items:
+                try:
+                    validate_docker_case(case, version, published)
+                    if image is None:
+                        _, image = docker_launcher(wheel, work)
+                    row = check_docker(case, image, version, target, expected_names, published)
+                    row["id"] = case["id"]
+                    row["status"] = _status_of(row)
+                    slot_results[idx] = row
+                    print(case["id"], row["status"], flush=True)
+                except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                    slot_results[idx] = {"id": case["id"], "status": "FAIL", "detail": str(exc)}
+                    print(case["id"], "FAIL", str(exc), flush=True)
+
+            results[:] = [row for row in slot_results if row is not None]
+            save_report()
     finally:
         mock.shutdown()
         mock.server_close()

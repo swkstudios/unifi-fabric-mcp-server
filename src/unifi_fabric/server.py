@@ -304,11 +304,11 @@ network=firewall/clients/devices/vpn/hotspot/statistics;connector=typed relays.
 Other denies refuse;UNIFI_WRITE_POLICY=dry-run (dry-run policy):
 {status:"dry_run",dryRun:true,sent:false,message,preview:{method,path,params,body}};
 deletes:{status:"dry_run",deleted:false,message,response};may read.
-UNIFI_REDACT_SECRETS opt-in;previews hold secrets.
+UNIFI_REDACT_SECRETS opt-in. Previews may hold secrets.
 List pagination drains all;UNIFI_PAGINATE_MAX_PAGES: incomplete=true/_incomplete=true.
 Paging: cursor/offset/_continuation/_nextPage.
-Multi-key: key_label;unscoped: per-key errors.
-Keep bodies/reasons;typed 4xx/5xx errors;never hide or infer unsupported.
+Multi-key: key_label scopes org/cursor;unscoped=per-key errors.
+Keep bodies/reasons;typed 4xx/5xx errors. Never hide failures or infer unsupported from one error.
 fabric_connector_* returns upstream 4xx/5xx as a result: check status.
 https://github.com/swkstudios/unifi-fabric-mcp-server/blob/main/docs/TOOLS.md;
 https://github.com/swkstudios/unifi-fabric-mcp-server/blob/main/docs/TOOL-USAGE.md."""

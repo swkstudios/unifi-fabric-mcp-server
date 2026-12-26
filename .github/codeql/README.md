@@ -25,8 +25,6 @@ The audit `_safe_reason` result is recognized only at its reviewed call in
 configured secrets. Generic `_safe_reason` calls and its internal parameter-based scrub
 are not barriers. Reassignment of a collection invalidates the model.
 `mask_error_text` and relay `mask_path` are recognized only after those boundaries.
-The native proof plants empty/unrelated collections both directly and through
-`_safe_reason` **inside audit.py**, as well as retaining the five external controls.
 The fingerprint barrier is confined to the data input
 of `hmac.digest(_KEY, ...)` in `fingerprint.key_digest_bytes`, with a module key
 initialized by `secrets.token_bytes(32)`. Bare hashes and constant-key MACs elsewhere
@@ -39,9 +37,6 @@ in every process and stays unsalted. The barrier binds only the result of
 `_stagel._mutation_console_identity`, whose callee is the one decode, trim and upper-case
 function of `pacing.py`. The stock query reported the `mfa_type` and `mfa_id` parameters of
 `resend_mfa_code` as password sources reaching that hash through `pacing.console_id`.
-The native proof keeps negative controls that must still report: a bare
-`hashlib.sha256` of a password, the same normalizer-and-hash expression in a free function
-and in a method of another name inside `_stagel.py`, and one outside it.
 
 ## Exclusions
 

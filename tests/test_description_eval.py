@@ -1,6 +1,6 @@
 """The tool-description eval: its task set, its committed baseline and its scoring.
 
-The model part of the eval (``claude -p``) never runs here. These tests keep the 120-task set
+The small-tier model part of the eval never runs here. These tests keep the 120-task set
 honest (every family covered, weighted by tool count, at least 20 near-duplicate pairs, at least
 60 tasks whose values the description must supply, an expected tool and its required arguments on
 every task), keep the committed baseline tied to that task set, re-run the deterministic selection
@@ -118,11 +118,11 @@ def test_baseline_belongs_to_this_task_set_and_this_protocol():
     assert BASELINE["tasks_sha256"] == ev.tasks_sha256(), (
         "tasks.json changed: re-measure and write the baseline"
     )
-    assert BASELINE["model"] == "claude-haiku-5-5"
+    assert BASELINE["model"] in ev.SMALL_TIER_MODELS
     assert BASELINE["runs"] == 3 and BASELINE["tasks"] == 120
     assert BASELINE["hard_tasks"] == sum(1 for t in TASKS if t.get("hard")) >= 60
     tokens = BASELINE["tokens"]
-    assert tokens["total"] <= tokens["budget"] <= 3_000_000
+    assert tokens["total"] <= tokens["budget"] <= ev.TOKEN_BUDGET
     assert tokens["search_mode"] + tokens["full_mode"] == tokens["total"]
     overall = BASELINE["selection"]["overall"]
     assert overall["top1"] <= overall["top5"] <= overall["tasks"] == 120
@@ -630,3 +630,61 @@ def test_baseline_uses_current_protocol_and_same_protocol_degraded_control():
     assert report["protocol_sha256"] == ev.protocol_sha256()
     assert "historical_degraded_protocol_sha256" not in report
     assert "same tasks and protocol" in report["sensitivity_degraded_descriptions"]["what"]
+
+
+def test_small_tier_runner_inference_and_agy_stream_parsing(monkeypatch):
+    assert ev.infer_runner("claude-haiku-5-5") == "claude"
+    assert ev.infer_runner("gemini-helium-xhigh") == "agy"
+    assert ev.infer_runner("gpt-6-luna") == "codex"
+    seen: list[tuple[list[str], str]] = []
+
+    class Reply:
+        returncode = 0
+        stdout = (
+            '{"event":"init","conversation_id":"c1"}\n'
+            '{"event":"result","result":{"status":"SUCCESS",'
+            '"response":"[{\\"id\\":\\"t1\\",\\"tool\\":\\"list_hosts\\",\\"arguments\\":{}}]",'
+            '"usage":{"input_tokens":120,"output_tokens":30}}}\n'
+        )
+
+    def fake_run(cmd, *, input, **kw):
+        seen.append((cmd, input))
+        return Reply()
+
+    monkeypatch.setattr(ev.subprocess, "run", fake_run)
+    result = ev.call_model("prompt body", "gemini-helium-xhigh", retries=0)
+    assert result["error"] is None
+    assert result["tokens"] == 150
+    assert result["answers"]["t1"]["tool"] == "list_hosts"
+    assert seen[0][0][0] == "agy"
+    payload = json.loads(seen[0][1])
+    assert payload["event"] == "user"
+    assert "prompt body" in payload["message"]["content"]
+
+
+def test_codex_stream_parsing_and_error_handling(monkeypatch):
+    item_line = json.dumps(
+        {
+            "type": "item.completed",
+            "item": {
+                "type": "agent_message",
+                "text": json.dumps([{"id": "t2", "tool": "list_sites", "arguments": {}}]),
+            },
+        }
+    )
+
+    class Reply:
+        returncode = 0
+        stdout = (
+            '{"type":"thread.started","thread_id":"th1"}\n'
+            + item_line
+            + '\n{"type":"turn.completed","usage":{"input_tokens":200,"output_tokens":40}}\n'
+        )
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr(ev.subprocess, "run", lambda cmd, **kw: seen.append(cmd) or Reply())
+    result = ev.call_model("prompt body", "gpt-6-luna", retries=0)
+    assert result["error"] is None
+    assert result["tokens"] == 240
+    assert result["answers"]["t2"]["tool"] == "list_sites"
+    assert seen[0][:2] == ["codex", "exec"]

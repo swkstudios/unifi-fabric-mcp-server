@@ -338,7 +338,7 @@ def test_legacy_committed_baseline_without_raw_evidence_requires_review() -> Non
 
 
 def test_committed_baseline_surfaces_network_console_gap() -> None:
-    # Baseline records published Network 11.1.61 and synthetic console 11.2.99
+    # Baseline records published Network 11.1.65 and synthetic console 11.2.99
     # (never the real estate build); the gap is surfaced, not silently accepted.
     baseline = _load_baseline()
     report = diff_snapshot(baseline, baseline)
@@ -378,7 +378,7 @@ def test_synthetic_next_week_drift_is_caught_in_every_class() -> None:
     baseline = _load_baseline()
     payload = snapshot_to_dict(baseline)
     services = payload["services"]
-    # Version bump on network (to a value distinct from BOTH the baseline 11.1.61 and the
+    # Version bump on network (to a value distinct from BOTH the baseline 11.1.65 and the
     # recorded console 11.2.99, so this service shows version drift AND a console gap).
     services["network"]["version"] = "11.1.0"
     # InnerSpace grows a write route (the key case) and loses one implemented GET.
@@ -414,7 +414,7 @@ def test_synthetic_next_week_drift_is_caught_in_every_class() -> None:
     # Render the full drift summary and assert every class surfaces in the text.
     summary = report.summary()
     assert "SPEC DRIFT" in summary
-    assert "VERSION_DRIFT 11.1.61 -> 11.1.0" in summary
+    assert "VERSION_DRIFT 11.1.65 -> 11.1.0" in summary
     assert "CONSOLE_GAP: published v11.1.0, console runs v11.2.99" in summary
     assert "NEW      POST /v1/project (WRITE capability)" in summary
     assert "REMOVED  GET /v1/switches (BREAKAGE: implemented)" in summary

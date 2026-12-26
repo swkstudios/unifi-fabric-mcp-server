@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.9] - 2026-12-26
+
+Highlights: 838 tools (0 added, 0 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.9/docs/TOOLS.md).
+
+### Added
+
+### Changed
+
+#### Documentation
+
+- **Server instructions and docs:** clarify error-handling, secret-preview, and `key_label` guidance in server instructions, bearer-token rotation notes, and `devices` switch-port override documentation. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.9/docs/AUTH-TLS.md#bearer-token-authentication-optional)
+
+#### Network
+
+- **Network:** `network` family, `clients` family and `devices` family tools now cite the Network 11.1.65 API reference, unchanged from 11.1.61. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.9/docs/COVERAGE.md#release-dispositions)
+
+#### Firewall
+
+- **Firewall:** `firewall` family and `connector` family tools now cite the Network 11.1.65 API reference, unchanged from 11.1.61. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.9/docs/COVERAGE.md#release-dispositions)
+
+### Removed
+
+### Fixed
+
+### Security
+
 ## [0.7.8] - 2026-12-26
 
 Highlights: 838 tools (0 added, 0 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.8/docs/TOOLS.md).

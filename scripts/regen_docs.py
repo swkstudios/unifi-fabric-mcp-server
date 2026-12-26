@@ -147,6 +147,9 @@ if EXTRA.is_file():
     CHECK_ONLY |= frozenset(_extra.get("check_only", ()))
     REMEDIES.update(_extra.get("remedies", {}))
     LANES.update(_extra.get("lanes", {}))
+    _PRIVATE_BUILD_LEAVES: tuple[str, ...] = tuple(_extra.get("build_leaf_generators", ()))
+else:
+    _PRIVATE_BUILD_LEAVES = ()
 
 
 @contextlib.contextmanager
@@ -264,27 +267,35 @@ _BUILD_WAVES: tuple[tuple[str, ...], ...] = (
     # Wave 2: generates _api_source_table.py (read by request_policy.catalog_from_tools
     # whenever a downstream generator imports server.py and lists/inspects tools).
     ("tests/api_sources_gen.py",),
-    # Wave 3: independent generated_api_facts tables; each reads _api_source_table.py
-    # and writes a disjoint output atomically.
+    # Wave 3: generates _spec_limits_table.py (read by server middleware when
+    # tool_shapes_gen.py probes tools in Wave 4).
+    ("tests/spec_limits_gen.py",),
+    # Wave 4: independent outputs that run after _spec_limits_table.py is generated;
+    # tool_shapes_gen.py reads _spec_limits_table.py while gen_route_manifest.py writes
+    # its own disjoint output atomically.
     (
-        "tests/spec_limits_gen.py",
         "tests/tool_shapes_gen.py",
         "scripts/gen_route_manifest.py",
     ),
-    # Wave 4: writes catalog/deferred.json (read by server.py, so run isolated).
+    # Wave 5: writes catalog/deferred.json (read by server.py, so run isolated).
     ("scripts/gen_deferred_catalog.py",),
-    # Wave 5: reads generated_api_facts + deferred.json, writes _generated/catalog.json.
+    # Wave 6: reads generated_api_facts + deferred.json, writes _generated/catalog.json.
     ("scripts/gen_tool_catalog.py",),
-    # Wave 6: reads _generated/catalog.json, writes _generated/adapters/*.py.
+    # Wave 7: reads _generated/catalog.json, writes _generated/adapters/*.py.
     ("scripts/gen_handler_adapters.py",),
-    # Wave 7: independent doc/fixture leaves with disjoint outputs.
+    # Wave 8: independent read-only doc/fixture leaves with disjoint outputs;
+    # run in one shared Python process so server/catalog imports happen once.
     (
         "scripts/gen_tool_input_schemas.py",
         "scripts/gen_discovery_queries.py",
         "scripts/gen_tools_doc.py",
         "scripts/gen_catalog_figures.py",
+        *_PRIVATE_BUILD_LEAVES,
     ),
 )
+#: Build waves whose steps are read-only leaf consumers of earlier waves and may share one
+#: interpreter process to avoid repeating cold ``unifi_fabric.server`` imports.
+_SHARED_BUILD_WAVES: frozenset[int] = frozenset({len(_BUILD_WAVES) - 1})
 
 
 def _group_build_waves(
@@ -306,8 +317,52 @@ def _group_build_waves(
     return waves
 
 
+def _is_shared_build_wave(wave: list[tuple[str, tuple[str, ...]]]) -> bool:
+    if len(wave) <= 1:
+        return False
+    wave_of = {script: idx for idx, members in enumerate(_BUILD_WAVES) for script in members}
+    indices = {wave_of.get(script) for script, _ in wave}
+    return len(indices) == 1 and next(iter(indices)) in _SHARED_BUILD_WAVES
+
+
+def _run_build_batch(specs: list[str]) -> int:
+    """Run a sequence of ``script::arg1::arg2`` build steps inside one interpreter process."""
+    for spec in specs:
+        parts = spec.split("::")
+        script, step_args = parts[0], parts[1:]
+        begin = time.monotonic()
+        print(
+            f"regen_docs: build (shared) {script} {' '.join(step_args)}".rstrip(),
+            file=sys.stderr,
+            flush=True,
+        )
+        code = _run_in_process(script, step_args)
+        print(
+            f"regen_docs: {script} {time.monotonic() - begin:.1f}s",
+            file=sys.stderr,
+            flush=True,
+        )
+        if code != 0:
+            print(
+                f"regen_docs: {script} failed during --build; fix the errors above and retry",
+                file=sys.stderr,
+            )
+            return code
+    return 0
+
+
 def _run_build_wave(wave: list[tuple[str, tuple[str, ...]]], env: dict[str, str]) -> bool:
-    """Run one build wave: single-step waves run directly; multi-step waves run in parallel."""
+    """Run one build wave: single-step waves run directly; shared leaf waves share one process;
+    other multi-step waves run in parallel subprocesses."""
+    if _is_shared_build_wave(wave):
+        specs = ["::".join((script, *step_args)) for script, step_args in wave]
+        code = subprocess.run(  # noqa: S603 - this script, on its own list
+            [sys.executable, str(ROOT / "scripts" / "regen_docs.py"), "--build-batch", *specs],
+            cwd=ROOT,
+            env=env,
+            check=False,
+        ).returncode
+        return code == 0
     if len(wave) == 1:
         script, step_args = wave[0]
         print(
@@ -404,9 +459,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="with --build, build only the runtime artifacts under src/unifi_fabric/",
     )
-    # How --check starts one of its lanes.
+    # How --check starts one of its lanes, and how --build runs a shared leaf wave.
     parser.add_argument("--only", nargs="+", help=argparse.SUPPRESS)
+    parser.add_argument("--build-batch", nargs="+", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.build_batch:
+        return _run_build_batch(args.build_batch)
     if args.build:
         if args.check or args.only:
             parser.error("--build does not combine with --check")

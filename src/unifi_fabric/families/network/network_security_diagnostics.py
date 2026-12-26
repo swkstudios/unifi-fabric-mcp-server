@@ -1,7 +1,7 @@
 """Network SSL inspection, IPS, system-log, diagnostics and IP/Thread topology tools.
 
 Every route is a Network v2 frontend route (``/proxy/network/v2/api/site/{site}/...``)
-from the Network 11.0.81 route inventory: the pinned Network spec (11.1.61) publishes no
+from the Network 11.0.81 route inventory: the pinned Network spec (11.1.65) publishes no
 operation for any of them, and v2 is preferred over the Classic ``rest/setting`` groups
 (route preference official > v2 > classic). Request bodies the inventory marks dynamic
 are free-form object arguments, passed through as given; no key is invented. Responses
