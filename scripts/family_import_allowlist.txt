@@ -6,6 +6,7 @@ unifi_fabric.families.devices.device_radios -> unifi_fabric.families.connector.c
 unifi_fabric.families.devices.device_radios -> unifi_fabric.families.statistics.statistics: _classic_stat,_select_one_record,_stat_records  # L1-C devices
 unifi_fabric.families.devices.switch_port_overrides -> unifi_fabric.families.connector.connector: CONNECTOR_WRITE_ENV,connector_write_refusal  # L1-C devices
 unifi_fabric.families.devices.switch_port_overrides -> unifi_fabric.families.statistics.statistics: _classic_stat,_select_one_record,_stat_records  # L1-C devices
+unifi_fabric.families.devices.wifi_diagnosis -> unifi_fabric.families.network.network_controller_insights: get_controller_stats  # L1-C devices
 unifi_fabric.families.devices.wifi_diagnosis -> unifi_fabric.families.network.network_services_proxy: get_channel_plan,get_setting,list_rogue_aps,list_wlan_configs  # L1-C devices
 unifi_fabric.families.devices.wifi_diagnosis -> unifi_fabric.families.network.network_wifi_radio: get_spectrum_scan_results,get_wifi_connectivity,get_wifi_stats,list_available_wifi_channels  # L1-C devices
 unifi_fabric.families.devices.wifi_diagnosis -> unifi_fabric.families.statistics.statistics: _classic_stat,_stat_records  # L1-C devices

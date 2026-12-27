@@ -3,21 +3,23 @@
 
 PyPI renders the long description outside the repository, so a relative link
 (``docs/TOOLS.md``) or image (the banner) does not resolve there. This rewrites every
-relative Markdown link and image target, and the ``src`` and ``srcset`` of every HTML
-``<img>`` and ``<source>`` tag, to an absolute URL on the repository's main branch (pages
-under ``/blob/main/``, images from ``raw.githubusercontent.com``), taking the repository
-from ``[project.urls] Repository`` in pyproject.toml. Absolute URLs, in-page anchors and
-``mailto:`` links are left alone.
+relative Markdown link and image target, the ``href`` of every HTML ``<a>`` tag, and the
+``src`` and ``srcset`` of every HTML ``<img>`` and ``<source>`` tag, to an absolute URL on
+the repository's main branch (pages under ``/blob/main/``, images from
+``raw.githubusercontent.com``), taking the repository from ``[project.urls] Repository`` in
+pyproject.toml. Absolute URLs, in-page anchors and ``mailto:`` links are left alone.
 
 What it leaves alone on purpose: the ``src`` of a ``<script>`` or ``<iframe>``, ``data-src``
-and any other attribute that merely contains "src", anything inside a fenced code block, an
-inline code span or a ``<pre>``/``<code>`` element, and prose. Tag and attribute names may
-be in any case, and a value may be double-quoted, single-quoted or unquoted.
+or ``data-href`` and any other attribute that merely contains "src"/"href", anything inside a
+fenced code block, an inline code span or a ``<pre>``/``<code>`` element, and prose. Tag and
+attribute names may be in any case, and a value may be double-quoted, single-quoted or
+unquoted.
 
 ``--check`` fails while any relative target remains in the file: a Markdown link or image, an
-``<img>``/``<source>`` ``src`` or ``srcset`` URL, or an ``<img>``/``<source>`` tag this script
-cannot read (an attribute it cannot parse, a tag with no closing ``>``). It therefore also
-fails on a relative image the rewrite would have missed.
+``<a>`` ``href`` URL, an ``<img>``/``<source>`` ``src`` or ``srcset`` URL, or an
+``<a>``/``<img>``/``<source>`` tag this script cannot read (an attribute it cannot parse, a
+tag with no closing ``>``). It therefore also fails on a relative link or image the rewrite
+would have missed.
 
 release.yml (and the public-artifact dry run) run it on the build workspace right
 before ``python -m build``; the repository's README itself keeps its relative links.
@@ -39,9 +41,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # linked badge), and the target ends at whitespace (an optional "title") or ")".
 LINK = re.compile(r"(!?)\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\(([^)\s]+)((?:\s+\"[^\"]*\")?)\)")
 _SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
-# An HTML ``<img>`` or ``<source>`` start tag, up to the ``>`` that is not inside a quoted value.
-_TAG = re.compile(r"<(img|source)(?![\w:-])(?:\"[^\"]*\"|'[^']*'|[^>\"'])*>", re.IGNORECASE)
-_TAG_START = re.compile(r"<(?:img|source)(?![\w:-])", re.IGNORECASE)
+# An HTML ``<a>``, ``<img>`` or ``<source>`` start tag, up to the ``>`` outside quotes.
+_TAG = re.compile(r"<(a|img|source)(?![\w:-])(?:\"[^\"]*\"|'[^']*'|[^>\"'])*>", re.IGNORECASE)
+_TAG_START = re.compile(r"<(a|img|source)(?![\w:-])", re.IGNORECASE)
 # One attribute: a name, and optionally ``=`` and a double-quoted, single-quoted or bare value.
 _ATTR = re.compile(r"([^\s\"'<>/=]+)(?:\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s\"'<>`]+)))?")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
@@ -172,16 +174,22 @@ def absolutize(text: str, repo: str) -> str:
         )  # a linked badge: the image inside the label
         return f"{bang}[{label}]({fix(target, bool(bang))}{title})"
 
-    def tag(original: str) -> str:
+    def tag(match: re.Match[str]) -> str:
+        original = match.group(0)
+        tag_name = match.group(1).lower()
         attrs, _ = _attributes(original)
         out = original
         for name, value, start, end in sorted(attrs, key=lambda a: -a[2]):
             lowered = name.lower()
-            if value is None or lowered not in ("src", "srcset"):
+            if value is None:
                 continue
-            if lowered == "src":
+            if tag_name == "a":
+                if lowered != "href":
+                    continue
+                replacement = fix(value, False)
+            elif lowered == "src":
                 replacement = fix(value, True)
-            else:
+            elif lowered == "srcset":
                 replacement = value
                 for u_start, u_end in reversed(list(_srcset_urls(value))):
                     replacement = (
@@ -189,6 +197,8 @@ def absolutize(text: str, repo: str) -> str:
                         + fix(replacement[u_start:u_end], True)
                         + replacement[u_end:]
                     )
+            else:
+                continue
             out = out[:start] + replacement + out[end:]
         return out
 
@@ -197,7 +207,7 @@ def absolutize(text: str, repo: str) -> str:
     code = _code_spans(text)
     text = LINK.sub(lambda m: m.group(0) if _inside(code, m.start()) else sub(m), text)
     code = _code_spans(text)
-    return _TAG.sub(lambda m: m.group(0) if _inside(code, m.start()) else tag(m.group(0)), text)
+    return _TAG.sub(lambda m: m.group(0) if _inside(code, m.start()) else tag(m), text)
 
 
 def relative_targets(text: str) -> list[str]:
@@ -220,17 +230,25 @@ def relative_targets(text: str) -> list[str]:
         if whole is None:
             found.append(f"unterminated {text[m.start() : m.start() + 40]!r}")
             continue
+        tag_name = m.group(1).lower()
         attrs, complete = _attributes(whole.group(0))
         for name, value, _start, _end in attrs:
             lowered = name.lower()
-            if value is None or lowered not in ("src", "srcset"):
+            if value is None:
                 continue
-            if lowered == "src":
+            if tag_name == "a":
+                if lowered != "href":
+                    continue
                 urls = [value]
-            else:
+            elif lowered == "src":
+                urls = [value]
+            elif lowered == "srcset":
                 urls = [value[a:b] for a, b in _srcset_urls(value)]
+            else:
+                continue
             found.extend(u for u in urls if u and is_relative(u))
-        if not complete and re.search(r"src", whole.group(0), re.IGNORECASE):
+        attr_pat = r"href" if tag_name == "a" else r"src"
+        if not complete and re.search(attr_pat, whole.group(0), re.IGNORECASE):
             found.append(f"unreadable {whole.group(0)[:40]!r}")
     return found
 

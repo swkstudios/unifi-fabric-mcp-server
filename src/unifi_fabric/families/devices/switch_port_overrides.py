@@ -192,7 +192,13 @@ def _device_ports(record: dict[str, Any], current: list[dict[str, Any]]) -> list
 # What an entry keeps when a different port profile is applied to it, and what it also keeps
 # while its op_mode stays something other than plain switching.
 _PROFILE_KEPT = ("port_idx", "name", "poe_mode", "setting_preference", "portconf_id")
-_OP_MODE_KEPT = ("op_mode", _SPAN_PORT_FIELD, "aggregate_num_ports", "aggregate_members")
+_OP_MODE_KEPT = (
+    "op_mode",
+    _SPAN_PORT_FIELD,
+    "aggregate_num_ports",
+    "aggregate_members",
+    "lag_idx",
+)
 
 
 def _overlay(row: dict[str, Any], sent: dict[str, Any]) -> dict[str, Any]:

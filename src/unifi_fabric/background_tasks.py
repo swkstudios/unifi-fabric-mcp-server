@@ -146,9 +146,16 @@ def caller_scope() -> str:
     and is meaningless outside this process):
 
     * with a verified access token (``MCP_AUTH_MODE=oauth`` or ``bearer``): the principal,
-      its ``client_id`` and, when the token has one, its ``sub`` claim, never the token
-      itself, so a refreshed token keeps its tasks. Every caller of a ``bearer`` server
-      holds the same token, so they share one principal;
+      its ``client_id`` and, when the token carries a non-empty string ``subject`` attribute
+      or ``sub`` claim (checking ``token.subject`` first, matching FastMCP >=4.2.11), that
+      subject (never the raw token), so a refreshed OAuth token keeps its tasks and
+      ``MCP_AUTH_MODE=bearer`` primary/secondary rotation tokens (which set ``sub="mcp"``
+      in :class:`~unifi_fabric.transport_security.ConstantTimeTokenVerifier`) share one
+      principal. When both ``subject`` and ``sub`` are absent or empty, the scope falls back
+      to the raw access token value (matching FastMCP >=4.2.11 session-ownership isolation),
+      so distinct ``sub``-less tokens under the same ``client_id`` never share a task scope;
+      if the raw token value is also missing or empty, the scope fails closed with fresh
+      per-call randomness so no two anonymous tokens can ever share a scope;
     * without one (``MCP_AUTH_MODE=none``): the ``Authorization`` header value, if sent;
     * the ``X-UniFi-Api-Key`` header value (header key mode): the UniFi keys the call runs
       with.
@@ -170,16 +177,26 @@ def caller_scope() -> str:
     parts: list[tuple[str, str]] = []
     if token is not None:
         parts.append(("client_id", str(token.client_id or "")))
-        sub = (token.claims or {}).get("sub")
-        if sub:
-            parts.append(("sub", str(sub)))
+        subject = getattr(token, "subject", None)
+        if not (isinstance(subject, str) and subject):
+            subject = (token.claims or {}).get("sub")
+        if isinstance(subject, str) and subject:
+            parts.append(("sub", subject))
+        elif isinstance(token.token, str) and token.token:
+            parts.append(("token", token.token))
+        else:
+            parts.append(("ephemeral", secrets.token_hex(32)))
     elif headers is not None:
         parts.extend(("authorization", value) for value in headers.getlist("authorization"))
     if headers is not None:
         parts.extend(("x-unifi-api-key", value) for value in headers.getlist("x-unifi-api-key"))
     mac = hmac.new(_SCOPE_KEY, digestmod=hashlib.sha256)
     for name, value in parts:
-        mac.update(name.encode() + b"\0" + value.encode() + b"\0")
+        name_b = name.encode("utf-8", "surrogatepass")
+        value_b = value.encode("utf-8", "surrogatepass")
+        mac.update(
+            len(name_b).to_bytes(8, "big") + name_b + len(value_b).to_bytes(8, "big") + value_b
+        )
     return mac.hexdigest()
 
 

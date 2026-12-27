@@ -10,10 +10,10 @@ handler still applies (``handlers.py`` indexes them).
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastmcp import FastMCP
-from pydantic import StrictInt
+from pydantic import Field, StrictInt
 
 from ...shared_shapes._results import deletion_result
 from ...shared_shapes._switch_port_precondition import OverridePortPrecondition
@@ -1065,6 +1065,51 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             client, registry, host, site, device, config_network, dry_run=dry_run
         )
 
+    @mcp.tool(annotations=WRITE)
+    async def set_device_led(
+        host: str,
+        site: str,
+        device: str,
+        led_override: Literal["on", "off", "default"] | None = None,
+        led_override_color: str | None = None,
+        led_override_color_brightness: Annotated[StrictInt, Field(ge=0, le=100)] | None = None,
+        dry_run: bool = False,
+    ) -> dict[str, Any]:
+        """Set a device's status LED override, color, or brightness. Read stat/device by MAC, PUT only the given LED fields to rest/device, then read back. Brightness may be set without color for PWM-only LED devices. Only changes the indicator LED; traffic and clients are unaffected. Returns readBefore/readAfter, changed, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the requested fields; readAfterError makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried.
+
+        Under dry-run policy nothing is sent; returns {status: "dry_run", dryRun: true, sent: false, message, preview: {method, path, params, body}}.
+
+        Dry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.
+
+        Raw read-back is included as _readAfterResponse.
+
+        Args:
+            host: Console name or id from list_hosts, e.g. "my-console".
+            site: Network site name or UUID from list_local_sites, e.g. "Default".
+            device: Device MAC, e.g. "02:00:5e:00:00:a1", or Classic _id from
+                list_device_stats. Unknown or ambiguous devices fail listing choices;
+                Integration ids differ.
+            led_override: LED mode override: "on", "off", or "default", e.g. "off".
+                At least one LED field is required.
+            led_override_color: RGB LED color as a "#RRGGBB" hex string, normalized to
+                lowercase before sending, e.g. "#0000ff". Omit for PWM-only LED devices.
+            led_override_color_brightness: LED brightness percentage from 0 to 100, e.g. 50.
+                Allowed without led_override_color for PWM-only LED devices.
+            dry_run: Preview the PUT body and diff without writing, e.g. true.
+        """
+        client, registry = deps_fn()
+        return await device_radios._set_device_led(
+            client,
+            registry,
+            host,
+            site,
+            device,
+            led_override,
+            led_override_color,
+            led_override_color_brightness,
+            dry_run=dry_run,
+        )
+
 
 def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
     """Register the switch port override read and merge-aware write tools."""
@@ -1150,7 +1195,7 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         thresholds: dict[str, Any] | None = None,
         window_hours: int = 24,
     ) -> dict[str, Any]:
-        """Diagnose a site's Wi-Fi from live AP, client and statistics reads; read-only. Reads Classic stat/device and stat/sta (required), plus available Wi-Fi statistics, connectivity, neighbour, WLAN, channel-plan and spectrum data. Reports findings under 20 rules covering AP state, channels, retries, spectrum, connections, roaming, clients and WLAN config. Each finding has rule, severity, subject, evidence and advice; nothing is applied. Returns only fields used by its rules, never upstream bodies, device keys, passphrases or tokens. Output includes host, site, readOnly:true, windowHours, warnings, summary, findings, skipped, notAssessed, accessPoints, sources and thresholds. summary.byRule has assessed rules, including zero findings; notAssessed names rules without usable input. Together they cover all 20 exactly once. A zero means assessed and clean; an offline AP counts as not assessed. summary.clean means no findings.
+        """Diagnose a site's Wi-Fi from live AP, client and statistics reads; read-only. Reads Classic stat/device and stat/sta (required), plus available Wi-Fi statistics, connectivity, neighbour, WLAN, channel-plan and spectrum data. Reports findings under 21 rules covering AP state, hung 5 GHz radios, channels, retries, spectrum, connections, roaming, clients and WLAN config. Each finding has rule, severity, subject, evidence and advice; nothing is applied. Returns only fields used by its rules, never upstream bodies, device keys, passphrases or tokens. Output includes host, site, readOnly:true, windowHours, warnings, summary, findings, skipped, notAssessed, accessPoints, sources and thresholds. summary.byRule has assessed rules, including zero findings; notAssessed names rules without usable input. Together they cover all 21 exactly once. A zero means assessed and clean; an offline AP counts as not assessed. summary.clean means no findings.
 
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".

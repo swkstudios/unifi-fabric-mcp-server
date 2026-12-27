@@ -88,6 +88,7 @@
  "update_device_radio",
  "set_ap_outdoor_mode",
  "update_device_ip_settings",
+ "set_device_led",
  "get_switch_port_overrides",
  "update_switch_port_overrides",
  "diagnose_wifi",

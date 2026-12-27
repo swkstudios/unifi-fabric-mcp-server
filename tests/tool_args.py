@@ -244,6 +244,7 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "get_device_replacement_options": {"device": ARG_MAC},
     "update_device_radio": {"device": ARG_MAC, "radios": {"na": {"ht": 40}}},
     "set_ap_outdoor_mode": {"device": ARG_MAC, "outdoor_mode_override": "on"},
+    "set_device_led": {"device": ARG_MAC, "led_override": "off"},
     "update_device_ip_settings": {
         "device": ARG_MAC,
         "config_network": {
@@ -566,6 +567,7 @@ SYNTHETIC_RECORD_TOOLS: frozenset[str] = frozenset(
         "set_client_fingerprint_override",
         "set_client_icon",
         "set_ap_outdoor_mode",
+        "set_device_led",
         "set_client_user_group",
         "set_device_alignment_mode",
         "set_device_rearrange_mode",
@@ -616,13 +618,17 @@ def prepare_upstream(name: str, upstream: Any) -> None:
         rows = upstream.overlay.setdefault("port_overrides", [])
         if not any(isinstance(r, dict) and r.get("port_idx") == 2 for r in rows):
             rows.extend(copy.deepcopy(SWITCH_PORT_OVERLAY["port_overrides"]))
-    if name in ("set_ap_outdoor_mode", "update_device_ip_settings") and upstream is not None:
-        # The synthetic device record has neither field; record 0 gets the recorded AP's,
+    if name in ("set_ap_outdoor_mode", "update_device_ip_settings", "set_device_led") and (
+        upstream is not None
+    ):
+        # The synthetic device record has none of these fields; record 0 gets the recorded AP's,
         # each only for the tool that sends it.
         if name == "update_device_ip_settings":
             upstream.overlay.setdefault(
                 "config_network", {"type": "dhcp", "bonding_enabled": False}
             )
+        elif name == "set_device_led":
+            upstream.overlay.setdefault("led_override", "on")
         else:
             upstream.overlay.setdefault("outdoor_mode_override", "off")
     if name in ("list_camera_detection_zones", "rename_camera_detection_zone") and (

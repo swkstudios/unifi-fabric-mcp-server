@@ -1273,3 +1273,12 @@ async def test_ai_policy_update_optouts_send_nothing(monkeypatch, env, value):
     with pytest.raises(Exception, match=env):
         await run(up, pdl.update_protect_ai_policy, POLICY, {"name": "new"})
     assert up.seen == []
+
+
+async def test_play_chime_sound_options_docstring_pairs_volume_and_repeat_times():
+    from unifi_fabric import server
+
+    tools = {t.name: t for t in await server.mcp.list_tools()}
+    desc = tools["play_chime_sound"].parameters["properties"]["options"]["description"]
+    assert '"volume": 60, "repeatTimes": 1' in desc
+    assert "repeatTimes" in desc and "ringtoneId" in desc

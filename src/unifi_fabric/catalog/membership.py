@@ -158,6 +158,7 @@ MEMBERS: tuple[Member, ...] = (
     Member("update_device_radio", "devices", "devices/registrar:register_4"),
     Member("set_ap_outdoor_mode", "devices", "devices/registrar:register_4"),
     Member("update_device_ip_settings", "devices", "devices/registrar:register_4"),
+    Member("set_device_led", "devices", "devices/registrar:register_4"),
     Member("get_switch_port_overrides", "devices", "devices/registrar:register_5"),
     Member("update_switch_port_overrides", "devices", "devices/registrar:register_5"),
     Member("diagnose_wifi", "devices", "devices/registrar:register_6"),

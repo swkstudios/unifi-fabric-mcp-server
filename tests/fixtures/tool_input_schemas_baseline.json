@@ -9533,7 +9533,7 @@
             }
           ],
           "default": null,
-          "description": "Filter expression sent as given; for example\n\"deviceMac.eq('02:00:5e:00:53:01')\"."
+          "description": "Filter expression sent as given; e.g.\n\"deviceMac.eq('02:00:5e:00:53:01')\"."
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -9552,7 +9552,7 @@
             }
           ],
           "default": null,
-          "description": "Nested groupings, sent as nested(...); for example\n[\"byNetworkGroup\"].\nShape: string[]"
+          "description": "Nested groupings, sent as nested(...); e.g.\n[\"byNetworkGroup\"] or [\"byRadioBand(values(rxBytes,txBytes))\"].\nShape: string[]"
         },
         "no_gaps": {
           "anyOf": [
@@ -9591,7 +9591,7 @@
             }
           ],
           "default": null,
-          "description": "Value fields, sent as values(...); for example [\"rxBytes\",\n\"txBytes\"].\nShape: string[]"
+          "description": "Value fields, sent as values(...); e.g. [\"rxBytes\",\n\"txBytes\"].\nShape: string[]"
         },
         "schema": {
           "anyOf": [
@@ -19588,7 +19588,7 @@
             }
           ],
           "default": null,
-          "description": "Speaker body sent as given (free-form object); for example\n{\"volume\": 60}."
+          "description": "Speaker body sent as given (free-form object); for example\n{\"volume\": 60, \"repeatTimes\": 1}. Protect rejects volume without\nrepeatTimes: pass volume and repeatTimes together (with or without\nringtoneId), or omit all three."
         },
         "output": {
           "description": "\"speaker\" or \"buzzer\"; for example \"speaker\".",
@@ -22930,6 +22930,77 @@
       ],
       "type": "object"
     },
+    "set_device_led": {
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "description": "Device MAC, e.g. \"02:00:5e:00:00:a1\", or Classic _id from\nlist_device_stats. Unknown or ambiguous devices fail listing choices;\nIntegration ids differ.",
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "description": "Preview the PUT body and diff without writing, e.g. true.",
+          "type": "boolean"
+        },
+        "host": {
+          "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
+          "type": "string"
+        },
+        "led_override": {
+          "anyOf": [
+            {
+              "enum": [
+                "on",
+                "off",
+                "default"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LED mode override: \"on\", \"off\", or \"default\", e.g. \"off\".\nAt least one LED field is required."
+        },
+        "led_override_color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "RGB LED color as a \"#RRGGBB\" hex string, normalized to\nlowercase before sending, e.g. \"#0000ff\". Omit for PWM-only LED devices."
+        },
+        "led_override_color_brightness": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "LED brightness percentage from 0 to 100, e.g. 50.\nAllowed without led_override_color for PWM-only LED devices."
+        },
+        "site": {
+          "description": "Site name or id from list_local_sites.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "site",
+        "device"
+      ],
+      "type": "object"
+    },
     "set_device_rearrange_mode": {
       "additionalProperties": false,
       "properties": {
@@ -26252,7 +26323,7 @@
         },
         "payload": {
           "additionalProperties": true,
-          "description": "spec: free-form (classic REST dynamicdns). Native fields: service (e.g.\ndyndns, cloudflare, custom), host_name, login, x_password, server (for custom),\ninterface (wan, wan2). Read the current object via get_dynamic_dns and send it\nback edited.\nFree-form JSON object; no fixed body shape is published.",
+          "description": "spec: free-form (classic REST dynamicdns). Native fields: service (e.g.\ndyndns, cloudflare, custom), host_name, login, x_password, server (for custom),\ninterface (wan through wan9 for multi-WAN). Read the current object via\nget_dynamic_dns and send it back edited.\nFree-form JSON object; no fixed body shape is published.",
           "type": "object"
         },
         "site": {
@@ -30431,5 +30502,5 @@
       "type": "object"
     }
   },
-  "tool_count": 838
+  "tool_count": 839
 }

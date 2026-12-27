@@ -705,6 +705,32 @@ class TestGetDevicePortState:
         assert tp["total_used_power"] == "12.5"
         assert tp["total_max_power"] == "95.0"
 
+    async def test_device_view_surfaces_gateway_temperatures_array_verbatim(self, client, registry):
+        sensors = [
+            {"name": "CPU", "type": "cpu", "value": 48.25},
+            {"name": "HDD1", "type": "board", "value": 51.5},
+        ]
+        payload = {
+            "meta": {"rc": "ok"},
+            "data": [
+                {
+                    "_id": "660000000000000000000099",
+                    "mac": "00:00:5e:00:53:09",
+                    "name": "UDM Pro Max",
+                    "model": "UDMPROMAX",
+                    "overheating": False,
+                    "temperatures": sensors,
+                    "port_table": [{"port_idx": 1, "up": True, "speed": 1000}],
+                }
+            ],
+        }
+        client.get.return_value = payload
+        result = await _get_device_port_state(client, registry, "h", "s", "00:00:5e:00:53:09")
+        assert result["_thermal_power"] == {
+            "temperatures": sensors,
+            "overheating": False,
+        }
+
     async def test_port_view_returns_row_verbatim_with_envelope(self, client, registry):
         client.get.return_value = _device_payload()
         result = await _get_device_port_state(

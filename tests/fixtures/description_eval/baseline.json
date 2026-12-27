@@ -1,5 +1,5 @@
 {
-  "catalog_sha256": "d9960c77b783426aa2e319351bcdf8bbb00307d2bcb5d764d24ed30054572d80",
+  "catalog_sha256": "1e3fc6667edd2e762999937dd15c0f98d99bd1763b8225ea47797bf7ae3d104a",
   "protocol_sha256": "a5f802e6ad505df24903c337f02f86963fe6691e69f5c6d0a8528ddcbe7f110b",
   "catalog_names": [
     "accept_ironclad_terms",
@@ -687,6 +687,7 @@
     "set_cloud_access_registration",
     "set_controller_system_parameter",
     "set_device_alignment_mode",
+    "set_device_led",
     "set_device_rearrange_mode",
     "set_device_tag_assignments",
     "set_door_lock_state",
@@ -846,7 +847,7 @@
   "tasks": 120,
   "hard_tasks": 62,
   "tasks_sha256": "2478907676e4e93ce6f9f1b833418d70f3ea826aee7972960c1c3cdc193b3225",
-  "catalog_tools": 838,
+  "catalog_tools": 839,
   "selection": {
     "overall": {
       "tasks": 120,
@@ -997,40 +998,40 @@
   },
   "search_mode": {
     "selection_accuracy": {
-      "mean": 0.7944,
+      "mean": 0.7972,
+      "min": 0.7917,
+      "max": 0.8,
+      "range": 0.0083,
+      "stdev": 0.0039
+    },
+    "argument_accuracy_end_to_end": {
+      "mean": 0.7917,
       "min": 0.7833,
       "max": 0.8,
       "range": 0.0167,
-      "stdev": 0.0079
-    },
-    "argument_accuracy_end_to_end": {
-      "mean": 0.7861,
-      "min": 0.775,
-      "max": 0.8,
-      "range": 0.025,
-      "stdev": 0.0104
+      "stdev": 0.0068
     },
     "argument_accuracy_given_right_tool": {
-      "mean": 0.9895,
-      "min": 0.9792,
+      "mean": 0.993,
+      "min": 0.9895,
       "max": 1.0,
-      "range": 0.0208,
-      "stdev": 0.0085
+      "range": 0.0105,
+      "stdev": 0.0049
     },
     "near_duplicate_pairs": {
       "selection": {
-        "mean": 0.8636,
-        "min": 0.8636,
+        "mean": 0.8561,
+        "min": 0.8409,
         "max": 0.8636,
-        "range": 0.0,
-        "stdev": 0.0
+        "range": 0.0227,
+        "stdev": 0.0107
       },
       "arguments": {
-        "mean": 0.8636,
-        "min": 0.8636,
+        "mean": 0.8561,
+        "min": 0.8409,
         "max": 0.8636,
-        "range": 0.0,
-        "stdev": 0.0
+        "range": 0.0227,
+        "stdev": 0.0107
       }
     },
     "hard_tasks": {
@@ -1042,27 +1043,27 @@
         "stdev": 0.0076
       },
       "arguments": {
-        "mean": 0.8011,
+        "mean": 0.8065,
         "min": 0.7903,
         "max": 0.8226,
         "range": 0.0323,
-        "stdev": 0.0152
+        "stdev": 0.0132
       }
     },
     "easy_tasks": {
       "selection": {
-        "mean": 0.7701,
-        "min": 0.7586,
+        "mean": 0.7759,
+        "min": 0.7759,
         "max": 0.7759,
-        "range": 0.0172,
-        "stdev": 0.0081
+        "range": 0.0,
+        "stdev": 0.0
       },
       "arguments": {
-        "mean": 0.7701,
-        "min": 0.7586,
+        "mean": 0.7759,
+        "min": 0.7759,
         "max": 0.7759,
-        "range": 0.0172,
-        "stdev": 0.0081
+        "range": 0.0,
+        "stdev": 0.0
       }
     },
     "by_hard_category": {
@@ -1074,11 +1075,11 @@
         "stdev": 0.0
       },
       "enum_words": {
-        "mean": 0.881,
-        "min": 0.8571,
+        "mean": 0.8571,
+        "min": 0.7857,
         "max": 0.9286,
-        "range": 0.0714,
-        "stdev": 0.0337
+        "range": 0.1429,
+        "stdev": 0.0583
       },
       "implied": {
         "mean": 0.7778,
@@ -1095,28 +1096,26 @@
         "stdev": 0.0
       },
       "unit": {
-        "mean": 0.8485,
-        "min": 0.8182,
+        "mean": 0.9091,
+        "min": 0.9091,
         "max": 0.9091,
-        "range": 0.0909,
-        "stdev": 0.0429
+        "range": 0.0,
+        "stdev": 0.0
       }
     },
     "per_run_selection": [
       0.8,
-      0.7833,
+      0.7917,
       0.8
     ],
     "per_run_arguments": [
+      0.7917,
       0.7833,
-      0.775,
       0.8
     ],
     "tasks_that_flip_between_runs": [
-      "t051",
-      "t079",
-      "t085",
-      "t113"
+      "t004",
+      "t085"
     ],
     "tasks_wrong_in_every_run": [
       "t003",
@@ -1144,29 +1143,29 @@
       "t116",
       "t117"
     ],
-    "calls_without_an_answer": 3
+    "calls_without_an_answer": 5
   },
   "full_mode": {
     "selection_accuracy": {
-      "mean": 0.9806,
-      "min": 0.975,
+      "mean": 0.9833,
+      "min": 0.9833,
       "max": 0.9833,
-      "range": 0.0083,
-      "stdev": 0.0039
+      "range": 0.0,
+      "stdev": 0.0
     },
     "argument_accuracy_end_to_end": {
       "mean": 0.9694,
-      "min": 0.9667,
-      "max": 0.975,
-      "range": 0.0083,
-      "stdev": 0.0039
+      "min": 0.9583,
+      "max": 0.9833,
+      "range": 0.025,
+      "stdev": 0.0104
     },
     "argument_accuracy_given_right_tool": {
-      "mean": 0.9887,
-      "min": 0.9831,
+      "mean": 0.9859,
+      "min": 0.9746,
       "max": 1.0,
-      "range": 0.0169,
-      "stdev": 0.008
+      "range": 0.0254,
+      "stdev": 0.0106
     },
     "near_duplicate_pairs": {
       "selection": {
@@ -1186,18 +1185,18 @@
     },
     "hard_tasks": {
       "selection": {
-        "mean": 0.9624,
-        "min": 0.9516,
+        "mean": 0.9677,
+        "min": 0.9677,
         "max": 0.9677,
-        "range": 0.0161,
-        "stdev": 0.0076
+        "range": 0.0,
+        "stdev": 0.0
       },
       "arguments": {
         "mean": 0.9409,
-        "min": 0.9355,
-        "max": 0.9516,
-        "range": 0.0161,
-        "stdev": 0.0076
+        "min": 0.9194,
+        "max": 0.9677,
+        "range": 0.0484,
+        "stdev": 0.0201
       }
     },
     "easy_tasks": {
@@ -1225,7 +1224,7 @@
         "stdev": 0.0
       },
       "enum_words": {
-        "mean": 0.9524,
+        "mean": 0.9762,
         "min": 0.9286,
         "max": 1.0,
         "range": 0.0714,
@@ -1246,26 +1245,25 @@
         "stdev": 0.0
       },
       "unit": {
-        "mean": 0.9091,
+        "mean": 0.8788,
         "min": 0.8182,
         "max": 1.0,
         "range": 0.1818,
-        "stdev": 0.0742
+        "stdev": 0.0857
       }
     },
     "per_run_selection": [
       0.9833,
       0.9833,
-      0.975
+      0.9833
     ],
     "per_run_arguments": [
-      0.9667,
-      0.9667,
-      0.975
+      0.9583,
+      0.9833,
+      0.9667
     ],
     "tasks_that_flip_between_runs": [
       "t076",
-      "t079",
       "t082",
       "t085"
     ],
@@ -1273,26 +1271,26 @@
       "t081",
       "t098"
     ],
-    "calls_without_an_answer": 1
+    "calls_without_an_answer": 0
   },
   "tokens": {
-    "total": 2726482,
-    "search_mode": 1271779,
-    "full_mode": 1454703,
+    "total": 2729303,
+    "search_mode": 1271146,
+    "full_mode": 1458157,
     "budget": 4500000
   },
-  "measured_on": "29bd8454d654564d9954f6b9b3894c2ccdd7680e",
-  "source_dirty": false,
-  "measured_at": "2026-12-26T07:16:25.525994+00:00",
+  "measured_on": "441167ef8842adb6efaa24c31551c36ad56920de",
+  "source_dirty": true,
+  "measured_at": "2026-12-26T23:00:55.439732+00:00",
   "sensitivity_degraded_descriptions": {
     "what": "same tasks and protocol, but every tool shows only the first sentence of its description and no parameter descriptions",
     "runs": 1,
-    "tokens": 589231,
+    "tokens": 591106,
     "search_mode": {
       "selection_accuracy": {
-        "mean": 0.7917,
-        "min": 0.7917,
-        "max": 0.7917,
+        "mean": 0.7833,
+        "min": 0.7833,
+        "max": 0.7833,
         "range": 0.0,
         "stdev": 0.0
       },
@@ -1304,9 +1302,9 @@
         "stdev": 0.0
       },
       "argument_accuracy_given_right_tool": {
-        "mean": 0.8421,
-        "min": 0.8421,
-        "max": 0.8421,
+        "mean": 0.8511,
+        "min": 0.8511,
+        "max": 0.8511,
         "range": 0.0,
         "stdev": 0.0
       },
@@ -1319,18 +1317,18 @@
           "stdev": 0.0
         },
         "arguments": {
-          "mean": 0.7955,
-          "min": 0.7955,
-          "max": 0.7955,
+          "mean": 0.8409,
+          "min": 0.8409,
+          "max": 0.8409,
           "range": 0.0,
           "stdev": 0.0
         }
       },
       "hard_tasks": {
         "selection": {
-          "mean": 0.8065,
-          "min": 0.8065,
-          "max": 0.8065,
+          "mean": 0.7903,
+          "min": 0.7903,
+          "max": 0.7903,
           "range": 0.0,
           "stdev": 0.0
         },
@@ -1367,9 +1365,9 @@
           "stdev": 0.0
         },
         "enum_words": {
-          "mean": 0.5714,
-          "min": 0.5714,
-          "max": 0.5714,
+          "mean": 0.5,
+          "min": 0.5,
+          "max": 0.5,
           "range": 0.0,
           "stdev": 0.0
         },
@@ -1388,15 +1386,15 @@
           "stdev": 0.0
         },
         "unit": {
-          "mean": 0.6364,
-          "min": 0.6364,
-          "max": 0.6364,
+          "mean": 0.7273,
+          "min": 0.7273,
+          "max": 0.7273,
           "range": 0.0,
           "stdev": 0.0
         }
       },
       "per_run_selection": [
-        0.7917
+        0.7833
       ],
       "per_run_arguments": [
         0.6667
@@ -1406,20 +1404,20 @@
         "t003",
         "t012",
         "t021",
-        "t024",
         "t025",
-        "t029",
         "t031",
         "t037",
         "t044",
         "t045",
         "t047",
+        "t049",
         "t057",
         "t058",
         "t059",
         "t062",
         "t063",
         "t064",
+        "t066",
         "t068",
         "t069",
         "t071",
@@ -1432,7 +1430,6 @@
         "t084",
         "t085",
         "t087",
-        "t089",
         "t091",
         "t093",
         "t094",
@@ -1441,16 +1438,17 @@
         "t106",
         "t107",
         "t112",
+        "t115",
         "t116",
         "t117"
       ],
-      "calls_without_an_answer": 3
+      "calls_without_an_answer": 0
     },
     "full_mode": {
       "selection_accuracy": {
-        "mean": 0.95,
-        "min": 0.95,
-        "max": 0.95,
+        "mean": 0.9583,
+        "min": 0.9583,
+        "max": 0.9583,
         "range": 0.0,
         "stdev": 0.0
       },
@@ -1462,24 +1460,24 @@
         "stdev": 0.0
       },
       "argument_accuracy_given_right_tool": {
-        "mean": 0.8684,
-        "min": 0.8684,
-        "max": 0.8684,
+        "mean": 0.8609,
+        "min": 0.8609,
+        "max": 0.8609,
         "range": 0.0,
         "stdev": 0.0
       },
       "near_duplicate_pairs": {
         "selection": {
-          "mean": 0.9545,
-          "min": 0.9545,
-          "max": 0.9545,
+          "mean": 0.9773,
+          "min": 0.9773,
+          "max": 0.9773,
           "range": 0.0,
           "stdev": 0.0
         },
         "arguments": {
-          "mean": 0.8864,
-          "min": 0.8864,
-          "max": 0.8864,
+          "mean": 0.9091,
+          "min": 0.9091,
+          "max": 0.9091,
           "range": 0.0,
           "stdev": 0.0
         }
@@ -1493,25 +1491,25 @@
           "stdev": 0.0
         },
         "arguments": {
-          "mean": 0.6774,
-          "min": 0.6774,
-          "max": 0.6774,
+          "mean": 0.6613,
+          "min": 0.6613,
+          "max": 0.6613,
           "range": 0.0,
           "stdev": 0.0
         }
       },
       "easy_tasks": {
         "selection": {
-          "mean": 0.9828,
-          "min": 0.9828,
-          "max": 0.9828,
+          "mean": 1.0,
+          "min": 1.0,
+          "max": 1.0,
           "range": 0.0,
           "stdev": 0.0
         },
         "arguments": {
-          "mean": 0.9828,
-          "min": 0.9828,
-          "max": 0.9828,
+          "mean": 1.0,
+          "min": 1.0,
+          "max": 1.0,
           "range": 0.0,
           "stdev": 0.0
         }
@@ -1546,15 +1544,15 @@
           "stdev": 0.0
         },
         "unit": {
-          "mean": 0.6364,
-          "min": 0.6364,
-          "max": 0.6364,
+          "mean": 0.5455,
+          "min": 0.5455,
+          "max": 0.5455,
           "range": 0.0,
           "stdev": 0.0
         }
       },
       "per_run_selection": [
-        0.95
+        0.9583
       ],
       "per_run_arguments": [
         0.825
@@ -1562,7 +1560,6 @@
       "tasks_that_flip_between_runs": [],
       "tasks_wrong_in_every_run": [
         "t006",
-        "t027",
         "t029",
         "t031",
         "t037",
@@ -1574,13 +1571,14 @@
         "t069",
         "t071",
         "t076",
-        "t078",
         "t079",
         "t080",
         "t081",
+        "t082",
         "t085",
         "t087",
         "t098",
+        "t113",
         "t115"
       ],
       "calls_without_an_answer": 0

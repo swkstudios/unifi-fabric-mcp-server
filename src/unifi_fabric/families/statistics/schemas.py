@@ -36,6 +36,7 @@ KNOWN_CLIENTS_SOURCES = ("classic", "v2")
 # get_device_port_state. Values are copied verbatim under their upstream names.
 _DEVICE_THERMAL_POWER_KEYS = (
     "general_temperature",
+    "temperatures",
     "fan_level",
     "overheating",
     "total_used_power",

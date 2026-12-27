@@ -27,6 +27,7 @@ CONNECTOR_WRITE_TOOLS: frozenset[str] = frozenset(
         "reboot_protect_device",
         "rename_camera_detection_zone",
         "set_ap_outdoor_mode",
+        "set_device_led",
         "start_spectrum_scan",
         "start_wifi_quick_scan",
         "unadopt_protect_device",

@@ -44,6 +44,7 @@ from typing import Any
 from ...client import UniFiClient, object_records, validate_selector
 from ...registry import Registry
 from ...shared_shapes._classic_objects import resolve_site_slug
+from ..network.network_controller_insights import get_controller_stats
 from ..network.network_services_proxy import (
     get_channel_plan,
     get_setting,
@@ -231,6 +232,7 @@ class Inputs:
     channel_plan: list[dict[str, Any]] | None = None
     channels: dict[str, Any] | None = None
     spectrum: list[dict[str, Any]] | None = None
+    wireless_stats: list[dict[str, Any]] | None = None
     unavailable: dict[str, str] = field(default_factory=dict)
 
 
@@ -588,6 +590,108 @@ def _radio_window_health(ctx: _Context) -> list[dict[str, Any]]:
                 f"{_sentence(' and '.join(reasons))} over {ctx.inputs.window_hours} hours on "
                 "this radio. Consider a quieter channel, a narrower width, or moving clients "
                 "to another band; get_spectrum_scan_results shows per-channel load.",
+            )
+        )
+    return findings
+
+
+def _radio_disabled(device: dict[str, Any], band: str) -> bool:
+    """True when radio_table or vap_table marks ``band`` disabled on ``device``."""
+    for entry in _records(device.get("radio_table")):
+        if entry.get("radio") != band:
+            continue
+        if entry.get("enabled") is False:
+            return True
+        power_mode = entry.get("tx_power_mode")
+        if isinstance(power_mode, str) and power_mode.lower() == "disabled":
+            return True
+    vaps = [v for v in _records(device.get("vap_table")) if v.get("radio") == band]
+    return bool(vaps) and all(v.get("up") is False for v in vaps)
+
+
+def _wireless_band_totals(
+    wireless_stats: list[dict[str, Any]],
+) -> dict[tuple[str, str], dict[str, Any]]:
+    """Aggregate 24h rx/tx bytes and mean avgTotalCuPct per (device_mac, radioBand)."""
+    agg: dict[tuple[str, str], dict[str, Any]] = {}
+    for entry in _records(wireless_stats):
+        mac = _mac(entry.get("deviceMac"))
+        if not mac:
+            continue
+        for bucket in _records(entry.get("series")):
+            for row in _records(bucket.get("byRadioBand")):
+                band = row.get("radioBand")
+                if band not in ("ng", "na"):
+                    continue
+                rx = _number(row.get("rxBytes"))
+                tx = _number(row.get("txBytes"))
+                cu = _number(row.get("avgTotalCuPct"))
+                if rx is None and tx is None and cu is None:
+                    continue
+                slot = agg.setdefault(
+                    (mac, band),
+                    {
+                        "rx_bytes": 0.0,
+                        "tx_bytes": 0.0,
+                        "traffic_samples": 0,
+                        "cu_sum": 0.0,
+                        "cu_samples": 0,
+                    },
+                )
+                if rx is not None or tx is not None:
+                    slot["rx_bytes"] += rx or 0.0
+                    slot["tx_bytes"] += tx or 0.0
+                    slot["traffic_samples"] += 1
+                if cu is not None:
+                    slot["cu_sum"] += cu
+                    slot["cu_samples"] += 1
+    return agg
+
+
+def _hung_5ghz_radio(ctx: _Context) -> list[dict[str, Any]]:
+    if not _need(ctx, "hung_5ghz_radio", "stats/recent/series", ctx.inputs.wireless_stats):
+        return []
+    totals = _wireless_band_totals(ctx.inputs.wireless_stats or [])
+    findings = []
+    seen_macs: set[str] = set()
+    for row in ctx.radios:
+        if row["band"] != "na" or _radio_disabled(row["ap"], "na"):
+            continue
+        mac = _mac(row["ap"].get("mac"))
+        if not mac or mac in seen_macs:
+            continue
+        seen_macs.add(mac)
+        na = totals.get((mac, "na"))
+        ng = totals.get((mac, "ng"))
+        if not na or not ng or na["traffic_samples"] == 0 or ng["traffic_samples"] == 0:
+            continue
+        na_total = na["rx_bytes"] + na["tx_bytes"]
+        ng_total = ng["rx_bytes"] + ng["tx_bytes"]
+        if na_total != 0 or ng_total <= 0:
+            continue
+        na_cu_avg = (na["cu_sum"] / na["cu_samples"]) if na["cu_samples"] > 0 else None
+        if na_cu_avg is not None and na_cu_avg >= 0.5:
+            continue
+        findings.append(
+            _finding(
+                "hung_5ghz_radio",
+                "warning",
+                {**_ap_ref(row["ap"]), "type": "radio", "band": "na"},
+                {
+                    "window_hours": 24,
+                    "radio_5ghz_rx_bytes": round(na["rx_bytes"], 2),
+                    "radio_5ghz_tx_bytes": round(na["tx_bytes"], 2),
+                    "radio_5ghz_avg_total_cu_pct": (
+                        round(na_cu_avg, 2) if na_cu_avg is not None else None
+                    ),
+                    "radio_24ghz_rx_bytes": round(ng["rx_bytes"], 2),
+                    "radio_24ghz_tx_bytes": round(ng["tx_bytes"], 2),
+                    "channel_now": row["stat"].get("channel"),
+                },
+                "The 5 GHz radio is enabled but passed 0 bytes over the last 24 hours while "
+                "2.4 GHz on this access point carried active traffic. The 5 GHz radio may be "
+                "hung; verify SSID band assignments and consider restarting or reprovisioning "
+                "the access point.",
             )
         )
     return findings
@@ -1295,6 +1399,7 @@ _RULE_FUNCTIONS: tuple[Callable[[_Context], list[dict[str, Any]]], ...] = (
     _channel_flap,
     _tx_retries,
     _radio_window_health,
+    _hung_5ghz_radio,
     _neighbor_co_channel,
     _spectrum_scan_quality,
     _connection_failures,
@@ -1583,6 +1688,32 @@ async def _gather(
     spectrum = await rows(
         "stat/spectrum-scan", lambda: get_spectrum_scan_results(client, registry, host, site)
     )
+    wireless_stats_raw = await _optional(
+        unavailable,
+        "stats/recent/series",
+        lambda: get_controller_stats(
+            client,
+            registry,
+            host,
+            view="recent_series",
+            schema="wirelessBySiteByDevice",
+            period="DAY",
+            nested_projection=["byRadioBand(values(rxBytes,txBytes,avgTotalCuPct))"],
+        ),
+    )
+    wireless_stats: list[dict[str, Any]] | None
+    if isinstance(wireless_stats_raw, list):
+        try:
+            wireless_stats = object_records(wireless_stats_raw, "stats/recent/series")
+        except Exception as exc:  # noqa: BLE001 - a malformed list is only "not assessed"
+            unavailable["stats/recent/series"] = (
+                f"{type(exc).__name__}: optional source unavailable"
+            )
+            wireless_stats = None
+    else:
+        if wireless_stats_raw is not None:
+            unavailable["stats/recent/series"] = "unexpected response shape"
+        wireless_stats = None
     inputs = Inputs(
         devices=devices,
         clients=clients,
@@ -1597,6 +1728,7 @@ async def _gather(
         channel_plan=plans,
         channels=channel_rows[0] if channel_rows else None,
         spectrum=spectrum,
+        wireless_stats=wireless_stats,
         unavailable=unavailable,
     )
     sources = [
@@ -1613,6 +1745,7 @@ async def _gather(
         ("rest/channelplan", plans),
         ("stat/current-channel", inputs.channels),
         ("stat/spectrum-scan", spectrum),
+        ("stats/recent/series", wireless_stats),
     ):
         entry = {"route": name, "status": "read" if got is not None else "unavailable"}
         if got is None:

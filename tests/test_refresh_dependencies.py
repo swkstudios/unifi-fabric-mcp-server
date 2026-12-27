@@ -8,6 +8,7 @@ committed outputs. The network half (re-resolution and pip-audit) is the
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 
@@ -361,3 +362,23 @@ def test_refresh_check_runs_for_every_pull_request_push_and_queue_entry() -> Non
     for job, flag in (("refresh-check", "--check"), ("pip-audit", "--audit")):
         runs = [s.get("run", "") for s in workflow["jobs"][job]["steps"]]
         assert any(f"scripts/refresh_dependencies.py {flag}" in run for run in runs), job
+
+
+def test_run_audit_passes_private_temp_cache_dir(manifest, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen_dirs: list[Path] = []
+    seen_modes: list[int] = []
+
+    def fake_run(cmd: list[str], *, cwd: Path, check: bool) -> subprocess.CompletedProcess[str]:
+        assert "--cache-dir" in cmd
+        cache_path = Path(cmd[cmd.index("--cache-dir") + 1])
+        assert cache_path.is_dir()
+        seen_dirs.append(cache_path)
+        seen_modes.append(cache_path.stat().st_mode & 0o777)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(refresh.subprocess, "run", fake_run)
+    assert refresh.run_audit(manifest) == 0
+    assert len(seen_dirs) == len(manifest.outputs)
+    assert len(set(seen_dirs)) == 1
+    assert all(mode == 0o700 for mode in seen_modes)
+    assert not seen_dirs[0].exists()

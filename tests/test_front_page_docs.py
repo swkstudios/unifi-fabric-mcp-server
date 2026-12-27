@@ -266,6 +266,15 @@ def test_pypi_badge_is_in_the_badge_row():
     ) in head
 
 
+def test_license_badge_links_to_local_license():
+    head = "\n".join(_readme_lines()[:25])
+    assert (
+        '<a href="LICENSE">'
+        '<img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>'
+    ) in head
+    assert "opensource.org/licenses/MIT" not in _text(README)
+
+
 # --------------------------------------------------------- Claude Code install (E-01, E-04)
 def test_claude_code_config_location_is_not_settings_json():
     """E-01/CX-2: ``mcpServers`` in ``~/.claude/settings.json`` is ignored.

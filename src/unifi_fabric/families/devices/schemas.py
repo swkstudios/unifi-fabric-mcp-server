@@ -238,6 +238,7 @@ RULES = (
     "channel_flap",
     "high_tx_retries",
     "radio_window_health",
+    "hung_5ghz_radio",
     "neighbor_co_channel",
     "spectrum_scan_quality",
     "connection_failures",
@@ -266,5 +267,6 @@ _RADIO_RULES = (
     "channel_width_policy",
     "high_tx_retries",
     "radio_window_health",
+    "hung_5ghz_radio",
     "neighbor_co_channel",
 )

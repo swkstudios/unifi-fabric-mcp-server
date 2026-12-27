@@ -46,11 +46,12 @@ def test_the_readme_has_no_relative_target_after_the_rewrite():
     out = pypi_readme.absolutize(readme, pypi_readme.repository_url())
     assert pypi_readme.relative_targets(out) == []
     assert out.startswith("<!-- mcp-name: io.github.swkstudios/unifi-fabric-mcp-server -->")
-    # The rewrite covers Markdown targets and HTML images (src, srcset); an HTML href is not
-    # rewritten, so every one must already be absolute or an in-page anchor.
+    # The rewrite covers Markdown targets, HTML <a href>, and HTML images (src, srcset);
+    # after rewriting, no relative HTML href target remains.
     html = re.findall(r'\bhref="([^"]*)"', out)
     assert html, "README has no HTML link"
     assert [t for t in html if pypi_readme.is_relative(t)] == []
+    assert f'href="{pypi_readme.repository_url()}/blob/main/LICENSE"' in out
     assert pypi_readme.relative_targets(out) == []
 
 
@@ -98,24 +99,28 @@ def test_single_quoted_unquoted_and_upper_case_attributes_are_rewritten():
     assert pypi_readme.relative_targets(out) == []
 
 
-def test_only_img_and_source_src_and_srcset_are_rewritten():
+def test_only_img_source_and_anchor_targets_are_rewritten():
     text = (
         '<img data-src="docs/lazy.png" src="docs/real.png">\n'
         '<script src="docs/app.js"></script>\n'
         '<iframe src="docs/frame.html"></iframe>\n'
         '<video src="docs/clip.mp4"></video>\n'
+        '<link href="docs/style.css">\n'
         '<img alt="the src=docs/in-alt.png attribute" src="docs/alt.png">\n'
-        '<a href="docs/page.md">link</a> and prose with src="docs/prose.png" in it\n'
+        '<a data-href="docs/ignored.md" href="docs/page.md">link</a> '
+        'and <a href="#section">anchor</a> and prose with src="docs/prose.png" in it\n'
     )
     out = pypi_readme.absolutize(text, REPO)
     assert 'data-src="docs/lazy.png" src="' + RAW + 'docs/real.png"' in out
     assert '<script src="docs/app.js">' in out and '<iframe src="docs/frame.html">' in out
-    assert '<video src="docs/clip.mp4">' in out
+    assert '<video src="docs/clip.mp4">' in out and '<link href="docs/style.css">' in out
     assert 'alt="the src=docs/in-alt.png attribute" src="' + RAW + 'docs/alt.png"' in out
-    assert '<a href="docs/page.md">' in out and 'prose with src="docs/prose.png" in it' in out
+    assert f'data-href="docs/ignored.md" href="{REPO}/blob/main/docs/page.md"' in out
+    assert '<a href="#section">anchor</a>' in out
+    assert 'prose with src="docs/prose.png" in it' in out
     # and the check does not report what the rewrite leaves alone
     assert pypi_readme.relative_targets(out) == []
-    assert pypi_readme.relative_targets(text) == ["docs/real.png", "docs/alt.png"]
+    assert pypi_readme.relative_targets(text) == ["docs/real.png", "docs/alt.png", "docs/page.md"]
 
 
 def test_code_samples_are_left_alone():

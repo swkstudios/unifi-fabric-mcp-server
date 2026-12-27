@@ -1588,3 +1588,23 @@ def test_file_level_shard_anchor_slices_files_and_verifies_disjoint_coverage(sui
     assert sorted(i for r in reports for i in r["selected"]) == sorted(anchor)
     errors = part.verify(anchor, reports, n=3, suite="test", run=str(reports[0]["run"]))
     assert errors == []
+
+
+def test_export_suite_namespaces_xdist_group_marks_per_target_module():
+    import types
+
+    from tests import _discovery_properties_support as dps
+
+    @pytest.mark.xdist_group(name="large-bodies")
+    def test_sample():
+        pass
+
+    src_mod = types.ModuleType("tests._isolated_sample")
+    src_mod.test_sample = test_sample  # type: ignore[attr-defined]
+    target_globals: dict[str, object] = {"__name__": "tests.test_discovery_properties"}
+    exported_map: dict[str, set[str]] = {}
+    dps.export_suite(target_globals, exported_map, src_mod)
+    exported = target_globals["test_sample"]
+    marks = [m for m in getattr(exported, "pytestmark", []) if m.name == "xdist_group"]
+    assert len(marks) == 1
+    assert marks[0].kwargs.get("name") == "test_discovery_properties:large-bodies"

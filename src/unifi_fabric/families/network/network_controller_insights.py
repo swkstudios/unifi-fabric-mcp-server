@@ -343,7 +343,9 @@ async def get_controller_stats(
         hint = (
             "series needs schema, bucket, start and end (epoch seconds); for example "
             "schema=wanBySite, bucket=OF_1_HOUR, start=1760140800, end=1760227200 and "
-            "filter=siteId.eq('<site uuid>')."
+            "filter=siteId.eq('<classic site uuid>'). Network 11 /v2/api/stats/* expects the "
+            "Classic site UUID (from /api/self/sites or an unfiltered recent_series response), "
+            "not the Integration API UUID from list_local_sites (which returns [])."
         )
     else:
         hint = None

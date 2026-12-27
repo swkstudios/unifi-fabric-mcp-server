@@ -1476,7 +1476,34 @@ async def test_series_view_keeps_the_console_error_and_adds_a_hint_for_a_missing
         await run(up, nci.get_controller_stats, "series", schema="wanBySite")
     text = str(exc.value)
     assert "bucket is required" in text and "series needs schema, bucket, start and end" in text
+    assert "Classic site UUID" in text
+    assert "/api/self/sites" in text
+    assert "recent_series" in text
+    assert "list_local_sites" in text and "[]" in text
     assert query(up.seen[0]) == {"schema": "wanBySite"}
+
+
+async def test_get_controller_stats_nested_projection_value_narrowing_and_schema_docs():
+    up = Upstream({("GET", f"{V2}/stats/recent/series"): []})
+    await run(
+        up,
+        nci.get_controller_stats,
+        "recent_series",
+        schema="wirelessBySiteByDevice",
+        period="DAY",
+        nested_projection=["byRadioBand(values(rxBytes,txBytes))"],
+    )
+    assert query(up.seen[0]) == {
+        "schema": "wirelessBySiteByDevice",
+        "period": "DAY",
+        "projection": "nested(byRadioBand(values(rxBytes,txBytes)))",
+    }
+    tools = {t.name: t for t in await server.mcp.list_tools()}
+    tool = tools["get_controller_stats"]
+    props = tool.parameters["properties"]
+    assert "byRadioBand(values(rxBytes,txBytes))" in props["nested_projection"]["description"]
+    assert "Classic site UUID" in (tool.description or "")
+    assert "list_local_sites" in (tool.description or "")
 
 
 async def test_series_view_complete_call_gets_no_hint():
@@ -1742,3 +1769,14 @@ def test_simulated_only_tools_are_disclosed_in_coverage_and_their_descriptions()
 
 def _listed_tools():
     return asyncio.run(server.mcp.list_tools())
+
+
+async def test_dynamic_dns_and_wake_client_docstrings_cover_multi_wan_and_cross_vlan():
+    tools = {t.name: t for t in await server.mcp.list_tools()}
+    assert "wan through wan9" in (tools["create_dynamic_dns"].description or "")
+    assert (
+        "wan through wan9"
+        in tools["update_dynamic_dns"].parameters["properties"]["payload"]["description"]
+    )
+    wake_desc = tools["wake_client"].description or ""
+    assert "client's VLAN" in wake_desc and "across VLANs" in wake_desc

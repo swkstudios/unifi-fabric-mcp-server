@@ -694,6 +694,7 @@
       "set_cloud_access_registration",
       "set_controller_system_parameter",
       "set_device_alignment_mode",
+      "set_device_led",
       "set_device_rearrange_mode",
       "set_device_tag_assignments",
       "set_door_lock_state",
