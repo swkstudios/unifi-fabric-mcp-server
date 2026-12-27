@@ -686,6 +686,7 @@
     "set_cloud_access_registration",
     "set_controller_system_parameter",
     "set_device_alignment_mode",
+    "set_device_led",
     "set_device_rearrange_mode",
     "set_device_tag_assignments",
     "set_door_lock_state",
@@ -7692,6 +7693,16 @@
       "kind": "operation"
     },
     {
+      "query": "I need to set a device's status LED override, color, or brightness. Read stat/device by MAC, PUT only the given LED fields to rest/device, then read back. Brightness may be set without",
+      "expected": "set_device_led",
+      "kind": "purpose"
+    },
+    {
+      "query": "Help me set a device's status LED override, color, or brightness. Read stat/device by MAC, PUT only the given LED fields to rest/device, then read back. Brightness may be set without",
+      "expected": "set_device_led",
+      "kind": "operation"
+    },
+    {
       "query": "I need to turn a switch stack's rearrange mode on or off (high-availability stacking)",
       "expected": "set_device_rearrange_mode",
       "kind": "purpose"
@@ -9212,12 +9223,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to wake a wired client with a Wake-on-LAN packet (Network 11.1.47+). The packet can power on a machine with Wake-on-LAN enabled; there is no undo. It reaches only the same layer-2",
+      "query": "I need to wake a wired client with a Wake-on-LAN packet (Network 11.1.47+). The packet can power on a machine with Wake-on-LAN enabled; there is no undo. The UniFi gateway sends the layer-2",
       "expected": "wake_client",
       "kind": "purpose"
     },
     {
-      "query": "Help me wake a wired client with a Wake-on-LAN packet (Network 11.1.47+). The packet can power on a machine with Wake-on-LAN enabled; there is no undo. It reaches only the same layer-2",
+      "query": "Help me wake a wired client with a Wake-on-LAN packet (Network 11.1.47+). The packet can power on a machine with Wake-on-LAN enabled; there is no undo. The UniFi gateway sends the layer-2",
       "expected": "wake_client",
       "kind": "operation"
     },
@@ -9324,6 +9335,16 @@
     {
       "query": "Install new firmware on one device",
       "expected": "upgrade_device",
+      "kind": "confusable"
+    },
+    {
+      "query": "Turn off the status LED light on an access point or switch",
+      "expected": "set_device_led",
+      "kind": "confusable"
+    },
+    {
+      "query": "Change the LED color and brightness on a UniFi device",
+      "expected": "set_device_led",
       "kind": "confusable"
     },
     {

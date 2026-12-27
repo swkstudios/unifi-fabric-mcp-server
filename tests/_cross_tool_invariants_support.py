@@ -133,6 +133,7 @@ SELECT = {
     "update_device_radio": "selects one AP and exposes its post-write operating radio fields",
     "set_ap_outdoor_mode": "selects one AP and returns its outdoor_mode_override",
     "update_device_ip_settings": "selects one device and returns its config_network",
+    "set_device_led": "selects one device and returns its requested LED override fields",
     "get_arm_profile": "picks the profile with arm_profile_id out of the arm-profile list",
     "get_port_automation": "picks the automation with automation_id out of the list",
     "get_vpn_server": "picks the server with server_id out of the drained VPN server list",
@@ -1785,6 +1786,7 @@ AFFIRMATIVE_CLASSIC_WRITES = frozenset(
         "update_device_radio",
         "set_ap_outdoor_mode",
         "update_device_ip_settings",
+        "set_device_led",
         "create_site_vpn",
         "delete_site_vpn",
         "control_site_vpn",
@@ -1824,7 +1826,7 @@ class _ProtocolWriteBodyUpstream(uh.FakeUpstream):
 
 
 AFFIRMATIVE_CLASSIC_WRITERS = frozenset(
-    {"update_device_radio", "set_ap_outdoor_mode", "update_device_ip_settings"}
+    {"update_device_radio", "set_ap_outdoor_mode", "update_device_ip_settings", "set_device_led"}
     | {
         n
         for n, (source, _r, _w) in _network_mobile_wan.ROUTE_CHOICES.items()

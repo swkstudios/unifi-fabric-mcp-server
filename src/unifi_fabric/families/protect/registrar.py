@@ -6760,7 +6760,9 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 "000000000000000000000110".
             output: "speaker" or "buzzer"; for example "speaker".
             options: Speaker body sent as given (free-form object); for example
-                {"volume": 60}.
+                {"volume": 60, "repeatTimes": 1}. Protect rejects volume without
+                repeatTimes: pass volume and repeatTimes together (with or without
+                ringtoneId), or omit all three.
             confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()

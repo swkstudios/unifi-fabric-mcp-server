@@ -115,6 +115,8 @@ TOOL_SAMPLES: dict[tuple[str, str], Any] = {
     ("get_latest_traffic_flow_stats", "period"): "HOUR",
     # firmware locations the console is told to fetch: http(s) URLs with a host
     ("update_teleport_settings", "subnet_cidr"): "192.0.2.0/24",
+    ("set_device_led", "led_override_color"): "#0000ff",
+    ("set_device_led", "led_override_color_brightness"): 50,
     ("upgrade_device", "firmware_url"): "https://firmware.example.invalid/fw.bin",
     ("update_device_battery_settings", "url"): "https://firmware.example.invalid/bat.bin",
     # a list of event types (list_protect_events takes one type as a string)

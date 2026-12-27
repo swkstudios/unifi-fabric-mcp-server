@@ -48,6 +48,7 @@ __all__ = [
     "restart_device",
     "run_speedtest",
     "set_ap_outdoor_mode",
+    "set_device_led",
     "start_rolling_upgrade",
     "unadopt_device",
     "update_device_ip_settings",
@@ -355,6 +356,15 @@ async def set_ap_outdoor_mode(
 ) -> Any:
     """Adapter of ``set_ap_outdoor_mode``."""
     return await registered_wrapper("set_ap_outdoor_mode")(**validated_arguments)
+
+
+async def set_device_led(
+    request_context: RequestContext,
+    validated_arguments: Mapping[str, Any],
+    dependencies: Dependencies,
+) -> Any:
+    """Adapter of ``set_device_led``."""
+    return await registered_wrapper("set_device_led")(**validated_arguments)
 
 
 async def start_rolling_upgrade(

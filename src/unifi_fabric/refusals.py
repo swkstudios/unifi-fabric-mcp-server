@@ -1089,6 +1089,15 @@ REFUSALS: tuple[Refusal, ...] = (
         frozenset({"set_ap_outdoor_mode"}),
     ),
     Refusal(
+        "device-led-arguments",
+        RULED_KEEP,
+        "set_device_led validates led_override enum, #RRGGBB hex color, 0..100 integer "
+        "brightness, and that at least one LED field is supplied before any request",
+        r"^set_device_led: ",
+        ("families/devices/device_radios.py:_set_device_led",),
+        frozenset({"set_device_led"}),
+    ),
+    Refusal(
         "teleport-subnet-cidr",
         RULED_KEEP,
         "a Teleport subnet is checked as an IPv4 CIDR before any request",

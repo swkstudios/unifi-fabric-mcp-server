@@ -53,6 +53,8 @@ CONFUSABLE = [
     ("fabric_connector_post", "Send a raw POST request through the connector relay"),
     ("restart_device", "Reboot a switch or access point"),
     ("upgrade_device", "Install new firmware on one device"),
+    ("set_device_led", "Turn off the status LED light on an access point or switch"),
+    ("set_device_led", "Change the LED color and brightness on a UniFi device"),
     ("list_hotspot_operators", "Show the hotspot operator accounts"),
     ("create_hotspot_operator", "Add a hotspot operator account"),
     ("list_innerspace_floor_plans", "Show the floor plans of the InnerSpace project"),

@@ -12,6 +12,7 @@ import logging
 import sys
 from pathlib import Path
 
+import pytest
 from fastmcp import Client, FastMCP
 
 import tests as _tests_package
@@ -90,6 +91,27 @@ def load_isolated_group(filenames: tuple[str, ...]):
     return iso_support, iso_cti, loaded
 
 
+def _scope_xdist_group_marks(test: object, module_name: str) -> None:
+    """Namespace any ``xdist_group`` mark on an isolated exported test so a re-exported
+    suite never shares a group name with its source module across file-level shards."""
+    marks = getattr(test, "pytestmark", None)
+    if not marks:
+        return
+    scope = module_name.rsplit(".", 1)[-1]
+    updated = []
+    changed = False
+    for mark in marks if isinstance(marks, list) else [marks]:
+        if getattr(mark, "name", None) == "xdist_group":
+            group = str(mark.args[0] if mark.args else mark.kwargs.get("name", "default"))
+            if not group.startswith(f"{scope}:"):
+                updated.append(pytest.mark.xdist_group(name=f"{scope}:{group}").mark)
+                changed = True
+                continue
+        updated.append(mark)
+    if changed:
+        test.pytestmark = updated  # type: ignore[attr-defined]
+
+
 def export_suite(
     target_globals: dict,
     exported_map: dict[str, set[str]],
@@ -99,6 +121,7 @@ def export_suite(
     skip_wire: bool = False,
 ) -> None:
     exported: set[str] = set()
+    scope_name = str(target_globals.get("__name__", "discovery"))
     for name, test in vars(module).items():
         if not name.startswith("test_") or not callable(test):
             continue
@@ -108,6 +131,7 @@ def export_suite(
             continue
         target = f"test_{prefix}__{name[5:]}" if prefix else name
         assert target not in target_globals, f"Discovery test name collision: {target}"
+        _scope_xdist_group_marks(test, scope_name)
         target_globals[target] = test
         exported.add(name)
     exported_map[module.__name__] = exported

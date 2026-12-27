@@ -587,6 +587,19 @@ def _token(raw: str, client: str = "client-a", sub: str | None = "user-1") -> An
     return AccessToken(token=raw, client_id=client, scopes=[], claims={"sub": sub} if sub else {})
 
 
+def test_caller_scope_length_prefixes_fields_against_nul_boundary_collision(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Both pairs produce identical NUL-delimited byte streams (client_id\0a\0sub\0b\0sub\0c\0
+    # and client_id\0a\0sub\0b\0x-unifi-api-key\0k\0) under naive \0 separators.
+    a = _scope(monkeypatch, _token("t1", client="a\0sub\0b", sub="c"))
+    b = _scope(monkeypatch, _token("t2", client="a", sub="b\0sub\0c"))
+    assert a != b
+    c = _scope(monkeypatch, _token("t3", client="a", sub="b\0x-unifi-api-key\0k"), {})
+    d = _scope(monkeypatch, _token("t4", client="a", sub="b"), {"x-unifi-api-key": "k"})
+    assert c != d
+
+
 def test_an_oauth_refresh_keeps_the_scope_and_subjects_are_separate(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -599,9 +612,251 @@ def test_an_oauth_refresh_keeps_the_scope_and_subjects_are_separate(
     assert other_client != first
 
 
+def test_oauth_subless_tokens_under_same_client_are_isolated(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fastmcp.server.auth import AccessToken
+    from mcp.shared.exceptions import MCPError
+
+    tok_a = _token("jwt-subless-a", client="shared-client", sub=None)
+    tok_b = _token("jwt-subless-b", client="shared-client", sub=None)
+    tok_empty_sub = AccessToken(
+        token="jwt-empty-sub", client_id="shared-client", scopes=[], claims={"sub": ""}
+    )
+    tok_non_str_sub = AccessToken(
+        token="jwt-int-sub", client_id="shared-client", scopes=[], claims={"sub": 123}
+    )
+    # Domain separation: a sub-less token whose raw value equals another token's sub
+    # still gets a distinct scope ("token" vs "sub" field tag).
+    tok_with_matching_sub = _token("jwt-other", client="shared-client", sub="jwt-subless-a")
+
+    scope_a = _scope(monkeypatch, tok_a, {"authorization": "Bearer jwt-subless-a"})
+    scope_a_again = _scope(monkeypatch, tok_a, {"authorization": "Bearer jwt-subless-a"})
+    scope_b = _scope(monkeypatch, tok_b, {"authorization": "Bearer jwt-subless-b"})
+    scope_empty = _scope(monkeypatch, tok_empty_sub, {"authorization": "Bearer jwt-empty-sub"})
+    scope_non_str = _scope(monkeypatch, tok_non_str_sub, {"authorization": "Bearer jwt-int-sub"})
+    scope_named = _scope(monkeypatch, tok_with_matching_sub, {"authorization": "Bearer jwt-other"})
+
+    assert scope_a == scope_a_again
+    assert len({scope_a, scope_b, scope_empty, scope_non_str, scope_named}) == 5
+
+    store = background_tasks.TaskStore()
+    task = store.create(scope_a)
+    assert task is not None
+    assert store.get(scope_a_again, task.task_id) is task
+    with pytest.raises(MCPError, match="Task not found"):
+        store.get(scope_b, task.task_id)
+
+
+def test_oauth_token_subject_precedence_and_missing_raw_token_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from fastmcp.server.auth import AccessToken
+
+    # FastMCP >=4.2.11 checks token.subject before claims["sub"].
+    tok_subject_only = SimpleNamespace(
+        token="raw-1", client_id="client-a", subject="subj-1", claims={}
+    )
+    tok_subject_refreshed = SimpleNamespace(
+        token="raw-2", client_id="client-a", subject="subj-1", claims={"sub": "ignored-sub"}
+    )
+    tok_same_claims_sub = _token("raw-3", client="client-a", sub="subj-1")
+    tok_other_subject = SimpleNamespace(
+        token="raw-4", client_id="client-a", subject="subj-2", claims={"sub": "subj-1"}
+    )
+    assert _scope(monkeypatch, tok_subject_only, {}) == _scope(
+        monkeypatch, tok_subject_refreshed, {}
+    )
+    assert _scope(monkeypatch, tok_subject_only, {}) == _scope(monkeypatch, tok_same_claims_sub, {})
+    assert _scope(monkeypatch, tok_subject_only, {}) != _scope(monkeypatch, tok_other_subject, {})
+
+    # Empty or missing raw token with no subject/sub must fail closed (unique per call).
+    tok_empty_raw = AccessToken(token="", client_id="shared-client", scopes=[], claims={})
+    tok_none_raw = SimpleNamespace(token=None, client_id="shared-client", claims={})
+    empty_first = _scope(monkeypatch, tok_empty_raw, {})
+    empty_second = _scope(monkeypatch, tok_empty_raw, {})
+    none_first = _scope(monkeypatch, tok_none_raw, {})
+    none_second = _scope(monkeypatch, tok_none_raw, {})
+    assert len({empty_first, empty_second, none_first, none_second}) == 4
+
+
+def test_oauth_subless_tokens_cannot_read_or_cancel_each_others_http_tasks(
+    monkeypatch: pytest.MonkeyPatch, restore_server: Any
+) -> None:
+    from fastmcp.server import dependencies
+    from fastmcp.server.auth import AccessToken
+
+    srv = _reload(monkeypatch, on=True)
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    def gated(upstream: uh.FakeUpstream) -> Any:
+        async def handler(req: httpx.Request) -> httpx.Response:
+            started.set()
+            await release.wait()
+            return upstream(req)
+
+        return handler
+
+    monkeypatch.setattr(uh, "_yielding", gated)
+    uh.install(monkeypatch, uh.FakeUpstream())
+
+    def _subless_token_from_request() -> AccessToken | None:
+        try:
+            auth = dependencies.get_http_request().headers.get("authorization", "")
+        except RuntimeError:
+            return None
+        if not auth.startswith("Bearer "):
+            return None
+        return AccessToken(
+            token=auth.removeprefix("Bearer "),
+            client_id="shared-oauth-client",
+            scopes=[],
+            claims={},
+        )
+
+    monkeypatch.setattr(dependencies, "get_access_token", _subless_token_from_request)
+
+    async def run() -> None:
+        async with _client(srv) as client:
+            caller_a = {"Authorization": "Bearer oauth-subless-jwt-user-a"}
+            caller_b = {"Authorization": "Bearer oauth-subless-jwt-user-b"}
+            handle = _body(
+                await _modern(
+                    client,
+                    "tools/call",
+                    {"name": "search_across_sites", "arguments": {"query": "ap"}},
+                    tasks=True,
+                    name="search_across_sites",
+                    headers=caller_a,
+                )
+            )["result"]
+            task_id = handle["taskId"]
+            store = srv.mcp._extensions[TASKS]._store
+            for _ in range(500):
+                if started.is_set() or store._tasks[task_id].status != "working":
+                    break
+                await _SLEEP(0.01)
+            assert started.is_set(), repr(store._tasks[task_id].detail())
+
+            # Caller B (same client_id, no sub, distinct JWT) cannot read or cancel A's task.
+            other_get = _body(
+                await _modern(
+                    client,
+                    "tasks/get",
+                    {"taskId": task_id},
+                    tasks=True,
+                    name=task_id,
+                    headers=caller_b,
+                )
+            )
+            assert other_get["error"]["message"] == "Task not found"
+
+            other_cancel = _body(
+                await _modern(
+                    client,
+                    "tasks/cancel",
+                    {"taskId": task_id},
+                    tasks=True,
+                    name=task_id,
+                    headers=caller_b,
+                )
+            )
+            assert other_cancel["error"]["message"] == "Task not found"
+            assert store._tasks[task_id].status == "working"
+
+            # Caller A still owns the task and polls it to completion.
+            release.set()
+            done = await _poll(client, task_id, headers=caller_a)
+            assert done["result"]["status"] == "completed", done
+
+            # Caller B still cannot read the finished task.
+            other_after = _body(
+                await _modern(
+                    client,
+                    "tasks/get",
+                    {"taskId": task_id},
+                    tasks=True,
+                    name=task_id,
+                    headers=caller_b,
+                )
+            )
+            assert other_after["error"]["message"] == "Task not found"
+            assert (
+                _retained_refs(store, "oauth-subless-jwt-user-a", "oauth-subless-jwt-user-b") == []
+            )
+
+    asyncio.run(run())
+
+
+def test_bearer_rotation_tokens_share_scope_via_constant_time_verifier(
+    monkeypatch: pytest.MonkeyPatch, restore_server: Any
+) -> None:
+    from unifi_fabric.transport_security import ConstantTimeTokenVerifier
+
+    primary = "bearer-primary-rotation-token-0123456789"
+    secondary = "bearer-secondary-rotation-token-9876543210"
+    verifier = ConstantTimeTokenVerifier((primary, secondary))
+
+    async def verify_both() -> tuple[Any, Any]:
+        return await verifier.verify_token(primary), await verifier.verify_token(secondary)
+
+    tok_primary, tok_secondary = asyncio.run(verify_both())
+    assert tok_primary is not None and tok_secondary is not None
+    assert tok_primary.client_id == "mcp" and tok_primary.claims == {"sub": "mcp"}
+    assert tok_secondary.client_id == "mcp" and tok_secondary.claims == {"sub": "mcp"}
+
+    with monkeypatch.context() as mp:
+        scope_primary = _scope(mp, tok_primary, {"authorization": f"Bearer {primary}"})
+        scope_secondary = _scope(mp, tok_secondary, {"authorization": f"Bearer {secondary}"})
+    assert scope_primary == scope_secondary
+
+    store = background_tasks.TaskStore()
+    task = store.create(scope_primary)
+    assert task is not None
+    assert store.get(scope_secondary, task.task_id) is task
+
+    # End-to-end HTTP bearer rotation: create task with primary, poll with secondary.
+    srv = _reload(
+        monkeypatch,
+        on=True,
+        env={
+            "MCP_AUTH_MODE": "bearer",
+            "MCP_BEARER_TOKEN": primary,
+            "MCP_BEARER_TOKEN_SECONDARY": secondary,
+        },
+    )
+    _install(monkeypatch)
+
+    async def run_http() -> None:
+        async with _client(srv) as client:
+            handle = _body(
+                await _modern(
+                    client,
+                    "tools/call",
+                    {"name": "search_across_sites", "arguments": {"query": "ap"}},
+                    tasks=True,
+                    name="search_across_sites",
+                    headers={"Authorization": f"Bearer {primary}"},
+                )
+            )["result"]
+            done = await _poll(
+                client, handle["taskId"], headers={"Authorization": f"Bearer {secondary}"}
+            )
+            assert done["result"]["status"] == "completed", done
+
+    try:
+        asyncio.run(run_http())
+    finally:
+        monkeypatch.delenv("MCP_BEARER_TOKEN", raising=False)
+        monkeypatch.delenv("MCP_BEARER_TOKEN_SECONDARY", raising=False)
+
+
 def test_a_shared_credential_is_one_scope(monkeypatch: pytest.MonkeyPatch) -> None:
-    # bearer mode: one static token, client_id "mcp", no sub: every caller is one principal.
-    bearer = _token("static", client="mcp", sub=None)
+    # bearer mode: static token with client_id "mcp" and sub "mcp" puts all callers in one scope.
+    bearer = _token("static", client="mcp", sub="mcp")
     a = _scope(monkeypatch, bearer, {"authorization": "Bearer static", "x-forwarded-user": "a"})
     b = _scope(monkeypatch, bearer, {"authorization": "Bearer static", "x-forwarded-user": "b"})
     assert a == b  # documented: users behind one gateway credential share a scope

@@ -6264,7 +6264,7 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         """Create a Dynamic DNS config via Classic REST POST rest/dynamicdns (the UI's route).
 
         The body is sent verbatim: service (e.g. dyndns, cloudflare, custom), host_name,
-        login, x_password, server (for custom), interface (wan, wan2).
+        login, x_password, server (for custom), interface (wan through wan9 for multi-WAN).
 
         Returns: the upstream body verbatim, {meta: {rc}, data: [the created config with
         _id]}.
@@ -6394,7 +6394,7 @@ def register_12(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         nested_projection: list[str] | None = None,
         no_gaps: bool | None = None,
     ) -> Any:
-        """Query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers an array of {siteId, deviceMac?, series: [...]}; it needs schema and exactly one of period or start (end optional), else the console may return 400. View series (GET /v2/api/stats/series) reads history over an explicit window: schema, bucket, start, end and filter (a missing one adds a hint to the console's error). View source answers the statistics backend ("MODERN" or "LEGACY"). start and end are converted from seconds to milliseconds; negative or millisecond-like values add _warnings (an array result becomes {result, _warnings}). Only passed arguments are sent. filter uses the service's own grammar: a one-term and(...) is rejected (400 InvalidStatQuery); a single term without and(...) or and(...) with two or three terms works (Network 11.0.81). recent_series windows over 7 days use 8-hour UTC-aligned buckets.
+        """Query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers an array of {siteId, deviceMac?, series: [...]}; it needs schema and exactly one of period or start (end optional), else the console may return 400. View series (GET /v2/api/stats/series) reads history over an explicit window: schema, bucket, start, end and filter (a missing one adds a hint to the console's error). View source answers the statistics backend ("MODERN" or "LEGACY"). start and end are converted from seconds to milliseconds; negative or millisecond-like values add _warnings (an array result becomes {result, _warnings}). Only passed arguments are sent. filter uses the service's own grammar: a one-term and(...) is rejected (400 InvalidStatQuery); a single term without and(...) or and(...) with two or three terms works (Network 11.0.81). recent_series windows over 7 days use 8-hour UTC-aligned buckets. For siteId.eq(...), pass the Classic site UUID (from /api/self/sites or unfiltered recent_series), not list_local_sites (returns []).
 
         Args:
             host: Console name or composite id from list_hosts; for example "Home UDM".
@@ -6407,13 +6407,13 @@ def register_12(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             end: Window end, epoch SECONDS (sent as ms); for example 1760227200.
             bucket: OF_5_MINUTES, OF_1_HOUR, OF_8_HOURS or OF_1_MONTH; for example
                 "OF_5_MINUTES".
-            filter: Filter expression sent as given; for example
+            filter: Filter expression sent as given; e.g.
                 "deviceMac.eq('02:00:5e:00:53:01')".
-            projection: Value fields, sent as values(...); for example ["rxBytes",
+            projection: Value fields, sent as values(...); e.g. ["rxBytes",
                 "txBytes"].
                 Shape: string[]
-            nested_projection: Nested groupings, sent as nested(...); for example
-                ["byNetworkGroup"].
+            nested_projection: Nested groupings, sent as nested(...); e.g.
+                ["byNetworkGroup"] or ["byRadioBand(values(rxBytes,txBytes))"].
                 Shape: string[]
             no_gaps: Fill empty buckets, sent as noGaps; for example true.
         """
@@ -10078,8 +10078,8 @@ def register_19(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable
                 (_id).
             payload: spec: free-form (classic REST dynamicdns). Native fields: service (e.g.
                 dyndns, cloudflare, custom), host_name, login, x_password, server (for custom),
-                interface (wan, wan2). Read the current object via get_dynamic_dns and send it
-                back edited.
+                interface (wan through wan9 for multi-WAN). Read the current object via
+                get_dynamic_dns and send it back edited.
                 Free-form JSON object; no fixed body shape is published.
         """
         client, registry = deps_fn()

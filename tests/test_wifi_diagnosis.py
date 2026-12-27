@@ -160,6 +160,36 @@ def wlans():
     ]
 
 
+def healthy_wireless_stats() -> list[dict[str, Any]]:
+    return [
+        {
+            "siteId": "classic-site-1",
+            "deviceMac": mac,
+            "series": [
+                {
+                    "timestamp": 1794365640000,
+                    "duration": 300000,
+                    "byRadioBand": [
+                        {
+                            "radioBand": "ng",
+                            "rxBytes": 120_000.0,
+                            "txBytes": 45_000.0,
+                            "avgTotalCuPct": 22.5,
+                        },
+                        {
+                            "radioBand": "na",
+                            "rxBytes": 540_000.0,
+                            "txBytes": 980_000.0,
+                            "avgTotalCuPct": 11.2,
+                        },
+                    ],
+                }
+            ],
+        }
+        for mac in (AP1, AP2)
+    ]
+
+
 def inputs(**over) -> wd.Inputs:
     base = {
         "devices": devices(),
@@ -175,6 +205,7 @@ def inputs(**over) -> wd.Inputs:
         "channel_plan": fx("rest_channelplan")["data"],
         "channels": fx("stat_current_channel")["data"][0],
         "spectrum": fx("stat_spectrum_scan")["data"],
+        "wireless_stats": healthy_wireless_stats(),
     }
     base.update(over)
     return wd.Inputs(**base)
@@ -554,11 +585,13 @@ def test_a_missing_read_is_not_assessed_and_never_a_finding():
         "channel_plan": None,
         "channels": None,
         "spectrum": None,
+        "wireless_stats": None,
         "unavailable": {"wifi-connectivity": "HTTP 404"},
     }
     report = run(**none)
     assert set(report["notAssessed"]) >= {
         "radio_window_health",
+        "hung_5ghz_radio",
         "connection_failures",
         "neighbor_co_channel",
         "spectrum_scan_quality",
@@ -612,6 +645,7 @@ QUIET_RULES = {
     "high_power_co_channel",
     "non_standard_2ghz_channel",
     "high_tx_retries",
+    "hung_5ghz_radio",
     "neighbor_co_channel",
     "client_retries",
     "client_experience",
@@ -619,9 +653,9 @@ QUIET_RULES = {
 
 
 def _accounted(report):
-    """byRule and notAssessed must split the 20 rules: no rule missing, none in both."""
+    """byRule and notAssessed must split the 21 rules: no rule missing, none in both."""
     by_rule, not_assessed = set(report["summary"]["byRule"]), set(report["notAssessed"])
-    assert len(wd.RULES) == 20
+    assert len(wd.RULES) == 21
     assert by_rule | not_assessed == set(wd.RULES), set(wd.RULES) - (by_rule | not_assessed)
     assert not by_rule & not_assessed, by_rule & not_assessed
     for rule, count in report["summary"]["byRule"].items():
@@ -655,6 +689,7 @@ def test_the_split_holds_when_reads_are_missing_and_on_a_clean_site():
         "channel_plan": None,
         "channels": None,
         "spectrum": None,
+        "wireless_stats": None,
     }
     partial = run(**none)
     _accounted(partial)
@@ -695,6 +730,7 @@ SCOPED_TO_APS = {
     "channel_width_policy",
     "high_tx_retries",
     "radio_window_health",
+    "hung_5ghz_radio",
     "neighbor_co_channel",
     "ap_uplink_bottleneck",
 }
@@ -791,6 +827,7 @@ ROUTES = {
     "/rest/channelplan": lambda: fx("rest_channelplan"),
     "/stat/current-channel": lambda: fx("stat_current_channel"),
     "/stat/spectrum-scan": lambda: fx("stat_spectrum_scan"),
+    "/stats/recent/series": healthy_wireless_stats,
 }
 
 
@@ -811,11 +848,12 @@ class _Client:
         raise AssertionError(f"unexpected read {path}")
 
 
-async def test_tool_reads_eleven_get_routes_in_order_and_returns_only_used_fields():
+async def test_tool_reads_twelve_get_routes_in_order_and_returns_only_used_fields():
     fake = _Client()
     out = await wd._diagnose_wifi(fake, _Registry(), "console", "Default", now=NOW)
     assert [
-        p.split("/site/")[-1].split("/api/s/")[-1].split("default/")[-1] for p in fake.paths
+        p.split("/site/")[-1].split("/api/s/")[-1].split("default/")[-1].split("/v2/api/")[-1]
+        for p in fake.paths
     ] == [
         "stat/device",
         "stat/sta",
@@ -828,9 +866,15 @@ async def test_tool_reads_eleven_get_routes_in_order_and_returns_only_used_field
         "rest/channelplan",
         "stat/current-channel",
         "stat/spectrum-scan",
+        "stats/recent/series",
     ]
+    assert fake.params[-1] == {
+        "schema": "wirelessBySiteByDevice",
+        "period": "DAY",
+        "projection": "nested(byRadioBand(values(rxBytes,txBytes,avgTotalCuPct)))",
+    }
     assert out["readOnly"] is True and out["windowHours"] == 24
-    assert [s["status"] for s in out["sources"]] == ["read"] * 11
+    assert [s["status"] for s in out["sources"]] == ["read"] * 12
     assert "data" not in out and "_clientsResponse" not in out
     for value in CANARIES.values():
         assert value not in json.dumps(out)
@@ -1156,3 +1200,162 @@ def test_channel_width_policy_says_narrower_wider_or_outside():
     assert _width_text(20, ["40", "80"]).startswith("20 MHz is narrower than the site's")
     assert _width_text(160, ["40", "80"]).startswith("160 MHz is wider than the site's")
     assert _width_text(40, ["20", "80"]).startswith("40 MHz is outside the site's")
+
+
+# 5. hung 5 GHz radio detection (Network 11 wirelessBySiteByDevice)
+
+
+def _wireless_series(mac, *, ng_rx=100_000.0, ng_tx=50_000.0, na_rx=0.0, na_tx=0.0, na_cu=0.0):
+    na_row: dict[str, Any] = {"radioBand": "na", "rxBytes": na_rx, "txBytes": na_tx}
+    if na_cu is not None:
+        na_row["avgTotalCuPct"] = na_cu
+    return [
+        {
+            "siteId": "classic-site-1",
+            "deviceMac": mac,
+            "series": [
+                {
+                    "timestamp": 1794365640000,
+                    "duration": 300000,
+                    "byRadioBand": [
+                        {
+                            "radioBand": "ng",
+                            "rxBytes": ng_rx,
+                            "txBytes": ng_tx,
+                            "avgTotalCuPct": 30.0,
+                        },
+                        na_row,
+                    ],
+                }
+            ],
+        }
+    ]
+
+
+def test_hung_5ghz_radio_detected_with_low_utilization_and_when_cu_missing():
+    # Low avgTotalCuPct (< 0.5%) + 0 bytes on 5 GHz + active 2.4 GHz -> flagged.
+    report = run(wireless_stats=_wireless_series(AP1, na_rx=0.0, na_tx=0.0, na_cu=0.2))
+    [finding] = by_rule(report, "hung_5ghz_radio")
+    assert finding["severity"] == "warning"
+    assert finding["subject"]["mac"] == AP1 and finding["subject"]["band"] == "na"
+    assert finding["evidence"]["radio_5ghz_rx_bytes"] == 0.0
+    assert finding["evidence"]["radio_5ghz_tx_bytes"] == 0.0
+    assert finding["evidence"]["radio_5ghz_avg_total_cu_pct"] == 0.2
+    assert finding["evidence"]["radio_24ghz_rx_bytes"] == 100_000.0
+
+    # Missing avgTotalCuPct handled gracefully -> still flagged when traffic is 0.
+    report_no_cu = run(wireless_stats=_wireless_series(AP1, na_rx=0.0, na_tx=0.0, na_cu=None))
+    [finding_no_cu] = by_rule(report_no_cu, "hung_5ghz_radio")
+    assert finding_no_cu["evidence"]["radio_5ghz_avg_total_cu_pct"] is None
+
+
+def test_hung_5ghz_radio_healthy_5ghz_not_flagged():
+    # Active 5 GHz traffic -> not flagged.
+    report = run(wireless_stats=_wireless_series(AP1, na_rx=1024.0, na_tx=0.0, na_cu=0.1))
+    assert by_rule(report, "hung_5ghz_radio") == []
+    assert report["summary"]["byRule"]["hung_5ghz_radio"] == 0
+
+    # 0 bytes but utilization >= 0.5% -> not flagged.
+    report_cu = run(wireless_stats=_wireless_series(AP1, na_rx=0.0, na_tx=0.0, na_cu=0.5))
+    assert by_rule(report_cu, "hung_5ghz_radio") == []
+
+    # 2.4 GHz also idle (0 bytes) -> not flagged.
+    report_idle = run(
+        wireless_stats=_wireless_series(AP1, ng_rx=0.0, ng_tx=0.0, na_rx=0.0, na_tx=0.0, na_cu=0.0)
+    )
+    assert by_rule(report_idle, "hung_5ghz_radio") == []
+
+
+async def test_hung_5ghz_radio_stats_unavailable_skipped_cleanly():
+    fake = _Client(fail={"/stats/recent/series"})
+    out = await wd._diagnose_wifi(fake, _Registry(), "console", "Default", now=NOW)
+    statuses = {s["route"]: s for s in out["sources"]}
+    assert statuses["stats/recent/series"]["status"] == "unavailable"
+    assert "hung_5ghz_radio" in out["notAssessed"]
+    assert "hung_5ghz_radio" not in out["summary"]["byRule"]
+    assert by_rule(out, "hung_5ghz_radio") == []
+    _accounted(out)
+
+
+def test_hung_5ghz_radio_disabled_radio_not_flagged():
+    # Case 1: radio_table_stats state is DISABLED.
+    ap_state_disabled = _ap(
+        AP1,
+        "ap-one",
+        [
+            _radio("ng", "wifi0", 1, 20, 14),
+            _radio("na", "wifi1", 36, 80, 17, state="DISABLED"),
+        ],
+    )
+    assert (
+        by_rule(
+            run(devices=[ap_state_disabled], wireless_stats=_wireless_series(AP1)),
+            "hung_5ghz_radio",
+        )
+        == []
+    )
+
+    # Case 2: radio_table marks enabled=False.
+    ap_table_disabled = _ap(
+        AP1,
+        "ap-one",
+        [_radio("ng", "wifi0", 1, 20, 14), _radio("na", "wifi1", 36, 80, 17)],
+    )
+    ap_table_disabled["radio_table"][1]["enabled"] = False
+    assert (
+        by_rule(
+            run(devices=[ap_table_disabled], wireless_stats=_wireless_series(AP1)),
+            "hung_5ghz_radio",
+        )
+        == []
+    )
+
+    # Case 3: radio_table tx_power_mode="disabled".
+    ap_power_disabled = _ap(
+        AP1,
+        "ap-one",
+        [_radio("ng", "wifi0", 1, 20, 14), _radio("na", "wifi1", 36, 80, 17)],
+    )
+    ap_power_disabled["radio_table"][1]["tx_power_mode"] = "disabled"
+    assert (
+        by_rule(
+            run(devices=[ap_power_disabled], wireless_stats=_wireless_series(AP1)),
+            "hung_5ghz_radio",
+        )
+        == []
+    )
+
+    # Case 4: all 5 GHz VAPs are down (up=False).
+    ap_vap_down = _ap(
+        AP1,
+        "ap-one",
+        [_radio("ng", "wifi0", 1, 20, 14), _radio("na", "wifi1", 36, 80, 17)],
+    )
+    for vap in ap_vap_down["vap_table"]:
+        if vap["radio"] == "na":
+            vap["up"] = False
+    assert (
+        by_rule(
+            run(devices=[ap_vap_down], wireless_stats=_wireless_series(AP1)),
+            "hung_5ghz_radio",
+        )
+        == []
+    )
+
+
+def test_hung_5ghz_radio_deduplicates_dual_5ghz_ap():
+    ap = _ap(
+        AP1,
+        "ap-dual-5g",
+        [
+            _radio("ng", "wifi0", 1, 20, 14),
+            _radio("na", "wifi1", 36, 80, 17),
+            _radio("na", "wifi2", 149, 80, 17),
+        ],
+    )
+    findings = by_rule(
+        run(devices=[ap], wireless_stats=_wireless_series(AP1)),
+        "hung_5ghz_radio",
+    )
+    assert len(findings) == 1
+    assert findings[0]["subject"]["mac"] == AP1

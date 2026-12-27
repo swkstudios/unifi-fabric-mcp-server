@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-27
+
+Highlights: 839 tools (1 added, 0 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.0/docs/TOOLS.md).
+
+### Added
+
+#### Network
+
+- **Network:** the `devices` family adds `set_device_led` for device LED override, case-insensitive hex color, and brightness. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.0/docs/TOOL-USAGE.md#device-led-control)
+
+### Changed
+
+#### Tool catalog
+
+- **Dependencies:** FastMCP 4.2.11 (from 4.1.4; 4.2.10 since 0.7.5) and `httpx2` 2.18.2 refresh locked dependencies while keeping JSON equality for `enum` and `const`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.0/docs/CONFIGURATION.md#startup-loading-unifi_preload)
+
+#### Diagnostics
+
+- **Wi-Fi diagnostics:** `diagnose_wifi` in the `devices` family now flags enabled 5 GHz radios with zero 24-hour traffic while 2.4 GHz is active. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.0/docs/TOOL-USAGE.md#diagnose_wifi)
+
+#### Statistics
+
+- **Statistics:** `get_device_port_state` in the `statistics` family now surfaces gateway `temperatures` sensor arrays verbatim in the thermal summary. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.0/docs/TOOLS.md#reading--inspection)
+
+#### Network
+
+- **Network:** `get_controller_stats` in the `network` family clarifies Classic site UUID filtering, nested value projections, and multi-WAN dynamic DNS interfaces. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.0/docs/TOOLS.md#reading--inspection)
+
+#### Protect
+
+- **Protect and clients:** clarify `play_chime_sound` volume options in the `protect` family and cross-VLAN Wake-on-LAN behavior in the `clients` family. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.0/docs/TOOLS.md#execute--actions)
+
+### Removed
+
+### Fixed
+
+#### Network
+
+- **Network:** `update_switch_port_overrides` in `devices` now preserves `lag_idx` when changing a profile on an aggregate lead port. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.0/docs/TOOL-USAGE.md#update_switch_port_overrides)
+
+#### Documentation
+
+- **Documentation:** point the README MIT license badge to the local license file instead of an external URL. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.0/docs/TOOL-USAGE.md#getting-started)
+
+### Security
+
+#### Security
+
+- **Background tasks:** isolate `sub`-less OAuth tokens under the same `client_id` by falling back to the access token when deriving task scope. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.0/docs/CONFIGURATION.md#background-tasks-unifi_background_tasks)
+
 ## [0.7.9] - 2026-12-26
 
 Highlights: 838 tools (0 added, 0 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.9/docs/TOOLS.md).

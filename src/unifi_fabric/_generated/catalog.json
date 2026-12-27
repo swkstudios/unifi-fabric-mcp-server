@@ -2057,7 +2057,7 @@
     "openWorldHint": true,
     "api_class": "unofficial"
    },
-   "description": "Wake a wired client with a Wake-on-LAN packet (Network 11.1.47+). The packet can power on a machine with Wake-on-LAN enabled; there is no undo. It reaches only the same layer-2 segment, and controller success does not prove the machine woke. Sends an empty JSON body to POST /proxy/network/v2/api/site/{site}/wake-on-lan/{lowercase CLIENT_MAC}; older Network may return 404. Returns the upstream body verbatim. Dry-run sends nothing and returns the method/path/params/body preview. Never auto-retried.\n\nConsequence: a Wake-on-LAN packet may power on the machine; there is no undo.\n\nUnder dry-run policy nothing is sent; returns {status: \"dry_run\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.",
+   "description": "Wake a wired client with a Wake-on-LAN packet (Network 11.1.47+). The packet can power on a machine with Wake-on-LAN enabled; there is no undo. The UniFi gateway sends the layer-2 WoL packet on the client's VLAN, so it works across VLANs from the caller's perspective; controller success does not prove the machine woke. Sends an empty JSON body to POST /proxy/network/v2/api/site/{site}/wake-on-lan/{lowercase CLIENT_MAC}; older Network may return 404. Returns the upstream body verbatim. Dry-run sends nothing and returns the method/path/params/body preview. Never auto-retried.\n\nConsequence: a Wake-on-LAN packet may power on the machine; there is no undo.\n\nUnder dry-run policy nothing is sent; returns {status: \"dry_run\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -3075,7 +3075,7 @@
     "openWorldHint": true,
     "api_class": "unofficial"
    },
-   "description": "Diagnose a site's Wi-Fi from live AP, client and statistics reads; read-only. Reads Classic stat/device and stat/sta (required), plus available Wi-Fi statistics, connectivity, neighbour, WLAN, channel-plan and spectrum data. Reports findings under 20 rules covering AP state, channels, retries, spectrum, connections, roaming, clients and WLAN config. Each finding has rule, severity, subject, evidence and advice; nothing is applied. Returns only fields used by its rules, never upstream bodies, device keys, passphrases or tokens. Output includes host, site, readOnly:true, windowHours, warnings, summary, findings, skipped, notAssessed, accessPoints, sources and thresholds. summary.byRule has assessed rules, including zero findings; notAssessed names rules without usable input. Together they cover all 20 exactly once. A zero means assessed and clean; an offline AP counts as not assessed. summary.clean means no findings.",
+   "description": "Diagnose a site's Wi-Fi from live AP, client and statistics reads; read-only. Reads Classic stat/device and stat/sta (required), plus available Wi-Fi statistics, connectivity, neighbour, WLAN, channel-plan and spectrum data. Reports findings under 21 rules covering AP state, hung 5 GHz radios, channels, retries, spectrum, connections, roaming, clients and WLAN config. Each finding has rule, severity, subject, evidence and advice; nothing is applied. Returns only fields used by its rules, never upstream bodies, device keys, passphrases or tokens. Output includes host, site, readOnly:true, windowHours, warnings, summary, findings, skipped, notAssessed, accessPoints, sources and thresholds. summary.byRule has assessed rules, including zero findings; notAssessed names rules without usable input. Together they cover all 21 exactly once. A zero means assessed and clean; an offline AP counts as not assessed. summary.clean means no findings.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -4296,6 +4296,103 @@
     "tests/fixtures/behavior_baseline/devices.json"
    ],
    "handler": "unifi_fabric._generated.adapters.devices:set_ap_outdoor_mode"
+  },
+  {
+   "id": "devices.set_device_led",
+   "family": "devices",
+   "family_id": "devices",
+   "name": "set_device_led",
+   "api_source_id": "network/private.classic",
+   "api_status": "unofficial",
+   "read_only": false,
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "api_class": "unofficial"
+   },
+   "description": "Set a device's status LED override, color, or brightness. Read stat/device by MAC, PUT only the given LED fields to rest/device, then read back. Brightness may be set without color for PWM-only LED devices. Only changes the indicator LED; traffic and clients are unaffected. Returns readBefore/readAfter, changed, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the requested fields; readAfterError makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried.\n\nUnder dry-run policy: status: \"dry_run\" dry-run preview.\n\nDry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.\n\nRaw read-back is included as _readAfterResponse.",
+   "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
+     },
+     "site": {
+      "type": "string",
+      "description": "Site name or id from list_local_sites."
+     },
+     "device": {
+      "type": "string",
+      "description": "Device MAC, e.g. \"02:00:5e:00:00:a1\", or Classic _id from\nlist_device_stats. Unknown or ambiguous devices fail listing choices;\nIntegration ids differ."
+     },
+     "led_override": {
+      "anyOf": [
+       {
+        "enum": [
+         "on",
+         "off",
+         "default"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "LED mode override: \"on\", \"off\", or \"default\", e.g. \"off\".\nAt least one LED field is required."
+     },
+     "led_override_color": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "RGB LED color as a \"#RRGGBB\" hex string, normalized to\nlowercase before sending, e.g. \"#0000ff\". Omit for PWM-only LED devices."
+     },
+     "led_override_color_brightness": {
+      "anyOf": [
+       {
+        "maximum": 100,
+        "minimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "LED brightness percentage from 0 to 100, e.g. 50.\nAllowed without led_override_color for PWM-only LED devices."
+     },
+     "dry_run": {
+      "default": false,
+      "type": "boolean",
+      "description": "Preview the PUT body and diff without writing, e.g. true."
+     }
+    },
+    "required": [
+     "host",
+     "site",
+     "device"
+    ]
+   },
+   "output_schema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "version": "1.0.0",
+   "fixtures": [
+    "tests/fixtures/behavior_baseline/devices.json"
+   ],
+   "handler": "unifi_fabric._generated.adapters.devices:set_device_led"
   },
   {
    "id": "devices.start_rolling_upgrade",
@@ -9463,7 +9560,7 @@
     "openWorldHint": false,
     "api_class": "local"
    },
-   "description": "Find enabled tools by intent, ranked over names, descriptions and parameter schemas.\n\nDefault returns ten matches. Choose any positive limit, or null for every\nmatch; no tool or search result is hard-capped. more_available is true when\nthe limit cut the list (total_matched gives the full count): raise the limit\nor refine. Empty query browses tools.\nUse describe_tool for the exact schema, then call_read_tool or call_write_tool.\nEnabled families (tool counts): carrier: 11; clients: 17; connector: 5; devices: 42; firewall: 33; hotspot: 4; innerspace: 32; mobility: 8; network: 364; protect: 238; site_manager: 21; statistics: 19; vpn: 44.",
+   "description": "Find enabled tools by intent, ranked over names, descriptions and parameter schemas.\n\nDefault returns ten matches. Choose any positive limit, or null for every\nmatch; no tool or search result is hard-capped. more_available is true when\nthe limit cut the list (total_matched gives the full count): raise the limit\nor refine. Empty query browses tools.\nUse describe_tool for the exact schema, then call_read_tool or call_write_tool.\nEnabled families (tool counts): carrier: 11; clients: 17; connector: 5; devices: 43; firewall: 33; hotspot: 4; innerspace: 32; mobility: 8; network: 364; protect: 238; site_manager: 21; statistics: 19; vpn: 44.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -11877,7 +11974,7 @@
     "openWorldHint": true,
     "api_class": "unofficial"
    },
-   "description": "Create a Dynamic DNS config via Classic REST POST rest/dynamicdns (the UI's route).\n\nThe body is sent verbatim: service (e.g. dyndns, cloudflare, custom), host_name,\nlogin, x_password, server (for custom), interface (wan, wan2).\n\nReturns: the upstream body verbatim, {meta: {rc}, data: [the created config with\n_id]}.\nAdditive _warnings (NO_ID_RETURNED, NOT_STORED_AS_SENT: field names only) report a\nwrite that did not land as sent. Under dry-run policy: status: \"dry_run\" dry-run preview.\n\nExample call (create_dynamic_dns):\n    {\"host\": \"my-console\", \"site\": \"Default\", \"ddns\": {\"service\": \"dyndns\",\n     \"host_name\": \"home.example.com\", \"login\": \"user\", \"x_password\": \"secret\",\n     \"interface\": \"wan\"}}",
+   "description": "Create a Dynamic DNS config via Classic REST POST rest/dynamicdns (the UI's route).\n\nThe body is sent verbatim: service (e.g. dyndns, cloudflare, custom), host_name,\nlogin, x_password, server (for custom), interface (wan through wan9 for multi-WAN).\n\nReturns: the upstream body verbatim, {meta: {rc}, data: [the created config with\n_id]}.\nAdditive _warnings (NO_ID_RETURNED, NOT_STORED_AS_SENT: field names only) report a\nwrite that did not land as sent. Under dry-run policy: status: \"dry_run\" dry-run preview.\n\nExample call (create_dynamic_dns):\n    {\"host\": \"my-console\", \"site\": \"Default\", \"ddns\": {\"service\": \"dyndns\",\n     \"host_name\": \"home.example.com\", \"login\": \"user\", \"x_password\": \"secret\",\n     \"interface\": \"wan\"}}",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -16521,7 +16618,7 @@
     "openWorldHint": true,
     "api_class": "unofficial"
    },
-   "description": "Query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers an array of {siteId, deviceMac?, series: [...]}; it needs schema and exactly one of period or start (end optional), else the console may return 400. View series (GET /v2/api/stats/series) reads history over an explicit window: schema, bucket, start, end and filter (a missing one adds a hint to the console's error). View source answers the statistics backend (\"MODERN\" or \"LEGACY\"). start and end are converted from seconds to milliseconds; negative or millisecond-like values add _warnings (an array result becomes {result, _warnings}). Only passed arguments are sent. filter uses the service's own grammar: a one-term and(...) is rejected (400 InvalidStatQuery); a single term without and(...) or and(...) with two or three terms works (Network 11.0.81). recent_series windows over 7 days use 8-hour UTC-aligned buckets.\n\nRequired inputs: host.",
+   "description": "Query the controller's time-series statistics service, as the web app's graphs do. Returns the upstream body verbatim. View recent_series (GET /v2/api/stats/recent/series) answers an array of {siteId, deviceMac?, series: [...]}; it needs schema and exactly one of period or start (end optional), else the console may return 400. View series (GET /v2/api/stats/series) reads history over an explicit window: schema, bucket, start, end and filter (a missing one adds a hint to the console's error). View source answers the statistics backend (\"MODERN\" or \"LEGACY\"). start and end are converted from seconds to milliseconds; negative or millisecond-like values add _warnings (an array result becomes {result, _warnings}). Only passed arguments are sent. filter uses the service's own grammar: a one-term and(...) is rejected (400 InvalidStatQuery); a single term without and(...) or and(...) with two or three terms works (Network 11.0.81). recent_series windows over 7 days use 8-hour UTC-aligned buckets. For siteId.eq(...), pass the Classic site UUID (from /api/self/sites or unfiltered recent_series), not list_local_sites (returns []).\n\nRequired inputs: host.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -16610,7 +16707,7 @@
        }
       ],
       "default": null,
-      "description": "Filter expression sent as given; for example\n\"deviceMac.eq('02:00:5e:00:53:01')\"."
+      "description": "Filter expression sent as given; e.g.\n\"deviceMac.eq('02:00:5e:00:53:01')\"."
      },
      "projection": {
       "anyOf": [
@@ -16625,7 +16722,7 @@
        }
       ],
       "default": null,
-      "description": "Value fields, sent as values(...); for example [\"rxBytes\",\n\"txBytes\"].\nShape: string[]"
+      "description": "Value fields, sent as values(...); e.g. [\"rxBytes\",\n\"txBytes\"].\nShape: string[]"
      },
      "nested_projection": {
       "anyOf": [
@@ -16640,7 +16737,7 @@
        }
       ],
       "default": null,
-      "description": "Nested groupings, sent as nested(...); for example\n[\"byNetworkGroup\"].\nShape: string[]"
+      "description": "Nested groupings, sent as nested(...); e.g.\n[\"byNetworkGroup\"] or [\"byRadioBand(values(rxBytes,txBytes))\"].\nShape: string[]"
      },
      "no_gaps": {
       "anyOf": [
@@ -16660,7 +16757,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:get_controller_stats"
   },
@@ -28517,7 +28614,7 @@
      "payload": {
       "additionalProperties": true,
       "type": "object",
-      "description": "spec: free-form (classic REST dynamicdns). Native fields: service (e.g.\ndyndns, cloudflare, custom), host_name, login, x_password, server (for custom),\ninterface (wan, wan2). Read the current object via get_dynamic_dns and send it\nback edited.\nFree-form JSON object; no fixed body shape is published."
+      "description": "spec: free-form (classic REST dynamicdns). Native fields: service (e.g.\ndyndns, cloudflare, custom), host_name, login, x_password, server (for custom),\ninterface (wan through wan9 for multi-WAN). Read the current object via\nget_dynamic_dns and send it back edited.\nFree-form JSON object; no fixed body shape is published."
      }
     },
     "required": [
@@ -28528,7 +28625,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:update_dynamic_dns"
   },
@@ -39021,7 +39118,7 @@
        }
       ],
       "default": null,
-      "description": "Speaker body sent as given (free-form object); for example\n{\"volume\": 60}."
+      "description": "Speaker body sent as given (free-form object); for example\n{\"volume\": 60, \"repeatTimes\": 1}. Protect rejects volume without\nrepeatTimes: pass volume and repeatTimes together (with or without\nringtoneId), or omit all three."
      },
      "confirm": {
       "default": false,
@@ -39039,7 +39136,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -47011,7 +47108,7 @@
     "openWorldHint": true,
     "api_class": "unofficial"
    },
-   "description": "Read switch port health, PoE, optics and LLDP from the same Classic /stat/device route as list_device_stats; read-only and Fabric-only. Returns: omit port_idx for device view to get _device, _port_idx:null, _source, _thermal_power, complete _device_record, and port_table and lldp_table only when the selected record has them; meta only when the upstream envelope has it. With port_idx returns native _port row and echoes _device/_port_idx/_source; optional meta stays verbatim. Missing tables/meta are omitted, not null. port_idx matches port_table[].port_idx exactly, including 0; unknown port lists valid indices, unknown device lists names/MACs/_ids. Native rows preserve link, counters, PoE, optics and configuration fields without renaming; _thermal_power summarizes available thermal/power fields, or {}. No new route or mutation.",
+   "description": "Read switch port health, PoE, optics and LLDP from the same Classic /stat/device route as list_device_stats; read-only and Fabric-only. Returns: omit port_idx for device view to get _device, _port_idx:null, _source, _thermal_power, complete _device_record, and port_table and lldp_table only when the selected record has them; meta only when the upstream envelope has it. With port_idx returns native _port row and echoes _device/_port_idx/_source; optional meta stays verbatim. Missing tables/meta are omitted, not null. port_idx matches port_table[].port_idx exactly, including 0; unknown port lists valid indices, unknown device lists names/MACs/_ids. Native rows preserve link, counters, PoE, optics and configuration fields without renaming; _thermal_power summarizes available thermal/power fields (including gateway temperatures sensors), or {}. No new route or mutation.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,

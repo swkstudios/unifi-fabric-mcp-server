@@ -1,4 +1,4 @@
-"""Typed device configuration (AP radios, outdoor mode, management IP) via Classic REST.
+"""Typed device configuration (AP radios, outdoor mode, management IP, LED) via Classic REST.
 
 There is no pinned Integration write schema for radio_table. Capabilities come from
 stat/device, not a guessed model list. Never PUT a partial radio_table: controllers
@@ -7,6 +7,7 @@ can reorder its radios and reprovision the AP when presented with partial tables
 
 from __future__ import annotations
 
+import re
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
@@ -440,6 +441,86 @@ async def _update_device_ip_settings(
         before,
         desired,
         {"config_network": desired},
+        read_after,
+        _field_diff,
+        key=target.key,
+        dry_run=dry_run,
+    )
+    return target.with_reads(result)
+
+
+_LED_OVERRIDES = frozenset({"on", "off", "default"})
+_LED_COLOR_HEX = re.compile(r"\A#[0-9a-fA-F]{6}\Z")
+
+
+def _led_view(record: dict[str, Any], fields: tuple[str, ...]) -> dict[str, Any]:
+    view: dict[str, Any] = {}
+    for field in fields:
+        if field not in record:
+            continue
+        value = record[field]
+        if field == "led_override_color" and isinstance(value, str):
+            value = value.lower()
+        view[field] = value
+    return view
+
+
+async def _set_device_led(
+    client: UniFiClient,
+    registry: Registry,
+    host: str,
+    site: str,
+    device: str,
+    led_override: str | None = None,
+    led_override_color: str | None = None,
+    led_override_color_brightness: int | None = None,
+    /,
+    *,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    _guard_device_write(client, "set_device_led")
+    validate_selector(device, "device")
+    body: dict[str, Any] = {}
+    if led_override is not None:
+        if not isinstance(led_override, str) or led_override not in _LED_OVERRIDES:
+            raise ValueError('set_device_led: led_override must be "on", "off", or "default"')
+        body["led_override"] = led_override
+    if led_override_color is not None:
+        if not isinstance(led_override_color, str) or not _LED_COLOR_HEX.fullmatch(
+            led_override_color
+        ):
+            raise ValueError(
+                'set_device_led: led_override_color must be a "#RRGGBB" hex color, e.g. "#0000ff"'
+            )
+        body["led_override_color"] = led_override_color.lower()
+    if led_override_color_brightness is not None:
+        if (
+            isinstance(led_override_color_brightness, bool)
+            or not isinstance(led_override_color_brightness, int)
+            or not 0 <= led_override_color_brightness <= 100
+        ):
+            raise ValueError(
+                "set_device_led: led_override_color_brightness must be an integer from 0 to 100"
+            )
+        body["led_override_color_brightness"] = led_override_color_brightness
+    if not body:
+        raise ValueError(
+            "set_device_led: supply at least one of led_override, led_override_color, "
+            "or led_override_color_brightness"
+        )
+    fields = tuple(body)
+    target = await _writable_device(client, registry, host, site, device)
+
+    async def read_after() -> tuple[dict[str, Any], Any, dict[str, Any]]:
+        response, record = await target.read_after()
+        return response, _led_view(record, fields), {}
+
+    result = await update_device_config(
+        client,
+        target.path,
+        _led_view(target.record, fields),
+        dict(body),
+        body,
         read_after,
         _field_diff,
         key=target.key,

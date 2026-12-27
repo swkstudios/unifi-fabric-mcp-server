@@ -51,6 +51,7 @@ HANDLERS: dict[str, str] = {
     "restart_device": "device_mgmt:_restart_device",
     "run_speedtest": "device_commands:_run_speedtest",
     "set_ap_outdoor_mode": "device_radios:_set_ap_outdoor_mode",
+    "set_device_led": "device_radios:_set_device_led",
     "start_rolling_upgrade": "device_commands:_start_rolling_upgrade",
     "unadopt_device": "device_mgmt:_unadopt_device",
     "update_device_ip_settings": "device_radios:_update_device_ip_settings",

@@ -690,6 +690,7 @@ TOOL_API_SOURCES: dict[str, tuple[str, ...]] = {
     "set_cloud_access_registration": ("site_manager/official", "network/official", "network/private.classic"),
     "set_controller_system_parameter": ("site_manager/official", "network/official", "network/private.classic"),
     "set_device_alignment_mode": ("site_manager/official", "network/official", "network/private.classic"),
+    "set_device_led": ("site_manager/official", "network/official", "network/private.classic"),
     "set_device_rearrange_mode": ("site_manager/official", "network/official", "network/private.classic"),
     "set_device_tag_assignments": ("site_manager/official", "network/official", "network/private.v2"),
     "set_door_lock_state": ("site_manager/official", "protect/private"),

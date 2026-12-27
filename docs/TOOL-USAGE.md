@@ -541,7 +541,8 @@ what you name and keeps the rest.
 - Applying a `portconf_id` that differs from the port's current one drops the port's custom
   settings, which the controller clears. Only `port_idx`, `name`, `poe_mode`,
   `setting_preference` and the fields you pass are sent. A port in port monitoring or
-  aggregation also keeps `op_mode` and its companion fields, unless you change `op_mode`.
+  aggregation also keeps `op_mode` and its companion fields (including `aggregate_num_ports`,
+  `aggregate_members`, and `lag_idx`), unless you change `op_mode`.
   Use dry_run to see what will be removed.
 - Fields are the controller's own `port_overrides` fields and pass through unchanged: a port
   profile is `portconf_id` (from `list_port_profiles`; checked to exist before the write),
@@ -2751,11 +2752,11 @@ For official-only deployments, use `list_all_clients` and select records by `_si
 
 ## diagnose_wifi
 
-`diagnose_wifi` is a read-only, composed Wi-Fi report for one Network site. It issues eleven
+`diagnose_wifi` is a read-only, composed Wi-Fi report for one Network site. It issues twelve
 GET reads one after another (Classic `stat/device` and `stat/sta`, then Wi-Fi statistics for
 the radios and the clients, Wi-Fi connectivity, neighbouring APs, WLAN settings, the
-`radio_ai` setting, the channel plan, the available channels and the spectrum scans) and
-applies the rules below. It never writes. Only `stat/device` and `stat/sta` are required: when
+`radio_ai` setting, the channel plan, the available channels, the spectrum scans and 24-hour
+Network 11 `wirelessBySiteByDevice` radio-band stats) and applies the rules below. It never writes. Only `stat/device` and `stat/sta` are required: when
 another read fails, the rules that need it are listed under `skipped` and `notAssessed` with the
 reason, and a missing input never produces a finding.
 
@@ -2765,9 +2766,9 @@ It returns only the fields its rules use (`summary`, `findings`, `skipped`, `not
 into the result. An AP that is not connected is listed under `accessPointsNotAssessed`, not as
 checked.
 
-Every one of the 20 rules is accounted for, always: `summary.byRule` lists each rule that was
+Every one of the 21 rules is accounted for, always: `summary.byRule` lists each rule that was
 assessed, with a count of `0` when it ran and found nothing, and `notAssessed` lists each rule
-that could not run. The two lists together name all 20 rules, each in exactly one of them, so a
+that could not run. The two lists together name all 21 rules, each in exactly one of them, so a
 rule that is absent from both cannot happen: "assessed and clean" reads as `0` in `byRule`,
 "could not run" reads as a `notAssessed` entry with its reason under `skipped`.
 A `0` therefore always means the rule examined at least one record and found nothing: a rule with
@@ -2793,6 +2794,7 @@ and `recommendation` (advice for a person; nothing is applied). Example call:
 | `channel_flap` | a radio that changed channel in the window, from the stored channel plans | channel plan |
 | `high_tx_retries` | a retry rate over the per-band limit, on the window average when available | `stat/device`, Wi-Fi statistics (radios) |
 | `radio_window_health` | airtime utilization or interference over the limit across the window | Wi-Fi statistics (radios) |
+| `hung_5ghz_radio` | an enabled 5 GHz radio with 0 bytes (and <0.5% utilization when present) over 24 h while 2.4 GHz on the same AP has active traffic | `stats/recent/series` (`wirelessBySiteByDevice`) |
 | `neighbor_co_channel` | many strong, recent, foreign networks overlapping a radio's spectrum | neighbouring APs |
 | `spectrum_scan_quality` | a spectrum scan that is old or holds values no radio can measure | spectrum scans |
 | `connection_failures` | repeated failed connects by client and stage (association, authentication, DHCP, DNS), and a low site success ratio | Wi-Fi connectivity |
@@ -3273,3 +3275,12 @@ them into the stored record.
 - `update_device_ip_settings` merges the keys you give into the device's `config_network`. A wrong static address can strand the device, so preview with `dry_run: true`.
 - `set_ap_outdoor_mode` sets `outdoor_mode_override`; `update_device_radio` accepts `antenna_gain` and `antenna_id` per band.
 - `get_teleport_settings` and `update_teleport_settings` read and change the Teleport setting. The `subnet_cidr` field name is not confirmed against a controller, so check `_verified`.
+
+## Device LED control
+
+- `set_device_led` sets `led_override` (`"on"`, `"off"`, or `"default"`), `led_override_color`
+  (`"#RRGGBB"` hex, normalized to lowercase), and/or `led_override_color_brightness` (`0` to `100`
+  integer) on a device via Classic `PUT rest/device/{_id}`.
+- Only the supplied LED fields are sent; `led_override_color_brightness` may be set without
+  `led_override_color` for PWM-only LED devices. Pass `dry_run: true` to preview the PUT body and
+  diff without writing.

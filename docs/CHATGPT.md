@@ -38,7 +38,7 @@ ChatGPT connects only to remote servers over HTTPS and authenticates with **OAut
    export MCP_OAUTH_JWKS_URI="https://idp.example.com/.well-known/jwks.json"
    export MCP_ALLOWED_HOSTS="unifi-mcp.example.com"                  # the Host header your proxy forwards
    export MCP_OAUTH_REQUIRED_SCOPES="fabric:read"                    # optional; advertised to ChatGPT
-   uvx --from unifi-fabric-mcp-server==0.7.9 unifi-fabric-mcp
+   uvx --from unifi-fabric-mcp-server==0.8.0 unifi-fabric-mcp
    ```
    <!-- END GENERATED -->
 

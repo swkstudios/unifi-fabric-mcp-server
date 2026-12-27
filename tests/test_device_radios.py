@@ -15,6 +15,7 @@ from unifi_fabric import server
 from unifi_fabric.families.devices.device_radios import (
     _get_device_radios,
     _set_ap_outdoor_mode,
+    _set_device_led,
     _update_device_ip_settings,
     _update_device_radio,
 )
@@ -676,7 +677,13 @@ STORED = {"type": "dhcp", "bonding_enabled": False, "dns1": "192.0.2.53"}
 
 def config_upstream():
     up = uh.FakeUpstream(replay_recordings=False)
-    up.overlay.update(config_network=copy.deepcopy(STORED), outdoor_mode_override="off")
+    up.overlay.update(
+        config_network=copy.deepcopy(STORED),
+        outdoor_mode_override="off",
+        led_override="on",
+        led_override_color="#0000ff",
+        led_override_color_brightness=100,
+    )
     return up
 
 
@@ -760,5 +767,142 @@ async def test_device_config_writers_honour_deny(monkeypatch, env):
         await _update_device_ip_settings(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, STATIC)
     with pytest.raises(refused):
         await _set_ap_outdoor_mode(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, "on")
+    with pytest.raises(refused):
+        await _set_device_led(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, "off")
     assert not up.served
+    await c.close()
+
+
+async def test_set_device_led_sends_only_specified_fields_and_verifies(monkeypatch):
+    up = config_upstream()
+    c, r = install(monkeypatch, up)
+    out = await _set_device_led(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, "off", "#00FFAA", 40)
+    [write] = up.writes()
+    assert write.path.endswith("/rest/device/" + uh.ARG_HEX)
+    assert write.sent_json == {
+        "led_override": "off",
+        "led_override_color": "#00ffaa",
+        "led_override_color_brightness": 40,
+    }
+    assert out["readBefore"] == {
+        "led_override": "on",
+        "led_override_color": "#0000ff",
+        "led_override_color_brightness": 100,
+    }
+    assert out["readAfter"] == write.sent_json
+    assert out["changed"] == {
+        "led_override": {"before": "on", "after": "off"},
+        "led_override_color": {"before": "#0000ff", "after": "#00ffaa"},
+        "led_override_color_brightness": {"before": 100, "after": 40},
+    }
+    assert out["noOp"] is False
+    assert out["_verified"] is True
+    await c.close()
+
+
+async def test_set_device_led_pwm_brightness_only_without_color(monkeypatch):
+    up = uh.FakeUpstream(replay_recordings=False)
+    up.overlay.update(led_override="on", led_override_color_brightness=100)
+    c, r = install(monkeypatch, up)
+    out = await _set_device_led(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, None, None, 0)
+    [write] = up.writes()
+    assert write.sent_json == {"led_override_color_brightness": 0}
+    assert out["readBefore"] == {"led_override_color_brightness": 100}
+    assert out["readAfter"] == {"led_override_color_brightness": 0}
+    assert out["_verified"] is True
+    await c.close()
+
+
+async def test_set_device_led_noop_skips_put_and_verifies(monkeypatch):
+    up = config_upstream()
+    c, r = install(monkeypatch, up)
+    out = await _set_device_led(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, "on")
+    assert not up.writes()
+    assert out["noOp"] is True
+    assert out["_noOp"] is True
+    assert out["_verified"] is True
+    assert out["changed"] == {}
+    await c.close()
+
+
+@pytest.mark.parametrize("global_dry", [False, True])
+async def test_set_device_led_dry_run_sends_nothing(monkeypatch, global_dry):
+    up = config_upstream()
+    c, r = install(monkeypatch, up, dry_run=global_dry)
+    out = await _set_device_led(
+        c,
+        r,
+        uh.HOST,
+        uh.SITE,
+        uh.ARG_MAC,
+        "default",
+        "#AABBCC",
+        75,
+        dry_run=not global_dry,
+    )
+    assert out["status"] == "dry_run"
+    assert out["dryRun"] is True
+    assert out["sent"] is False
+    assert out["preview"]["method"] == "PUT"
+    assert out["preview"]["body"] == {
+        "led_override": "default",
+        "led_override_color": "#aabbcc",
+        "led_override_color_brightness": 75,
+    }
+    assert not up.writes()
+    await c.close()
+
+
+@pytest.mark.parametrize(
+    ("override", "color", "brightness"),
+    [
+        (None, None, None),
+        ("blink", None, None),
+        ("", None, None),
+        (None, "0000ff", None),
+        (None, "#fff", None),
+        (None, "#00ff00\n", None),
+        (None, "#0000fg", None),
+        (None, "#0000ff ", None),
+        (None, "", None),
+        (None, None, -1),
+        (None, None, 101),
+        (None, None, True),
+        (None, None, False),
+        (None, None, 50.5),
+    ],
+)
+async def test_set_device_led_rejects_invalid_args_before_upstream(
+    monkeypatch, override, color, brightness
+):
+    up = config_upstream()
+    c, r = install(monkeypatch, up)
+    with pytest.raises(ValueError, match=r"^set_device_led: "):
+        await _set_device_led(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, override, color, brightness)
+    assert not up.served
+    await c.close()
+
+
+async def test_set_device_led_normalizes_uppercase_upstream_color(monkeypatch):
+    up = uh.FakeUpstream(replay_recordings=False)
+    up.overlay.update(led_override="on", led_override_color="#0000FF")
+    c, r = install(monkeypatch, up)
+    noop = await _set_device_led(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, None, "#0000ff")
+    assert not up.writes()
+    assert noop["noOp"] is True
+    assert noop["_verified"] is True
+
+    # Upstream echoing uppercase after a write still verifies cleanly.
+    orig_put = c.put
+
+    async def put_upper(path, **kwargs):
+        res = await orig_put(path, **kwargs)
+        up.overlay["led_override_color"] = "#AABBCC"
+        return res
+
+    monkeypatch.setattr(c, "put", put_upper)
+    out = await _set_device_led(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, None, "#aabbcc")
+    assert out["noOp"] is False
+    assert out["_verified"] is True
+    assert out["readAfter"] == {"led_override_color": "#aabbcc"}
     await c.close()

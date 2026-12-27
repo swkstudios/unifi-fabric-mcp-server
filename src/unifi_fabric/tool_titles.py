@@ -42,6 +42,7 @@ ACRONYMS: dict[str, str] = {
     "lag": "LAG",
     "lags": "LAGs",
     "lan": "LAN",
+    "led": "LED",
     "lte": "LTE",
     "mac": "MAC",
     "mclag": "MC-LAG",

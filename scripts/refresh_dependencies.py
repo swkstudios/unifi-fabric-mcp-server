@@ -519,24 +519,27 @@ def run_audit(manifest: Manifest) -> int:
     pip_audit = os.environ.get("PIP_AUDIT") or shutil.which("pip-audit")
     cmd = [pip_audit] if pip_audit else [sys.executable, "-m", "pip_audit"]
     failed = []
-    for output in manifest.outputs:
-        print(f"pip-audit: {output.path}", flush=True)
-        proc = subprocess.run(
-            [
-                *cmd,
-                "--requirement",
-                str(output.path),
-                "--require-hashes",
-                "--disable-pip",
-                "--strict",
-                "--progress-spinner",
-                "off",
-            ],
-            cwd=ROOT,
-            check=False,
-        )
-        if proc.returncode != 0:
-            failed.append(str(output.path))
+    with tempfile.TemporaryDirectory(prefix="pip-audit-cache-") as cache_dir:
+        for output in manifest.outputs:
+            print(f"pip-audit: {output.path}", flush=True)
+            proc = subprocess.run(
+                [
+                    *cmd,
+                    "--requirement",
+                    str(output.path),
+                    "--require-hashes",
+                    "--disable-pip",
+                    "--strict",
+                    "--progress-spinner",
+                    "off",
+                    "--cache-dir",
+                    cache_dir,
+                ],
+                cwd=ROOT,
+                check=False,
+            )
+            if proc.returncode != 0:
+                failed.append(str(output.path))
     if failed:
         print(f"pip-audit failed (vulnerability or error): {', '.join(failed)}", file=sys.stderr)
         return 1

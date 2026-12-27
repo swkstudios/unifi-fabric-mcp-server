@@ -291,6 +291,12 @@ async def test_field_requested_with_a_profile_and_dropped_is_still_a_mismatch(mo
     [
         {"op_mode": SPAN, SPAN_PORT: 8},
         {"op_mode": "aggregate", "aggregate_num_ports": 2, "aggregate_members": [5, 6]},
+        {
+            "op_mode": "aggregate",
+            "aggregate_num_ports": 2,
+            "aggregate_members": [5, 6],
+            "lag_idx": 1,
+        },
     ],
 )
 async def test_new_profile_keeps_monitoring_and_aggregation(monkeypatch, mode):
@@ -304,7 +310,9 @@ async def test_new_profile_keeps_monitoring_and_aggregation(monkeypatch, mode):
 
 
 async def test_new_profile_with_a_new_op_mode_drops_the_old_companions(monkeypatch):
-    up = profile_upstream({"port_idx": 5, "op_mode": "aggregate", "aggregate_num_ports": 2})
+    up = profile_upstream(
+        {"port_idx": 5, "op_mode": "aggregate", "aggregate_num_ports": 2, "lag_idx": 1}
+    )
     c, r = install(monkeypatch, up)
     await update(c, r, ports=[{"port_idx": 5, "portconf_id": uh.ARG_HEX, "op_mode": "switch"}])
     [put] = puts(up)

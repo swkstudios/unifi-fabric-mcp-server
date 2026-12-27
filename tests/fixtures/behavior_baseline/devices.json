@@ -1894,6 +1894,98 @@
    }
   },
   {
+   "name": "set_device_led",
+   "description": "Set a device's status LED override, color, or brightness. Read stat/device by MAC, PUT only the given LED fields to rest/device, then read back. Brightness may be set without color for PWM-only LED devices. Only changes the indicator LED; traffic and clients are unaffected. Returns readBefore/readAfter, changed, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the requested fields; readAfterError makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried.\n\nUnder dry-run policy: status: \"dry_run\" dry-run preview.\n\nDry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.\n\nRaw read-back is included as _readAfterResponse.",
+   "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "host": {
+      "type": "string",
+      "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
+     },
+     "site": {
+      "type": "string",
+      "description": "Site name or id from list_local_sites."
+     },
+     "device": {
+      "type": "string",
+      "description": "Device MAC, e.g. \"02:00:5e:00:00:a1\", or Classic _id from\nlist_device_stats. Unknown or ambiguous devices fail listing choices;\nIntegration ids differ."
+     },
+     "led_override": {
+      "anyOf": [
+       {
+        "enum": [
+         "on",
+         "off",
+         "default"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "LED mode override: \"on\", \"off\", or \"default\", e.g. \"off\".\nAt least one LED field is required."
+     },
+     "led_override_color": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "RGB LED color as a \"#RRGGBB\" hex string, normalized to\nlowercase before sending, e.g. \"#0000ff\". Omit for PWM-only LED devices."
+     },
+     "led_override_color_brightness": {
+      "anyOf": [
+       {
+        "maximum": 100,
+        "minimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "LED brightness percentage from 0 to 100, e.g. 50.\nAllowed without led_override_color for PWM-only LED devices."
+     },
+     "dry_run": {
+      "default": false,
+      "type": "boolean",
+      "description": "Preview the PUT body and diff without writing, e.g. true."
+     }
+    },
+    "required": [
+     "host",
+     "site",
+     "device"
+    ]
+   },
+   "outputSchema": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true
+   },
+   "title": "Set Device LED",
+   "_meta": {
+    "unifi/apiSource": "network/private.classic/write",
+    "fastmcp": {
+     "tags": []
+    }
+   }
+  },
+  {
    "name": "get_switch_port_overrides",
    "description": "Read a switch's port_overrides and port_table by port_idx. Returns the complete upstream stat/device envelope unchanged; _switchTarget gives the resolved console_id and site_slug, _device selects the switch, _port_overrides is its native array, and _ports maps port_idx to override (null if absent) and port_table row. _phantom marks an override missing from port_table; remove it with remove_ports. _spanMode gives native SPAN op_mode and monitored-port key even if unused. _portOverridesPresent is false if the field was absent; a device without ports gives empty _ports. Native fields include portconf_id, op_mode, aggregate_num_ports, name and poe_mode. Use update_switch_port_overrides to change them.",
    "inputSchema": {
@@ -2102,7 +2194,7 @@
   },
   {
    "name": "diagnose_wifi",
-   "description": "Diagnose a site's Wi-Fi from live AP, client and statistics reads; read-only. Reads Classic stat/device and stat/sta (required), plus available Wi-Fi statistics, connectivity, neighbour, WLAN, channel-plan and spectrum data. Reports findings under 20 rules covering AP state, channels, retries, spectrum, connections, roaming, clients and WLAN config. Each finding has rule, severity, subject, evidence and advice; nothing is applied. Returns only fields used by its rules, never upstream bodies, device keys, passphrases or tokens. Output includes host, site, readOnly:true, windowHours, warnings, summary, findings, skipped, notAssessed, accessPoints, sources and thresholds. summary.byRule has assessed rules, including zero findings; notAssessed names rules without usable input. Together they cover all 20 exactly once. A zero means assessed and clean; an offline AP counts as not assessed. summary.clean means no findings.",
+   "description": "Diagnose a site's Wi-Fi from live AP, client and statistics reads; read-only. Reads Classic stat/device and stat/sta (required), plus available Wi-Fi statistics, connectivity, neighbour, WLAN, channel-plan and spectrum data. Reports findings under 21 rules covering AP state, hung 5 GHz radios, channels, retries, spectrum, connections, roaming, clients and WLAN config. Each finding has rule, severity, subject, evidence and advice; nothing is applied. Returns only fields used by its rules, never upstream bodies, device keys, passphrases or tokens. Output includes host, site, readOnly:true, windowHours, warnings, summary, findings, skipped, notAssessed, accessPoints, sources and thresholds. summary.byRule has assessed rules, including zero findings; notAssessed names rules without usable input. Together they cover all 21 exactly once. A zero means assessed and clean; an offline AP counts as not assessed. summary.clean means no findings.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -4461,6 +4553,107 @@
     }
    }
   },
+  "set_device_led": {
+   "isError": false,
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"name\":\"set_device_led\",\"title\":\"Set Device LED\",\"description\":\"Set a device's status LED override, color, or brightness. Read stat/device by MAC, PUT only the given LED fields to rest/device, then read back. Brightness may be set without color for PWM-only LED devices. Only changes the indicator LED; traffic and clients are unaffected. Returns readBefore/readAfter, changed, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the requested fields; readAfterError makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried.\\n\\nUnder dry-run policy: status: \\\"dry_run\\\" dry-run preview.\\n\\nDry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.\\n\\nRaw read-back is included as _readAfterResponse.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"device\":{\"type\":\"string\",\"description\":\"Device MAC, e.g. \\\"02:00:5e:00:00:a1\\\", or Classic _id from\\nlist_device_stats. Unknown or ambiguous devices fail listing choices;\\nIntegration ids differ.\"},\"led_override\":{\"anyOf\":[{\"enum\":[\"on\",\"off\",\"default\"],\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"LED mode override: \\\"on\\\", \\\"off\\\", or \\\"default\\\", e.g. \\\"off\\\".\\nAt least one LED field is required.\"},\"led_override_color\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"RGB LED color as a \\\"#RRGGBB\\\" hex string, normalized to\\nlowercase before sending, e.g. \\\"#0000ff\\\". Omit for PWM-only LED devices.\"},\"led_override_color_brightness\":{\"anyOf\":[{\"maximum\":100,\"minimum\":0,\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"LED brightness percentage from 0 to 100, e.g. 50.\\nAllowed without led_override_color for PWM-only LED devices.\"},\"dry_run\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Preview the PUT body and diff without writing, e.g. true.\"}},\"required\":[\"host\",\"site\",\"device\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+    }
+   ],
+   "structuredContent": {
+    "name": "set_device_led",
+    "title": "Set Device LED",
+    "description": "Set a device's status LED override, color, or brightness. Read stat/device by MAC, PUT only the given LED fields to rest/device, then read back. Brightness may be set without color for PWM-only LED devices. Only changes the indicator LED; traffic and clients are unaffected. Returns readBefore/readAfter, changed, noOp, the verbatim write response and raw lookup/read envelopes. _verified compares the requested fields; readAfterError makes changed/noOp/_verified null. UNIFI_WRITE_POLICY=deny and family:connector=deny block the write. Never auto-retried.\n\nUnder dry-run policy: status: \"dry_run\" dry-run preview.\n\nDry-run also reports diff, _diff, _noOp, _readBeforeResponse and _lookupResponse.\n\nRaw read-back is included as _readAfterResponse.",
+    "inputSchema": {
+     "additionalProperties": false,
+     "properties": {
+      "host": {
+       "type": "string",
+       "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
+      },
+      "site": {
+       "type": "string",
+       "description": "Site name or id from list_local_sites."
+      },
+      "device": {
+       "type": "string",
+       "description": "Device MAC, e.g. \"02:00:5e:00:00:a1\", or Classic _id from\nlist_device_stats. Unknown or ambiguous devices fail listing choices;\nIntegration ids differ."
+      },
+      "led_override": {
+       "anyOf": [
+        {
+         "enum": [
+          "on",
+          "off",
+          "default"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "LED mode override: \"on\", \"off\", or \"default\", e.g. \"off\".\nAt least one LED field is required."
+      },
+      "led_override_color": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "RGB LED color as a \"#RRGGBB\" hex string, normalized to\nlowercase before sending, e.g. \"#0000ff\". Omit for PWM-only LED devices."
+      },
+      "led_override_color_brightness": {
+       "anyOf": [
+        {
+         "maximum": 100,
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "LED brightness percentage from 0 to 100, e.g. 50.\nAllowed without led_override_color for PWM-only LED devices."
+      },
+      "dry_run": {
+       "default": false,
+       "type": "boolean",
+       "description": "Preview the PUT body and diff without writing, e.g. true."
+      }
+     },
+     "required": [
+      "host",
+      "site",
+      "device"
+     ],
+     "type": "object"
+    },
+    "outputSchema": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "annotations": {
+     "readOnlyHint": false,
+     "destructiveHint": true,
+     "idempotentHint": true,
+     "openWorldHint": true
+    },
+    "_meta": {
+     "unifi/apiSource": "network/private.classic/write",
+     "fastmcp": {
+      "tags": []
+     }
+    }
+   }
+  },
   "get_switch_port_overrides": {
    "isError": false,
    "content": [
@@ -4691,13 +4884,13 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"diagnose_wifi\",\"title\":\"Diagnose WiFi\",\"description\":\"Diagnose a site's Wi-Fi from live AP, client and statistics reads; read-only. Reads Classic stat/device and stat/sta (required), plus available Wi-Fi statistics, connectivity, neighbour, WLAN, channel-plan and spectrum data. Reports findings under 20 rules covering AP state, channels, retries, spectrum, connections, roaming, clients and WLAN config. Each finding has rule, severity, subject, evidence and advice; nothing is applied. Returns only fields used by its rules, never upstream bodies, device keys, passphrases or tokens. Output includes host, site, readOnly:true, windowHours, warnings, summary, findings, skipped, notAssessed, accessPoints, sources and thresholds. summary.byRule has assessed rules, including zero findings; notAssessed names rules without usable input. Together they cover all 20 exactly once. A zero means assessed and clean; an offline AP counts as not assessed. summary.clean means no findings.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"thresholds\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional free-form object of threshold names to numbers that replaces\\nthe defaults, e.g. {\\\"high_utilization_pct\\\": 60, \\\"weak_snr_db\\\": 18}. Names (default\\nand unit): sticky_rssi_dbm (unset: the SSID's roaming-assistant setting,\\nelse -75), sticky_min_associated_seconds (300), sticky_max_snr_db (25),\\nhigh_tx_power_dbm (20), high_tx_retries_pct (15, 5 and 6 GHz),\\nhigh_tx_retries_pct_2ghz (25), min_tx_packets (1000), min_connect_failures\\n(3), min_connect_success_pct (90), high_utilization_pct (50),\\nhigh_interference_pct (25), neighbor_min_signal_dbm (-75),\\nneighbor_max_age_minutes (10), max_strong_neighbors (5), roam_churn_count\\n(10), weak_snr_db (15), hog_traffic_share_pct (15), hog_max_phy_mbps (100),\\nhigh_client_retries_pct (25), low_satisfaction (50),\\nmax_2ghz_client_share_pct (25), ap_load_ratio (2.0),\\nmax_spectrum_scan_age_hours (24), flap_window_days (7), flap_min_changes (3),\\nmin_legacy_rate_kbps (12000). A value that is not a number or is outside its\\nrange is rejected before any request; an unknown name is ignored and listed\\nunder warnings.\"},\"window_hours\":{\"default\":24,\"type\":\"integer\",\"description\":\"Hours of statistics and connection history to read, 1 to 168,\\ne.g. 24.\"}},\"required\":[\"host\",\"site\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/read\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"diagnose_wifi\",\"title\":\"Diagnose WiFi\",\"description\":\"Diagnose a site's Wi-Fi from live AP, client and statistics reads; read-only. Reads Classic stat/device and stat/sta (required), plus available Wi-Fi statistics, connectivity, neighbour, WLAN, channel-plan and spectrum data. Reports findings under 21 rules covering AP state, hung 5 GHz radios, channels, retries, spectrum, connections, roaming, clients and WLAN config. Each finding has rule, severity, subject, evidence and advice; nothing is applied. Returns only fields used by its rules, never upstream bodies, device keys, passphrases or tokens. Output includes host, site, readOnly:true, windowHours, warnings, summary, findings, skipped, notAssessed, accessPoints, sources and thresholds. summary.byRule has assessed rules, including zero findings; notAssessed names rules without usable input. Together they cover all 21 exactly once. A zero means assessed and clean; an offline AP counts as not assessed. summary.clean means no findings.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"thresholds\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional free-form object of threshold names to numbers that replaces\\nthe defaults, e.g. {\\\"high_utilization_pct\\\": 60, \\\"weak_snr_db\\\": 18}. Names (default\\nand unit): sticky_rssi_dbm (unset: the SSID's roaming-assistant setting,\\nelse -75), sticky_min_associated_seconds (300), sticky_max_snr_db (25),\\nhigh_tx_power_dbm (20), high_tx_retries_pct (15, 5 and 6 GHz),\\nhigh_tx_retries_pct_2ghz (25), min_tx_packets (1000), min_connect_failures\\n(3), min_connect_success_pct (90), high_utilization_pct (50),\\nhigh_interference_pct (25), neighbor_min_signal_dbm (-75),\\nneighbor_max_age_minutes (10), max_strong_neighbors (5), roam_churn_count\\n(10), weak_snr_db (15), hog_traffic_share_pct (15), hog_max_phy_mbps (100),\\nhigh_client_retries_pct (25), low_satisfaction (50),\\nmax_2ghz_client_share_pct (25), ap_load_ratio (2.0),\\nmax_spectrum_scan_age_hours (24), flap_window_days (7), flap_min_changes (3),\\nmin_legacy_rate_kbps (12000). A value that is not a number or is outside its\\nrange is rejected before any request; an unknown name is ignored and listed\\nunder warnings.\"},\"window_hours\":{\"default\":24,\"type\":\"integer\",\"description\":\"Hours of statistics and connection history to read, 1 to 168,\\ne.g. 24.\"}},\"required\":[\"host\",\"site\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/read\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
     "name": "diagnose_wifi",
     "title": "Diagnose WiFi",
-    "description": "Diagnose a site's Wi-Fi from live AP, client and statistics reads; read-only. Reads Classic stat/device and stat/sta (required), plus available Wi-Fi statistics, connectivity, neighbour, WLAN, channel-plan and spectrum data. Reports findings under 20 rules covering AP state, channels, retries, spectrum, connections, roaming, clients and WLAN config. Each finding has rule, severity, subject, evidence and advice; nothing is applied. Returns only fields used by its rules, never upstream bodies, device keys, passphrases or tokens. Output includes host, site, readOnly:true, windowHours, warnings, summary, findings, skipped, notAssessed, accessPoints, sources and thresholds. summary.byRule has assessed rules, including zero findings; notAssessed names rules without usable input. Together they cover all 20 exactly once. A zero means assessed and clean; an offline AP counts as not assessed. summary.clean means no findings.",
+    "description": "Diagnose a site's Wi-Fi from live AP, client and statistics reads; read-only. Reads Classic stat/device and stat/sta (required), plus available Wi-Fi statistics, connectivity, neighbour, WLAN, channel-plan and spectrum data. Reports findings under 21 rules covering AP state, hung 5 GHz radios, channels, retries, spectrum, connections, roaming, clients and WLAN config. Each finding has rule, severity, subject, evidence and advice; nothing is applied. Returns only fields used by its rules, never upstream bodies, device keys, passphrases or tokens. Output includes host, site, readOnly:true, windowHours, warnings, summary, findings, skipped, notAssessed, accessPoints, sources and thresholds. summary.byRule has assessed rules, including zero findings; notAssessed names rules without usable input. Together they cover all 21 exactly once. A zero means assessed and clean; an offline AP counts as not assessed. summary.clean means no findings.",
     "inputSchema": {
      "additionalProperties": false,
      "properties": {

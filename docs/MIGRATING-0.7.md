@@ -1068,7 +1068,7 @@ changes.
 ### change-073
 
 - Tool annotations: the 361 read-only tools advertise `readOnlyHint: true` and
-  `destructiveHint: false`; the 477 write tools advertise `readOnlyHint: false` and
+  `destructiveHint: false`; the 478 write tools advertise `readOnlyHint: false` and
   `destructiveHint: true`. These figures describe the current catalog. 0.6.2 sent none, so clients showed every tool as a
   destructive write. At 0.7.0, fifteen tools with read-style names were annotated as writes
   because their upstream route was a POST not yet proven read-only; three (`get_system_log`,

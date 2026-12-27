@@ -334,7 +334,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         client_id: str,
     ) -> Any:
-        """Wake a wired client with a Wake-on-LAN packet (Network 11.1.47+). The packet can power on a machine with Wake-on-LAN enabled; there is no undo. It reaches only the same layer-2 segment, and controller success does not prove the machine woke. Sends an empty JSON body to POST /proxy/network/v2/api/site/{site}/wake-on-lan/{lowercase CLIENT_MAC}; older Network may return 404. Returns the upstream body verbatim. Dry-run sends nothing and returns the method/path/params/body preview. Never auto-retried.
+        """Wake a wired client with a Wake-on-LAN packet (Network 11.1.47+). The packet can power on a machine with Wake-on-LAN enabled; there is no undo. The UniFi gateway sends the layer-2 WoL packet on the client's VLAN, so it works across VLANs from the caller's perspective; controller success does not prove the machine woke. Sends an empty JSON body to POST /proxy/network/v2/api/site/{site}/wake-on-lan/{lowercase CLIENT_MAC}; older Network may return 404. Returns the upstream body verbatim. Dry-run sends nothing and returns the method/path/params/body preview. Never auto-retried.
 
         Consequence: a Wake-on-LAN packet may power on the machine; there is no undo.
 
