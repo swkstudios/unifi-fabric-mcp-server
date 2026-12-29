@@ -1,0 +1,36 @@
+{
+  "schema_version": "1",
+  "contract": "s",
+  "name": "accept-write-policy-confirm",
+  "description": "UNIFI_WRITE_POLICY=confirm is the global write policy.",
+  "kind": "accept",
+  "input": {
+    "env": {
+      "UNIFI_API_KEY": "synthetic-key-a",
+      "UNIFI_WRITE_POLICY": "confirm"
+    },
+    "route": "tools/list"
+  },
+  "expected": {
+    "effective_policy": {
+      "write_policy": "confirm",
+      "write_exceptions": [],
+      "exposed_families": [
+        "clients",
+        "connector",
+        "devices",
+        "firewall",
+        "hotspot",
+        "innerspace",
+        "mobility",
+        "network",
+        "protect",
+        "site_manager",
+        "statistics",
+        "vpn"
+      ],
+      "exclusions": []
+    },
+    "upstream_calls": 0
+  }
+}

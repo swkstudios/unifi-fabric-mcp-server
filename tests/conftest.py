@@ -83,7 +83,7 @@ def _warm_tool_catalog() -> None:
     When any collected test imports ``unifi_fabric``, warm the catalog before any test
     starts its event loop so ``tools()`` and registered ``fn`` attributes are ready.
     """
-    if not any(name == "unifi_fabric" or name.startswith("unifi_fabric.") for name in sys.modules):
+    if "unifi_fabric.server" not in sys.modules and "tests._tool_catalog" not in sys.modules:
         return
     from tests._tool_catalog import tools
 
@@ -159,6 +159,36 @@ def _hermetic_credentials_env(request, monkeypatch):
             monkeypatch.delenv(var, raising=False)
 
 
+_PACING_IMPORT_HOOK: _PacingImportHook | None = None
+
+
+class _PacingImportHook:
+    """Install the instant clock as soon as ``unifi_fabric.pacing`` is first imported."""
+
+    def find_spec(self, fullname: str, path: Any, target: Any = None) -> Any:
+        if fullname != "unifi_fabric.pacing":
+            return None
+        try:
+            idx = sys.meta_path.index(self)
+        except ValueError:
+            return None
+        for finder in sys.meta_path[idx + 1 :]:
+            spec = finder.find_spec(fullname, path, target)
+            if spec is not None and spec.loader is not None:
+                loader = spec.loader
+                orig_exec = loader.exec_module
+
+                def _exec(module: Any, _loader: Any = loader, _orig: Any = orig_exec) -> None:
+                    _loader.exec_module = _orig
+                    _orig(module)
+                    _install_instant_pacing()
+
+                loader.exec_module = _exec  # type: ignore[method-assign]
+                sys.meta_path.remove(self)
+                return spec
+        return None
+
+
 def _install_instant_pacing() -> None:
     """Put the connector pacer on a clock whose sleep advances it instantly.
 
@@ -186,20 +216,24 @@ def _install_instant_pacing() -> None:
 def _instant_connector_pacing():
     """Each test starts with empty send logs on the instant clock; the pacer's own tests
     install their own time source over it."""
-    _install_instant_pacing()
+    if "unifi_fabric.pacing" in sys.modules:
+        _install_instant_pacing()
     yield
-    _install_instant_pacing()  # never the real clock between tests: collection may still run
+    if "unifi_fabric.pacing" in sys.modules:
+        _install_instant_pacing()  # never the real clock between tests: collection may still run
 
 
 @pytest.fixture(autouse=True)
 def _reset_credential_providers():
     """Forget keys resolved from a key file or helper command: they are per process
     (resolved once at startup), so every test starts with none."""
-    from unifi_fabric import credential_providers
-
-    credential_providers.reset()
+    mod = sys.modules.get("unifi_fabric.credential_providers")
+    if mod is not None:
+        mod.reset()
     yield
-    credential_providers.reset()
+    mod = sys.modules.get("unifi_fabric.credential_providers")
+    if mod is not None:
+        mod.reset()
 
 
 @pytest.fixture(autouse=True)
@@ -215,13 +249,14 @@ def _forget_test_settings_holders():
     message on one xdist worker and not on another. Holders registered before the test
     starts (session- or module-scoped clients) are kept.
     """
-    from unifi_fabric import secret_scrub
-
-    before = weakref.WeakSet(secret_scrub._live_settings_holders)
+    mod = sys.modules.get("unifi_fabric.secret_scrub")
+    before = weakref.WeakSet(mod._live_settings_holders) if mod is not None else None
     yield
-    for holder in list(secret_scrub._live_settings_holders):
-        if holder not in before:
-            secret_scrub._live_settings_holders.discard(holder)
+    mod = sys.modules.get("unifi_fabric.secret_scrub")
+    if mod is not None:
+        for holder in list(mod._live_settings_holders):
+            if before is None or holder not in before:
+                mod._live_settings_holders.discard(holder)
 
 
 @pytest.fixture(autouse=True)
@@ -232,9 +267,9 @@ def _reset_policy_state():
     lifespan run by one test must not change what a later test's fail-closed policy is.
     """
     yield
-    from unifi_fabric import policy
-
-    policy.clear_exposure()
+    mod = sys.modules.get("unifi_fabric.policy")
+    if mod is not None:
+        mod.clear_exposure()
 
 
 @pytest.fixture(autouse=True)
@@ -250,8 +285,23 @@ def _reset_server_singletons(_hermetic_credentials_env, monkeypatch):
     restore external callbacks and the original module in both Python import
     bindings so collected references and subsequent imports share one namespace.
     """
+    server = sys.modules.get("unifi_fabric.server")
+    if server is None:
+        hc = sys.modules.get("unifi_fabric.header_credentials")
+        process_key_mode = hc._header_mode_process if hc is not None else None
+        yield
+        monkeypatch.undo()
+        hc_after = sys.modules.get("unifi_fabric.header_credentials")
+        if hc_after is not None:
+            hc_after._header_mode_process = process_key_mode
+        server_after = sys.modules.get("unifi_fabric.server")
+        if server_after is not None:
+            for name in ("_settings", "_client", "_registry"):
+                setattr(server_after, name, None)
+        return
+
     import unifi_fabric
-    from unifi_fabric import header_credentials, policy, secret_scrub, server
+    from unifi_fabric import header_credentials, policy, secret_scrub
 
     record_listener = policy._record_listener
     secret_provider = secret_scrub._provider
@@ -331,7 +381,12 @@ def multikey_registry(multikey_client: UniFiClient) -> Registry:
 
 
 def pytest_configure(config):
-    _install_instant_pacing()  # before collection: lazy parametrization calls tools
+    global _PACING_IMPORT_HOOK
+    if "unifi_fabric.pacing" in sys.modules:
+        _install_instant_pacing()
+    elif _PACING_IMPORT_HOOK is None or _PACING_IMPORT_HOOK not in sys.meta_path:
+        _PACING_IMPORT_HOOK = _PacingImportHook()
+        sys.meta_path.insert(0, _PACING_IMPORT_HOOK)
     config.addinivalue_line(
         "markers",
         "lazy_parametrize(argnames, thunk, **kw): parametrize with values computed by "
@@ -434,12 +489,17 @@ def pytest_collection_finish(session):
 
 
 def pytest_unconfigure(config):
-    from unifi_fabric import pacing
-
-    pacing.set_time_source()
-    from tests import _selection_cache
-
-    _selection_cache.flush()
+    global _PACING_IMPORT_HOOK
+    if _PACING_IMPORT_HOOK is not None:
+        if _PACING_IMPORT_HOOK in sys.meta_path:
+            sys.meta_path.remove(_PACING_IMPORT_HOOK)
+        _PACING_IMPORT_HOOK = None
+    pacing = sys.modules.get("unifi_fabric.pacing")
+    if pacing is not None:
+        pacing.set_time_source()
+    selection_cache = sys.modules.get("tests._selection_cache")
+    if selection_cache is not None:
+        selection_cache.flush()
 
 
 def pytest_generate_tests(metafunc):
@@ -451,8 +511,6 @@ def pytest_generate_tests(metafunc):
     * A test that requests a ``tool`` argument is parametrized over the whole catalog
       (sorted by name, ids = tool names), optionally narrowed by ``@pytest.mark.tool_where``.
     """
-    from tests import _tool_catalog
-
     marks = list(metafunc.definition.iter_markers(name="lazy_parametrize"))
     eager = {
         n.strip()
@@ -483,6 +541,9 @@ def pytest_generate_tests(metafunc):
         if wants_tool:
             metafunc.parametrize("tool", [])
         return
+    from tests import _tool_catalog
+
+    _install_instant_pacing()  # lazy parametrization calls tools before fixtures run
     _tool_catalog.GENERATING = True
     try:
         for marker in marks:

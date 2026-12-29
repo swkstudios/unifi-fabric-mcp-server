@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "unifi-fabric-mcp-server"
-version = "0.8.0"
+version = "0.8.1"
 description = "MCP server for UniFi Fabric: Network, Protect, Site Manager, InnerSpace, Carrier Fabric, Mobility."
 readme = "README.md"
 license = {text = "MIT"}
@@ -32,9 +32,6 @@ dependencies = [
     # the tested release.
     "httpx2>=2.13.1,<3",
     "pydantic>=2.0",
-    # The Code Mode sandbox (UNIFI_TOOL_MODE=codemode, opt-in and experimental): imported
-    # only when a script runs, so the default modes never start a worker.
-    "pydantic-monty>=1.4,<2",
     "pydantic-settings>=2.7",
 ]
 
@@ -94,8 +91,10 @@ artifacts = [
     "src/unifi_fabric/generated_api_facts/route_manifest.json",
 ]
 
+[tool.hatch.build.hooks.custom]
+
 [tool.hatch.build.targets.sdist]
-only-include = ["src/unifi_fabric", "LICENSE", "README.md", "pyproject.toml"]
+only-include = ["src/unifi_fabric", "LICENSE", "README.md", "pyproject.toml", "hatch_build.py"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/unifi_fabric"]
@@ -125,7 +124,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["unifi_fabric"]
+known-first-party = ["unifi_fabric", "tools"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/unifi_fabric/families/**/*.py" = ["E501"]  # wrappers moved from server.py keep their docstrings; moves lengthen paths
@@ -154,6 +153,7 @@ known-first-party = ["unifi_fabric"]
 "tests/test_spec_limits.py" = ["E501"]  # the family move lengthened cited paths
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 asyncio_mode = "auto"
 addopts = "-m 'not mutating and not slow'"
 markers = [

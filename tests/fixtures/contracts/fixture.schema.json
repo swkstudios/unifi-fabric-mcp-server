@@ -152,6 +152,7 @@
                 "write_policy": {
                   "enum": [
                     "allow",
+                    "confirm",
                     "dry-run",
                     "deny"
                   ]
@@ -167,7 +168,8 @@
                       {
                         "enum": [
                           "deny",
-                          "dry-run"
+                          "dry-run",
+                          "confirm"
                         ]
                       }
                     ],
@@ -242,7 +244,7 @@
           "properties": {
             "code": {
               "type": "string",
-              "pattern": "^(invalid_api_key_header|invalid_policy_header|missing_api_key_header|key_label_not_allowed|tool_not_exposed|write_denied|code_mode_invalid_source|code_mode_busy|credential_cache_saturated|startup:[A-Z_]+|startup:retired:[A-Z_]+|startup:catalog:(invalid_spec|unclassified_source|annotation_mismatch|unbumped_version|missing_fixture|duplicate_key|duplicate_emitted_name|missing_handler|invalid_signature))$"
+              "pattern": "^(invalid_api_key_header|invalid_policy_header|missing_api_key_header|key_label_not_allowed|tool_not_exposed|write_denied|credential_cache_saturated|startup:[A-Z_]+|startup:retired:[A-Z_]+|startup:catalog:(invalid_spec|unclassified_source|annotation_mismatch|unbumped_version|missing_fixture|duplicate_key|duplicate_emitted_name|missing_handler|invalid_signature))$"
             },
             "upstream_calls": {
               "const": 0

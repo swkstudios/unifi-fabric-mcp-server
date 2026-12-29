@@ -19,7 +19,6 @@ __all__ = [
     "get_client_link_diagnostics",
     "get_device_port_state",
     "get_device_stp_state",
-    "get_event_stream_status",
     "get_historical_stats",
     "get_scoped_system_log",
     "get_site_statistics",
@@ -33,7 +32,6 @@ __all__ = [
     "list_known_clients",
     "list_network_events",
     "list_speedtest_results",
-    "read_recent_events",
 ]
 
 
@@ -71,15 +69,6 @@ async def get_device_stp_state(
 ) -> Any:
     """Adapter of ``get_device_stp_state``."""
     return await registered_wrapper("get_device_stp_state")(**validated_arguments)
-
-
-async def get_event_stream_status(
-    request_context: RequestContext,
-    validated_arguments: Mapping[str, Any],
-    dependencies: Dependencies,
-) -> Any:
-    """Adapter of ``get_event_stream_status``."""
-    return await registered_wrapper("get_event_stream_status")(**validated_arguments)
 
 
 async def get_historical_stats(
@@ -197,12 +186,3 @@ async def list_speedtest_results(
 ) -> Any:
     """Adapter of ``list_speedtest_results``."""
     return await registered_wrapper("list_speedtest_results")(**validated_arguments)
-
-
-async def read_recent_events(
-    request_context: RequestContext,
-    validated_arguments: Mapping[str, Any],
-    dependencies: Dependencies,
-) -> Any:
-    """Adapter of ``read_recent_events``."""
-    return await registered_wrapper("read_recent_events")(**validated_arguments)

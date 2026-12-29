@@ -55,7 +55,10 @@ class Client:
             raise httpx.ReadTimeout("read-after failed")
         return {"meta": {"rc": "ok"}, "data": [copy.deepcopy(self.doc)]}
 
-    async def put(self, path: str, *, key: None, json: Any = None) -> Any:
+    def mutation_version(self, _path: str, _lease: Any) -> int:
+        return 0
+
+    async def put(self, path: str, *, key: None, json: Any = None, **_guard: Any) -> Any:
         self.calls.append(("PUT", path, copy.deepcopy(json)))
         if self.dry_run:
             return {
@@ -283,7 +286,7 @@ async def test_invalid_arguments_are_refused_before_any_request(tool, kwargs, me
 @pytest.mark.parametrize("tool", ["create_ips_suppression", "delete_ips_suppression"])
 @pytest.mark.parametrize("direction", ["src", "dest"])
 async def test_direction_without_ip_is_refused_and_classified(tool, direction) -> None:
-    from unifi_fabric import refusals
+    from tools import refusals
 
     client = Client(_setting([{"gid": 1, "id": 9, "type": "all"}]))
     with pytest.raises(ValueError, match="direction applies only with ip_or_cidr") as exc:

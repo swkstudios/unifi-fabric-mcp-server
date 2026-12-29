@@ -48,7 +48,7 @@ pytestmark = pytest.mark.xdist_group("catalog-contract")
 
 @pytest.fixture(scope="module")
 def live() -> dict[str, Any]:
-    from unifi_fabric.catalog_build import classified_sources, derivation, registered_tools
+    from tools.catalog_build import classified_sources, derivation, registered_tools
 
     tools = asyncio.run(registered_tools())
     names = [tool.name for tool in tools]
@@ -68,7 +68,7 @@ def committed() -> cat.Catalog:
 @pytest.fixture(scope="module")
 def client_view() -> dict[str, dict[str, Any]]:
     """Every tool's tools/list entry as an MCP client receives it."""
-    from unifi_fabric.catalog_build import client_listing
+    from tools.catalog_build import client_listing
 
     return client_listing()
 
@@ -85,7 +85,7 @@ def _validate(specs: list[ToolSpec], live: dict[str, Any], committed: cat.Catalo
 
 
 def test_committed_catalog_is_fresh() -> None:
-    from unifi_fabric.catalog_build import build_catalog
+    from tools.catalog_build import build_catalog
 
     fresh = render_catalog(build_catalog())
     assert CATALOG_PATH.read_text(encoding="utf-8") == fresh, (
@@ -94,7 +94,7 @@ def test_committed_catalog_is_fresh() -> None:
 
 
 def test_version_ledger_records_the_built_catalog(committed: cat.Catalog) -> None:
-    from unifi_fabric.catalog_build import VERSIONS_PATH, render_versions
+    from tools.catalog_build import VERSIONS_PATH, render_versions
 
     assert VERSIONS_PATH.read_text(encoding="utf-8") == render_versions(committed), (
         "version ledger is stale; run scripts/gen_tool_catalog.py --write"
@@ -102,7 +102,7 @@ def test_version_ledger_records_the_built_catalog(committed: cat.Catalog) -> Non
 
 
 def test_recorded_version_moves_only_with_the_schema_pair() -> None:
-    from unifi_fabric.catalog_build import _bump, schema_digest
+    from tools.catalog_build import _bump, schema_digest
 
     spec = {"input_schema": {"a": 1, "b": 2}, "output_schema": None}
     recorded = ("1.4.0", schema_digest({"b": 2, "a": 1}, None))
@@ -113,7 +113,7 @@ def test_recorded_version_moves_only_with_the_schema_pair() -> None:
 
 @pytest.mark.parametrize("name", ["get_camera_playback_history", "update_camera"])
 def test_protect_tool_version_preserves_dev_contract(committed: cat.Catalog, name: str) -> None:
-    from unifi_fabric.catalog_build import build_catalog
+    from tools.catalog_build import build_catalog
 
     expected = next(spec for spec in committed.tools if spec.name == name)
     assert tuple(int(part) for part in expected.version.split(".")) >= (1, 2, 0)
@@ -210,7 +210,7 @@ def test_catalog_equals_the_client_view(
     """Every tool's description, input schema and output schema, as JSON text (key order
     counts), equal what a client receives from tools/list (full mode; discovery mode for
     the discovery meta tools)."""
-    from unifi_fabric.catalog_build import client_view_drift
+    from tools.catalog_build import client_view_drift
 
     assert len(client_view) == len(committed.tools)
     drift = client_view_drift(committed, client_view)
@@ -220,7 +220,7 @@ def test_catalog_equals_the_client_view(
 def test_a_dropped_output_schema_fails_the_client_view_comparison(
     client_view: dict[str, dict[str, Any]], committed: cat.Catalog
 ) -> None:
-    from unifi_fabric.catalog_build import client_view_drift
+    from tools.catalog_build import client_view_drift
 
     assert client_view["get_fleet_summary"].get("outputSchema")
     dropped = _spec(committed, "get_fleet_summary", output_schema=None)
@@ -260,7 +260,7 @@ def test_every_output_schema_lists_a_fixture(committed: cat.Catalog) -> None:
     # A non-null output schema must list a fixture (missing_fixture); none is invented: each
     # is the client-visible schema, pinned by the behaviour baseline or the self-built
     # result test.
-    from unifi_fabric.catalog_build import output_schema_fixtures
+    from tools.catalog_build import output_schema_fixtures
 
     for spec in committed.tools:
         if spec.output_schema is not None:
@@ -517,8 +517,8 @@ def test_c_fixture_catalog_outcome(
         if reason == "invalid_signature":
             # Needs the test-local fake adapter module (tests/test_contract_c0.py runs it).
             return
-        from unifi_fabric.catalog_registration import registration_specs, validate_registration
-        from unifi_fabric.registration import CatalogError as RegistrationError
+        from tools.catalog_registration import registration_specs, validate_registration
+        from tools.registration import CatalogError as RegistrationError
 
         with pytest.raises(RegistrationError) as err:
             validate_registration(
@@ -718,7 +718,8 @@ def test_runtime_index_parses_no_source(monkeypatch) -> None:
 
 
 def test_generated_connector_tools_equal_the_call_graph_audit() -> None:
-    from unifi_fabric import _call_graph, families
+    from tools import _call_graph
+    from unifi_fabric import families
 
     with _call_graph.source_derivation():
         derived = _call_graph.tools_referencing("CONNECTOR_WRITE_ENV")
@@ -736,7 +737,8 @@ def test_source_derivation_releases_parsed_modules(monkeypatch) -> None:
     import gc
     import weakref
 
-    from unifi_fabric import _call_graph, families
+    from tools import _call_graph
+    from unifi_fabric import families
 
     tools = _call_graph.registered_tool_functions()
     trees: list[weakref.ref[ast.AST]] = []
@@ -802,20 +804,20 @@ async def test_adapter_propagates_wrapper_exceptions(committed: cat.Catalog, mon
 
 
 def test_installed_registrar_does_not_require_checkout_fixtures(monkeypatch, tmp_path, committed):
-    import unifi_fabric.catalog_registration as registration
+    import tools.catalog_registration as registration
 
     monkeypatch.setattr(
         registration,
         "__file__",
-        str(tmp_path / "site-packages" / "unifi_fabric" / "catalog_registration.py"),
+        str(tmp_path / "site-packages" / "tools" / "catalog_registration.py"),
     )
     bound = registration.validate_registration(registration.registration_specs(committed))
     assert len(bound) == len(committed.tools)
 
 
 def test_explicit_fixture_root_still_rejects_missing_files(tmp_path, committed):
-    from unifi_fabric.catalog_registration import registration_specs, validate_registration
-    from unifi_fabric.registration import CatalogError as RegistrationError
+    from tools.catalog_registration import registration_specs, validate_registration
+    from tools.registration import CatalogError as RegistrationError
 
     with pytest.raises(RegistrationError, match="missing_fixture"):
         validate_registration(registration_specs(committed), fixture_root=tmp_path)
@@ -824,7 +826,7 @@ def test_explicit_fixture_root_still_rejects_missing_files(tmp_path, committed):
 def test_catalog_validates_and_resolves_through_the_c0_registrar(committed: cat.Catalog) -> None:
     """Every spec passes the registration validator with the catalog checks and resolves to
     exactly one adapter; resolved-handler, spec, key and emitted-name counts are equal."""
-    from unifi_fabric.catalog_registration import registration_specs, validate_registration
+    from tools.catalog_registration import registration_specs, validate_registration
 
     specs = registration_specs(committed)
     bound = validate_registration(specs, fixture_root=ROOT)
@@ -840,8 +842,8 @@ def test_catalog_validates_and_resolves_through_the_c0_registrar(committed: cat.
 def test_c_checks_reject_through_the_registrar(reason: str, committed: cat.Catalog) -> None:
     import dataclasses
 
-    from unifi_fabric.catalog_registration import registration_specs, validate_registration
-    from unifi_fabric.registration import CatalogError as RegistrationError
+    from tools.catalog_registration import registration_specs, validate_registration
+    from tools.registration import CatalogError as RegistrationError
 
     specs = registration_specs(committed)
     index = next(i for i, s in enumerate(specs) if s.name == "list_cameras")
@@ -864,8 +866,8 @@ def test_registrar_rejects_a_valid_but_wrong_symbol(committed: cat.Catalog) -> N
     schema check and is refused by the registrar as missing_handler."""
     import dataclasses
 
-    from unifi_fabric.catalog_registration import registration_specs, validate_registration
-    from unifi_fabric.registration import CatalogError as RegistrationError
+    from tools.catalog_registration import registration_specs, validate_registration
+    from tools.registration import CatalogError as RegistrationError
 
     specs = registration_specs(committed)
     index = next(i for i, s in enumerate(specs) if s.name == "list_cameras")
@@ -887,8 +889,8 @@ def test_registrar_rejects_a_valid_but_wrong_symbol(committed: cat.Catalog) -> N
 def test_c_checks_refuse_malformed_fields(changes, reason, committed: cat.Catalog) -> None:
     import dataclasses
 
-    from unifi_fabric.catalog_registration import registration_specs, validate_registration
-    from unifi_fabric.registration import CatalogError as RegistrationError
+    from tools.catalog_registration import registration_specs, validate_registration
+    from tools.registration import CatalogError as RegistrationError
 
     specs = registration_specs(committed)
     index = next(i for i, s in enumerate(specs) if s.name == "list_cameras")
@@ -913,3 +915,31 @@ def test_post_backed_export_and_query_tools_are_writes(tool: str) -> None:
     tools = json.loads(path.read_text(encoding="utf-8"))["tools"]
     hints = {t["name"]: t["annotations"]["readOnlyHint"] for t in tools}
     assert hints[tool] is False
+
+
+def test_load_catalog_missing_file_explains_build_artifact(tmp_path: Path) -> None:
+    """Topic 17b: missing catalog.json gives an actionable message for installed wheels."""
+    missing = tmp_path / "catalog.json"
+    with pytest.raises(FileNotFoundError) as err:
+        cat.load_catalog(missing)
+    msg = str(err.value)
+    assert "catalog.json" in msg
+    assert "wheel" in msg.lower()
+    assert "gen_tool_catalog.py --write" in msg
+
+
+def test_single_canonical_toolspec_and_distinct_runtime_toolspec(committed: cat.Catalog) -> None:
+    """catalog.ToolSpec and registration.ToolSpec are the same canonical class,
+    registration_specs returns those specs without dict round-tripping, and
+    catalog.models.RuntimeToolSpec is distinct."""
+    from tools.catalog import models as catalog_models
+    from tools.catalog_registration import registration_specs
+    from tools.registration import ToolSpec as RegistrationToolSpec
+
+    assert ToolSpec is RegistrationToolSpec
+    specs = registration_specs(committed)
+    assert len(specs) == len(committed.tools)
+    assert all(a is b for a, b in zip(specs, committed.tools, strict=True))
+    assert hasattr(catalog_models, "RuntimeToolSpec")
+    assert not hasattr(catalog_models, "ToolSpec")
+    assert catalog_models.RuntimeToolSpec is not ToolSpec

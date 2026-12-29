@@ -177,6 +177,9 @@ async def test_bc_write_forwards_every_field_its_spec_schema_accepts(monkeypatch
         if not probes or not injected:
             raise AssertionError("inapplicable case was not filtered before batching")
         for param in injected:
+            # A body "id" names the target, so only the addressed one is accepted.
+            if "id" in probes and "id" in args[param]:
+                probes["id"] = args[param]["id"]
             args[param] = {**args[param], **probes}
     up = uh.FakeUpstream()
     await _call(monkeypatch, name, up, args=args)

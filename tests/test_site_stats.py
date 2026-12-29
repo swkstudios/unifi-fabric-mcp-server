@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from tests._tool_catalog import tools
+from tests.tool_reference_tree import write_tool_reference
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -20,18 +21,26 @@ sys.modules[_spec.name] = site_stats
 _spec.loader.exec_module(site_stats)
 
 COVERAGE = "<!-- live-evidence: passed=2 writes=1 total=3 build=abc123 date=2026-01-02 -->\n"
-TOOLS = "### `a_tool`\n\n### `b_tool`\n\n### `c_tool`\n"
+TOOLS = {"network": {"a_tool": "read", "b_tool": "write"}, "vpn": {"c_tool": "read"}}
 
 
 def _tree(tmp_path: Path, stats: object | None = None) -> Path:
     (tmp_path / "docs").mkdir()
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "x"\nversion = "9.9.9"\n')
-    (tmp_path / "docs" / "TOOLS.md").write_text(TOOLS)
+    write_tool_reference(tmp_path / "docs", TOOLS)
     (tmp_path / "docs" / "COVERAGE.md").write_text(COVERAGE)
     if stats is not None:
         text = stats if isinstance(stats, str) else json.dumps(stats) + "\n"
         (tmp_path / "docs" / "site-stats.json").write_text(text)
     return tmp_path
+
+
+def test_an_incomplete_tool_reference_is_a_problem_not_a_smaller_count(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    assert site_stats.main(["--root", str(root)]) == 0
+    (root / "docs" / "tools" / "vpn.md").unlink()
+    (problem,) = site_stats.check(root)
+    assert "docs/tools/ has no vpn" in problem
 
 
 def test_committed_file_is_current() -> None:

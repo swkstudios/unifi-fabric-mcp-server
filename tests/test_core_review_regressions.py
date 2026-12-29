@@ -8,7 +8,8 @@ import httpx
 import pytest
 import respx
 
-from unifi_fabric import _spec_drift, families, server
+from tools import _spec_drift
+from unifi_fabric import families, server
 from unifi_fabric.client import PaginationAbortedError, UniFiClient, UniFiConnectionError
 from unifi_fabric.config import MCPTransportSettings, Settings
 from unifi_fabric.entrypoint import _unknown_command_message
@@ -121,7 +122,7 @@ def test_registered_wrapper_only_imported_by_generated_adapters():
                 assert all(alias.name != "registered_wrapper" for alias in node.names), path
 
 
-@pytest.mark.parametrize("dispatcher", ["call_read_tool", "call_write_tool", "execute"])
+@pytest.mark.parametrize("dispatcher", ["call_read_tool", "call_write_tool"])
 def test_nested_audit_records_dispatch_provenance(tmp_path, dispatcher):
     import json
 
@@ -140,44 +141,11 @@ def test_nested_audit_records_dispatch_provenance(tmp_path, dispatcher):
     assert "via" not in direct
 
 
-async def test_codemode_filters_request_visibility_before_limit(monkeypatch):
-    from fastmcp import Client, FastMCP
-
-    from unifi_fabric.discovery import apply_tool_mode
-    from unifi_fabric.tool_annotations import for_tool
-
-    app = FastMCP("visibility-before-limit")
-
-    @app.tool(annotations=for_tool(writes=False))
-    def list_alpha():
-        """List synthetic alpha resources."""
-        return []
-
-    @app.tool(annotations=for_tool(writes=False))
-    def list_beta():
-        """List synthetic beta resources."""
-        return []
-
-    monkeypatch.setattr(
-        "unifi_fabric.request_policy.visible_to_request", lambda name: name != "list_alpha"
-    )
-    restore = await apply_tool_mode(app, "codemode", audit_hmac_key=bytes(range(32)))
-    try:
-        async with Client(app) as client:
-            found = (
-                await client.call_tool("search_tools", {"query": "", "limit": 1})
-            ).structured_content["result"]
-            assert [row["name"] for row in found] == ["list_beta"]
-    finally:
-        restore()
-
-
 @pytest.mark.parametrize(
     "dispatcher,target",
     [
         ("call_read_tool", "list_hosts"),
         ("call_write_tool", "create_network"),
-        ("execute", "list_hosts"),
     ],
 )
 async def test_production_middleware_dispatch_audit(tmp_path, monkeypatch, dispatcher, target):
@@ -200,32 +168,19 @@ async def test_production_middleware_dispatch_audit(tmp_path, monkeypatch, dispa
         client.audit_stream.record(method="PUT", path="/synthetic", outcome="success", status=200)
         return {"ok": True}
 
-    mode = "codemode" if dispatcher == "execute" else "discovery"
-    restore = await apply_tool_mode(
-        app,
-        mode,
-        audit_hmac_key=bytes(range(32)) if mode == "codemode" else None,
-    )
+    restore = await apply_tool_mode(app, "discovery")
     try:
         order = [type(mw) for mw in app.middleware]
         assert order.index(DiscoveryMiddleware) < order.index(server.AuditContextMiddleware)
         async with Client(app) as transport:
-            if dispatcher == "execute":
-                await transport.call_tool(
-                    "execute",
-                    {"code": f'result = await call_tool("{target}", {{}})\nprint(result)'},
-                )
-            else:
-                await transport.call_tool(dispatcher, {"name": target, "arguments": {}})
-            if dispatcher != "execute":
-                await transport.call_tool(target, {})
+            await transport.call_tool(dispatcher, {"name": target, "arguments": {}})
+            await transport.call_tool(target, {})
         records = [json.loads(line) for line in path.read_text().splitlines()]
         audits = [row for row in records if row["event"] == "audit"]
         assert audits[0]["tool"] == target
         assert audits[0]["via"] == dispatcher
-        if dispatcher != "execute":
-            assert audits[1]["tool"] == target
-            assert "via" not in audits[1]
+        assert audits[1]["tool"] == target
+        assert "via" not in audits[1]
     finally:
         restore()
         await client.close()

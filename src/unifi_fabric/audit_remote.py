@@ -32,27 +32,30 @@ contract (transport contract version 1.1.0):
   acknowledgment after a failure writes an ``audit_remote_recovered`` record. While the
   sink is failing every tool response carries the ``audit_unavailable`` notice.
 * **Stall signal (count, never a timer).** A collector that accepts a connection and
-  never answers (or stalls the TLS handshake) holds the one in-flight batch. The sink
-  is ``failing`` as soon as a full second batch (``UNIFI_AUDIT_REMOTE_BATCH_MAX_RECORDS``
-  records) waits behind the in-flight one, long before the buffer fills.
+  never answers (or stalls the TLS handshake) holds the one in-flight batch until the
+  sink is closed. The sink is ``failing`` as soon as a full second batch
+  (``UNIFI_AUDIT_REMOTE_BATCH_MAX_RECORDS`` records) waits behind the in-flight one, long
+  before the buffer fills.
 * **No secrets out.** Errors, records and log lines name the collector as
   ``scheme://host:port`` only: never the URL path, the TLS file paths or their contents,
   request bodies or collector responses. A configuration error names the setting, never
   its value.
 
-Records still buffered when the process exits are lost (no spool); closing the sink logs
-how many (a count). With the local file sink they are already in the file.
+There is no spool. Closing the sink makes one bounded final flush (one attempt per batch,
+ended by the first failure or after ``SHUTDOWN_GRACE_SECONDS``) and logs how many records
+stay undelivered (a count). With the local file sink they are already in the file.
 """
 
 from __future__ import annotations
 
+import contextlib
 import http.client
 import json
 import logging
 import math
+import socket
 import ssl
 import threading
-import time
 import uuid
 from collections import deque
 from collections.abc import Callable, Mapping
@@ -75,6 +78,8 @@ EVENT_RECOVERED = "audit_remote_recovered"
 MIN_BATCH_BYTES = 1024
 #: Maximum collector response body bytes drained per attempt before closing the socket.
 MAX_RESPONSE_DRAIN_BYTES = 64 * 1024
+#: How long :meth:`RemoteSink.close` lets the final flush run before it aborts the socket.
+SHUTDOWN_GRACE_SECONDS = 2.0
 
 H_SCHEMA = "X-Audit-Schema-Version"
 H_STREAM = "X-Audit-Stream-Id"
@@ -269,21 +274,32 @@ class RemoteSender:
         self,
         config: RemoteConfig,
         *,
-        sleep: Callable[[float], None] = time.sleep,
+        sleep: Callable[[float], object] | None = None,
         clock: Callable[[], str] = _now,
         on_attempt: AttemptObserver | None = None,
         stream_id: str | None = None,
     ) -> None:
         self.config = config
         self.stream_id = stream_id or str(uuid.uuid4())
-        self._sleep = sleep
+        #: Set at shutdown: a backoff ends at once and an unacknowledged batch stays buffered.
+        self.stopping = threading.Event()
+        self._sleep = sleep or self.stopping.wait
         self._clock = clock
         self._on_attempt = on_attempt
         self._lock = threading.Lock()
+        self._pump_lock = threading.Lock()
         self._buf: deque[tuple[int, bytes]] = deque()
         self._buf_bytes = 0
         self._next_seq = 1
         self._pending: dict[str, _Pending] = {}
+        #: The sender's own drop and recovery records in the buffer, by sequence number.
+        self._transport: dict[int, dict[str, Any]] = {}
+        #: The last failed batch held only such records: wait for news before resending them.
+        self._quiet = False
+        self._recovery_due = False
+        #: No further attempt is made; ``_sock`` is a handle on the attempt in flight.
+        self._halted = False
+        self._sock: socket.socket | None = None
         #: Records of the batch being sent (still at the head of the buffer), else 0.
         self._inflight = 0
         self._failing = False
@@ -304,6 +320,13 @@ class RemoteSender:
         with self._lock:
             return len(self._buf)
 
+    def undelivered(self) -> int:
+        """Audit records the collector neither acknowledged nor was told were dropped."""
+        with self._lock:
+            unreported = [r.get("dropped_count", 0) for r in self._transport.values()]
+            unreported += [pend.count for pend in self._pending.values()]
+            return len(self._buf) - len(self._transport) + sum(unreported)
+
     def buffered_events(self) -> list[str]:
         with self._lock:
             return [json.loads(line)["event"] for _, line in self._buf]
@@ -321,7 +344,8 @@ class RemoteSender:
     def emit_line(self, line: str) -> None:
         """Buffer one already-serialized JSON record (the audit stream's line)."""
         try:
-            record = json.loads(line)
+            # A raw line break would split the record in two NDJSON lines.
+            record = None if "\n" in line or "\r" in line else json.loads(line)
         except (TypeError, ValueError, RecursionError):
             record = None
         if not isinstance(record, dict):
@@ -358,26 +382,35 @@ class RemoteSender:
         if self._inflight and len(self._buf) - self._inflight >= self.config.batch_max_records:
             self._set_failing_locked()
 
-    def _enqueue_locked(self, line: bytes) -> None:
+    def _enqueue_locked(self, line: bytes, transport: dict[str, Any] | None = None) -> None:
+        if transport is not None:
+            self._transport[self._next_seq] = transport
         self._buf.append((self._next_seq, line))
         self._next_seq += 1
         self._buf_bytes += len(line) + 1
 
     def _drop_locked(self, reason: str, first: int | None, last: int | None, count: int) -> None:
         self._set_failing_locked()
+        self._quiet = False
         self._episode_dropped += count
+        self._merge_pending_locked(reason, first, last, count)
+
+    def _merge_pending_locked(
+        self, reason: str, first: int | None, last: int | None, count: int
+    ) -> None:
         pend = self._pending.get(reason)
         if pend is None:
             self._pending[reason] = _Pending(first, last, count)
             return
-        if first is not None:
+        if first is not None and last is not None:
             pend.first_seq = first if pend.first_seq is None else min(pend.first_seq, first)
-            pend.last_seq = last
+            pend.last_seq = last if pend.last_seq is None else max(pend.last_seq, last)
         pend.count += count
 
     def _set_failing_locked(self) -> None:
         if not self._failing:
             self._failing = True
+            self._recovery_due = False
             _logger.warning(
                 "audit remote sink %s is failing; records are buffered or dropped and "
                 "counted until the collector acknowledges again",
@@ -386,6 +419,10 @@ class RemoteSender:
 
     # -- delivery
     def _materialize_drops_locked(self) -> None:
+        """Buffer the pending drop records, then the recovery record they precede."""
+        only_transport = len(self._buf) == len(self._transport)
+        if self._quiet and only_transport and not self.stopping.is_set():
+            return
         materialized: list[str] = []
         for reason, pend in self._pending.items():  # first-drop order
             record: dict[str, Any] = {
@@ -410,12 +447,27 @@ class RemoteSender:
             )
             if not (fits_buffer or fits_next_batch) and self._buf:
                 break
-            self._enqueue_locked(line)
+            self._enqueue_locked(line, record)
             materialized.append(reason)
             if not (fits_buffer or fits_next_batch):
                 break
         for reason in materialized:
             del self._pending[reason]
+        if self._recovery_due and not self._pending:
+            record = {
+                "schema_version": SCHEMA_VERSION,
+                "timestamp_utc": self._clock(),
+                "event": EVENT_RECOVERED,
+                "failed_attempts": self._episode_failed_attempts,
+                "dropped_records": self._episode_dropped,
+            }
+            self._enqueue_locked(wire_line(record), record)
+            self._end_episode_locked()
+
+    def _end_episode_locked(self) -> None:
+        self._recovery_due = False
+        self._episode_failed_attempts = 0
+        self._episode_dropped = 0
 
     def _take_batch_locked(self) -> list[tuple[int, bytes]]:
         batch: list[tuple[int, bytes]] = []
@@ -443,9 +495,33 @@ class RemoteSender:
         }
         return body, headers
 
+    def _open_socket(self, *args: Any) -> socket.socket:
+        """The TCP connection of one attempt. :meth:`abort` needs its own handle: the TLS
+        handshake detaches the original socket object."""
+        sock = socket.create_connection(*args)
+        with self._lock:
+            if self._halted:
+                sock.close()
+                raise ConnectionAbortedError
+            self._sock = sock.dup()
+        return sock
+
+    def abort(self) -> None:
+        """End the attempt in flight and make no other."""
+        with self._lock:
+            self._halted = True
+            if self._sock is not None:
+                with contextlib.suppress(OSError):
+                    self._sock.shutdown(socket.SHUT_RDWR)
+
     def _connection(self) -> http.client.HTTPConnection:
         """A new connection for one attempt. The TLS context is built per attempt, so a
         rotated or unreadable TLS file is that attempt's transport error."""
+        conn = self._new_connection()
+        conn._create_connection = self._open_socket  # type: ignore[attr-defined]
+        return conn
+
+    def _new_connection(self) -> http.client.HTTPConnection:
         parts = urlsplit(self.config.url)
         host = parts.hostname or ""
         if self.config.plaintext:
@@ -463,6 +539,7 @@ class RemoteSender:
     def _post(self, batch_id: str, batch: list[tuple[int, bytes]]) -> int:
         body, headers = self.frame(batch)
         headers[H_BATCH] = batch_id
+        headers["Connection"] = "close"
         target = urlsplit(self.config.url).path or "/"
         conn = self._connection()
         try:
@@ -477,6 +554,10 @@ class RemoteSender:
             return response.status
         finally:
             conn.close()
+            with self._lock:
+                if self._sock is not None:
+                    self._sock.close()
+                    self._sock = None
 
     @staticmethod
     def retryable(status: int) -> bool:
@@ -486,7 +567,10 @@ class RemoteSender:
         batch_id = str(uuid.uuid4())
         for attempt in range(1, self.config.max_attempts + 1):
             if attempt > 1:
-                self._sleep(self.config.backoff * 2 ** (attempt - 2))
+                if not self.stopping.is_set():
+                    self._sleep(self.config.backoff * 2 ** (attempt - 2))
+                if self.stopping.is_set():
+                    return "stopped"
             status: int | None
             error: str | None = None
             try:
@@ -504,8 +588,10 @@ class RemoteSender:
             with self._lock:
                 self._set_failing_locked()
                 self._episode_failed_attempts += 1
-            if error is not None and error != self._last_error:
-                self._last_error = error
+                new_error = error is not None and error != self._last_error
+                if new_error:
+                    self._last_error = error
+            if new_error:
                 _logger.warning(
                     "audit remote sink %s: attempt failed (%s)", self.config.endpoint, error
                 )
@@ -517,47 +603,79 @@ class RemoteSender:
         """Deliver buffered batches, one in flight, in sequence order. A round ends at
         the first batch that is not acknowledged (it is dropped and counted);
         ``max_batches`` bounds the batches sent. Returns ``False`` when a batch was
-        dropped, else ``True``."""
+        dropped or shutdown ended the round, else ``True``."""
+        with self._pump_lock:
+            return self._pump(max_batches)
+
+    def _pump(self, max_batches: int | None) -> bool:
         sent = 0
         while max_batches is None or sent < max_batches:
             with self._lock:
+                if self._halted:
+                    return False
                 self._materialize_drops_locked()
                 batch = self._take_batch_locked()
+                self._inflight = len(batch)
             if not batch:
                 return True
             sent += 1
-            with self._lock:
-                self._inflight = len(batch)
             try:
                 outcome = self._send(batch)
-            finally:
+            except BaseException:
                 with self._lock:
                     self._inflight = 0
+                raise
             with self._lock:
-                for _ in batch:
-                    _, line = self._buf.popleft()
-                    self._buf_bytes -= len(line) + 1
-                if outcome != "acked":
-                    self._drop_locked(outcome, batch[0][0], batch[-1][0], len(batch))
+                self._inflight = 0
+                if outcome != "acked" and self.stopping.is_set():
+                    self._halted = True  # no retry; the batch stays buffered and counted
                     return False
-                if self._failing:
-                    self._failing = False
-                    self._last_error = None
-                    self._enqueue_locked(
-                        wire_line(
-                            {
-                                "schema_version": SCHEMA_VERSION,
-                                "timestamp_utc": self._clock(),
-                                "event": EVENT_RECOVERED,
-                                "failed_attempts": self._episode_failed_attempts,
-                                "dropped_records": self._episode_dropped,
-                            }
-                        )
-                    )
-                    self._episode_failed_attempts = 0
-                    self._episode_dropped = 0
-                    _logger.info("audit remote sink %s recovered", self.config.endpoint)
+                if not self._settle_locked(batch, outcome):
+                    return False
         return True
+
+    def _settle_locked(self, batch: list[tuple[int, bytes]], outcome: str) -> bool:
+        """Take the finished ``batch`` off the buffer. Of a batch that is not acknowledged
+        the audit records are counted as dropped; the sender's own records are not: their
+        counts go back to where they came from, so no drop is counted twice or forgotten."""
+        audit: list[int] = []
+        transport: list[dict[str, Any]] = []
+        for seq, line in batch:
+            self._buf.popleft()
+            self._buf_bytes -= len(line) + 1
+            record = self._transport.pop(seq, None)
+            if record is None:
+                audit.append(seq)
+            else:
+                transport.append(record)
+        if outcome == "acked":
+            self._quiet = False
+            if self._failing:
+                self._failing = False
+                self._last_error = None
+                _logger.info("audit remote sink %s recovered", self.config.endpoint)
+                only_recovery = not audit and all(r["event"] == EVENT_RECOVERED for r in transport)
+                if only_recovery and not self._pending:
+                    self._end_episode_locked()  # not worth another recovery record
+                else:
+                    self._recovery_due = True
+                    self._materialize_drops_locked()
+            return True
+        self._quiet = True
+        for record in transport:
+            if record["event"] == EVENT_DROPPED:
+                self._merge_pending_locked(
+                    record["reason"],
+                    record.get("first_seq"),
+                    record.get("last_seq"),
+                    record["dropped_count"],
+                )
+            else:
+                self._episode_failed_attempts += record["failed_attempts"]
+                self._episode_dropped += record["dropped_records"]
+        if audit:
+            self._drop_locked(outcome, audit[0], audit[-1], len(audit))
+        return False
 
 
 class RemoteSink:
@@ -573,13 +691,16 @@ class RemoteSink:
         config: RemoteConfig,
         *,
         start: bool = True,
-        pace: Callable[[float], None] = time.sleep,
+        pace: Callable[[float], object] | None = None,
         **sender_kwargs: Any,
     ) -> None:
         self.config = config
         self.sender = RemoteSender(config, **sender_kwargs)
-        self._pace = pace
-        self._stop = threading.Event()
+        self._stop = self.sender.stopping
+        self._pace = pace or self._stop.wait
+        #: Orders :meth:`write`, :meth:`start` and :meth:`close`; never held while waiting.
+        self._lifecycle = threading.Lock()
+        self._closed = False
         self._thread: threading.Thread | None = None
         if start:
             self.start()
@@ -593,24 +714,35 @@ class RemoteSink:
         return self.sender.failing
 
     def write(self, line: str) -> None:
-        self.sender.emit_line(line)
+        with self._lifecycle:
+            if not self._closed:
+                self.sender.emit_line(line)
+                return
+        _logger.warning("audit remote sink %s is closed; a record was not sent", self.endpoint)
 
     def start(self) -> None:
-        if self._thread is None:
-            self._thread = threading.Thread(
-                target=self._run, name="unifi-fabric-audit-remote", daemon=True
-            )
-            self._thread.start()
+        with self._lifecycle:
+            if self._thread is None and not self._closed:
+                self._thread = threading.Thread(
+                    target=self._run, name="unifi-fabric-audit-remote", daemon=True
+                )
+                self._thread.start()
 
     def close(self) -> None:
-        """Stop the worker (it exits at its next interval). Records still buffered are
-        lost (the contract has no spool); their count, never their content, is logged
-        once."""
-        already = self._stop.is_set()
-        self._stop.set()
-        if already:
-            return
-        discarded = self.sender.buffered()
+        """Stop the worker after one final flush (see the module docstring); without a
+        worker nothing is sent. The number of undelivered records, never their content, is
+        logged once."""
+        with self._lifecycle:
+            if self._closed:
+                return
+            self._closed = True
+            thread = self._thread
+            self._stop.set()
+        if thread is not None:
+            thread.join(SHUTDOWN_GRACE_SECONDS)
+            self.sender.abort()
+            thread.join(SHUTDOWN_GRACE_SECONDS / 4)  # an aborted attempt ends at once
+        discarded = self.sender.undelivered()
         if discarded:
             _logger.warning(
                 "audit remote sink %s closed with %d unacknowledged record(s) discarded",
@@ -620,12 +752,13 @@ class RemoteSink:
 
     def _run(self) -> None:
         # One delivery round per interval expiry; after a drop the next round also starts
-        # at the next expiry.
+        # at the next expiry. Closing ends the wait: the round that follows is the last.
         while True:
             self._pace(self.config.flush_interval)
-            if self._stop.is_set():
-                return
+            last = self._stop.is_set()
             try:
                 self.sender.pump()
             except Exception:  # noqa: BLE001 - the worker never dies on a delivery bug
                 _logger.warning("audit remote sink %s: delivery round failed", self.endpoint)
+            if last:
+                return

@@ -54,9 +54,9 @@ def public_docs(root: Path) -> list[Path]:
 
 
 def public_reference_docs(root: Path) -> list[Path]:
-    """Link and image checks alone exclude the generated tool reference."""
-    generated = root / "docs" / "TOOLS.md"
-    return [p for p in public_docs(root) if p != generated]
+    """Link and image checks alone exclude the generated tool reference (index and pages)."""
+    docs = root / "docs"
+    return [p for p in public_docs(root) if p != docs / "TOOLS.md" and p.parent != docs / "tools"]
 
 
 def fields(raw: str) -> dict[str, str]:

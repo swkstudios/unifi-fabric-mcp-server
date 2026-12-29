@@ -1567,7 +1567,7 @@ def test_file_level_shard_anchor_slices_files_and_verifies_disjoint_coverage(sui
     anchor = collected(suite)
     anchor_file = suite / "anchor.txt"
     anchor_file.write_text("\n".join(anchor) + "\n", encoding="utf-8")
-    placed = part.assign_files(anchor, {"test_alpha.py::test_a1": 100.0}, 3)
+    placed = part.assign_files(anchor, {"test_alpha.py::test_a[0]": 100.0}, 3)
     assert set(placed) == {"test_alpha.py", "test_beta.py", "test_gamma.py"}
     assert placed["test_alpha.py"] == 1
     reports = []
@@ -1608,3 +1608,20 @@ def test_export_suite_namespaces_xdist_group_marks_per_target_module():
     marks = [m for m in getattr(exported, "pytestmark", []) if m.name == "xdist_group"]
     assert len(marks) == 1
     assert marks[0].kwargs.get("name") == "test_discovery_properties:large-bodies"
+
+
+def test_assign_files_ignores_weights_for_excluded_anchor_units():
+    """Topic 9b: excluded heavy units (e.g. test_slow) must not inflate a file's shard weight."""
+    anchor = [
+        "tests/test_secret_scrub_oracle.py::test_fast_one",
+        *[f"tests/test_other_{i}.py::test_case_{j}" for i in range(4) for j in range(10)],
+    ]
+    excluded_weights = {
+        f"tests/test_secret_scrub_oracle.py::test_slow[{i}]": 132.5 for i in range(200)
+    }
+    placed = part.assign_files(anchor, excluded_weights, 2)
+    # Without the 26,500s of excluded weights, test_secret_scrub_oracle.py weighs 1 (not 26,501),
+    # so it shares a shard with other files instead of being stranded alone on shard 1.
+    shard_of_oracle = placed["tests/test_secret_scrub_oracle.py"]
+    peers = [f for f, s in placed.items() if s == shard_of_oracle]
+    assert len(peers) > 1, placed

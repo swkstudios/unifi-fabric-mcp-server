@@ -61,6 +61,7 @@ import json
 import sys
 import threading
 import time
+import weakref
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -68,6 +69,7 @@ from typing import Annotated, Any, Final
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from fastmcp.server.providers.base import Provider
 from fastmcp.tools import Tool, ToolResult
 from pydantic import Field
 from pydantic.json_schema import SkipJsonSchema
@@ -405,7 +407,8 @@ def stage_step(
     """
     from ..local_components import tool_components
 
-    staging = StagingMCP(live, prepare)
+    # Weak: FastMCP's type-adapter caches keep the wrappers, and with them the staging app.
+    staging = StagingMCP(weakref.proxy(live), prepare)
     module = importlib.import_module(entry.module_path)
     returned = getattr(module, entry.function)(staging, late if entry.deps == "late" else bound)
     run_passes(staging, should_redact)
@@ -415,12 +418,31 @@ def stage_step(
 
 # --------------------------------------------------------------------------- controller
 
-_CONTROLLERS: dict[int, Controller] = {}
+#: ``id(app) -> controller``, held weakly: the app itself keeps its controller, so a
+#: superseded app, its controller and its worker threads are collected together.
+_CONTROLLERS: weakref.WeakValueDictionary[int, Controller] = weakref.WeakValueDictionary()
 
 
 def controller_for(app: Any) -> Controller | None:
     """The deferred-loading controller of a live server, if it defers."""
     return _CONTROLLERS.get(id(app))
+
+
+async def current_tool(app: Any, tool: Tool) -> Tool:
+    """``tool`` as ``app`` serves it now, without loading anything: the real tool when
+    ``tool`` is a stub whose step has loaded since, else ``tool``."""
+    if not isinstance(tool, DeferredTool):
+        return tool
+    # Provider's lookup applies the server's transforms; FabricMCP.get_tool would load.
+    return await Provider.get_tool(app, tool.name) or tool
+
+
+def _warn(message: str) -> None:
+    """One stderr line; a closed or broken stderr loses it and never stops the caller."""
+    try:
+        print(f"unifi-fabric: {message}", file=sys.stderr, flush=True)
+    except (OSError, ValueError):
+        pass
 
 
 def _controller_of_step_owner(tool: DeferredTool) -> Controller | None:
@@ -554,53 +576,59 @@ class Controller:
             future.set_running_or_notify_cancel()
             return future, True
 
-    def _build(self, index: int, trigger: str) -> None:
-        """Build, verify and mark one step loaded; the one place that does so."""
+    def _build(self, index: int, trigger: str, future: concurrent.futures.Future[None]) -> None:
+        """Build, verify and mark one claimed step loaded; the one place that does so.
+        ``future`` is settled on every way out, so no waiter can hang."""
         step = self.steps[index]
+        if step.future is not future:
+            return  # the claim was released before this build started
         started = time.perf_counter()
         outcome = "loaded"
         error: Exception | None = None
         relisted: list[str] = []
         try:
-            staged, returned = stage_step(
-                step.entry,
-                live=self.app,
-                late=self._late,
-                bound=self._bound,
-                should_redact=self._should_redact,
-                prepare=self._prepare,
-            )
-            relisted = self._verify(step, staged)
-        except InventoryMismatch as exc:
-            outcome, error = "inventory_mismatch", exc
-        except Exception as exc:  # noqa: BLE001 - any failure fails the step closed
-            outcome, error = "failed", exc
-        except BaseException:
-            # Ctrl-C or SystemExit while the step was loading says nothing about the step:
-            # release the claim, so the next resolution loads it again, and let the
-            # interrupt through. A caller already waiting on this attempt is refused once.
+            try:
+                staged, returned = stage_step(
+                    step.entry,
+                    live=self.app,
+                    late=self._late,
+                    bound=self._bound,
+                    should_redact=self._should_redact,
+                    prepare=self._prepare,
+                )
+                relisted = self._verify(step, staged)
+            except InventoryMismatch as exc:
+                outcome, error = "inventory_mismatch", exc
+            except Exception as exc:  # noqa: BLE001 - any failure fails the step closed
+                outcome, error = "failed", exc
+            duration_ms = round((time.perf_counter() - started) * 1000, 1)
             with self._lock:
-                interrupted = step.future
-                step.future = None
-            assert interrupted is not None  # noqa: S101 - claimed by this caller
-            interrupted.set_exception(DeferredLoadError(step.family, step.entry.ref))
-            raise
-        duration_ms = round((time.perf_counter() - started) * 1000, 1)
+                if error is None:
+                    step.staged = staged
+                    step.returned = returned
+                    step.state = "loaded"
+                else:
+                    step.state = "failed"
+                    step.error_type = type(error).__name__
+                step.outcome = outcome
+            self._record(step, trigger, outcome, duration_ms, error)
+            if error is None and relisted:
+                self._report_drift(step, relisted)
+        finally:
+            self._settle(step, future)
+
+    def _settle(self, step: _Step, future: concurrent.futures.Future[None]) -> None:
+        """Resolve a claimed load from the step's state.
+
+        A step still ``unloaded`` was interrupted (Ctrl-C, SystemExit) or never started,
+        which says nothing about the step: its claim is released, so the next resolution
+        loads it again, and a caller already waiting on this attempt is refused once.
+        """
         with self._lock:
-            if error is None:
-                step.staged = staged
-                step.returned = returned
-                step.state = "loaded"
-            else:
-                step.state = "failed"
-                step.error_type = type(error).__name__
-            step.outcome = outcome
-        self._record(step, trigger, outcome, duration_ms, error)
-        if error is None and relisted:
-            self._report_drift(step, relisted)
-        future = step.future
-        assert future is not None  # noqa: S101 - claimed by this caller
-        if error is None:
+            state = step.state
+            if state == "unloaded":
+                step.future = None
+        if state == "loaded":
             future.set_result(None)
         else:
             future.set_exception(DeferredLoadError(step.family, step.entry.ref))
@@ -639,13 +667,11 @@ class Controller:
             if self._drift_reported:
                 return
             self._drift_reported = True
-        print(
-            f"unifi-fabric: {', '.join(self.drift)}: {len(relisted)} of the {len(step.names)} "
+        _warn(
+            f"{', '.join(self.drift)}: {len(relisted)} of the {len(step.names)} "
             f"{step.family} tools loaded from {step.entry.ref} (first: {relisted[0]}) are "
             "listed differently by these versions than in catalog/deferred.json; a loaded "
-            "family serves its own definitions. Reported once.",
-            file=sys.stderr,
-            flush=True,
+            "family serves its own definitions. Reported once."
         )
 
     def _record(
@@ -680,7 +706,7 @@ class Controller:
         """Load step ``index`` (any thread, blocking); raise :class:`DeferredLoadError`."""
         future, owner = self._claim(index)
         if owner:
-            self._build(index, trigger)
+            self._build(index, trigger, future)
         future.result()
 
     async def ensure_async(self, index: int, trigger: str = "call") -> None:
@@ -696,7 +722,10 @@ class Controller:
             return
         future, owner = self._claim(index)
         if owner:
-            self._pool().submit(self._build, index, trigger)
+            try:
+                self._pool().submit(self._build, index, trigger, future)
+            except RuntimeError:  # no worker thread can start
+                self._settle(step, future)
         # Shielded: cancelling this caller (an MCP cancellation, a dropped HTTP request)
         # cancels only its own wait, never the step's shared load that other first calls
         # and later synchronous loads of the same step wait on.
@@ -771,9 +800,6 @@ class Controller:
                 if exc.name != origin_path:
                     raise
         raise AttributeError(name)
-
-    def export_names(self) -> frozenset[str]:
-        return frozenset(self._exports) | frozenset(self._modules) | frozenset(self._origins)
 
     # ---- policy
 
@@ -908,12 +934,11 @@ def install(
         controller = Controller(
             app, snapshot, late=late, bound=bound, should_redact=should_redact, prepare=prepare
         )
+        app._deferred_controller = controller  # noqa: SLF001 - the app owns it
         _CONTROLLERS[id(app)] = controller
         controller.register_stubs()
         return {}
-    print(
-        f"unifi-fabric: {reason}; every tool family loads at startup", file=sys.stderr, flush=True
-    )
+    _warn(f"{reason}; every tool family loads at startup")
     names = loaders.load(app, late=late, bound=bound)
     run_passes(app, should_redact)
     return names

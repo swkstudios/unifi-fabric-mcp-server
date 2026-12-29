@@ -44,6 +44,7 @@ async def test_hint_callers_keep_original_cause(monkeypatch, kind):
         get=AsyncMock(side_effect=error),
         post=AsyncMock(side_effect=error),
         put=AsyncMock(side_effect=error),
+        mutation_version=lambda *_: 0,
     )
     registry = SimpleNamespace(
         resolve_key_for_host=AsyncMock(return_value=None),

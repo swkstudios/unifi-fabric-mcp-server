@@ -11,11 +11,6 @@
           "description": "Agreement contract id as Protect supplies it, e.g. \"contract-1\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -64,11 +59,6 @@
     "activate_lte_trial": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -136,11 +126,6 @@
           "description": "Case id from list_protect_cases; for example \"000000000000000000000c01\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "end": {
           "description": "Clip end, epoch SECONDS; for example 1760227230.",
           "type": "integer"
@@ -206,11 +191,6 @@
     "adopt_device": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device": {
           "additionalProperties": true,
           "description": "Request body; spec IntegrationDeviceAdoptionRequestDto. Required:\nignoreDeviceLimit, macAddress.\nAdvisory spec fields; any JSON passes. Required: ignoreDeviceLimit, macAddress.",
@@ -287,11 +267,6 @@
           "description": "Adoption body sent as given (free-form object); for example\n{\"host\": \"192.0.2.50\", \"username\": \"admin\", \"password\": \"example-pass\"}.",
           "type": "object"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -363,11 +338,6 @@
           "description": "Protect alarm hub id. Get it from list_alarm_hubs (id). Protect id (24-hex) \u2014\nnot a Network device UUID.",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "delay": {
           "anyOf": [
             {
@@ -430,11 +400,6 @@
     "allow_network_on_port_profile": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -478,11 +443,6 @@
           ],
           "default": null,
           "description": "Camera channel index (0 is the highest quality); for example 0."
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "event_id": {
           "anyOf": [
@@ -630,11 +590,6 @@
     "approve_pending_device": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device_id": {
           "description": "The pending device's MAC address (any separator style). Get it from\nlist_pending_devices (data[].macAddress); pending devices have no id field.",
           "type": "string"
@@ -681,11 +636,6 @@
     "assign_carrier_subscriber_plan": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "key_label": {
           "anyOf": [
             {
@@ -770,11 +720,6 @@
           "description": "Bridge id (24-hex) from list_bridges, sent as assignedBridge; for\nexample \"00000000000000000000010e\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -794,11 +739,6 @@
     "attach_carrier_subscriber_host": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host_id": {
           "description": "Gateway host id (Site Manager) in the same ISP org. Get it from list_hosts (id).",
           "type": "string"
@@ -844,11 +784,6 @@
         "client": {
           "description": "Guest MAC (any form, e.g. \"02:00:00:00:00:01\") or connected client UUID.",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "data_limit_mbytes": {
           "anyOf": [
@@ -917,11 +852,6 @@
     "authorize_lte_device": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -1082,11 +1012,6 @@
     "bulk_delete_hotspot_vouchers": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "filter_params": {
           "additionalProperties": true,
           "description": "Query parameters sent with the DELETE; must contain `filter`, which selects\nthe vouchers to delete (Network 11.1.65 DELETE /v1/sites/{siteId}/hotspot/vouchers),\ne.g. {\"filter\": \"name.eq('Conference')\"}. Filter syntax as list_hotspot_vouchers.\nFree-form JSON object; no fixed body shape is published.",
@@ -1111,11 +1036,6 @@
     "bulk_update_objects": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -1200,11 +1120,6 @@
           "description": "Camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -1222,11 +1137,6 @@
         "archive_id": {
           "description": "Archive task id from start_cloud_video_archive,\ne.g. \"000000000000000000000115\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -1301,11 +1211,6 @@
     "check_protect_firmware_updates": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -1319,11 +1224,6 @@
     "clean_innerspace_storage": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -1365,11 +1265,6 @@
     "clear_switch_counters": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device": {
           "description": "Switch MAC, Classic _id or exact name; for example \"02:00:5e:00:53:01\".",
           "type": "string"
@@ -1428,11 +1323,6 @@
           ],
           "default": null,
           "description": "Sent as the body's dry_run; for example true."
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "device": {
           "description": "Target device MAC, Classic _id or exact name; for example\n\"02:00:5e:00:53:02\".",
@@ -1710,11 +1600,6 @@
     "commission_matter_node": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -1759,11 +1644,6 @@
         "camera_id": {
           "description": "Camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -1890,11 +1770,6 @@
           "description": "Device authorization code from the provider, e.g. \"ABCD-EFGH\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -1909,11 +1784,6 @@
     "connect_unifi_video_server": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -1944,11 +1814,6 @@
             "type": "string"
           },
           "type": "array"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "device": {
           "description": "Power device MAC, Classic _id or exact name; for example\n\"02:00:5e:00:53:01\".",
@@ -2081,11 +1946,6 @@
           ],
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -2162,11 +2022,6 @@
             "rebuild"
           ],
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -2541,11 +2396,6 @@
           "description": "Camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -2571,11 +2421,6 @@
     "create_carrier_subscriber": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "email": {
           "anyOf": [
             {
@@ -2827,11 +2672,6 @@
     "create_dhcp_option": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -3310,11 +3150,6 @@
     "create_firewall_rule": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -3423,11 +3258,6 @@
     "create_hotspot_package": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -3541,11 +3371,6 @@
     "create_innerspace_plan": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -3565,11 +3390,6 @@
     "create_innerspace_support_dump": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "directory": {
           "description": "Output directory on the console (dir), e.g. \"/data/support\".",
           "type": "string"
@@ -4140,11 +3960,6 @@
           "description": "Native Protect automation object, e.g.\n{\"name\": \"Night lights\", \"enabled\": true, \"triggers\": [], \"actions\": []}.\nFree-form object.",
           "type": "object"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -4159,11 +3974,6 @@
     "create_protect_backup": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -4177,11 +3987,6 @@
     "create_protect_case": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "fields": {
           "anyOf": [
             {
@@ -4225,11 +4030,6 @@
     "create_protect_device_tag": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -4249,11 +4049,6 @@
     "create_protect_user_group": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "group": {
           "additionalProperties": true,
           "description": "User-group JSON body, for example {\"name\": \"Operators\"}. Free-form object.",
@@ -4276,11 +4071,6 @@
         "camera_id": {
           "description": "PTZ camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -4305,11 +4095,6 @@
         "camera_id": {
           "description": "PTZ camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -4625,11 +4410,6 @@
     "create_site_vpn": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -4711,11 +4491,6 @@
     "create_static_dns_record": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -4812,11 +4587,6 @@
           ],
           "default": null,
           "description": "Optional free-form request body, e.g. {\"name\": \"guest-laptop\"}."
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -5079,11 +4849,6 @@
     "create_wan_sla": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -5377,11 +5142,6 @@
     "create_wireguard_users": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -5464,11 +5224,6 @@
           "description": "Protect arm profile id. Get it from list_arm_profiles (id). Protect id\n(24-hex) \u2014 not a Network device UUID.",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -5509,11 +5264,6 @@
         "camera_id": {
           "description": "Camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -5618,11 +5368,6 @@
     "delete_dhcp_option": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -5690,11 +5435,6 @@
         "camera_id": {
           "description": "Doorbell camera id from list_cameras; for example\n\"000000000000000000000103\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "credential_id": {
           "description": "The enrolled card or fingerprint id; for example\n\"00000000000000000000010a\".",
@@ -5834,11 +5574,6 @@
     "delete_guest_portal_file": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "file_id": {
           "description": "Portal file _id from the Classic rest/portalfile list, e.g.\n\"000000000000000000000107\".",
           "type": "string"
@@ -5885,11 +5620,6 @@
     "delete_hotspot_package": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -5936,11 +5666,6 @@
     "delete_innerspace_plan": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -6009,11 +5734,6 @@
     "delete_liveview": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -6310,11 +6030,6 @@
           "description": "Automation id from list_protect_automations,\ne.g. \"000000000000000000000112\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -6332,11 +6047,6 @@
         "backup_id": {
           "description": "Backup id from list_protect_backups, e.g. \"backup-1718000000000\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -6356,11 +6066,6 @@
           "description": "Case id from list_protect_cases; for example \"000000000000000000000c01\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -6375,11 +6080,6 @@
     "delete_protect_device_tag": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -6401,11 +6101,6 @@
         "asset_id": {
           "description": "Required asset id, for example \"000000000000000000000104\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "file_id": {
           "description": "Required file collection id, for example \"000000000000000000000103\".",
@@ -6431,11 +6126,6 @@
     "delete_protect_user_group": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "group_id": {
           "description": "Required user-group id, for example \"000000000000000000000103\".",
           "type": "string"
@@ -6457,11 +6147,6 @@
         "camera_id": {
           "description": "PTZ camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -6485,11 +6170,6 @@
         "camera_id": {
           "description": "PTZ camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -6625,11 +6305,6 @@
           "description": "Camera id from list_cameras, sent as camera; for example\n\"000000000000000000000103\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "end": {
           "description": "Window end, epoch SECONDS; for example 1760230800.",
           "type": "integer"
@@ -6654,11 +6329,6 @@
     "delete_ringtone": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -6779,11 +6449,6 @@
     "delete_site_vpn": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -6858,11 +6523,6 @@
     "delete_static_dns_record": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -7047,11 +6707,6 @@
     "delete_wan_sla": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -7110,11 +6765,6 @@
     "delete_wireguard_users": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -7154,11 +6804,6 @@
     "detach_carrier_subscriber_host": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "key_label": {
           "anyOf": [
             {
@@ -7252,11 +6897,6 @@
     "disable_arm": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -7273,11 +6913,6 @@
         "camera_id": {
           "description": "Protect camera id. Get it from list_cameras (id). Protect id (24-hex) \u2014 not a\nNetwork device UUID.",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -7329,11 +6964,6 @@
     "disconnect_cloud_archive_provider": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -7352,11 +6982,6 @@
     "disconnect_remote_vpn_user": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -7404,11 +7029,6 @@
     "enable_arm": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -7508,11 +7128,6 @@
           "description": "Doorbell camera id from list_cameras; for example\n\"000000000000000000000103\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "credential_type": {
           "description": "nfc or fingerprint; for example \"fingerprint\".",
           "enum": [
@@ -7583,11 +7198,6 @@
     "exclude_network_on_port_profile": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -7672,11 +7282,6 @@
           "description": "Connected client UUID or MAC (AA:BB:CC:DD:EE:FF, aa-bb-..., AABBCCDDEEFF);\na MAC is resolved to the client id with list_clients (macAddress filter), so the\nclient must be connected; an unknown MAC fails listing the connected clients.\nGet it from list_clients (data[].id or data[].macAddress). Network-app id \u2014 not\na Protect id.",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -7712,11 +7317,6 @@
             }
           },
           "type": "object"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "device_id": {
           "description": "Adopted Network device UUID or MAC, not a Protect id.\nGet it from list_site_devices (data[].id or data[].macAddress).",
@@ -7757,11 +7357,6 @@
             }
           },
           "type": "object"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "device_id": {
           "description": "Adopted Network device UUID or MAC, not a Protect id.\nGet it from list_site_devices (data[].id or data[].macAddress).",
@@ -7849,11 +7444,6 @@
           "description": "Id of the camera whose storage holds the recording, from\nlist_cameras; for example \"000000000000000000000103\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "end": {
           "anyOf": [
             {
@@ -7905,11 +7495,6 @@
     "export_innerspace_backup": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "directory": {
           "description": "Backup directory on the console (dir), e.g. \"/data/backup\".",
           "type": "string"
@@ -7947,11 +7532,6 @@
           ],
           "default": null,
           "description": "Case id from list_protect_cases, for prepare only (with download it fails\nbefore any request); for example\n\"000000000000000000000c01\"."
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "export_id": {
           "anyOf": [
@@ -8063,11 +7643,6 @@
           ],
           "default": null,
           "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.65 for network/integration/v1). Optional for DELETE.\nOmit to send no body; an explicit null is sent as the JSON body null.\nFree-form JSON object; the caller-chosen route determines its shape."
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -8203,11 +7778,6 @@
           "default": null,
           "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.65 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -8287,11 +7857,6 @@
           "default": null,
           "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.65 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -8370,11 +7935,6 @@
           ],
           "default": null,
           "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.65 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -8529,11 +8089,6 @@
     "forget_device": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -10080,28 +9635,6 @@
       ],
       "type": "object"
     },
-    "get_event_stream_status": {
-      "additionalProperties": false,
-      "properties": {
-        "product": {
-          "anyOf": [
-            {
-              "enum": [
-                "network",
-                "protect"
-              ],
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Optional product: 'network' or 'protect'. Omit for both. Example: \"protect\"."
-        }
-      },
-      "type": "object"
-    },
     "get_external_arm_profile": {
       "additionalProperties": false,
       "properties": {
@@ -10504,11 +10037,6 @@
     "get_inactive_sim_slot": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -11030,11 +10558,6 @@
     "get_lte_subscription_status": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -12428,11 +11951,6 @@
     "get_rolling_upgrade_plan": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "estimate_body": {
           "anyOf": [
             {
@@ -12941,11 +12459,6 @@
     "get_sites_overview": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -14076,11 +13589,6 @@
     "import_innerspace_backup": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "directory": {
           "description": "Backup directory on the console (dir), e.g. \"/data/backup\".",
           "type": "string"
@@ -14106,11 +13614,6 @@
             "type": "object"
           },
           "type": "array"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -14149,11 +13652,6 @@
           "default": null,
           "description": "Optional free-form request body, e.g. {\"shapes\": []}; additive keys and\nmasked credential fields are removed before sending."
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -14172,11 +13670,6 @@
     "import_innerspace_shared_project": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -14204,11 +13697,6 @@
           "additionalProperties": true,
           "description": "Native backup import object, e.g. {\"name\": \"backup-1718000000000\"}.\nFree-form object.",
           "type": "object"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -18988,11 +18476,6 @@
     "locate_device": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device_id": {
           "description": "Adopted Network device UUID or MAC, not a Protect id.\nGet it from list_site_devices (data[].id or data[].macAddress).",
           "type": "string"
@@ -19021,11 +18504,6 @@
     "locate_protect_device": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device_id": {
           "description": "Protect device id (24-hex); for example \"00000000000000000000010b\".",
           "type": "string"
@@ -19056,11 +18534,6 @@
     "locate_switch_port": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device": {
           "description": "Switch MAC, Classic _id or exact name; for example \"02:00:5e:00:53:01\".",
           "type": "string"
@@ -19111,11 +18584,6 @@
           "description": "build, sdp_answer or close (or their SSH command names); for example\n\"build\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -19154,11 +18622,6 @@
             "delete"
           ],
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -19490,11 +18953,6 @@
           "description": "PTZ camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -19568,11 +19026,6 @@
           "description": "Chime id (24-hex) from list_chimes; for example\n\"000000000000000000000110\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -19612,11 +19065,6 @@
         "camera_id": {
           "description": "Protect camera id. Get it from list_cameras (id). Protect id (24-hex) \u2014 not a\nNetwork device UUID.",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -19829,11 +19277,6 @@
           "description": "Protect camera id. Get it from list_cameras (id). Protect id (24-hex) \u2014 not a\nNetwork device UUID.",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -19857,11 +19300,6 @@
           "description": "PTZ camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -19879,11 +19317,6 @@
         "camera_id": {
           "description": "Protect camera id. Get it from list_cameras (id). Protect id (24-hex) \u2014 not a\nNetwork device UUID.",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -19907,11 +19340,6 @@
         "camera_id": {
           "description": "Protect camera id. Get it from list_cameras (id). Protect id (24-hex) \u2014 not a\nNetwork device UUID.",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -20156,11 +19584,6 @@
     "query_teleport_invitations": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -20325,74 +19748,9 @@
       ],
       "type": "object"
     },
-    "read_recent_events": {
-      "additionalProperties": false,
-      "properties": {
-        "after_seq": {
-          "anyOf": [
-            {
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Cursor: return events with seq greater than this, oldest first. Pass the next_after_seq of the previous read. Omit to get the newest events."
-        },
-        "host": {
-          "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
-          "type": "string"
-        },
-        "max_events": {
-          "anyOf": [
-            {
-              "minimum": 1,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Optional maximum number of events to return. Omit to return every matching buffered event. Example: 100."
-        },
-        "product": {
-          "description": "Product whose event buffer to read: 'network' or 'protect'.",
-          "enum": [
-            "network",
-            "protect"
-          ],
-          "type": "string"
-        },
-        "site": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Network site name or id from list_local_sites (e.g. \"Default\"); required for 'network', omit for 'protect'."
-        }
-      },
-      "required": [
-        "product",
-        "host"
-      ],
-      "type": "object"
-    },
     "readopt_protect_device": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device_id": {
           "description": "Protect device id (24-hex) from the device's list tool or\nget_protect_bootstrap; for example \"00000000000000000000010b\".",
           "type": "string"
@@ -20467,11 +19825,6 @@
     "reboot_unifi_os_console": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -20566,11 +19919,6 @@
     "recover_switch_port": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device": {
           "description": "Switch MAC, Classic _id or exact name; for example \"02:00:5e:00:53:01\".",
           "type": "string"
@@ -20619,11 +19967,6 @@
         "camera_id": {
           "description": "Id of the camera whose storage to reformat, from list_cameras;\nfor example \"000000000000000000000103\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -20717,11 +20060,6 @@
     "relay_activate_output": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -20864,11 +20202,6 @@
     "remove_matter_node": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -20899,11 +20232,6 @@
         "case_id": {
           "description": "Case id from list_protect_cases; for example \"000000000000000000000c01\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -20936,11 +20264,6 @@
         "client_id": {
           "description": "Teleport client id from list_vpn_connections,\ne.g. \"000000000000000000000107\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -21007,11 +20330,6 @@
     "rename_matter_node": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -21063,11 +20381,6 @@
     "reorder_innerspace_plans": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -21148,11 +20461,6 @@
         "cancel": {
           "default": false,
           "description": "True to cancel a pending replacement; for example false.",
-          "type": "boolean"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
           "type": "boolean"
         },
         "device": {
@@ -21236,11 +20544,6 @@
           "default": null,
           "description": "Optional free-text comment, e.g. \"Calls drop in the kitchen\"."
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -21318,11 +20621,6 @@
           "description": "Camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -21368,11 +20666,6 @@
           "default": null,
           "description": "Optional free-form request body; omitted, {} is sent like the web app,\ne.g. {}."
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -21391,11 +20684,6 @@
     "reset_mobile_data_usage": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -21427,11 +20715,6 @@
     "reset_protect_automations": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -21457,11 +20740,6 @@
           ],
           "default": null,
           "description": "Legacy free-form object sent verbatim, taking precedence over ports.\nUses port_id, or device when port_id is omitted; ports is ignored.\nShape: {port_idx:integer,unit_id?:integer}."
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "device": {
           "anyOf": [
@@ -21568,11 +20846,6 @@
     "restart_device": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device_id": {
           "description": "Adopted Network device UUID or MAC, not a Protect id.\nGet it from list_site_devices (data[].id or data[].macAddress).",
           "type": "string"
@@ -21608,11 +20881,6 @@
     "restart_vpn_server": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -21683,11 +20951,6 @@
           "description": "Backup id from list_protect_backups, e.g. \"backup-1718000000000\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -21702,11 +20965,6 @@
     "restore_protect_database": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -21720,11 +20978,6 @@
     "resume_carrier_subscriber": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "key_label": {
           "anyOf": [
             {
@@ -21750,11 +21003,6 @@
     "retry_innerspace_plan_maps": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -21773,11 +21021,6 @@
     "revoke_guest_access": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "guest": {
           "description": "Guest MAC (any form) or connected client UUID; for target_type\nguest_session, the session _id from list_hotspot_authorizations, e.g.\n\"02:00:00:00:00:01\" (client) or \"00000000-0000-0000-0000-000000000001\".",
           "type": "string"
@@ -21833,11 +21076,6 @@
     "revoke_teleport_invitation": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -21861,11 +21099,6 @@
     "run_device_self_test": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device": {
           "description": "Device MAC, Classic _id or exact name; for example \"02:00:5e:00:53:01\".",
           "type": "string"
@@ -22258,11 +21491,6 @@
           },
           "type": "array"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -22320,11 +21548,6 @@
           "description": "Camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "enabled": {
           "description": "true sends enable-control, false sends disable-control; for example\nfalse.",
           "type": "boolean"
@@ -22348,11 +21571,6 @@
           "description": "Camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -22375,11 +21593,6 @@
         "camera_id": {
           "description": "Camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -22408,11 +21621,6 @@
           "description": "Codec name, sent as the name query parameter; for example \"h265\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -22431,11 +21639,6 @@
         "client": {
           "description": "Client MAC (any form) or connected client UUID, e.g. \"aa:bb:cc:dd:ee:ff\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -22638,11 +21841,6 @@
     "set_client_icon": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -22900,11 +22098,6 @@
     "set_device_alignment_mode": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device": {
           "description": "Bridge MAC, Classic _id or exact name; for example \"02:00:5e:00:53:01\".",
           "type": "string"
@@ -23004,11 +22197,6 @@
     "set_device_rearrange_mode": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device": {
           "description": "Switch MAC, Classic _id or exact name; for example \"02:00:5e:00:53:01\".",
           "type": "string"
@@ -23046,11 +22234,6 @@
           "description": "Request body sent as given; for example {\"device_tag_additions\":\n[\"000000000000000000000107\"], \"device_tag_removals\": []}. Arrays contain tag\n_ids; the object remains free-form.",
           "type": "object"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -23078,11 +22261,6 @@
             "open"
           ],
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "doorlock_id": {
           "description": "Door lock id (24-hex) from list_door_locks; for example\n\"000000000000000000000111\".",
@@ -23118,11 +22296,6 @@
         "camera_id": {
           "description": "Id of the camera whose storage to mount or unmount, from\nlist_cameras; for example \"000000000000000000000103\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -23215,11 +22388,6 @@
     "set_lte_apn_profile": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -23254,11 +22422,6 @@
           "description": "Free-form request body; for example {\"enabled\": true}.",
           "type": "object"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -23278,11 +22441,6 @@
     "set_nvr_stack_membership": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -23318,11 +22476,6 @@
     "set_outlet_power": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "delay_time_to_off": {
           "anyOf": [
             {
@@ -23376,11 +22529,6 @@
     "set_priority_uplink": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device": {
           "description": "Device MAC, Classic _id or exact name; for example \"02:00:5e:00:53:01\".",
           "type": "string"
@@ -23433,11 +22581,6 @@
     "set_protect_event_favorite": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "event_ids": {
           "anyOf": [
             {
@@ -23513,11 +22656,6 @@
     "set_protect_notification_receivers": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -23537,11 +22675,6 @@
     "set_protect_notifications_muted": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -23580,11 +22713,6 @@
         "camera_id": {
           "description": "PTZ camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -23703,11 +22831,6 @@
           ],
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "console_mac": {
           "description": "console_mac from list_ups_devices; for example\n\"02:00:5e:00:53:01\".",
           "type": "string"
@@ -23763,11 +22886,6 @@
     "siren_play": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "duration": {
           "anyOf": [
             {
@@ -23798,11 +22916,6 @@
     "siren_stop": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -23821,11 +22934,6 @@
     "siren_test_sound": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -23856,11 +22964,6 @@
     "speaker_test_sound": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -23895,11 +22998,6 @@
           "additionalProperties": true,
           "description": "Native archive request object, e.g.\n{\"cameraIds\": [\"000000000000000000000114\"], \"start\": 1718000000000,\n\"end\": 1718003600000}. Free-form object.",
           "type": "object"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -23980,11 +23078,6 @@
           "description": "Protect camera id. Get it from list_cameras (id). Protect id (24-hex) \u2014 not a\nNetwork device UUID.",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -24045,11 +23138,6 @@
     "stop_speaker_stream": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -24128,11 +23216,6 @@
     "suspend_carrier_subscriber": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "key_label": {
           "anyOf": [
             {
@@ -24174,11 +23257,6 @@
           "description": "Doorbell camera id from list_cameras; for example\n\"000000000000000000000103\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -24196,11 +23274,6 @@
         "camera_id": {
           "description": "Camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -24221,11 +23294,6 @@
     "transform_innerspace_shapes": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -24269,11 +23337,6 @@
     "trigger_alarm_webhook": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -24295,11 +23358,6 @@
         "camera_id": {
           "description": "Camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -24324,11 +23382,6 @@
           "description": "Camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -24343,11 +23396,6 @@
     "unadopt_device": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device_id": {
           "description": "Adopted Network device UUID or MAC, not a Protect id.\nGet it from list_site_devices (data[].id or data[].macAddress).",
           "type": "string"
@@ -24421,11 +23469,6 @@
     "unpair_building_bridge": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device": {
           "description": "Bridge MAC, Classic _id or exact name; for example \"02:00:5e:00:53:01\".",
           "type": "string"
@@ -25595,11 +24638,6 @@
           "description": "Camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -25634,11 +24672,6 @@
           ],
           "default": null,
           "description": "Optional list of fields to clear by sending JSON null: any of \"name\",\n\"email\", \"notes\", \"service_address\", \"plan_id\". A field named here must not also be\ngiven a value. Omit to clear nothing (the default; existing behaviour).\nShape: ('name'|'email'|'notes'|'service_address'|'plan_id')[]"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "email": {
           "anyOf": [
@@ -25832,11 +24865,6 @@
             "type": "string"
           },
           "type": "array"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "device": {
           "description": "Power device MAC, Classic _id or exact name; for example\n\"02:00:5e:00:53:01\".",
@@ -26080,11 +25108,6 @@
     "update_dhcp_option": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "fields": {
           "additionalProperties": true,
           "description": "Free-form fields to change, e.g. {\"name\": \"tftp-backup\"}.",
@@ -26345,11 +25368,6 @@
         "camera_id": {
           "description": "Camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Protect console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -26783,11 +25801,6 @@
     "update_hotspot_package": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "fields": {
           "additionalProperties": true,
           "description": "Free-form fields to change, e.g. {\"amount\": 6}.",
@@ -26822,11 +25835,6 @@
           "description": "Type fields, e.g. {\"id\": \"cabinet\", \"attenuation\": 6}.\nFree-form object.",
           "type": "object"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -26841,11 +25849,6 @@
     "update_innerspace_plan": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "fields": {
           "additionalProperties": true,
           "description": "Plan fields to change, e.g. {\"title\": \"First floor\"}. Free-form object.",
@@ -26870,11 +25873,6 @@
     "update_innerspace_plan_map": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "fields": {
           "additionalProperties": true,
           "description": "Map fields to send, e.g. {\"rotation\": 90}. Free-form object.",
@@ -26899,11 +25897,6 @@
     "update_innerspace_project": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "fields": {
           "additionalProperties": true,
           "description": "Project fields to send, e.g. {\"title\": \"Main office\"}. Free-form object.",
@@ -26923,11 +25916,6 @@
     "update_innerspace_wall_type": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -26965,11 +25953,6 @@
     "update_ipsec_settings": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "fields": {
           "additionalProperties": true,
           "description": "Free-form settings to change, e.g. {\"enabled\": true}.",
@@ -27189,11 +26172,6 @@
     "update_lte_device": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -27218,11 +26196,6 @@
     "update_mobility_device_name": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device_id": {
           "description": "Mobility device UUID. Get it from list_mobility_devices (same workspace).\nMobility id \u2014 not a Network device UUID.",
           "type": "string"
@@ -27258,11 +26231,6 @@
     "update_mobility_device_network": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device_id": {
           "description": "Mobility device UUID. Get it from list_mobility_devices (same workspace).\nMobility id \u2014 not a Network device UUID.",
           "type": "string"
@@ -27348,11 +26316,6 @@
     "update_mobility_device_wireless": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device_id": {
           "description": "Mobility device UUID. Get it from list_mobility_devices (same workspace).\nMobility id \u2014 not a Network device UUID.",
           "type": "string"
@@ -28105,11 +27068,6 @@
     "update_protect_ai_policy": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -28143,11 +27101,6 @@
           "description": "Fields to change, nested as on the record, e.g. {\"enabled\": false}.\nFree-form object.",
           "type": "object"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -28178,11 +27131,6 @@
         "case_id": {
           "description": "Case id from list_protect_cases; for example \"000000000000000000000c01\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "fields": {
           "anyOf": [
@@ -28255,11 +27203,6 @@
           "description": "Case id from list_protect_cases; for example \"000000000000000000000c01\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "fields": {
           "anyOf": [
             {
@@ -28324,11 +27267,6 @@
     "update_protect_device_password": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device_password": {
           "description": "Device password string, for example \"example-device-password\".",
           "type": "string"
@@ -28347,11 +27285,6 @@
     "update_protect_device_settings": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device_id": {
           "anyOf": [
             {
@@ -28407,11 +27340,6 @@
           "description": "Requested JSON leaves, for example {\"name\": \"Operators\", \"settings\": {\"enabled\": true}}.\nFree-form object.",
           "type": "object"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -28435,11 +27363,6 @@
           "additionalProperties": true,
           "description": "Requested JSON leaves, for example {\"name\": \"Operators\", \"settings\": {\"enabled\": true}}.\nFree-form object.",
           "type": "object"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "expected_settings_digest": {
           "anyOf": [
@@ -28477,11 +27400,6 @@
           "description": "Requested JSON leaves, for example {\"name\": \"Operators\", \"settings\": {\"enabled\": true}}.\nFree-form object.",
           "type": "object"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "expected_settings_digest": {
           "anyOf": [
             {
@@ -28517,11 +27435,6 @@
           "description": "PTZ camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "fields": {
           "additionalProperties": true,
           "description": "Patrol fields to change (free-form); for example {\"name\": \"Yard tour\",\n\"presetDurationSeconds\": 15}.",
@@ -28550,11 +27463,6 @@
         "camera_id": {
           "description": "PTZ camera id from list_cameras; for example \"000000000000000000000103\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "fields": {
           "additionalProperties": true,
@@ -29187,11 +28095,6 @@
     "update_static_dns_record": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -29771,11 +28674,6 @@
           "description": "Fields to change, free-form; for example {\"mode\": \"failover\"}.",
           "type": "object"
         },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -29811,11 +28709,6 @@
           "additionalProperties": true,
           "description": "Fields to change; for example {\"name\": \"Branch SLA\"}. Free-form object.",
           "type": "object"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
@@ -30115,11 +29008,6 @@
     "update_wireguard_users": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -30204,11 +29092,6 @@
     "upgrade_all_protect_devices": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -30222,11 +29105,6 @@
     "upgrade_device": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device_id": {
           "description": "Adopted Network device UUID or MAC, not a Protect id.\nGet it from list_site_devices (data[].id or data[].macAddress).",
           "type": "string"
@@ -30262,11 +29140,6 @@
     "upgrade_protect_device_firmware": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "device_id": {
           "description": "Protect device id (24-hex); for example \"00000000000000000000010b\".",
           "type": "string"
@@ -30304,11 +29177,6 @@
         "assets_dir": {
           "description": "Target assets directory (assetsDir), e.g. \"plans\".",
           "type": "string"
-        },
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
         },
         "content_base64": {
           "description": "File bytes, base64-encoded, e.g. \"iVBORw0KGgo=\".",
@@ -30386,11 +29254,6 @@
     "upload_ringtone": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "content_base64": {
           "description": "Base64-encoded ringtone bytes, for example \"SUQz\".",
           "type": "string"
@@ -30419,11 +29282,6 @@
     "verify_sim_pin": {
       "additionalProperties": false,
       "properties": {
-        "confirm": {
-          "default": false,
-          "description": "Accepted and ignored (compatibility).",
-          "type": "boolean"
-        },
         "host": {
           "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
           "type": "string"
@@ -30502,5 +29360,5 @@
       "type": "object"
     }
   },
-  "tool_count": 839
+  "tool_count": 837
 }

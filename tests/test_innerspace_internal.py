@@ -374,8 +374,8 @@ async def test_ucore_backup_auth_rejection_passes_upstream_reason(serve, tool, s
 
 
 async def test_import_backup_is_never_refused_by_the_server(serve):
-    """No confirm gate: a restore is sent when called, ``confirm`` accepted and ignored."""
-    for confirm in (False, True):
+    """No confirm gate: a restore is sent when called, with or without ``confirm``."""
+    for extra in ({}, {"confirm": True}):
         with respx.mock(assert_all_called=False) as router:
             _hosts(router)
             upstream = router.post(f"{IS}/api/ucore/backup/import").mock(
@@ -383,7 +383,7 @@ async def test_import_backup_is_never_refused_by_the_server(serve):
             )
             result = await _call(
                 "import_innerspace_backup",
-                {"host": H, "directory": "/data/synthetic-backup", "confirm": confirm},
+                {"host": H, "directory": "/data/synthetic-backup", **extra},
             )
         assert result == {"ok": True}
         assert upstream.call_count == 1
@@ -742,27 +742,6 @@ async def test_unknown_host_fails_listing_choices_without_a_write(serve):
     assert "is2-c1" in str(info.value) or H in str(info.value)
 
 
-@pytest.mark.parametrize("tool", sorted(VALID_ARGS))
-async def test_confirm_is_accepted_and_ignored(serve, tool):
-    tools = {t.name: t for t in await server_tools()}
-    props = tools[tool].parameters.get("properties", {})
-    if tool in {r[0] for r in READS}:
-        assert "confirm" not in props
-        return
-    assert props["confirm"]["default"] is False
-    serve(dry_run=True)
-    with respx.mock(assert_all_called=False) as router:
-        _hosts(router)
-        router.get(f"{IS}/integration/v1/project").mock(
-            return_value=httpx.Response(200, json=copy.deepcopy(FIXTURE["project"]))
-        )
-        for confirm in (False, True):
-            result = await _call(
-                tool, {"host": H, **copy.deepcopy(VALID_ARGS[tool]), "confirm": confirm}
-            )
-            assert result["status"] == "dry_run"
-
-
 # --------------------------------------------------------------------------- shared token
 
 
@@ -1083,7 +1062,7 @@ async def test_update_plan_routes_beta_host_on_beta_key(multikey_client, multike
         keys.append(("GET", key.label))
         return project
 
-    async def _patch(path, *, key=None, json=None, params=None):
+    async def _patch(path, *, key=None, json=None, params=None, **_guard):
         keys.append(("PATCH", key.label))
         assert "console-beta-1" in path
         project["data"]["plans"][0].update(json)

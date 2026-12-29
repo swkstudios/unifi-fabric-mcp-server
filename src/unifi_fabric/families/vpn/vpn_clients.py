@@ -98,7 +98,7 @@ async def _update_vpn_client(
             classic_rest(host_id, site_slug, f"/networkconf/{classic_id}"),
             key=key,
             json=addressed_body(
-                native_legacy_id(body, record), classic_id, record.get("external_id")
+                native_legacy_id(body, record), classic_id, record.get("external_id"), vpn_client_id
             ),
         ),
         purpose_hint("update_vpn_client", fields, _VPN_CLIENT),

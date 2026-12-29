@@ -119,10 +119,13 @@ class Client:
             }
         return {"echo": body, "path": path}
 
-    async def post(self, path: str, *, key: None, json: Any) -> Any:
+    def mutation_version(self, _path: str, _lease: Any) -> int:
+        return 0
+
+    async def post(self, path: str, *, key: None, json: Any, **_guard: Any) -> Any:
         return self._write("POST", path, json)
 
-    async def put(self, path: str, *, key: None, json: Any) -> Any:
+    async def put(self, path: str, *, key: None, json: Any, **_guard: Any) -> Any:
         return self._write("PUT", path, json)
 
     async def delete(self, path: str, *, key: None) -> Any:
@@ -528,7 +531,7 @@ async def test_gateway_bgp_uses_singleton_routes_and_verifies_changes() -> None:
                 return copy.deepcopy(self.rows)
             return await super().get(path, key=key, params=params)
 
-        async def post(self, path: str, *, key: None, json: Any) -> Any:
+        async def post(self, path: str, *, key: None, json: Any, **_guard: Any) -> Any:
             assert path == f"{V2}/bgp/config"
             self.rows = [copy.deepcopy(json)]
             return self._write("POST", path, json)

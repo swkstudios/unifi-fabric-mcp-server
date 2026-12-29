@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GENERATED_OUTPUTS: tuple[str, ...] = ("src/unifi_fabric/_generated/tool_index.py",)
-sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
+sys.path[:0] = [str(ROOT), str(ROOT / "src"), str(ROOT / "scripts")]
 from generated_manifest import ensure_bootstrap_stubs  # noqa: E402
 
 ensure_bootstrap_stubs(ROOT)
@@ -35,7 +35,7 @@ def _set(name: str, doc: str, data: frozenset[str]) -> str:
 
 
 def render() -> str:
-    from unifi_fabric import _call_graph
+    from tools import _call_graph
 
     # One parse of the package for the derivation below, released on return.
     with _call_graph.source_derivation():

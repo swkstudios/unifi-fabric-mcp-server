@@ -922,16 +922,8 @@ def test_closed_choices_are_schema_enums():
     ]
 
 
-def test_write_tools_accept_and_ignore_confirm():
-    tools = _registered()
-    for name in WRITE_TOOLS:
-        assert "confirm" in tools[name].parameters["properties"], name
-    for name in READ_TOOLS:
-        assert "confirm" not in tools[name].parameters["properties"], name
-
-
 def test_module_raise_sites_are_registered():
-    from unifi_fabric.refusals import registered_sites
+    from tools.refusals import registered_sites
 
     tree = ast.parse(Path(ncg.__file__).read_text())
     sites = registered_sites()
@@ -1029,16 +1021,13 @@ def test_every_tool_is_a_typed_named_function_with_typed_schemas():
 def test_every_argument_description_carries_a_real_example():
     """Class: missing ``Args:`` descriptions. Every parameter of all 23 tools has a
     non-empty description, and every tool-specific parameter carries an ``e.g.`` example
-    (``host``, ``site``, and ``confirm`` use the shared catalog descriptions)."""
+    (``host`` and ``site`` use the shared catalog descriptions)."""
     missing = [
         f"{name}.{prop}"
         for name, tool in _registered().items()
         for prop, schema in tool.parameters["properties"].items()
         if not str(schema.get("description", "")).strip()
-        or (
-            prop not in {"host", "site", "confirm"}
-            and "e.g." not in str(schema.get("description", ""))
-        )
+        or (prop not in {"host", "site"} and "e.g." not in str(schema.get("description", "")))
     ]
     assert missing == []
 
@@ -1046,7 +1035,7 @@ def test_every_argument_description_carries_a_real_example():
 def test_registry_names_no_stale_site_in_this_module():
     """Class: unregistered refusals, inverse direction. Every registry entry naming this
     module points at a function that still raises (no dead or renamed site)."""
-    from unifi_fabric.refusals import registered_sites
+    from tools.refusals import registered_sites
 
     tree = ast.parse(Path(ncg.__file__).read_text())
     raising = {

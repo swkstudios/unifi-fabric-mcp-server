@@ -77,7 +77,12 @@ def test_every_config_model_forbids_unknown_fields():
 # ============================================ 7: every documented env var is really read
 # Public docs only: internal docs are removed from the public artifact and keep historical
 # diagnosis notes that name variables on purpose (a removed switch, a gateway secret).
-_PUBLIC_DOCS = [ROOT / "README.md", ROOT / "CONTRIBUTING.md", *sorted((ROOT / "docs").glob("*.md"))]
+_PUBLIC_DOCS = [
+    ROOT / "README.md",
+    ROOT / "CONTRIBUTING.md",
+    *sorted((ROOT / "docs").glob("*.md")),
+    *sorted((ROOT / "docs" / "tools").glob("*.md")),
+]
 _ENV_NAME = re.compile(r"\b((?:UNIFI|MCP|FASTMCP)_[A-Z0-9_]*[A-Z0-9_])")
 
 

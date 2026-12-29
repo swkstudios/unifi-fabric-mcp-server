@@ -168,7 +168,6 @@ def __getattr__(name: str) -> dict[str, str]:
 # Tools that send no upstream request at all.
 NO_REQUEST: dict[str, str] = {
     "list_configured_api_keys": "reports the server's own key configuration",
-    "get_event_stream_status": "reports the server's own event-stream buffers",
     "get_server_diagnostic_bundle": (
         "reads local state by default; opt-in live_probes reuse list_hosts and list_sites"
     ),
@@ -194,6 +193,8 @@ CONFORMANCE_ARGS: dict[str, dict[str, Any]] = {
     # The harness IPS setting already suppresses signature 1 globally; a new signature is
     # the call that reaches the PUT.
     "create_ips_suppression": {"signature_id": 2},
+    # The documented body carries its own liveview id; a body naming another one is refused.
+    "update_liveview": {"liveview_id": "00000000000000000000010b"},
     # The documented body names its native network by an id the harness networkconf list
     # does not hold (an unknown network id fails before the POST); this body names the
     # harness network by its Integration id, which the tool converts to the Classic _id.

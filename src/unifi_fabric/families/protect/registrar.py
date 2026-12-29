@@ -553,7 +553,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def set_camera_control_enabled(
-        host: str, camera_id: str, enabled: bool, confirm: bool = False
+        host: str, camera_id: str, enabled: bool
     ) -> dict[str, Any]:
         """Enable or disable control of a Protect camera.
 
@@ -574,7 +574,6 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             camera_id: Camera id from list_cameras; for example "000000000000000000000103".
             enabled: true sends enable-control, false sends disable-control; for example
                 false.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_camera_recording._set_camera_control_enabled(
@@ -582,9 +581,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def set_camera_door_lock(
-        host: str, camera_id: str, locked: bool, confirm: bool = False
-    ) -> dict[str, Any]:
+    async def set_camera_door_lock(host: str, camera_id: str, locked: bool) -> dict[str, Any]:
         """Lock or unlock the door lock connected to a Protect camera (a doorbell or access
         reader with a lock).
 
@@ -602,7 +599,6 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Protect console name or composite id from list_hosts; for example "Home NVR".
             camera_id: Camera id from list_cameras; for example "000000000000000000000103".
             locked: true locks, false unlocks; for example true.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_camera_recording._set_camera_door_lock(
@@ -654,9 +650,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def reset_camera_image_settings(
-        host: str, camera_id: str, confirm: bool = False
-    ) -> dict[str, Any]:
+    async def reset_camera_image_settings(host: str, camera_id: str) -> dict[str, Any]:
         """Reset a Protect camera's image (ISP) settings to their defaults.
 
         Sends POST /cameras/{camera_id}/reset-isp, once. Returns {status: "reset",
@@ -672,7 +666,6 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Protect console name or composite id from list_hosts; for example "Home NVR".
             camera_id: Camera id from list_cameras; for example "000000000000000000000103".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_camera_recording._reset_camera_image_settings(
@@ -680,9 +673,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def set_camera_resolution_scale(
-        host: str, camera_id: str, scale: str, confirm: bool = False
-    ) -> dict[str, Any]:
+    async def set_camera_resolution_scale(host: str, camera_id: str, scale: str) -> dict[str, Any]:
         """Set a Protect camera's resolution scale.
 
         Sends POST /cameras/{camera_id}/resolutionScale/{scale}, once; the console judges
@@ -699,7 +690,6 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Protect console name or composite id from list_hosts; for example "Home NVR".
             camera_id: Camera id from list_cameras; for example "000000000000000000000103".
             scale: Scale value sent as one path segment; for example "1".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_camera_recording._set_camera_resolution_scale(
@@ -707,9 +697,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def transfer_camera_management(
-        host: str, camera_id: str, nvr_mac: str, confirm: bool = False
-    ) -> dict[str, Any]:
+    async def transfer_camera_management(host: str, camera_id: str, nvr_mac: str) -> dict[str, Any]:
         """Transfer management of a Protect camera to another NVR.
 
         Sends POST /cameras/{camera_id}/transfer-mgmt with {nvrMac}, once (never retried).
@@ -728,7 +716,6 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             camera_id: Camera id from list_cameras; for example "000000000000000000000103".
             nvr_mac: MAC address of the NVR to take over the camera, sent as nvrMac; for
                 example "02:00:5e:00:53:01".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_camera_recording._transfer_camera_management(
@@ -736,9 +723,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def turn_on_camera_flashlight(
-        host: str, camera_id: str, confirm: bool = False
-    ) -> dict[str, Any]:
+    async def turn_on_camera_flashlight(host: str, camera_id: str) -> dict[str, Any]:
         """Turn on a Protect camera's flashlight (its built-in light).
 
         Sends POST /cameras/{camera_id}/turnon-flashlight, once. Returns {status: "sent",
@@ -754,7 +739,6 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Protect console name or composite id from list_hosts; for example "Home NVR".
             camera_id: Camera id from list_cameras; for example "000000000000000000000103".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_camera_recording._turn_on_camera_flashlight(
@@ -783,7 +767,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def configure_camera_wifi(
-        host: str, camera_id: str, settings: dict[str, Any], confirm: bool = False
+        host: str, camera_id: str, settings: dict[str, Any]
     ) -> dict[str, Any]:
         """Configure the WiFi network a Protect WiFi camera connects to.
 
@@ -805,7 +789,6 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             camera_id: Camera id from list_cameras; for example "000000000000000000000103".
             settings: Free-form wifi-setup body, sent as given (keys unpublished); for
                 example {"ssid": "Cameras-IoT", "password": "correct-horse-battery"}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_camera_recording._configure_camera_wifi(
@@ -813,9 +796,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def set_camera_video_codec(
-        host: str, camera_id: str, codec: str, confirm: bool = False
-    ) -> dict[str, Any]:
+    async def set_camera_video_codec(host: str, camera_id: str, codec: str) -> dict[str, Any]:
         """Set the video codec a Protect camera encodes with.
 
         Sends POST /cameras/{camera_id}/videoCodec?name=CODEC, once; the console judges
@@ -832,7 +813,6 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Protect console name or composite id from list_hosts; for example "Home NVR".
             camera_id: Camera id from list_cameras; for example "000000000000000000000103".
             codec: Codec name, sent as the name query parameter; for example "h265".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_camera_recording._set_camera_video_codec(
@@ -847,7 +827,6 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         filename: str | None = None,
         start: int | None = None,
         end: int | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Export a camera's edge recording. prepare sends GET /edge-recording/{camera_id}/prepare with required filename, start and end (epoch seconds sent as milliseconds); it starts an export job, can copy data off the camera, and is never retried. Write policy deny refuses prepare; dry-run previews it without starting a job. download sends GET /edge-recording/{camera_id}/download with filename; start/end on download fail before a request. Returns upstream JSON/text unchanged or a file as {content_base64, content_type, size_bytes}. Negative or millisecond-looking times add _warnings.
 
@@ -869,7 +848,6 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             start: Window start for prepare, epoch SECONDS (sent as ms); for example
                 1760227200.
             end: Window end for prepare, epoch SECONDS (sent as ms); for example 1760227260.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_camera_recording._export_edge_recording(
@@ -878,7 +856,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def set_edge_storage_mount_state(
-        host: str, camera_id: str, mount_state: str, confirm: bool = False
+        host: str, camera_id: str, mount_state: str
     ) -> dict[str, Any]:
         """Mount or unmount a Protect camera's own (edge) recording storage.
 
@@ -899,7 +877,6 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 list_cameras; for example "000000000000000000000103".
             mount_state: Value sent as mountState: "unmounted" unmounts the storage and "mounted"
                 mounts it again (the console judges the value); for example "unmounted".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_camera_recording._set_edge_storage_mount_state(
@@ -907,9 +884,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def reformat_edge_storage(
-        host: str, camera_id: str, confirm: bool = False
-    ) -> dict[str, Any]:
+    async def reformat_edge_storage(host: str, camera_id: str) -> dict[str, Any]:
         """Reformat a Protect camera's own (edge) recording storage.
 
         Sends POST /edge-recording/{camera_id}/reformat, once (never retried). Returns
@@ -926,7 +901,6 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Protect console name or composite id from list_hosts; for example "Home NVR".
             camera_id: Id of the camera whose storage to reformat, from list_cameras;
                 for example "000000000000000000000103".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_camera_recording._reformat_edge_storage(
@@ -935,7 +909,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def update_edge_recording_settings(
-        host: str, camera_id: str, settings: dict[str, Any], confirm: bool = False
+        host: str, camera_id: str, settings: dict[str, Any]
     ) -> dict[str, Any]:
         """Update a Protect camera's edge (on-camera) recording settings.
 
@@ -958,7 +932,6 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             camera_id: Camera id from list_cameras; for example "000000000000000000000103".
             settings: Free-form recording-settings body, sent as given (keys
                 unpublished); for example {"enabled": true}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_camera_recording._update_edge_recording_settings(
@@ -966,9 +939,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def delete_recordings(
-        host: str, camera_id: str, start: int, end: int, confirm: bool = False
-    ) -> dict[str, Any]:
+    async def delete_recordings(host: str, camera_id: str, start: int, end: int) -> dict[str, Any]:
         """Permanently erase a camera's recordings in a time window. Consequence: irreversible deletion; footage cannot be recovered. Sends DELETE /video?camera=CAMERA_ID&start&end once, never retries. Required start/end are epoch SECONDS sent as milliseconds. Negative or millisecond-looking values add per-argument _warnings.
 
         Returns {deleted:true, message, response} with upstream body verbatim. Dry-run policy returns a dry-run preview, sends nothing and yields {status:"dry_run", deleted: false, message, response:preview}; the preview includes method, path, params and body.
@@ -981,7 +952,6 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 "000000000000000000000103".
             start: Window start, epoch SECONDS; for example 1760227200.
             end: Window end, epoch SECONDS; for example 1760230800.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_camera_recording._delete_recordings(
@@ -1251,7 +1221,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
     async def start_talkback_session(
         host: str,
         camera_id: str,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Start a talkback audio session on a Protect camera.
 
@@ -1274,16 +1243,14 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 (MAC:numericId composite). One console serves both Network and Protect.
             camera_id: Protect camera id. Get it from list_cameras (id). Protect id (24-hex) — not a
                 Network device UUID.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
         """
         client, registry = deps_fn()
-        return await protect.talkback_start(client, registry, host, camera_id, confirm=confirm)
+        return await protect.talkback_start(client, registry, host, camera_id)
 
     @mcp.tool(annotations=WRITE)
     async def disable_camera_mic_permanently(
         host: str,
         camera_id: str,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Permanently disable the microphone on a Protect camera. This cannot be undone.
 
@@ -1304,19 +1271,15 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 (MAC:numericId composite). One console serves both Network and Protect.
             camera_id: Protect camera id. Get it from list_cameras (id). Protect id (24-hex) — not a
                 Network device UUID.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
         """
         client, registry = deps_fn()
-        return await protect.disable_mic_permanently(
-            client, registry, host, camera_id, confirm=confirm
-        )
+        return await protect.disable_mic_permanently(client, registry, host, camera_id)
 
     @mcp.tool(annotations=WRITE)
     async def ptz_goto_preset(
         host: str,
         camera_id: str,
         slot: int,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Move a PTZ camera to a preset position slot.
 
@@ -1339,17 +1302,15 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 Network device UUID.
             slot: PTZ preset slot to move to (path param slot): -1 is the home preset, 0 or more
                 the other presets (spec); a smaller value is refused before any request.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
         """
         client, registry = deps_fn()
-        return await protect.ptz_goto(client, registry, host, camera_id, slot, confirm=confirm)
+        return await protect.ptz_goto(client, registry, host, camera_id, slot)
 
     @mcp.tool(annotations=WRITE)
     async def ptz_patrol_start(
         host: str,
         camera_id: str,
         slot: int,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Start a PTZ patrol: the patrol saved in patrol slot 0-4 (not a preset slot).
 
@@ -1372,18 +1333,14 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
             camera_id: Protect camera id. Get it from list_cameras (id). Protect id (24-hex) — not a
                 Network device UUID.
             slot: PTZ patrol slot number 0-4 (path param slot).
-            confirm: Ignored. The call runs when made; there is no confirmation step.
         """
         client, registry = deps_fn()
-        return await protect.ptz_patrol_start(
-            client, registry, host, camera_id, slot, confirm=confirm
-        )
+        return await protect.ptz_patrol_start(client, registry, host, camera_id, slot)
 
     @mcp.tool(annotations=WRITE)
     async def ptz_patrol_stop(
         host: str,
         camera_id: str,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Stop the current PTZ patrol on a camera.
 
@@ -1404,10 +1361,9 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 (MAC:numericId composite). One console serves both Network and Protect.
             camera_id: Protect camera id. Get it from list_cameras (id). Protect id (24-hex) — not a
                 Network device UUID.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
         """
         client, registry = deps_fn()
-        return await protect.ptz_patrol_stop(client, registry, host, camera_id, confirm=confirm)
+        return await protect.ptz_patrol_stop(client, registry, host, camera_id)
 
     # --- Protect Sensor Tools ---
 
@@ -2299,7 +2255,6 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
     async def trigger_alarm_webhook(
         host: str,
         webhook_id: str,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Trigger an alarm manager webhook by ID. WARNING: triggers physical alarm hardware.
         Verify the webhook ID before calling; the trigger is never auto-retried.
@@ -2323,7 +2278,6 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 spec alarmTriggerId, a user-defined string). Any non-empty string without a control
                 character is accepted and percent-encoded into the path as one segment ("." / ".."
                 segments are refused). No list tool exists; verify before calling.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
         """
         client, registry = deps_fn()
         return await protect.trigger_alarm_webhook(client, registry, host, webhook_id)
@@ -2333,7 +2287,7 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
     # Extended Protect Integration API families, all reached over the same
     # Fabric connector base (…/proxy/protect/integration/v1) as the camera tools. The
     # write/action tools are governed by the family:protect=deny env gate
-    # (default ON); the confirm argument is accepted for compatibility and no longer required.
+    # (default ON).
 
     @mcp.tool(annotations=READ_ONLY)
     async def list_arm_profiles(
@@ -2450,7 +2404,6 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
     async def delete_arm_profile(
         host: str,
         arm_profile_id: str,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Delete an arm profile (DELETE /v1/arm-profiles/{id}). Irreversible — no undo.
 
@@ -2470,12 +2423,9 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 (MAC:numericId composite). One console serves both Network and Protect.
             arm_profile_id: Protect arm profile id. Get it from list_arm_profiles (id). Protect id
                 (24-hex) — not a Network device UUID.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
         """
         client, registry = deps_fn()
-        return await protect.delete_arm_profile(
-            client, registry, host, arm_profile_id, confirm=confirm
-        )
+        return await protect.delete_arm_profile(client, registry, host, arm_profile_id)
 
     @mcp.tool(annotations=WRITE)
     async def update_arm_profile_settings(
@@ -2501,7 +2451,6 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
     @mcp.tool(annotations=WRITE)
     async def enable_arm(
         host: str,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Arm the local Alarm Manager with its selected profile (POST /v1/arm-profiles/enable). Physical side effect: sensors in that profile can trigger alarms. The route may return empty HTTP 204, which does not prove state. NVR armMode is read afterward: verified=true for arming, armed or breach; false for other values; null with readAfterError if read-back fails. A disabled state immediately after the POST may mean application is pending; read NVR again. A failed read-back does not undo the sent write.
 
@@ -2515,15 +2464,13 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
             host: Console name or id: the short name from list_hosts (data[].reportedState.hostname or
                 reportedState.name, case-insensitive, e.g. "my-console") or the long data[].id
                 (MAC:numericId composite). One console serves both Network and Protect.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
         """
         client, registry = deps_fn()
-        return await protect.enable_arm(client, registry, host, confirm=confirm)
+        return await protect.enable_arm(client, registry, host)
 
     @mcp.tool(annotations=WRITE)
     async def disable_arm(
         host: str,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Disarm the local Alarm Manager (POST /v1/arm-profiles/disable). Physical side effect: armed sensors no longer trigger alarms. The route may return empty HTTP 204, which does not prove state. NVR armMode is read afterward: verified=true for disabled, false for other values, or null with readAfterError if read-back fails. Armed/arming immediately after the POST may mean application is pending; read NVR again. A failed read-back does not undo the sent write.
 
@@ -2537,10 +2484,9 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
             host: Console name or id: the short name from list_hosts (data[].reportedState.hostname or
                 reportedState.name, case-insensitive, e.g. "my-console") or the long data[].id
                 (MAC:numericId composite). One console serves both Network and Protect.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
         """
         client, registry = deps_fn()
-        return await protect.disable_arm(client, registry, host, confirm=confirm)
+        return await protect.disable_arm(client, registry, host)
 
     # --- Protect Siren Tools ---
 
@@ -2802,7 +2748,6 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
     async def siren_play(
         host: str,
         siren_id: str,
-        confirm: bool = False,
         duration: int | None = None,
     ) -> dict[str, Any]:
         """Sound a siren (POST /v1/sirens/{id}/play). WARNING: physical alarm sound.
@@ -2831,19 +2776,15 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 (MAC:numericId composite). One console serves both Network and Protect.
             siren_id: Protect siren id. Get it from list_sirens (id). Protect id (24-hex) — not a
                 Network device UUID.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
             duration: Seconds to sound: 5, 10, 20, or 30 (spec sirenDurationSeconds). Default 5.
         """
         client, registry = deps_fn()
-        return await protect.siren_play(
-            client, registry, host, siren_id, confirm=confirm, duration=duration
-        )
+        return await protect.siren_play(client, registry, host, siren_id, duration=duration)
 
     @mcp.tool(annotations=WRITE)
     async def siren_stop(
         host: str,
         siren_id: str,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Stop a sounding siren (POST /v1/sirens/{id}/stop). WARNING: physical action.
 
@@ -2864,16 +2805,14 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 (MAC:numericId composite). One console serves both Network and Protect.
             siren_id: Protect siren id. Get it from list_sirens (id). Protect id (24-hex) — not a
                 Network device UUID.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
         """
         client, registry = deps_fn()
-        return await protect.siren_stop(client, registry, host, siren_id, confirm=confirm)
+        return await protect.siren_stop(client, registry, host, siren_id)
 
     @mcp.tool(annotations=WRITE)
     async def siren_test_sound(
         host: str,
         siren_id: str,
-        confirm: bool = False,
         volume: int | None = None,
     ) -> dict[str, Any]:
         """Test a siren's sound (POST /v1/sirens/{id}/test-sound). WARNING: physical sound.
@@ -2902,13 +2841,10 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 (MAC:numericId composite). One console serves both Network and Protect.
             siren_id: Protect siren id. Get it from list_sirens (id). Protect id (24-hex) — not a
                 Network device UUID.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
             volume: Test volume 1-100; omit to use the device volume.
         """
         client, registry = deps_fn()
-        return await protect.siren_test_sound(
-            client, registry, host, siren_id, confirm=confirm, volume=volume
-        )
+        return await protect.siren_test_sound(client, registry, host, siren_id, volume=volume)
 
     # --- Protect Fob Tools ---
 
@@ -3062,7 +2998,6 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
         host: str,
         relay_id: str,
         output_id: int | str,
-        confirm: bool = False,
         state: str | None = None,
         pulse_duration: int | None = None,
     ) -> dict[str, Any]:
@@ -3096,7 +3031,6 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 Network device UUID.
             output_id: Output channel id on that device; spec: integer 0 or 1 (an integer, or the same
                 value as a decimal string '0'|'1'). See get_relay.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
             state: 'on' or 'off'; omit to toggle (spec body state).
             pulse_duration: Auto-off after N ms (spec body pulseDuration, >=0). The spec applies it
                 only when state is 'on'; the server sends it as given and does not check state.
@@ -3108,7 +3042,6 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
             host,
             relay_id,
             output_id,
-            confirm=confirm,
             state=state,
             pulse_duration=pulse_duration,
         )
@@ -3192,7 +3125,6 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
     async def speaker_test_sound(
         host: str,
         speaker_id: str,
-        confirm: bool = False,
         volume: int | None = None,
     ) -> dict[str, Any]:
         """Test a speaker's sound (POST /v1/speakers/{id}/test-sound). WARNING: physical sound.
@@ -3221,13 +3153,10 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 (MAC:numericId composite). One console serves both Network and Protect.
             speaker_id: Protect speaker id. Get it from list_speakers (id). Protect id (24-hex) — not a
                 Network device UUID.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
             volume: Test volume 0-100; omit to use the device volume.
         """
         client, registry = deps_fn()
-        return await protect.speaker_test_sound(
-            client, registry, host, speaker_id, confirm=confirm, volume=volume
-        )
+        return await protect.speaker_test_sound(client, registry, host, speaker_id, volume=volume)
 
     # --- Protect Bridge Tools ---
 
@@ -3446,7 +3375,6 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
         host: str,
         alarm_hub_id: str,
         output_id: int | str,
-        confirm: bool = False,
         enable: bool | None = None,
         delay: int | None = None,
         duration: int | None = None,
@@ -3474,7 +3402,6 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 not a Network device UUID.
             output_id: Output channel id on that device; spec: integer 0 or 1 (an integer, or the same
                 value as a decimal string '0'|'1'). See get_alarm_hub.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
             enable: true = on, false = off; omit to toggle.
             delay: Milliseconds to wait before activating.
             duration: Milliseconds to stay active (0 = indefinite).
@@ -3486,7 +3413,6 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
             host,
             alarm_hub_id,
             output_id,
-            confirm=confirm,
             enable=enable,
             delay=delay,
             duration=duration,
@@ -3610,7 +3536,6 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
         host: str,
         camera_id: str,
         transaction: dict[str, Any],
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Ingest a POS transaction overlay onto camera footage (POST /v1/pos/cameras/{id}/transactions via the Fabric proxy). Consequence: the transaction is overlaid on the camera's recorded footage. WARNING: creates a footage overlay event with no documented rollback; validated locally with an idempotency key; never auto-retried.
 
@@ -3631,12 +3556,9 @@ def register_5(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 Network device UUID.
             transaction: posTransactionRequest (Protect 7.3.74). Required: type ('sale'|'refund'),
                 externalId (per-camera unique dedup key), amount. Never auto-retried.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
         """
         client, registry = deps_fn()
-        return await protect.pos_ingest_transaction(
-            client, registry, host, camera_id, transaction, confirm=confirm
-        )
+        return await protect.pos_ingest_transaction(client, registry, host, camera_id, transaction)
 
     return {
         "list_lights": list_lights,
@@ -3791,7 +3713,6 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         favorite: bool,
         object_id: str | None = None,
         objects: list[FavoriteObject] | None = None,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Mark Protect events as favorite (favorite=true) or remove the mark (false).
 
@@ -3823,7 +3744,6 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 marks sent as idsWithObject, each
                 {eventId, objectId}; for example [{"eventId": "0000...", "objectId": "0000..."}].
                 Shape: {eventId:string,objectId:string}[]
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_events_cases._set_protect_event_favorite(
@@ -3851,7 +3771,6 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         name: str,
         summary: str | None = None,
         fields: dict[str, Any] | None = None,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Create a Protect case (investigation) and return it.
 
@@ -3870,7 +3789,6 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 incidentType, incidentSeverity, incidentTimestamp; for example
                 {"location": "Garage"}.
                 A key a typed argument also sets fails before any request.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_events_cases._create_protect_case(
@@ -3885,7 +3803,6 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         summary: str | None = None,
         active: bool | None = None,
         fields: dict[str, Any] | None = None,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Update a Protect case: rename, edit the summary, close (active=false) or reopen.
 
@@ -3908,7 +3825,6 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             fields: Other case fields sent as given (free-form object); for example
                 {"incidentSeverity": "high"}.
                 A key a typed argument also sets fails before any request.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_events_cases._update_protect_case(
@@ -3923,7 +3839,7 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def delete_protect_case(host: str, case_id: str, confirm: bool = False) -> dict[str, Any]:
+    async def delete_protect_case(host: str, case_id: str) -> dict[str, Any]:
         """Delete a Protect case permanently, with all of its assets.
 
         Consequence: the case and every asset in it are removed for all users and cannot be
@@ -3938,7 +3854,6 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Protect console name or composite id from list_hosts; for example "Home NVR".
             case_id: Case id from list_protect_cases; for example "000000000000000000000c01".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_events_cases._delete_protect_case(client, registry, host, case_id)
@@ -3998,7 +3913,6 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         lens: list[str] | None = None,
         asset_type: str = "clip",
         fields: dict[str, Any] | None = None,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Add a recording clip from one camera to a Protect case.
 
@@ -4028,7 +3942,6 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             fields: Other asset fields sent as given (free-form object); for example
                 {"title": "Side door"}.
                 A key a typed argument also sets fails before any request.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_events_cases._add_protect_case_asset(
@@ -4055,7 +3968,6 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         include_in_export: bool | None = None,
         asset_type: str | None = None,
         fields: dict[str, Any] | None = None,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Update a Protect case asset: note, title or whether it is included in exports.
 
@@ -4083,7 +3995,6 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             fields: Other asset fields sent as given (free-form object); for example
                 {"isMuted": true}.
                 A key a typed argument also sets fails before any request.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_events_cases._update_protect_case_asset(
@@ -4100,9 +4011,7 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def remove_protect_case_asset(
-        host: str, case_id: str, asset_id: str, confirm: bool = False
-    ) -> dict[str, Any]:
+    async def remove_protect_case_asset(host: str, case_id: str, asset_id: str) -> dict[str, Any]:
         """Remove one asset from a Protect case (the recording stays on the NVR).
 
         Consequence: the asset leaves the case for every user; add it again with
@@ -4119,7 +4028,6 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             case_id: Case id from list_protect_cases; for example "000000000000000000000c01".
             asset_id: Asset id from list_protect_case_assets; for example
                 "000000000000000000000a01".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_events_cases._remove_protect_case_asset(
@@ -4132,7 +4040,6 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         action: ExportAction,
         case_id: str | None = None,
         export_id: str | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Export a Protect case as a zip archive, in two steps.
 
@@ -4160,7 +4067,6 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             export_id: Export job id returned by prepare, for download only (with prepare it
                 fails before any request); for example
                 "000000000000000000000d01".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_events_cases._export_protect_case(
@@ -4287,9 +4193,7 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         return await protect_users_assets.list_protect_device_tags(client, registry, host)
 
     @tool
-    async def create_protect_device_tag(
-        host: str, tag: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def create_protect_device_tag(host: str, tag: dict[str, Any]) -> Any:
         """Create a device tag from a JSON object.
 
         POST protect/api/device-tags with tag sent as given. Returns: the upstream response
@@ -4302,16 +4206,12 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Required console selector from list_hosts, for example "Home NVR".
             tag: Device-tag JSON body, for example {"name": "Loading"}. Free-form object.
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
         """
         client, registry = deps_fn()
         return await protect_users_assets.create_protect_device_tag(client, registry, host, tag)
 
     @tool
-    async def update_protect_device_tag(
-        host: str, tag_id: str, changes: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def update_protect_device_tag(host: str, tag_id: str, changes: dict[str, Any]) -> Any:
         """Update a known device tag.
 
         tag_id is resolved in list_protect_device_tags (an unknown id fails listing the valid
@@ -4329,8 +4229,6 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             tag_id: Required device-tag id from list_protect_device_tags, for example "000000000000000000000103".
             changes: Requested JSON leaves, for example {"name": "Operators", "settings": {"enabled": true}}.
                 Free-form object.
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
         """
         client, registry = deps_fn()
         return await protect_users_assets.update_protect_device_tag(
@@ -4338,7 +4236,7 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @tool
-    async def delete_protect_device_tag(host: str, tag_id: str, confirm: bool = False) -> Any:
+    async def delete_protect_device_tag(host: str, tag_id: str) -> Any:
         """Delete a device tag. Consequence: assignments are removed.
 
         tag_id is resolved in list_protect_device_tags first, then DELETE
@@ -4351,16 +4249,12 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Required console selector from list_hosts, for example "Home NVR".
             tag_id: Required device-tag id from list_protect_device_tags, for example "000000000000000000000103".
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
         """
         client, registry = deps_fn()
         return await protect_users_assets.delete_protect_device_tag(client, registry, host, tag_id)
 
     @tool
-    async def create_protect_user_group(
-        host: str, group: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def create_protect_user_group(host: str, group: dict[str, Any]) -> Any:
         """Create a Protect user group.
 
         POST protect/api/groups with group sent as given. Returns: the upstream response
@@ -4373,8 +4267,6 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Required console selector from list_hosts, for example "Home NVR".
             group: User-group JSON body, for example {"name": "Operators"}. Free-form object.
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
         """
         client, registry = deps_fn()
         return await protect_users_assets.create_protect_user_group(client, registry, host, group)
@@ -4384,7 +4276,6 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         host: str,
         group_id: str,
         changes: dict[str, Any],
-        confirm: bool = False,
         expected_settings_digest: str | None = None,
     ) -> Any:
         """Update a Protect user group.
@@ -4404,8 +4295,6 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             group_id: Required user-group id, for example "000000000000000000000103".
             changes: Requested JSON leaves, for example {"name": "Operators", "settings": {"enabled": true}}.
                 Free-form object.
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
             expected_settings_digest: Optional lowercase SHA-256 of the current settings JSON
                 with sorted keys, compact separators and non-ASCII characters escaped,
                 for example "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
@@ -4418,7 +4307,7 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @tool
-    async def delete_protect_user_group(host: str, group_id: str, confirm: bool = False) -> Any:
+    async def delete_protect_user_group(host: str, group_id: str) -> Any:
         """Delete a Protect user group. Consequence: its permissions disappear.
 
         group_id is resolved in the Protect bootstrap groups first, then DELETE
@@ -4431,8 +4320,6 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Required console selector from list_hosts, for example "Home NVR".
             group_id: Required user-group id, for example "000000000000000000000103".
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
         """
         client, registry = deps_fn()
         return await protect_users_assets.delete_protect_user_group(
@@ -4444,7 +4331,6 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         host: str,
         user_id: str,
         changes: dict[str, Any],
-        confirm: bool = False,
         expected_settings_digest: str | None = None,
     ) -> Any:
         """Update a Protect user.
@@ -4464,8 +4350,6 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             user_id: Required id from list_protect_users, for example "000000000000000000000103".
             changes: Requested JSON leaves, for example {"name": "Operators", "settings": {"enabled": true}}.
                 Free-form object.
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
             expected_settings_digest: Optional lowercase SHA-256 of the current settings JSON
                 with sorted keys, compact separators and non-ASCII characters escaped,
                 for example "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
@@ -4479,7 +4363,7 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @tool
     async def set_protect_notifications_muted(
-        host: str, user_id: str, muted: bool, valid_until: int | None = None, confirm: bool = False
+        host: str, user_id: str, muted: bool, valid_until: int | None = None
     ) -> Any:
         """Mute or unmute user notifications.
 
@@ -4502,8 +4386,6 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             user_id: Required id from list_protect_users, for example "000000000000000000000103".
             muted: Whether to mute notifications, for example true.
             valid_until: Mute expiry in epoch milliseconds, for example 1893456000000; null uses the upstream default.
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
         """
         client, registry = deps_fn()
         return await protect_users_assets.set_protect_notifications_muted(
@@ -4524,9 +4406,7 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         return await protect_users_assets.get_protect_device_password(client, registry, host)
 
     @tool
-    async def update_protect_device_password(
-        host: str, device_password: str, confirm: bool = False
-    ) -> Any:
+    async def update_protect_device_password(host: str, device_password: str) -> Any:
         """Set the NVR device password. Consequence: integrations can require updating.
 
         PATCH protect/api/nvr/device-password with {devicePassword}. Returns: the upstream
@@ -4539,8 +4419,6 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Required console selector from list_hosts, for example "Home NVR".
             device_password: Device password string, for example "example-device-password".
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
         """
         client, registry = deps_fn()
         return await protect_users_assets.update_protect_device_password(
@@ -4570,7 +4448,6 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         file_id: str,
         asset_id: str,
         ignore_file_extension: bool = False,
-        confirm: bool = False,
     ) -> Any:
         """Delete an uploaded file. Consequence: the selected asset is permanently removed.
 
@@ -4586,8 +4463,6 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             file_id: Required file collection id, for example "000000000000000000000103".
             asset_id: Required asset id, for example "000000000000000000000104".
             ignore_file_extension: Whether to ignore the extension, for example false.
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
         """
         client, registry = deps_fn()
         return await protect_users_assets.delete_protect_file(
@@ -4600,7 +4475,6 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         filename: str,
         content_base64: str,
         content_type: str = "audio/mpeg",
-        confirm: bool = False,
     ) -> Any:
         """Upload a ringtone.
 
@@ -4618,8 +4492,6 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             filename: Multipart filename, for example "chime.mp3".
             content_base64: Base64-encoded ringtone bytes, for example "SUQz".
             content_type: Media type, for example "audio/mpeg".
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
         """
         client, registry = deps_fn()
         return await protect_users_assets.upload_ringtone(
@@ -4627,7 +4499,7 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @tool
-    async def delete_ringtone(host: str, ringtone_id: str, confirm: bool = False) -> Any:
+    async def delete_ringtone(host: str, ringtone_id: str) -> Any:
         """Delete a ringtone. Consequence: the sound is permanently removed.
 
         DELETE protect/api/ringtones/{ringtone_id}. Returns {deleted, message, response} (response verbatim).
@@ -4639,8 +4511,6 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Required console selector from list_hosts, for example "Home NVR".
             ringtone_id: Required ringtone id, for example "000000000000000000000103".
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
         """
         client, registry = deps_fn()
         return await protect_users_assets.delete_ringtone(client, registry, host, ringtone_id)
@@ -4660,7 +4530,7 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         return await protect_users_assets.get_ringtone(client, registry, host, ringtone_id)
 
     @tool
-    async def delete_liveview(host: str, liveview_id: str, confirm: bool = False) -> Any:
+    async def delete_liveview(host: str, liveview_id: str) -> Any:
         """Delete a liveview. Consequence: its layout is permanently removed.
 
         DELETE protect/api/liveviews/{liveview_id}. Returns {deleted, message, response} (response verbatim).
@@ -4672,8 +4542,6 @@ def register_7(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Required console selector from list_hosts, for example "Home NVR".
             liveview_id: Required liveview id, for example "000000000000000000000103".
-            confirm: Accepted and ignored, for example true (kept for backward compatibility); the
-                call executes immediately.
         """
         client, registry = deps_fn()
         return await protect_users_assets.delete_liveview(client, registry, host, liveview_id)
@@ -4697,9 +4565,7 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         return await protect_automation_backup._list_protect_automations(client, registry, host)
 
     @mcp.tool(annotations=WRITE)
-    async def create_protect_automation(
-        host: str, automation: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def create_protect_automation(host: str, automation: dict[str, Any]) -> Any:
         """Create a Protect automation.
 
         POST protect/api/automations with the automation object sent verbatim. Returns: the
@@ -4713,10 +4579,7 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             automation: Native Protect automation object, e.g.
                 {"name": "Night lights", "enabled": true, "triggers": [], "actions": []}.
                 Free-form object.
-            confirm: Accepted and ignored; kept for compatibility. It never gates the
-                call, e.g. true.
         """
-        del confirm  # accepted and ignored
         client, registry = deps_fn()
         return await protect_automation_backup._create_protect_automation(
             client, registry, host, automation
@@ -4724,7 +4587,7 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def update_protect_automation(
-        host: str, automation_id: str, changes: dict[str, Any], confirm: bool = False
+        host: str, automation_id: str, changes: dict[str, Any]
     ) -> Any:
         """Change fields of one Protect automation (read, merge, write, then verify).
 
@@ -4745,19 +4608,14 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 e.g. "000000000000000000000112".
             changes: Fields to change, nested as on the record, e.g. {"enabled": false}.
                 Free-form object.
-            confirm: Accepted and ignored; kept for compatibility. It never gates the
-                call, e.g. true.
         """
-        del confirm  # accepted and ignored
         client, registry = deps_fn()
         return await protect_automation_backup._update_protect_automation(
             client, registry, host, automation_id, changes
         )
 
     @mcp.tool(annotations=WRITE)
-    async def delete_protect_automation(
-        host: str, automation_id: str, confirm: bool = False
-    ) -> Any:
+    async def delete_protect_automation(host: str, automation_id: str) -> Any:
         """Delete one Protect automation permanently.
 
         Lists automations to check automation_id exists (an unknown id fails listing the valid ids,
@@ -4775,10 +4633,7 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id from list_hosts, e.g. "my-console".
             automation_id: Automation id from list_protect_automations,
                 e.g. "000000000000000000000112".
-            confirm: Accepted and ignored; kept for compatibility. It never gates the
-                call, e.g. true.
         """
-        del confirm  # accepted and ignored
         client, registry = deps_fn()
         return await protect_automation_backup._delete_protect_automation(
             client, registry, host, automation_id
@@ -4807,7 +4662,7 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def reset_protect_automations(host: str, confirm: bool = False) -> Any:
+    async def reset_protect_automations(host: str) -> Any:
         """Reset the console's Protect automations to the upstream defaults.
 
         POST protect/api/automations/reset with no body. Returns: the upstream response
@@ -4821,17 +4676,12 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".
-            confirm: Accepted and ignored; kept for compatibility. It never gates the
-                call, e.g. true.
         """
-        del confirm  # accepted and ignored
         client, registry = deps_fn()
         return await protect_automation_backup._reset_protect_automations(client, registry, host)
 
     @mcp.tool(annotations=WRITE)
-    async def set_protect_notification_receivers(
-        host: str, receivers: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def set_protect_notification_receivers(host: str, receivers: dict[str, Any]) -> Any:
         """Set who receives Protect system notifications.
 
         PATCH protect/api/automations/system-notifications/receivers with receivers sent
@@ -4845,10 +4695,7 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id from list_hosts, e.g. "my-console".
             receivers: Native receivers object, e.g.
                 {"userIds": ["000000000000000000000113"]}. Free-form object.
-            confirm: Accepted and ignored; kept for compatibility. It never gates the
-                call, e.g. true.
         """
-        del confirm  # accepted and ignored
         client, registry = deps_fn()
         return await protect_automation_backup._set_protect_notification_receivers(
             client, registry, host, receivers
@@ -4868,7 +4715,7 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         return await protect_automation_backup._list_protect_backups(client, registry, host)
 
     @mcp.tool(annotations=WRITE)
-    async def create_protect_backup(host: str, confirm: bool = False) -> Any:
+    async def create_protect_backup(host: str) -> Any:
         """Create a Protect configuration backup now.
 
         POST protect/api/backups with no body; uses console storage. Returns: the upstream
@@ -4879,15 +4726,12 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".
-            confirm: Accepted and ignored; kept for compatibility. It never gates the
-                call, e.g. true.
         """
-        del confirm  # accepted and ignored
         client, registry = deps_fn()
         return await protect_automation_backup._create_protect_backup(client, registry, host)
 
     @mcp.tool(annotations=WRITE)
-    async def delete_protect_backup(host: str, backup_id: str, confirm: bool = False) -> Any:
+    async def delete_protect_backup(host: str, backup_id: str) -> Any:
         """Delete one stored Protect backup permanently. Lists backups to check backup_id (unknown ids fail listing the valid ones, before any write), sends DELETE protect/api/backup/{backup_id} (the singular route; Protect 7.3 answers 404 on the plural), then lists again.
 
         Consequence: the backup is removed from console storage and can no longer be restored with restore_protect_backup; there is no undo.
@@ -4899,19 +4743,14 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".
             backup_id: Backup id from list_protect_backups, e.g. "backup-1718000000000".
-            confirm: Accepted and ignored; kept for compatibility. It never gates the
-                call, e.g. true.
         """
-        del confirm  # accepted and ignored
         client, registry = deps_fn()
         return await protect_automation_backup._delete_protect_backup(
             client, registry, host, backup_id
         )
 
     @mcp.tool(annotations=WRITE)
-    async def import_protect_backup(
-        host: str, backup: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def import_protect_backup(host: str, backup: dict[str, Any]) -> Any:
         """Import a Protect backup onto a console.
 
         POST protect/api/backups/import with backup sent verbatim. Returns: the upstream
@@ -4928,17 +4767,14 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id from list_hosts, e.g. "my-console".
             backup: Native backup import object, e.g. {"name": "backup-1718000000000"}.
                 Free-form object.
-            confirm: Accepted and ignored; kept for compatibility. It never gates the
-                call, e.g. true.
         """
-        del confirm  # accepted and ignored
         client, registry = deps_fn()
         return await protect_automation_backup._import_protect_backup(
             client, registry, host, backup
         )
 
     @mcp.tool(annotations=WRITE)
-    async def restore_protect_backup(host: str, backup_id: str, confirm: bool = False) -> Any:
+    async def restore_protect_backup(host: str, backup_id: str) -> Any:
         """Restore a stored Protect backup, replacing the live Protect configuration.
 
         POST protect/api/backup/{backup_id}/restore with no body (the singular route;
@@ -4954,17 +4790,14 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".
             backup_id: Backup id from list_protect_backups, e.g. "backup-1718000000000".
-            confirm: Accepted and ignored; kept for compatibility. It never gates the
-                call, e.g. true.
         """
-        del confirm  # accepted and ignored
         client, registry = deps_fn()
         return await protect_automation_backup._restore_protect_backup(
             client, registry, host, backup_id
         )
 
     @mcp.tool(annotations=WRITE)
-    async def restore_protect_database(host: str, confirm: bool = False) -> Any:
+    async def restore_protect_database(host: str) -> Any:
         """Restore the Protect database from a staged foreign Postgres dump; this restarts Protect.
 
         POST protect/api/nvr/restore-database-backup with no body (the Protect 7.x
@@ -4981,10 +4814,7 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".
-            confirm: Accepted and ignored; kept for compatibility. It never gates the
-                call, e.g. true.
         """
-        del confirm  # accepted and ignored
         client, registry = deps_fn()
         return await protect_automation_backup._restore_protect_database(client, registry, host)
 
@@ -5008,9 +4838,7 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def start_cloud_video_archive(
-        host: str, archive: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def start_cloud_video_archive(host: str, archive: dict[str, Any]) -> Any:
         """Start archiving Protect video to the connected cloud provider.
 
         POST protect/api/cloud-provider/video-archive with archive sent verbatim. Returns:
@@ -5028,17 +4856,14 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             archive: Native archive request object, e.g.
                 {"cameraIds": ["000000000000000000000114"], "start": 1718000000000,
                 "end": 1718003600000}. Free-form object.
-            confirm: Accepted and ignored; kept for compatibility. It never gates the
-                call, e.g. true.
         """
-        del confirm  # accepted and ignored
         client, registry = deps_fn()
         return await protect_automation_backup._start_cloud_video_archive(
             client, registry, host, archive
         )
 
     @mcp.tool(annotations=WRITE)
-    async def connect_cloud_archive_provider(host: str, code: str, confirm: bool = False) -> Any:
+    async def connect_cloud_archive_provider(host: str, code: str) -> Any:
         """Connect a cloud archive provider with a device authorization code.
 
         POST protect/api/cloud-provider/authenticate-device-code with {"code": code}. The
@@ -5053,17 +4878,14 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".
             code: Device authorization code from the provider, e.g. "ABCD-EFGH".
-            confirm: Accepted and ignored; kept for compatibility. It never gates the
-                call, e.g. true.
         """
-        del confirm  # accepted and ignored
         client, registry = deps_fn()
         return await protect_automation_backup._connect_cloud_archive_provider(
             client, registry, host, code
         )
 
     @mcp.tool(annotations=WRITE)
-    async def cancel_cloud_archive_task(host: str, archive_id: str, confirm: bool = False) -> Any:
+    async def cancel_cloud_archive_task(host: str, archive_id: str) -> Any:
         """Cancel a running Protect cloud archive task.
 
         POST protect/api/cloud-provider/cancel-archive-task with {"archiveId": archive_id}.
@@ -5079,19 +4901,14 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id from list_hosts, e.g. "my-console".
             archive_id: Archive task id from start_cloud_video_archive,
                 e.g. "000000000000000000000115".
-            confirm: Accepted and ignored; kept for compatibility. It never gates the
-                call, e.g. true.
         """
-        del confirm  # accepted and ignored
         client, registry = deps_fn()
         return await protect_automation_backup._cancel_cloud_archive_task(
             client, registry, host, archive_id
         )
 
     @mcp.tool(annotations=WRITE)
-    async def disconnect_cloud_archive_provider(
-        host: str, provider: str, confirm: bool = False
-    ) -> Any:
+    async def disconnect_cloud_archive_provider(host: str, provider: str) -> Any:
         """Disconnect (revoke) a Protect cloud archive provider.
 
         POST protect/api/cloud-provider/revoke with {"provider": provider}. Returns: the
@@ -5106,19 +4923,14 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".
             provider: Cloud archive provider id as Protect names it, e.g. "google-drive".
-            confirm: Accepted and ignored; kept for compatibility. It never gates the
-                call, e.g. true.
         """
-        del confirm  # accepted and ignored
         client, registry = deps_fn()
         return await protect_automation_backup._disconnect_cloud_archive_provider(
             client, registry, host, provider
         )
 
     @mcp.tool(annotations=WRITE)
-    async def connect_unifi_video_server(
-        host: str, server: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def connect_unifi_video_server(host: str, server: dict[str, Any]) -> Any:
         """Authenticate Protect to a UniFi Video server or NAS for camera import.
 
         POST protect/api/cloud-provider/authenticate-nas with server sent verbatim; its
@@ -5136,10 +4948,7 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             server: Native connection object, e.g.
                 {"host": "192.0.2.10", "username": "admin", "password": "example-password"}.
                 Free-form object.
-            confirm: Accepted and ignored; kept for compatibility. It never gates the
-                call, e.g. true.
         """
-        del confirm  # accepted and ignored
         client, registry = deps_fn()
         return await protect_automation_backup._connect_unifi_video_server(
             client, registry, host, server
@@ -5165,7 +4974,7 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def accept_ironclad_terms(
-        host: str, cid: str, vid: str, status: str, agreement_type: str, confirm: bool = False
+        host: str, cid: str, vid: str, status: str, agreement_type: str
     ) -> Any:
         """Record acceptance of a Protect service agreement.
 
@@ -5184,10 +4993,7 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             vid: Agreement version id as Protect supplies it, e.g. "version-3".
             status: Acceptance status sent as status, e.g. "accepted".
             agreement_type: Agreement type sent as type, e.g. "cloud-archive".
-            confirm: Accepted and ignored; kept for compatibility. It never gates the
-                call, e.g. true.
         """
-        del confirm  # accepted and ignored
         client, registry = deps_fn()
         return await protect_automation_backup._accept_ironclad_terms(
             client, registry, host, cid, vid, status, agreement_type
@@ -5199,7 +5005,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def move_ptz_camera(
-        host: str, camera_id: str, movement: dict[str, Any], confirm: bool = False
+        host: str, camera_id: str, movement: dict[str, Any]
     ) -> dict[str, Any]:
         """Move a PTZ camera (pan, tilt, zoom), as the Protect web app's PTZ joystick does.
 
@@ -5221,7 +5027,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             camera_id: PTZ camera id from list_cameras; for example "000000000000000000000103".
             movement: Movement object sent as given (free-form; shape not published); for
                 example {"type": "continuous", "payload": {"x": 10, "y": 0, "z": 0}}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_ptz_doorbell._move_ptz_camera(
@@ -5229,7 +5034,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def ptz_home(host: str, camera_id: str, confirm: bool = False) -> dict[str, Any]:
+    async def ptz_home(host: str, camera_id: str) -> dict[str, Any]:
         """Move a PTZ camera to its home position.
 
         Uses the official Protect Integration route POST /v1/cameras/{camera_id}/ptz/goto/-1 (slot
@@ -5245,14 +5050,13 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Protect console name or composite id from list_hosts; for example "Home NVR".
             camera_id: PTZ camera id from list_cameras; for example "000000000000000000000103".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_ptz_doorbell._ptz_home(client, registry, host, camera_id)
 
     @mcp.tool(annotations=WRITE)
     async def set_ptz_event_control_window(
-        host: str, camera_id: str, open_window: bool, confirm: bool = False
+        host: str, camera_id: str, open_window: bool
     ) -> dict[str, Any]:
         """Open or close a PTZ camera's event PTZ control window.
 
@@ -5272,7 +5076,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             camera_id: PTZ camera id from list_cameras; for example "000000000000000000000103".
             open_window: true opens the window, false closes it (sent as open); for example
                 true.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_ptz_doorbell._set_ptz_event_control_window(
@@ -5281,7 +5084,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def create_ptz_patrol(
-        host: str, camera_id: str, patrol: dict[str, Any], confirm: bool = False
+        host: str, camera_id: str, patrol: dict[str, Any]
     ) -> dict[str, Any]:
         """Create a PTZ patrol (a tour through saved presets) on a PTZ camera.
 
@@ -5298,7 +5101,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             camera_id: PTZ camera id from list_cameras; for example "000000000000000000000103".
             patrol: Patrol object sent as given (free-form); for example {"name": "Yard
                 tour", "slot": 0, "presets": [0, 1], "presetDurationSeconds": 10}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_ptz_doorbell._create_ptz_patrol(
@@ -5307,7 +5109,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def update_ptz_patrol(
-        host: str, camera_id: str, slot: int, fields: dict[str, Any], confirm: bool = False
+        host: str, camera_id: str, slot: int, fields: dict[str, Any]
     ) -> dict[str, Any]:
         """Update a PTZ patrol by its patrol slot, verified by reading it back.
 
@@ -5331,7 +5133,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             slot: Patrol slot 0-4 (the patrol's slot field); for example 0.
             fields: Patrol fields to change (free-form); for example {"name": "Yard tour",
                 "presetDurationSeconds": 15}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_ptz_doorbell._update_ptz_patrol(
@@ -5339,9 +5140,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def delete_ptz_patrol(
-        host: str, camera_id: str, slot: int, confirm: bool = False
-    ) -> dict[str, Any]:
+    async def delete_ptz_patrol(host: str, camera_id: str, slot: int) -> dict[str, Any]:
         """Delete a PTZ patrol by its patrol slot.
 
         Reads the camera's patrols first (GET cameras/{camera_id}/ptz/patrol on the Protect
@@ -5358,7 +5157,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Protect console name or composite id from list_hosts; for example "Home NVR".
             camera_id: PTZ camera id from list_cameras; for example "000000000000000000000103".
             slot: Patrol slot 0-4 (the patrol's slot field); for example 0.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_ptz_doorbell._delete_ptz_patrol(
@@ -5367,7 +5165,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def create_ptz_preset(
-        host: str, camera_id: str, preset: dict[str, Any], confirm: bool = False
+        host: str, camera_id: str, preset: dict[str, Any]
     ) -> dict[str, Any]:
         """Create a PTZ preset (a saved pan/tilt/zoom position) on a PTZ camera.
 
@@ -5384,7 +5182,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             camera_id: PTZ camera id from list_cameras; for example "000000000000000000000103".
             preset: Preset object sent as given (free-form); for example {"name": "Gate",
                 "slot": 1}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_ptz_doorbell._create_ptz_preset(
@@ -5393,7 +5190,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def update_ptz_preset(
-        host: str, camera_id: str, slot: int, fields: dict[str, Any], confirm: bool = False
+        host: str, camera_id: str, slot: int, fields: dict[str, Any]
     ) -> dict[str, Any]:
         """Update a PTZ preset by its slot (rename it or change its position), verified.
 
@@ -5417,7 +5214,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             camera_id: PTZ camera id from list_cameras; for example "000000000000000000000103".
             slot: Preset slot (the preset's slot field; -1 is home); for example 1.
             fields: Preset fields to change (free-form); for example {"name": "Front gate"}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_ptz_doorbell._update_ptz_preset(
@@ -5425,9 +5221,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def delete_ptz_preset(
-        host: str, camera_id: str, slot: int, confirm: bool = False
-    ) -> dict[str, Any]:
+    async def delete_ptz_preset(host: str, camera_id: str, slot: int) -> dict[str, Any]:
         """Delete a PTZ preset by its slot.
 
         Reads the camera's presets first (GET cameras/{camera_id}/ptz/preset on the Protect
@@ -5445,7 +5239,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Protect console name or composite id from list_hosts; for example "Home NVR".
             camera_id: PTZ camera id from list_cameras; for example "000000000000000000000103".
             slot: Preset slot (the preset's slot field); for example 1.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_ptz_doorbell._delete_ptz_preset(
@@ -5457,7 +5250,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         host: str,
         camera_id: str,
         shortcut: dict[str, Any],
-        confirm: bool = False,
         validate_schema: bool = False,
     ) -> dict[str, Any]:
         """Create a camera shortcut (a one-click action shown on the camera's live view).
@@ -5479,7 +5271,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 {"placement": {"x": 0, "y": 0}, "shortcut": {"type": "webhook", "name":
                 "Gate view", "url": "http://192.0.2.1/", "method": "GET", "headers": null,
                 "body": null, "auth": null, "timeout": 1}}.
-            confirm: Accepted and ignored for compatibility; for example false.
             validate_schema: Opt in to local per-type shape checks; for example true.
         """
         client, registry = deps_fn()
@@ -5492,7 +5283,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         host: str,
         camera_id: str,
         body: dict[str, Any],
-        confirm: bool = False,
         validate_schema: bool = False,
     ) -> dict[str, Any]:
         """PATCH cameras/{camera_id}/shortcuts with a single-item array; the route has no shortcut id in its path. Reads the camera first. If body.id is found in its shortcuts, matching requested leaves return status:"noop" and read-back verifies changed leaves type-strictly. When usable shortcut IDs are listed, unknown IDs fail listing valid IDs; otherwise the upstream judges the ID. Without a locatable id, the body is sent but verified=null with readAfterError. Empty body fails before request. validate_schema=true checks id, placement x/y and complete nested shortcut by create_camera_shortcut's per-type rules.
@@ -5508,7 +5298,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 the parts to change; for example {"id": "000000000000000000000109",
                 "placement": {"x": 0, "y": 0}}. Protect 7.3.74 rejected anything but an
                 array of {id, placement?, shortcut?} with an AJV 400.
-            confirm: Accepted and ignored for compatibility; for example false.
             validate_schema: Opt in to local per-type shape checks; for example true.
         """
         client, registry = deps_fn()
@@ -5518,7 +5307,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def delete_camera_shortcut(
-        host: str, camera_id: str, shortcut_ids: list[str], confirm: bool = False
+        host: str, camera_id: str, shortcut_ids: list[str]
     ) -> dict[str, Any]:
         """Delete one or more camera shortcuts.
 
@@ -5538,7 +5327,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             camera_id: Camera id from list_cameras; for example "000000000000000000000103".
             shortcut_ids: Non-empty list of shortcut ids (the camera's shortcuts[].id); for example
                 ["000000000000000000000109"].
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_ptz_doorbell._delete_camera_shortcut(
@@ -5547,7 +5335,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def trigger_camera_shortcut(
-        host: str, camera_id: str, shortcut_id: str, confirm: bool = False
+        host: str, camera_id: str, shortcut_id: str
     ) -> dict[str, Any]:
         """Run a camera shortcut, as clicking it in the Protect web app does.
 
@@ -5567,7 +5355,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             camera_id: Camera id from list_cameras; for example "000000000000000000000103".
             shortcut_id: Shortcut id (the camera's shortcuts[].id); for example
                 "000000000000000000000109".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_ptz_doorbell._trigger_camera_shortcut(
@@ -5575,7 +5362,7 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def calibrate_camera(host: str, camera_id: str, confirm: bool = False) -> dict[str, Any]:
+    async def calibrate_camera(host: str, camera_id: str) -> dict[str, Any]:
         """Start a camera calibration (PTZ / motorised lens), as the Protect web app does.
 
         Sends POST cameras/{camera_id}/calibrate (no body) once on the Protect console host,
@@ -5591,15 +5378,12 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Protect console name or composite id from list_hosts; for example "Home NVR".
             camera_id: Camera id from list_cameras; for example "000000000000000000000103".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_ptz_doorbell._calibrate_camera(client, registry, host, camera_id)
 
     @mcp.tool(annotations=WRITE)
-    async def test_doorbell_ringtone(
-        host: str, camera_id: str, confirm: bool = False
-    ) -> dict[str, Any]:
+    async def test_doorbell_ringtone(host: str, camera_id: str) -> dict[str, Any]:
         """Play a doorbell's ringtone once to test it.
 
         Sends POST cameras/{camera_id}/test-ringtone (no body) once on the Protect console
@@ -5615,7 +5399,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Protect console name or composite id from list_hosts; for example "Home NVR".
             camera_id: Doorbell camera id from list_cameras; for example
                 "000000000000000000000103".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_ptz_doorbell._test_doorbell_ringtone(client, registry, host, camera_id)
@@ -5629,7 +5412,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         fingerprint_id: str | None = None,
         ulp_id: str | None = None,
         fields: dict[str, Any] | None = None,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Enroll an NFC card or fingerprint on a G4/G6 Pro-class doorbell for a user. credential_type is nfc|fingerprint. step enroll puts the doorbell in enrollment mode (present card/finger); assign binds the read credential to a user, sending fields plus fingerprintId/ulpId when supplied; cancel exits enrollment mode. NFC assignment body is not published: pass its keys in fields. fingerprint_id, ulp_id and fields apply only to assign and fail before request with other steps.
 
@@ -5649,7 +5431,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 example "0f6a1c2e-3b4d-4e5f-8a9b-0c1d2e3f4a5b".
             fields: assign only: other body keys sent as given (free-form); for example
                 {"name": "Front door card"}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_ptz_doorbell._enroll_doorbell_credential(
@@ -5670,7 +5451,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         camera_id: str,
         credential_type: CredentialType,
         credential_id: str,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Delete an enrolled NFC card or fingerprint from a doorbell.
 
@@ -5692,7 +5472,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             credential_type: nfc or fingerprint; for example "nfc".
             credential_id: The enrolled card or fingerprint id; for example
                 "00000000000000000000010a".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_ptz_doorbell._delete_doorbell_credential(
@@ -6262,7 +6041,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         device_type: ReadoptDeviceType,
         device_id: str,
         reset: bool | None = None,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Re-adopt a Protect device whose adoption broke (it shows as disconnected).
 
@@ -6285,7 +6063,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             device_id: Protect device id (24-hex) from the device's list tool or
                 get_protect_bootstrap; for example "00000000000000000000010b".
             reset: Also reset the device to defaults, sent as ?reset=; for example false.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_device_lifecycle._readopt_protect_device(
@@ -6294,7 +6071,7 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def upgrade_protect_device_firmware(
-        host: str, device_type: FirmwareDeviceType, device_id: str, confirm: bool = False
+        host: str, device_type: FirmwareDeviceType, device_id: str
     ) -> dict[str, Any]:
         """Start a firmware update on one Protect device to the latest available release.
 
@@ -6317,7 +6094,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             device_type: aiport, aiprocessor, camera, chime, light, linkstation, sensor,
                 speaker or viewer; for example "camera".
             device_id: Protect device id (24-hex); for example "00000000000000000000010b".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_device_lifecycle._upgrade_protect_device_firmware(
@@ -6326,7 +6102,7 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def locate_protect_device(
-        host: str, device_type: LocateDeviceType, device_id: str, confirm: bool = False
+        host: str, device_type: LocateDeviceType, device_id: str
     ) -> dict[str, Any]:
         """Make a Protect device flash its locate LED so it can be found on site.
 
@@ -6346,7 +6122,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 case-insensitive, or the long data[].id); for example "my-console".
             device_type: aiport, doorlock, light, linkstation or sensor; for example "light".
             device_id: Protect device id (24-hex); for example "00000000000000000000010b".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_device_lifecycle._locate_protect_device(
@@ -6359,7 +6134,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         device_type: SettingsDeviceType,
         settings: dict[str, Any],
         device_id: str | None = None,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Update any Protect device type with read-back verification. bridge, camera, chime, light, linkstation, sensor, speaker and viewer use official PATCH /v1/{family}/{id}; aiport, aiprocessor, doorlock and nvr use private PATCH /{collection}/{id} (nvr PATCH /nvr needs no device_id). Reads use the official GET, /locks/{id} or bootstrap respectively. settings is sent as given, including partial nested objects; empty settings fail before request.
 
@@ -6376,7 +6150,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 {"name": "Hallway chime"}.
             device_id: Protect device id (24-hex), required for every type but nvr; for
                 example "00000000000000000000010b".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_device_lifecycle._update_protect_device_settings(
@@ -6389,7 +6162,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         aiport_id: str,
         camera_ids: list[str],
         paired: bool,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Pair cameras with an AI Port (paired=true) or unpair them (paired=false).
 
@@ -6412,7 +6184,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             camera_ids: Non-empty list of camera ids sent as cameraIds (an empty list fails
                 before any request); for example ["00000000000000000000010b"].
             paired: true pairs, false unpairs; for example true.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_device_lifecycle._set_ai_port_pairing(
@@ -6424,7 +6195,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         host: str,
         action: RetroactiveAction,
         options: dict[str, Any] | None = None,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Start, pause, resume or cancel retroactive AI processing of recorded footage.
 
@@ -6448,7 +6218,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             action: start, pause, resume or cancel; for example "pause".
             options: Request body sent as given (free-form object), such as the cameras
                 and time window of a start; for example {"cameraIds": ["66d0..."]}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_device_lifecycle._control_retroactive_ai_processing(
@@ -6491,7 +6260,7 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(annotations=WRITE)
     async def update_protect_ai_policy(
-        host: str, policy_id: str, settings: dict[str, Any], confirm: bool = False
+        host: str, policy_id: str, settings: dict[str, Any]
     ) -> dict[str, Any]:
         """Change fields of one Protect AI policy.
 
@@ -6513,7 +6282,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 "00000000000000000000010d".
             settings: Fields to change (free-form), sent as given; for example
                 {"name": "Lobby policy"}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_device_lifecycle._update_protect_ai_policy(
@@ -6527,7 +6295,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         timestamp: int | None = None,
         channel: int | None = None,
         event_id: str | None = None,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Ask the console's AI processor to describe a camera's footage in words.
 
@@ -6551,7 +6318,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             timestamp: Moment to analyze, epoch SECONDS (sent as ms); for example 1760227200.
             channel: Camera channel index (0 is the highest quality); for example 0.
             event_id: Event id from list_protect_events; for example "000000000000000000000e01".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_device_lifecycle._analyze_footage_with_ai(
@@ -6565,7 +6331,7 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def check_protect_firmware_updates(host: str, confirm: bool = False) -> dict[str, Any]:
+    async def check_protect_firmware_updates(host: str) -> dict[str, Any]:
         """Ask a Protect console to check now for device firmware updates.
 
         Consequence: the console queries the update server and refreshes each device's
@@ -6583,7 +6349,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Console name or id from list_hosts (reportedState.hostname or name,
                 case-insensitive, or the long data[].id); for example "my-console".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_device_lifecycle._check_protect_firmware_updates(
@@ -6591,7 +6356,7 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def upgrade_all_protect_devices(host: str, confirm: bool = False) -> dict[str, Any]:
+    async def upgrade_all_protect_devices(host: str) -> dict[str, Any]:
         """Start firmware updates on every Protect device that has one available.
 
         Consequence: every updatable camera, sensor, light, chime and other device
@@ -6608,7 +6373,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Console name or id from list_hosts (reportedState.hostname or name,
                 case-insensitive, or the long data[].id); for example "my-console".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_device_lifecycle._upgrade_all_protect_devices(client, registry, host)
@@ -6647,9 +6411,7 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def assign_sensor_to_bridge(
-        host: str, sensor_id: str, bridge_id: str, confirm: bool = False
-    ) -> dict[str, Any]:
+    async def assign_sensor_to_bridge(host: str, sensor_id: str, bridge_id: str) -> dict[str, Any]:
         """Assign a Protect sensor to a specific bridge for its wireless connection.
 
         Consequence: the sensor reconnects through the named bridge; it can be briefly
@@ -6669,7 +6431,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 "00000000000000000000010d".
             bridge_id: Bridge id (24-hex) from list_bridges, sent as assignedBridge; for
                 example "00000000000000000000010e".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_device_lifecycle._assign_sensor_to_bridge(
@@ -6704,9 +6465,7 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def stop_speaker_stream(
-        host: str, speaker_id: str, confirm: bool = False
-    ) -> dict[str, Any]:
+    async def stop_speaker_stream(host: str, speaker_id: str) -> dict[str, Any]:
         """Stop whatever audio a Protect speaker is playing now.
 
         Consequence: the speaker goes silent; an announcement or talkback stream in
@@ -6724,7 +6483,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 case-insensitive, or the long data[].id); for example "my-console".
             speaker_id: Speaker id (24-hex) from list_speakers; for example
                 "00000000000000000000010f".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_device_lifecycle._stop_speaker_stream(
@@ -6737,7 +6495,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         chime_id: str,
         output: ChimeOutput,
         options: dict[str, Any] | None = None,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Play a sound on a Protect chime: its speaker (a ringtone) or its buzzer.
 
@@ -6763,7 +6520,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 {"volume": 60, "repeatTimes": 1}. Protect rejects volume without
                 repeatTimes: pass volume and repeatTimes together (with or without
                 ringtoneId), or omit all three.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_device_lifecycle._play_chime_sound(
@@ -6796,7 +6552,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         doorlock_id: str,
         action: DoorLockRequest,
         hold_extra_sec: int | None = None,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Request remote unlock of a lock Protect 7.x manages under /locks. Consequence: this physically unlocks the door, allowing entry until it relocks. Only action="unlock" is supported ("open" is the older name); there is no lock/close route. Older door-lock products are excluded. The console must enable remote unlock or returns a conflict error unchanged. Dry-run returns status:"dry_run" without sending a write.
 
@@ -6811,7 +6566,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             hold_extra_sec: Optional extra seconds to hold the lock open (the console accepts an
                 integer from 0 to 60 and answers 400 otherwise); omitted from the request when
                 not set; for example 10.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_device_lifecycle._set_door_lock_state(
@@ -6819,9 +6573,7 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(annotations=WRITE)
-    async def adopt_third_party_camera(
-        host: str, camera: dict[str, Any], confirm: bool = False
-    ) -> dict[str, Any]:
+    async def adopt_third_party_camera(host: str, camera: dict[str, Any]) -> dict[str, Any]:
         """Adopt a third-party (ONVIF) camera into Protect.
 
         Consequence: the camera is added to the console and starts recording under its
@@ -6843,7 +6595,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 case-insensitive, or the long data[].id); for example "my-console".
             camera: Adoption body sent as given (free-form object); for example
                 {"host": "192.0.2.50", "username": "admin", "password": "example-pass"}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_device_lifecycle._adopt_third_party_camera(
@@ -6856,7 +6607,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         mac: str,
         member: bool,
         reset: bool | None = None,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Add a console to this Protect NVR stack (member=true) or remove it (false).
 
@@ -6880,7 +6630,6 @@ def register_11(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 "00:00:5e:00:53:01".
             member: true adds the console to the stack, false removes it; for example true.
             reset: Removal only: also reset the console to defaults; for example false.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await protect_device_lifecycle._set_nvr_stack_membership(

@@ -37,9 +37,9 @@ from ...client import (
     path_segment,
     validate_id,
 )
-from ...matching import same_id, with_upstream_id
+from ...matching import require_matching_id, same_id, with_upstream_id
 from ...read_only import guard_action
-from ...registry import Registry
+from ...registry import Registry, resolve_host_target
 from ...shared_shapes._history_common import (
     epoch_warnings,
     require_epoch_seconds,
@@ -71,6 +71,7 @@ from ...shared_shapes._results import (
     short_circuit_no_op,
     with_read_after_error,
 )
+from ...shared_shapes._rmw_guard import RmwGuard
 from .protect import (
     _as_list,
     _body_with_name,
@@ -351,34 +352,39 @@ async def _verified_patch(
     A failed read-after leaves ``verified`` null
     with ``readAfterError``.
     """
-    before = _find(_as_list(await client.get(list_path, key=key), what), item_id, what)
-    if before is not None:
-        item_id = before["id"]
-        item_path = f"{item_path.rsplit('/', 1)[0]}/{path_segment(item_id, 'id')}"
-    if fill is not None:
-        body = fill(before, body)
-    if before is not None:
-        body = with_upstream_id(body, "id", before.get("id"))
-        upstream_id = before.get("id")
-        if isinstance(upstream_id, str) and same_id(item_id, upstream_id):
-            item_path = f"{list_path}/{path_segment(upstream_id, 'id')}"
-    if before is not None and short_circuit_no_op(client, _patch_leaves_match(body, before)):
-        return {
-            "status": "noop",
-            "reason": "all requested fields already match the current values; no write sent",
-            "resource": before,
-        }
-    if before is not None:
-        body = {
-            field: _merge_patch_value(before.get(field), value) for field, value in body.items()
-        }
-    response = await client.patch(item_path, key=key, json=body)
-    if is_dry_run_preview(response):
-        return _dry_run_result(before, response)
 
     async def _read() -> dict[str, Any] | None:
         return _find(_as_list(await client.get(list_path, key=key), what), item_id, what)
 
+    def _sent(record: dict[str, Any] | None) -> dict[str, Any] | None:
+        fields = body if fill is None else fill(record, body)
+        return record and {field: record.get(field) for field in fields}
+
+    async with RmwGuard(client) as guard:
+        before = await guard.read(item_path, _read, _sent)
+        if before is not None:
+            item_id = before["id"]
+            item_path = f"{item_path.rsplit('/', 1)[0]}/{path_segment(item_id, 'id')}"
+        if fill is not None:
+            body = fill(before, body)
+        if before is not None:
+            body = with_upstream_id(body, "id", before.get("id"))
+            upstream_id = before.get("id")
+            if isinstance(upstream_id, str) and same_id(item_id, upstream_id):
+                item_path = f"{list_path}/{path_segment(upstream_id, 'id')}"
+        if before is not None and short_circuit_no_op(client, _patch_leaves_match(body, before)):
+            return {
+                "status": "noop",
+                "reason": "all requested fields already match the current values; no write sent",
+                "resource": before,
+            }
+        if before is not None:
+            body = {
+                field: _merge_patch_value(before.get(field), value) for field, value in body.items()
+            }
+        response = await client.patch(item_path, key=key, json=body, **guard.send)
+    if is_dry_run_preview(response):
+        return _dry_run_result(before, response)
     after, error = await safe_read_after(_read)
     verified = (
         _patch_leaves_match(with_upstream_id(body, "id", after.get("id")), after)
@@ -426,6 +432,7 @@ async def update_protect_case(
     body = dict(fields or {})
     body.update(_given(name=name, summary=summary, active=active))
     body = _fields_to_send(body, "protect case")
+    body = require_matching_id(body, "id", case_id, kind="case")
     key, host_id = await _resolve(registry, host)
     return await _verified_patch(
         client,
@@ -577,6 +584,7 @@ async def update_protect_case_asset(
     body = dict(fields or {})
     body.update(_given(note=note, title=title, includeInExport=include_in_export, type=asset_type))
     body = _fields_to_send(body, "protect case asset")
+    body = require_matching_id(body, "id", asset_id, kind="case asset")
     key, host_id = await _resolve(registry, host)
 
     async def _read_parent() -> dict[str, Any] | None:
@@ -728,8 +736,7 @@ async def _collect_protect_incident_evidence(
     window = evidence_window(tool, start, end)
     camera_refs = evidence_selectors(tool, "cameras", cameras)
     event_types = evidence_selectors(tool, "types", types)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     camera_ids: list[str | None] = [None]
     if camera_refs is not None:
         resolved = await _resolve_camera_refs(client, host_id, camera_refs, key=key)

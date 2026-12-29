@@ -6,7 +6,8 @@ One command for editors and CI. It runs each generator in order:
 0. ``scripts/gen_membership.py`` (``--check`` only): the explicit inventory, which is written
    by hand, before any generator imports the server, so a tool the inventory does not list,
    one it lists that no step registers, or a wrong step fails there with its own remedy;
-1. ``scripts/gen_tools_doc.py``: docs/TOOLS.md and the release tool count in docs/COVERAGE.md;
+1. ``scripts/gen_tools_doc.py``: docs/TOOLS.md, the docs/tools/ pages and the release tool
+   count in docs/COVERAGE.md;
 2. ``scripts/gen_catalog_figures.py``: the catalog figures, the installation versions, the
    README blocks it owns and docs/site-stats.json;
 3. ``scripts/gen_reference_blocks.py``: the reference blocks rendered from the code;

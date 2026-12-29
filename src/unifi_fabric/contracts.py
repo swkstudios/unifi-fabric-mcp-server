@@ -1,7 +1,7 @@
 """Shared contract types for registration, policy and per-request credentials.
 
 These four types are the contract that the catalog, the header-credential ingress,
-the policy evaluator, the request-policy hook, the audit stream and Code Mode use:
+the policy evaluator, the request-policy hook and the audit stream use:
 
 * :class:`Dependencies` -- the ``(client, registry)`` pair that tool logic receives,
   returned by the zero-argument provider passed to ``register_tool``.
@@ -58,9 +58,9 @@ TOOLS_LIST_POLICY_ERROR_CODE: int = -32602
 #: The reserved family ID of the six meta tools. It is never an exposed family.
 META_FAMILY_ID = "meta"
 
-WritePolicy = Literal["allow", "dry-run", "deny"]
-WRITE_POLICIES: tuple[str, ...] = ("allow", "dry-run", "deny")
-_WRITE_EXCEPTION_VALUES = frozenset({"deny", "dry-run"})
+WritePolicy = Literal["allow", "confirm", "dry-run", "deny"]
+WRITE_POLICIES: tuple[str, ...] = ("allow", "confirm", "dry-run", "deny")
+_WRITE_EXCEPTION_VALUES = frozenset({"deny", "dry-run", "confirm"})
 _FINGERPRINT = re.compile(r"[0-9a-f]{8}")
 
 
@@ -77,7 +77,7 @@ class EffectivePolicy:
     """The net policy for one request; the policy evaluator fills it.
 
     ``write_policy`` is the strictest of the operator and request values;
-    ``write_exceptions`` holds the ``(target, "deny" | "dry-run")`` pairs of
+    ``write_exceptions`` holds the ``(target, "deny" | "dry-run" | "confirm")`` pairs of
     ``UNIFI_WRITE_EXCEPTIONS`` sorted by target; ``exposed_families`` holds frozen family
     IDs (never ``meta``) net of every ``family:`` exclusion; ``exclusions`` is the raw
     union of the operator and request exclusion tokens.
@@ -101,7 +101,7 @@ class EffectivePolicy:
             ):
                 raise TypeError("each write exception must be a (target, value) str pair")
             if pair[1] not in _WRITE_EXCEPTION_VALUES:
-                raise ValueError("a write exception value must be 'deny' or 'dry-run'")
+                raise ValueError("a write exception value must be 'deny', 'dry-run' or 'confirm'")
         targets = [target for target, _ in self.write_exceptions]
         if targets != sorted(targets):
             raise ValueError("write_exceptions must be sorted by target")

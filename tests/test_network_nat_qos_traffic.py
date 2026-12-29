@@ -136,10 +136,15 @@ class Client:
             return copy.deepcopy(self.pages[min(number, len(self.pages) - 1)])
         return {"echo": body, "path": path}
 
-    async def post(self, path: str, *, key: None, json: Any, params: Any = None) -> Any:
+    def mutation_version(self, _path: str, _lease: Any) -> int:
+        return 0
+
+    async def post(
+        self, path: str, *, key: None, json: Any, params: Any = None, **_guard: Any
+    ) -> Any:
         return self._write("POST", path, json, params)
 
-    async def put(self, path: str, *, key: None, json: Any) -> Any:
+    async def put(self, path: str, *, key: None, json: Any, **_guard: Any) -> Any:
         return self._write("PUT", path, json)
 
     async def delete(self, path: str, *, key: None) -> Any:
@@ -284,7 +289,7 @@ async def test_bodies_and_list_results_pass_through_verbatim() -> None:
     ],
 )
 async def test_invalid_input_fails_before_any_resolution_or_request(call: Any) -> None:
-    from unifi_fabric import refusals
+    from tools import refusals
 
     client, registry = Client(), Registry()
     with pytest.raises(ValueError) as excinfo:
@@ -347,7 +352,7 @@ async def test_update_read_after_failure_reports_error_not_raise() -> None:
 async def test_update_non_object_write_response_is_kept_beside_the_verdict() -> None:
     client = Client()
 
-    async def put(path: str, *, key: None, json: Any) -> Any:
+    async def put(path: str, *, key: None, json: Any, **_guard: Any) -> Any:
         client.calls.append(("PUT", path, json, None))
         return None
 

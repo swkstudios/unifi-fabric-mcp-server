@@ -1268,7 +1268,7 @@ class FakeUpstream:
                 body = copy.deepcopy(entry["body"])
                 resolution = is_resolution(req.url.path) and req.method == "GET"
                 if req.method == "GET":
-                    body = self._probe_envelope(body)
+                    body = self._probe_envelope(body, resolution=resolution)
                     if self.item_shape:
                         body = reshape_items(body, self.item_shape)
                     if self.bare_envelope:
@@ -1293,7 +1293,7 @@ class FakeUpstream:
                 body = self._big_resolution(path, body)
             if self.bare_resolution and path.endswith(self.bare_resolution):
                 body = upstream_records(body)
-            body = self._probe_envelope(body)
+            body = self._probe_envelope(body, resolution=True)
             if self.item_shape:
                 body = reshape_items(body, self.item_shape)
             if self.bare_envelope:
@@ -1386,7 +1386,7 @@ class FakeUpstream:
                 self.overlay.update({k: v for k, v in sent.items() if not isinstance(v, dict)})
         body = self._generic(req)
         if req.method == "GET":
-            body = self._probe_envelope(body)
+            body = self._probe_envelope(body, resolution=resolution)
         if self.tag_keys:
             _tag_probes(body, key)
         if self.item_shape and req.method == "GET":
@@ -1418,14 +1418,14 @@ class FakeUpstream:
                         )
         return httpx.Response(200, json=body)
 
-    def _probe_envelope(self, body: Any) -> Any:
+    def _probe_envelope(self, body: Any, *, resolution: bool = False) -> Any:
         """``body`` with the envelope-probe keys added, when it is a list envelope."""
         if not (self.envelope_probe or self.envelope_extra) or not isinstance(body, dict):
             return body
         records = upstream_records(body)
         if len(records) == 1 and records[0] is body:
             return body  # an object body, not a list envelope
-        extra = dict(self.envelope_extra)
+        extra = {} if (resolution and not self.paging_resolution) else dict(self.envelope_extra)
         if self.envelope_probe:
             extra[ENVELOPE_PROBE_KEY] = ENVELOPE_PROBE_VALUE
         return {**body, **extra}

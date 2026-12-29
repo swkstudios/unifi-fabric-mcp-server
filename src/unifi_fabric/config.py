@@ -1624,11 +1624,9 @@ class Settings(BaseSettings):
     audit_hmac_key: SecretStr | None = Field(
         default=None,
         repr=False,
-        description="Per-installation audit HMAC key (Code Mode argument audit and "
-        "pseudonymised audit identifiers). Env: UNIFI_AUDIT_HMAC_KEY. Canonical unpadded "
-        "base64url encoding of exactly 32 bytes. "
-        "Required when UNIFI_TOOL_MODE=codemode or UNIFI_AUDIT_HMAC_IDENTIFIERS=true; "
-        "every replica in one installation "
+        description="Per-installation audit HMAC key for pseudonymised audit identifiers. "
+        "Env: UNIFI_AUDIT_HMAC_KEY. Canonical unpadded base64url encoding of exactly 32 bytes. "
+        "Required when UNIFI_AUDIT_HMAC_IDENTIFIERS=true; every replica in one installation "
         "must receive the same operator-provisioned key.",
     )
     audit_hmac_key_file: str | None = Field(
@@ -1660,12 +1658,10 @@ class Settings(BaseSettings):
         "(UNIFI_AUDIT_CHAIN_KEY_FILE), read once at startup; trailing line breaks are removed. "
         "Mutually exclusive with UNIFI_AUDIT_CHAIN_KEY.",
     )
-    tool_mode: Literal["full", "discovery", "codemode"] = Field(
+    tool_mode: Literal["full", "discovery"] = Field(
         default="discovery",
         description="Tool catalog mode (UNIFI_TOOL_MODE): full advertises every selected tool; "
-        "discovery advertises compact search, describe and registered-dispatch meta-tools; "
-        "codemode (experimental, read-only, opt-in) advertises search_tools, describe_tool "
-        "and execute, which runs a sandboxed Python script over the read tools.",
+        "discovery advertises compact search, describe and registered-dispatch meta-tools.",
     )
     preload: str = Field(
         default="none",
@@ -1686,7 +1682,8 @@ class Settings(BaseSettings):
     )
     write_policy: str | None = Field(
         default=None,
-        description="Global write policy (UNIFI_WRITE_POLICY): allow (default), dry-run or deny. "
+        description="Global write policy (UNIFI_WRITE_POLICY): allow (default), confirm, dry-run "
+        "or deny. confirm previews a write until the call is repeated with confirm=true; "
         "dry-run returns a labelled preview for every write without sending it; deny refuses "
         "every write tool and write route before any upstream call (write_denied). "
         "Case-sensitive; a blank value fails startup.",
@@ -1694,10 +1691,11 @@ class Settings(BaseSettings):
     write_exceptions: str | None = Field(
         default=None,
         description="Per-family and per-tool write exceptions (UNIFI_WRITE_EXCEPTIONS): one "
-        "semicolon list of <target>=deny or <target>=dry-run, the target family:<family-id> or "
-        "tool:<public-name>, e.g. family:protect=deny;tool:fabric_connector_post=dry-run. The "
-        "strictest of the global policy and every matching exception wins (allow < dry-run < "
-        "deny); there is no allow exception. Unset means none; a blank value fails startup.",
+        "semicolon list of <target>=deny, <target>=dry-run or <target>=confirm, the target "
+        "family:<family-id> or tool:<public-name>, e.g. "
+        "family:protect=deny;tool:fabric_connector_post=dry-run. The strictest of the global "
+        "policy and every matching exception wins (allow < confirm < dry-run < deny); there is "
+        "no allow exception. Unset means none; a blank value fails startup.",
     )
     family_allow: str | None = Field(
         default=None,
@@ -1947,7 +1945,7 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _audit_chain_requirements(self) -> Settings:
-        """The chain key is never the Code Mode key; the chain needs its key, the JSON
+        """The chain key is never the audit HMAC key; the chain needs its key, the JSON
         format and the file sink. Messages name settings, never a value."""
         chain_key, hmac_key = self.audit_chain_key, self.audit_hmac_key
         if (
@@ -2004,15 +2002,17 @@ class Settings(BaseSettings):
     def _tool_mode(cls, value: object) -> str:
         if value is None or (isinstance(value, str) and not value.strip()):
             return "discovery"
-        if isinstance(value, str) and value.strip().lower() in {"discovery", "full", "codemode"}:
-            return value.strip().lower()
-        raise ValueError("UNIFI_TOOL_MODE must be one of discovery, full, codemode")
-
-    @model_validator(mode="after")
-    def _code_mode_requires_audit_hmac_key(self) -> Settings:
-        if self.tool_mode == "codemode" and self.audit_hmac_key is None:
-            raise ValueError("UNIFI_AUDIT_HMAC_KEY is required when UNIFI_TOOL_MODE=codemode")
-        return self
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            if normalized in {"discovery", "full"}:
+                return normalized
+            if normalized == "codemode":
+                raise ValueError(
+                    "UNIFI_TOOL_MODE=codemode (experimental Code Mode) "
+                    "was removed in v0.8.1; "  # docs-currency: historical
+                    "use UNIFI_TOOL_MODE=discovery (default) or UNIFI_TOOL_MODE=full instead"
+                )
+        raise ValueError("UNIFI_TOOL_MODE must be one of discovery, full")
 
     def audit_chain_key_bytes(self) -> bytes | None:
         """Decoded audit hash-chain key, passed to the audit stream only."""
@@ -2022,7 +2022,7 @@ class Settings(BaseSettings):
         return base64.b64decode(text + "=", altchars=b"-_", validate=True)
 
     def audit_hmac_key_bytes(self) -> bytes | None:
-        """Decoded Code Mode audit key, passed through lifecycle wiring only."""
+        """Decoded audit HMAC key, passed to the audit stream only."""
         if self.audit_hmac_key is None:
             return None
         text = self.audit_hmac_key.get_secret_value()

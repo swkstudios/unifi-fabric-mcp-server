@@ -161,7 +161,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         client_id: str,
         action: dict[str, Any],
-        confirm: bool = False,
     ) -> Any:
         """Execute a guest-access client action: AUTHORIZE_GUEST_ACCESS or UNAUTHORIZE_GUEST_ACCESS (the only accepted actions; others fail before any request, listing the valid ones). To block, unblock or reconnect use block_client, unblock_client or reconnect_client.
 
@@ -186,9 +185,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 variant: AUTHORIZE_GUEST_ACCESS|UNAUTHORIZE_GUEST_ACCESS. AUTHORIZE_GUEST_ACCESS
                 optionally takes timeLimitMinutes, dataUsageLimitMBytes, rxRateLimitKbps and
                 txRateLimitKbps.
-            confirm: Ignored; accepted for backward compatibility. The call executes immediately
-                when made unless the operator opted in to dry-run policy (then nothing
-                is sent upstream and a preview of the request is returned).
         """
         client, registry = deps_fn()
         return await clients._execute_client_action(client, registry, host, site, client_id, action)

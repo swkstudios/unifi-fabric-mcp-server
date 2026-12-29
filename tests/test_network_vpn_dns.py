@@ -14,7 +14,8 @@ import httpx
 import pytest
 
 from tests import upstream_harness as uh
-from unifi_fabric import refusals, route_secrets, server
+from tools import refusals
+from unifi_fabric import route_secrets, server
 from unifi_fabric.client import DRY_RUN_MESSAGE, UniFiConnectionError
 from unifi_fabric.families.vpn import network_vpn_dns as vd
 from unifi_fabric.shared_shapes._classic_cmd import ClassicCommandError
@@ -147,10 +148,17 @@ class Client:
             return copy.deepcopy(self.pages[number]) if number < len(self.pages) else {"data": []}
         return {"echo": body, "path": path}
 
-    async def post(self, path: str, *, key: None, json: Any = None, params: Any = None) -> Any:
+    def mutation_version(self, _path: str, _lease: Any) -> int:
+        return 0
+
+    async def post(
+        self, path: str, *, key: None, json: Any = None, params: Any = None, **_guard: Any
+    ) -> Any:
         return self._write("POST", path, json)
 
-    async def put(self, path: str, *, key: None, json: Any = None, params: Any = None) -> Any:
+    async def put(
+        self, path: str, *, key: None, json: Any = None, params: Any = None, **_guard: Any
+    ) -> Any:
         return self._write("PUT", path, json)
 
     async def delete(self, path: str, *, key: None, json: Any = None, params: Any = None) -> Any:
@@ -640,7 +648,6 @@ def test_registration_names_annotations_and_descriptions() -> None:
         assert len(tool.description) <= 2048
         assert {"host", "site"} <= set(tool.parameters["required"]), name
         if name not in READS:
-            assert "confirm" in tool.parameters["properties"], name
             assert "dry-run preview" in " ".join(tool.description.split()), name
             assert "simulat" not in tool.description, name
 
@@ -976,7 +983,12 @@ class Teleport(Client):
         self.calls.append(("GET", path, None))
         return copy.deepcopy(self.envelope)
 
-    async def put(self, path: str, *, key: None, json: Any = None, params: Any = None) -> Any:
+    def mutation_version(self, _path: str, _lease: Any) -> int:
+        return 0
+
+    async def put(
+        self, path: str, *, key: None, json: Any = None, params: Any = None, **_guard: Any
+    ) -> Any:
         self.calls.append(("PUT", path, json))
         if self.dry_run:
             return _preview("PUT", path, json)
@@ -1041,7 +1053,9 @@ async def test_teleport_error_scrubbing_receives_client_and_key(monkeypatch) -> 
     assert seen and all(c is client for c, _ in seen)
 
     class Bad(Teleport):
-        async def put(self, path: str, *, key: None, json: Any = None, params: Any = None) -> Any:
+        async def put(
+            self, path: str, *, key: None, json: Any = None, params: Any = None, **_guard: Any
+        ) -> Any:
             return {"meta": {"rc": "error", "msg": "api.err.Invalid"}, "data": []}
 
     seen.clear()

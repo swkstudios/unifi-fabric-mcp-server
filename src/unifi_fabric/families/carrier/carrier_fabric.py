@@ -32,8 +32,7 @@ validated, then (for an existing subscriber) a read-before proves existence and 
 ``status="no_op"`` without writing, and the write response serves as the read-after.
 Every write result carries the upstream write body verbatim under ``response``, the
 per-field ``changed`` map ``{field: {"from": ..., "to": ...}}``, and (for writes that
-change an existing subscriber) a ``verified`` flag. Every write accepts an optional
-``confirm`` argument, which is ignored. For a read-only deployment add
+change an existing subscriber) a ``verified`` flag. For a read-only deployment add
 ``family:carrier=deny`` to ``UNIFI_WRITE_EXCEPTIONS`` or set ``UNIFI_WRITE_POLICY=deny``.
 
 Null semantics of the subscriber PATCH (spec schema ``SubscriberPatch``): an absent field
@@ -754,7 +753,6 @@ async def create_carrier_subscriber(
     service_address: str | None = _UNSET,
     plan_id: str | None = None,
     metadata: dict[str, Any] | None = None,
-    confirm: bool = False,
     key_label: str | None = None,
 ) -> dict[str, Any]:
     """Create a Carrier / ISP Fabric subscriber (POST /v1/carrier/subscribers). Guarded write.
@@ -827,7 +825,6 @@ async def update_carrier_subscriber(
     service_address: str | None = _UNSET,
     plan_id: str | None = _UNSET,
     metadata: dict[str, Any] | None = _UNSET,
-    confirm: bool = False,
     key_label: str | None = None,
     _preserve_subscriber_number: bool = False,
 ) -> dict[str, Any]:
@@ -956,7 +953,6 @@ async def attach_carrier_subscriber_host(
     subscriber_id: str,
     host_id: str,
     *,
-    confirm: bool = False,
     key_label: str | None = None,
 ) -> dict[str, Any]:
     """Attach or re-link a subscriber's gateway host (PUT .../subscribers/{id}/host). Guarded.
@@ -1009,7 +1005,6 @@ async def detach_carrier_subscriber_host(
     client: UniFiClient,
     subscriber_id: str,
     *,
-    confirm: bool = False,
     key_label: str | None = None,
 ) -> dict[str, Any]:
     """Detach a subscriber's gateway host (DELETE .../subscribers/{id}/host). Guarded write.
@@ -1053,7 +1048,6 @@ async def assign_carrier_subscriber_plan(
     subscriber_id: str,
     plan_id: str,
     *,
-    confirm: bool = False,
     key_label: str | None = None,
 ) -> dict[str, Any]:
     """Assign a service plan to a subscriber (PUT .../subscribers/{id}/plan). Guarded write.
@@ -1102,7 +1096,6 @@ async def suspend_carrier_subscriber(
     subscriber_id: str,
     *,
     reason: str | None = None,
-    confirm: bool = False,
     key_label: str | None = None,
 ) -> dict[str, Any]:
     """Suspend a subscriber's service (POST .../subscribers/{id}/suspend). Guarded write.
@@ -1157,7 +1150,6 @@ async def resume_carrier_subscriber(
     client: UniFiClient,
     subscriber_id: str,
     *,
-    confirm: bool = False,
     key_label: str | None = None,
 ) -> dict[str, Any]:
     """Resume a suspended subscriber's service (POST .../subscribers/{id}/resume). Guarded.

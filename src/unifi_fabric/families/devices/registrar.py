@@ -83,7 +83,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         host: str,
         site: str,
         device: dict[str, Any],
-        confirm: bool = False,
     ) -> Any:
         """Adopt a device onto a site.
 
@@ -108,8 +107,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or UUID from list_local_sites.
             device: Request body; spec IntegrationDeviceAdoptionRequestDto. Required:
                 ignoreDeviceLimit, macAddress.
-            confirm: Ignored; retained for compatibility. Read-only blocks execution; dry-run
-                previews.
         """
         client, registry = deps_fn()
         return await device_mgmt._adopt_device(client, registry, host, site, device)
@@ -148,7 +145,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         host: str,
         site: str,
         device_id: str,
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Unadopt (remove) a device from a site.
 
@@ -167,8 +163,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or UUID from list_local_sites.
             device_id: Adopted Network device UUID or MAC, not a Protect id.
                 Get it from list_site_devices (data[].id or data[].macAddress).
-            confirm: Ignored; retained for compatibility. Read-only blocks execution; dry-run
-                previews.
         """
         client, registry = deps_fn()
         response = await device_mgmt._unadopt_device(client, registry, host, site, device_id)
@@ -180,7 +174,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         device_id: str,
         action: dict[str, Any],
-        confirm: bool = False,
     ) -> Any:
         """Execute an action on an adopted device via the Network Integration actions route (POST /v1/sites/{siteId}/devices/{deviceId}/actions, Network 11.1.65).
 
@@ -197,8 +190,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 Get it from list_site_devices (data[].id or data[].macAddress).
             action: Action body; spec Device action request. Required: action. 'action' selects
                 variant: RESTART.
-            confirm: Ignored; retained for compatibility. Read-only blocks execution; dry-run
-                previews.
         """
         client, registry = deps_fn()
         return await device_mgmt._execute_device_action(
@@ -241,7 +232,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         device_id: str,
         port_idx: int,
         action: dict[str, Any],
-        confirm: bool = False,
     ) -> Any:
         """Perform a transient device port action (POST /v1/sites/{siteId}/devices/{deviceId}/interfaces/ports/{portIdx}/actions). Only action {"action":"POWER_CYCLE"} is valid: PoE power cuts, the attached device reboots and is offline until it returns. Other actions, including set-poe-mode, are rejected with HTTP 400; this does not change persistent port settings. For PoE mode, STP or VLAN, use the appropriate configuration tool; a shared port profile affects all assigned ports. Returns the upstream body verbatim. Dry-run sends nothing and includes the request preview and _consequence. Never auto-retried on 429.
 
@@ -258,8 +248,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 Get it from list_site_devices (data[].id or data[].macAddress).
             port_idx: 1-based physical switch port number.
             action: Port action body; required field action must be "POWER_CYCLE".
-            confirm: Ignored; retained for compatibility. Read-only blocks execution; dry-run
-                previews.
         """
         client, registry = deps_fn()
         return await device_mgmt._execute_port_action(
@@ -271,7 +259,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         host: str,
         site: str,
         device_id: str,
-        confirm: bool = False,
         reboot_type: str | None = None,
     ) -> Any:
         """Restart an adopted device.
@@ -287,8 +274,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or UUID from list_local_sites.
             device_id: Adopted Network device UUID or MAC, not a Protect id.
                 Get it from list_site_devices (data[].id or data[].macAddress).
-            confirm: Ignored; retained for compatibility. Read-only blocks execution; dry-run
-                previews.
             reboot_type: Optional Classic reboot type, e.g. "hard" or "soft"; omitted
                 selects the existing Integration RESTART route.
         """
@@ -303,7 +288,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         device_id: str,
         enabled: bool = True,
-        confirm: bool = False,
     ) -> Any:
         """Toggle the locate LED on an adopted device.
 
@@ -319,8 +303,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             device_id: Adopted Network device UUID or MAC, not a Protect id.
                 Get it from list_site_devices (data[].id or data[].macAddress).
             enabled: true = start locate LED blink, false = stop.
-            confirm: Ignored; retained for compatibility. Read-only blocks execution; dry-run
-                previews.
         """
         client, registry = deps_fn()
         return await device_mgmt._locate_device(client, registry, host, site, device_id, enabled)
@@ -330,7 +312,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         host: str,
         site: str,
         device_id: str,
-        confirm: bool = False,
         firmware_url: str | None = None,
     ) -> Any:
         """Trigger a device firmware upgrade. The device reboots and is offline during installation. On an MC-LAG pair, check the peer is online first; this tool does not. Classic POST network/api/s/{site}/cmd/devmgr sends {"cmd":"upgrade","mac":...} for the controller cached latest firmware. With firmware_url, cmd/devmgr/upgrade-external sends the URL and MAC; choose compatible firmware because an incorrect image can prevent booting. The external route needs live testing. A UUID resolves to MAC first. Returns the Classic {meta:{rc},data} envelope verbatim. Transport failure leaves outcome unknown; read back before retrying. Never auto-retried on 429. Dry-run sends nothing and previews the request and _consequence.
@@ -344,8 +325,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or UUID from list_local_sites.
             device_id: Adopted Network device UUID or MAC, not a Protect id.
                 Get it from list_site_devices (data[].id or data[].macAddress).
-            confirm: Ignored; retained for compatibility. Read-only blocks execution; dry-run
-                previews.
             firmware_url: Optional http or https firmware image URL; empty selects the standard
                 upgrade.
                 Omit to use the controller cached latest firmware.
@@ -487,7 +466,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         device_id: str,
         ignore_device_limit: bool,
-        confirm: bool = False,
     ) -> Any:
         """Approve (adopt) a pending device onto a site.
 
@@ -509,9 +487,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 list_pending_devices (data[].macAddress); pending devices have no id field.
             ignore_device_limit: Required. Sent as the spec's required ignoreDeviceLimit; true
                 adopts even when the console's device limit is reached, false respects the limit.
-            confirm: Ignored; accepted for backward compatibility. The call executes immediately
-                when made unless the operator opted in to dry-run policy (then nothing
-                is sent upstream and a preview of the request is returned).
         """
         client, registry = deps_fn()
         return await device_mgmt._approve_pending_device(
@@ -523,7 +498,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         host: str,
         site: str,
         mac: str | list[str],
-        confirm: bool = False,
     ) -> Any:
         """Forget devices through Classic POST network/api/s/{site}/cmd/sitemgr, one {"cmd":"delete-device","mac":...} per distinct normalized MAC. An adopted device loses its controller configuration and needs readoption; a pending device may reappear. Returns the upstream Classic envelope for one MAC, or {byMac,forgotten,errors} for a list; errors include MAC and error, and the call raises only if every MAC fails. Unknown MAC raises upstream 400. UNIFI_WRITE_POLICY=deny blocks the write. Dry-run sends nothing and returns previews (one per MAC for a list). Never auto-retried.
 
@@ -539,8 +513,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             mac: MAC address in any separator style, or a list of MACs. Get adopted MACs
                 from list_site_devices and pending MACs from list_pending_devices.
                 Shape: string|string[]
-            confirm: Ignored; retained for compatibility. Read-only blocks execution; dry-run
-                previews.
         """
         client, registry = deps_fn()
         return await device_mgmt._forget_device(client, registry, host, site, mac)
@@ -944,7 +916,8 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Returns the complete upstream envelope and every device record unchanged.
         _device selects the requested AP; _radio_table and _radio_table_stats project its
         configuration and operating state. _radios is keyed by ng (2.4 GHz), na (5 GHz),
-        6e (6 GHz). Classic stat/device is used; rest/device has no GET.
+        6e (6 GHz), or by interface name (e.g. wifi1) for radios that share a band.
+        Classic stat/device is used; rest/device has no GET.
         Provide host (console name or id from list_hosts) and site (network site name or UUID
         from list_local_sites).
 

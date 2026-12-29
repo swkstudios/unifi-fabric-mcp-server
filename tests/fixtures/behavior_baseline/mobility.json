@@ -300,11 +300,6 @@
       "type": "string",
       "description": "New device name, 1-32 chars (spec UpdateDeviceNameReq.name)."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "key_label": {
       "anyOf": [
        {
@@ -412,11 +407,6 @@
       ],
       "description": "Optional lease seconds (>=0; 0 = infinite)."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "key_label": {
       "anyOf": [
        {
@@ -475,11 +465,6 @@
      "password": {
       "type": "string",
       "description": "New WPA2-PSK, 8-63 chars (spec UpdateWirelessReq.password)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      },
      "key_label": {
       "anyOf": [
@@ -852,7 +837,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_mobility_device_name\",\"title\":\"Update Mobility Device Name\",\"description\":\"Rename a UMR device (guarded write; mutates live config). PUT /v1/mobility/workspaces/{workspaceID}/devices/{deviceID} with {\\\"name\\\": name} (1-32 chars). Guarded, in order: family:mobility=deny refuses first (writes are on by default), read-before, no-op (\\\"no_op\\\" when already named this), write, read-after.\\n\\nReturns {status: \\\"updated\\\", changed: {field: {from, to}}, verified: {field: bool or null} (the whole map null with readAfterError when the read-after fails), device (read-after GET body), response (PUT body; null for the documented 204)}, or {status: \\\"no_op\\\", reason, device}. Under dry-run policy nothing is sent: {status: \\\"dry_run\\\", device (the body read first), response (the dry-run preview)}; no read-after.\\n\\nUnder dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"workspace_id\":{\"type\":\"string\",\"description\":\"Mobility workspace UUID. Get it from list_mobility_workspaces (workspace_id).\"},\"device_id\":{\"type\":\"string\",\"description\":\"Mobility device UUID. Get it from list_mobility_devices (same workspace).\\nMobility id — not a Network device UUID.\"},\"name\":{\"type\":\"string\",\"description\":\"New device name, 1-32 chars (spec UpdateDeviceNameReq.name).\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"}},\"required\":[\"workspace_id\",\"device_id\",\"name\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"mobility/official/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_mobility_device_name\",\"title\":\"Update Mobility Device Name\",\"description\":\"Rename a UMR device (guarded write; mutates live config). PUT /v1/mobility/workspaces/{workspaceID}/devices/{deviceID} with {\\\"name\\\": name} (1-32 chars). Guarded, in order: family:mobility=deny refuses first (writes are on by default), read-before, no-op (\\\"no_op\\\" when already named this), write, read-after.\\n\\nReturns {status: \\\"updated\\\", changed: {field: {from, to}}, verified: {field: bool or null} (the whole map null with readAfterError when the read-after fails), device (read-after GET body), response (PUT body; null for the documented 204)}, or {status: \\\"no_op\\\", reason, device}. Under dry-run policy nothing is sent: {status: \\\"dry_run\\\", device (the body read first), response (the dry-run preview)}; no read-after.\\n\\nUnder dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"workspace_id\":{\"type\":\"string\",\"description\":\"Mobility workspace UUID. Get it from list_mobility_workspaces (workspace_id).\"},\"device_id\":{\"type\":\"string\",\"description\":\"Mobility device UUID. Get it from list_mobility_devices (same workspace).\\nMobility id — not a Network device UUID.\"},\"name\":{\"type\":\"string\",\"description\":\"New device name, 1-32 chars (spec UpdateDeviceNameReq.name).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"}},\"required\":[\"workspace_id\",\"device_id\",\"name\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"mobility/official/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -873,11 +858,6 @@
       "name": {
        "type": "string",
        "description": "New device name, 1-32 chars (spec UpdateDeviceNameReq.name)."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       },
       "key_label": {
        "anyOf": [
@@ -922,7 +902,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_mobility_device_network\",\"title\":\"Update Mobility Device Network\",\"description\":\"Update a UMR device's LAN/DHCP settings via PUT /v1/mobility/workspaces/{workspaceID}/devices/{deviceID}/network. Requires at least one change. Sends supplied fields; full-replacement PUT may reset omitted LAN/DHCP fields. dhcp_mode is \\\"dhcp\\\" or \\\"none\\\"; IPs must be dotted-quad IPv4 without leading-zero octets; lease seconds use 0 for infinite; explicit null is forwarded; omitted fields are not. Guard: family:mobility=deny, read-before, no-op only when host_address is the sole change and already matches, write, read-after. Returns status:\\\"no_op\\\" with reason and device without writing, or status:\\\"updated\\\" with changed field from/to maps, verified field bool/null maps, device and response; response is the PUT body (null for 204), device is the read-after GET body. A failed read-after makes the whole verified map null and adds readAfterError. Dry-run reads first, sends nothing, skips read-after and returns {status: \\\"dry_run\\\", device, response:preview}.\\n\\nUnder dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"workspace_id\":{\"type\":\"string\",\"description\":\"Mobility workspace UUID. Get it from list_mobility_workspaces (workspace_id).\"},\"device_id\":{\"type\":\"string\",\"description\":\"Mobility device UUID. Get it from list_mobility_devices (same workspace).\\nMobility id — not a Network device UUID.\"},\"host_address\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Optional new LAN gateway IPv4 (spec UpdateNetworkReq).\"},\"dhcp_mode\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Optional 'dhcp' or 'none'.\"},\"dhcp_range_start\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Optional DHCP pool start IPv4.\"},\"dhcp_range_stop\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Optional DHCP pool end IPv4.\"},\"dhcp_lease_time\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"description\":\"Optional lease seconds (>=0; 0 = infinite).\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"}},\"required\":[\"workspace_id\",\"device_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"mobility/official/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_mobility_device_network\",\"title\":\"Update Mobility Device Network\",\"description\":\"Update a UMR device's LAN/DHCP settings via PUT /v1/mobility/workspaces/{workspaceID}/devices/{deviceID}/network. Requires at least one change. Sends supplied fields; full-replacement PUT may reset omitted LAN/DHCP fields. dhcp_mode is \\\"dhcp\\\" or \\\"none\\\"; IPs must be dotted-quad IPv4 without leading-zero octets; lease seconds use 0 for infinite; explicit null is forwarded; omitted fields are not. Guard: family:mobility=deny, read-before, no-op only when host_address is the sole change and already matches, write, read-after. Returns status:\\\"no_op\\\" with reason and device without writing, or status:\\\"updated\\\" with changed field from/to maps, verified field bool/null maps, device and response; response is the PUT body (null for 204), device is the read-after GET body. A failed read-after makes the whole verified map null and adds readAfterError. Dry-run reads first, sends nothing, skips read-after and returns {status: \\\"dry_run\\\", device, response:preview}.\\n\\nUnder dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"workspace_id\":{\"type\":\"string\",\"description\":\"Mobility workspace UUID. Get it from list_mobility_workspaces (workspace_id).\"},\"device_id\":{\"type\":\"string\",\"description\":\"Mobility device UUID. Get it from list_mobility_devices (same workspace).\\nMobility id — not a Network device UUID.\"},\"host_address\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Optional new LAN gateway IPv4 (spec UpdateNetworkReq).\"},\"dhcp_mode\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Optional 'dhcp' or 'none'.\"},\"dhcp_range_start\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Optional DHCP pool start IPv4.\"},\"dhcp_range_stop\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Optional DHCP pool end IPv4.\"},\"dhcp_lease_time\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"description\":\"Optional lease seconds (>=0; 0 = infinite).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"}},\"required\":[\"workspace_id\",\"device_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"mobility/official/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -995,11 +975,6 @@
        ],
        "description": "Optional lease seconds (>=0; 0 = infinite)."
       },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
-      },
       "key_label": {
        "anyOf": [
         {
@@ -1042,7 +1017,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_mobility_device_wireless\",\"title\":\"Update Mobility Device Wireless\",\"description\":\"Update UMR Wi-Fi SSID and WPA2-PSK password with PUT .../devices/{deviceID}/wireless. Both required: SSID 1–32 characters, password 8–63 characters. family:mobility=deny refuses before read; read-before, write and read-after follow. No no-op skip because password is not observable. Password is not echoed in result; dry-run preview contains it unless UNIFI_REDACT_SECRETS masks it. Returns status:\\\"updated\\\" / status:\\\"dry_run\\\", changed {from,to}, verified field map (null with readAfterError), device GET body and PUT response (null for 204). Dry-run sends nothing and previews method/path/params/body.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", device (the record read first), response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"workspace_id\":{\"type\":\"string\",\"description\":\"Mobility workspace UUID. Get it from list_mobility_workspaces (workspace_id).\"},\"device_id\":{\"type\":\"string\",\"description\":\"Mobility device UUID. Get it from list_mobility_devices (same workspace).\\nMobility id — not a Network device UUID.\"},\"ssid\":{\"type\":\"string\",\"description\":\"New SSID, 1-32 chars (spec UpdateWirelessReq.ssid).\"},\"password\":{\"type\":\"string\",\"description\":\"New WPA2-PSK, 8-63 chars (spec UpdateWirelessReq.password).\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"}},\"required\":[\"workspace_id\",\"device_id\",\"ssid\",\"password\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"mobility/official/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_mobility_device_wireless\",\"title\":\"Update Mobility Device Wireless\",\"description\":\"Update UMR Wi-Fi SSID and WPA2-PSK password with PUT .../devices/{deviceID}/wireless. Both required: SSID 1–32 characters, password 8–63 characters. family:mobility=deny refuses before read; read-before, write and read-after follow. No no-op skip because password is not observable. Password is not echoed in result; dry-run preview contains it unless UNIFI_REDACT_SECRETS masks it. Returns status:\\\"updated\\\" / status:\\\"dry_run\\\", changed {from,to}, verified field map (null with readAfterError), device GET body and PUT response (null for 204). Dry-run sends nothing and previews method/path/params/body.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", device (the record read first), response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"workspace_id\":{\"type\":\"string\",\"description\":\"Mobility workspace UUID. Get it from list_mobility_workspaces (workspace_id).\"},\"device_id\":{\"type\":\"string\",\"description\":\"Mobility device UUID. Get it from list_mobility_devices (same workspace).\\nMobility id — not a Network device UUID.\"},\"ssid\":{\"type\":\"string\",\"description\":\"New SSID, 1-32 chars (spec UpdateWirelessReq.ssid).\"},\"password\":{\"type\":\"string\",\"description\":\"New WPA2-PSK, 8-63 chars (spec UpdateWirelessReq.password).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"}},\"required\":[\"workspace_id\",\"device_id\",\"ssid\",\"password\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"mobility/official/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -1067,11 +1042,6 @@
       "password": {
        "type": "string",
        "description": "New WPA2-PSK, 8-63 chars (spec UpdateWirelessReq.password)."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       },
       "key_label": {
        "anyOf": [
@@ -1162,8 +1132,7 @@
    "arguments": {
     "workspace_id": "00000000-0000-4000-8000-0000000000aa",
     "device_id": "00000000-0000-4000-8000-0000000000aa",
-    "name": "probe-renamed",
-    "confirm": true
+    "name": "probe-renamed"
    },
    "env": {
     "UNIFI_WRITE_POLICY": "dry-run"
@@ -1310,8 +1279,7 @@
    "arguments": {
     "workspace_id": "00000000-0000-4000-8000-0000000000aa",
     "device_id": "00000000-0000-4000-8000-0000000000aa",
-    "name": "probe-renamed",
-    "confirm": true
+    "name": "probe-renamed"
    },
    "env": {
     "UNIFI_WRITE_POLICY": "deny"

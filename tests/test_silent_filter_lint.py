@@ -112,6 +112,15 @@ ALLOWED: dict[tuple[str, str, str, str], str] = {
         "isinstance(v, str) and v.strip()",
     ): SCRUB_VALUES,
     (
+        "console_keys.py",
+        "_grants",
+        "ifexp-empty",
+        "grants if isinstance(grants, dict) else {}",
+    ): (
+        "key-order hint: a host record without a permissions object says nothing about the "
+        "key; every key is still tried, and the record is returned verbatim by its own tools"
+    ),
+    (
         "families/network/network_security_diagnostics.py",
         "_ips_alerts",
         "ifexp-empty",
@@ -298,16 +307,6 @@ ALLOWED: dict[tuple[str, str, str, str], str] = {
         "argument validation, and the substitute {} never reaches an upstream request."
     ),
     (
-        "code_mode.py",
-        "project_result",
-        "comprehension-filter",
-        "isinstance(t, str)",
-    ): (
-        "Joins the text of a tool result's content blocks; a non-text block (image, "
-        "resource link) has no text attribute and carries no JSON value for a script. "
-        "Structured content, when present, is returned verbatim instead of this join."
-    ),
-    (
         "read_only_tools.py",
         "dispatch_target",
         "ifexp-empty",
@@ -317,48 +316,6 @@ ALLOWED: dict[tuple[str, str, str, str], str] = {
         "The dispatcher call itself declares object arguments and rejects any other shape, "
         "so the substitute {} never reaches an upstream request."
     ),
-    (
-        "_call_graph.py",
-        "_route_literals",
-        "comprehension-filter",
-        "isinstance(child, ast.Constant) and isinstance(child.value, str) and "
-        "(id(child) not in docstrings) and (not any((c.isspace() for c in child.value)))",
-    ): "parses this package's own source (route literals of the tool call graph), "
-    "never upstream data",
-    (
-        "_spec_drift.py",
-        "_copy_json.fresh",
-        "ifexp-empty",
-        "{} if isinstance(item, dict) else []",
-    ): (
-        "Container allocation for a lossless deep copy of a schema document: every dict "
-        "key/list element is copied, shared and cyclic containers are re-linked; neither "
-        "branch filters upstream records."
-    ),
-    (
-        "_spec_drift.py",
-        "_raw_changes",
-        "ifexp-empty",
-        "old if isinstance(old, list) else []",
-    ): (
-        "Spec-document structural diff, not a tool response: scalar/list replacements "
-        "explicitly retain the parent path in changes."
-    ),
-    (
-        "_spec_drift.py",
-        "_raw_changes",
-        "ifexp-empty",
-        "new if isinstance(new, list) else []",
-    ): (
-        "Spec-document structural diff, not a tool response: scalar/list replacements "
-        "explicitly retain the parent path in changes."
-    ),
-    (
-        "_spec_drift.py",
-        "_project_operation_contract",
-        "if-skip",
-        "not isinstance(raw, list)",
-    ): "OpenAPI schema normalization, not a tool response: absent parameter arrays are omitted.",
     (
         "config.py",
         "MCPTransportSettings._split_csv",
@@ -738,12 +695,6 @@ ALLOWED: dict[tuple[str, str, str, str], str] = {
         "if-skip",
         "not isinstance(listed, list)",
     ): ADDITIVE,
-    (
-        "families/network/network_switching_power.py",
-        "_target_id",
-        "comprehension-filter",
-        "isinstance(record.get(field), str) and record[field].lower() == wanted",
-    ): LOOKUP,
     (
         "families/vpn/network_vpn_dns.py",
         "_select_users",

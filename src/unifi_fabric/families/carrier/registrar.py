@@ -157,7 +157,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         service_address: str | None = Field(default_factory=lambda: carrier_fabric._UNSET),
         plan_id: str | None = None,
         metadata: dict[str, Any] | None = None,
-        confirm: bool = False,
         key_label: str | None = None,
     ) -> dict[str, Any]:
         """Create a Carrier subscriber (POST /v1/carrier/subscribers). subscriber_number is required, 1–32 characters. Optional name/email/notes/service_address have UTF-8 byte limits 128/255/4096/1024; plan_id is a UUID and metadata is an object. UNIFI_WRITE_EXCEPTIONS entry family:carrier=deny or UNIFI_WRITE_POLICY=deny refuses the guarded write. Returns status:"created", changed {from:null,to}, subscriber as the full 201 envelope when present, and verbatim response. Dry-run sends nothing and returns status:"dry_run", subscriber:null and a method/path/params/body preview. Spec-conformance tested, not live.
@@ -176,7 +175,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
             metadata: Optional profile key/values (body field metadata: object); its serialized
                 JSON may be at most 8192 bytes of UTF-8, as the spec states.
                 Free-form JSON object; arbitrary metadata properties are passed unchanged.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
             key_label: Optional configured API-key label (see list_configured_api_keys). With one key,
                 omit it. With several keys: when plan_id is given and key_label is omitted, the
                 subscriber is created under the key that owns that plan; otherwise pass the label
@@ -194,7 +192,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
             service_address=service_address,
             plan_id=plan_id,
             metadata=metadata,
-            confirm=confirm,
             key_label=key_label,
         )
 
@@ -210,7 +207,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         metadata: dict[str, Any] | None = Field(  # noqa: B008 — distinguish omission from null
             default_factory=lambda: carrier_fabric._UNSET
         ),
-        confirm: bool = False,
         key_label: str | None = None,
         clear_fields: list[str] | None = None,
     ) -> dict[str, Any]:
@@ -236,7 +232,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
                 without the key (the spec omits it), which counts as {}: metadata={} on it is a no-op.
                 Its serialized JSON may be at most 8192 bytes of UTF-8, as the spec states.
                 Free-form JSON object; arbitrary metadata properties are passed unchanged.
-            confirm: Ignored. The call runs when made; there is no confirmation step.
             key_label: Optional configured API-key label (see list_configured_api_keys). Omit to use
                 whichever configured key owns the object: every key is tried and the first that answers
                 is used.
@@ -252,7 +247,7 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         plan_id = _nullable_default(plan_id, carrier_fabric._UNSET)
         metadata = _nullable_default(metadata, carrier_fabric._UNSET)
         client, _ = deps_fn()
-        kwargs: dict[str, Any] = {"confirm": confirm, "key_label": key_label}
+        kwargs: dict[str, Any] = {"key_label": key_label}
         clearable = ("name", "email", "notes", "service_address", "plan_id")
         given = {
             "name": name,
@@ -296,7 +291,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
     async def attach_carrier_subscriber_host(
         subscriber_id: str,
         host_id: str,
-        confirm: bool = False,
         key_label: str | None = None,
     ) -> dict[str, Any]:
         """Attach or re-link a subscriber gateway host (PUT .../subscribers/{id}/host). host_id must belong to the same ISP organization. Body: {hostId: host_id}. Reads before writing, skips an already linked host, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:"attached" / status:"no_op" / status:"dry_run", changed, _prev_host_id from prevHostId, full subscriber envelope, verbatim response and verified. Failed fallback GET gives verified:null and readAfterError. Dry-run sends nothing and previews method, path, params and body. Spec-conformance tested, not live.
@@ -306,20 +300,18 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         Args:
             subscriber_id: Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).
             host_id: Gateway host id (Site Manager) in the same ISP org. Get it from list_hosts (id).
-            confirm: Ignored. The call runs when made; there is no confirmation step.
             key_label: Optional configured API-key label (see list_configured_api_keys). Omit to use
                 whichever configured key owns the object: every key is tried and the first that answers
                 is used.
         """
         client, _ = deps_fn()
         return await carrier_fabric.attach_carrier_subscriber_host(
-            client, subscriber_id, host_id, confirm=confirm, key_label=key_label
+            client, subscriber_id, host_id, key_label=key_label
         )
 
     @mcp.tool(annotations=WRITE)
     async def detach_carrier_subscriber_host(
         subscriber_id: str,
-        confirm: bool = False,
         key_label: str | None = None,
     ) -> dict[str, Any]:
         """Detach a subscriber gateway host (DELETE .../subscribers/{id}/host). The gateway is unlinked until attach_carrier_subscriber_host is called. Reads before writing, skips if no host is attached, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:"detached" / status:"no_op" / status:"dry_run", changed, _prev_host_id from prevHostId, full subscriber envelope, verbatim response and verified. Failed fallback GET gives verified:null and readAfterError. Dry-run sends nothing and previews method, path, params and body. Spec-conformance tested, not live.
@@ -330,21 +322,19 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
 
         Args:
             subscriber_id: Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).
-            confirm: Ignored. The call runs when made; there is no confirmation step.
             key_label: Optional configured API-key label (see list_configured_api_keys). Omit to use
                 whichever configured key owns the object: every key is tried and the first that answers
                 is used.
         """
         client, _ = deps_fn()
         return await carrier_fabric.detach_carrier_subscriber_host(
-            client, subscriber_id, confirm=confirm, key_label=key_label
+            client, subscriber_id, key_label=key_label
         )
 
     @mcp.tool(annotations=WRITE)
     async def assign_carrier_subscriber_plan(
         subscriber_id: str,
         plan_id: str,
-        confirm: bool = False,
         key_label: str | None = None,
     ) -> dict[str, Any]:
         """Assign a service plan (PUT .../subscribers/{id}/plan) with body {planId: plan_id}, where plan_id is a UUID from list_carrier_service_plans. An unknown or archived plan is rejected upstream. Reads before writing, skips if already on this plan, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:"assigned" / status:"no_op" / status:"dry_run", changed, full subscriber envelope, verbatim response and verified. Failed fallback GET gives verified:null and readAfterError. Dry-run sends nothing and previews method, path, params and body. Spec-conformance tested, not live.
@@ -354,21 +344,19 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         Args:
             subscriber_id: Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).
             plan_id: Carrier Fabric service-plan UUID. Get it from list_carrier_service_plans (id).
-            confirm: Ignored. The call runs when made; there is no confirmation step.
             key_label: Optional configured API-key label (see list_configured_api_keys). Omit to use
                 whichever configured key owns the object: every key is tried and the first that answers
                 is used.
         """
         client, _ = deps_fn()
         return await carrier_fabric.assign_carrier_subscriber_plan(
-            client, subscriber_id, plan_id, confirm=confirm, key_label=key_label
+            client, subscriber_id, plan_id, key_label=key_label
         )
 
     @mcp.tool(annotations=WRITE)
     async def suspend_carrier_subscriber(
         subscriber_id: str,
         reason: str | None = None,
-        confirm: bool = False,
         key_label: str | None = None,
     ) -> dict[str, Any]:
         """Suspend a subscriber (POST .../subscribers/{id}/suspend); service stops until resume_carrier_subscriber. Optional reason is sent as {reason} and recorded on the subscriber. Reads before writing; skips only if already suspended and no new reason differs, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:"suspended" / status:"no_op" / status:"dry_run", changed (suspended and suspendReason when sent), full subscriber envelope, verbatim response and verified. Failed fallback GET gives verified:null and readAfterError. Dry-run sends nothing and previews method, path, params and body. Spec-conformance tested, not live.
@@ -380,20 +368,18 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         Args:
             subscriber_id: Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).
             reason: Optional suspension reason, max 1024 chars (spec body reason).
-            confirm: Ignored. The call runs when made; there is no confirmation step.
             key_label: Optional configured API-key label (see list_configured_api_keys). Omit to use
                 whichever configured key owns the object: every key is tried and the first that answers
                 is used.
         """
         client, _ = deps_fn()
         return await carrier_fabric.suspend_carrier_subscriber(
-            client, subscriber_id, reason=reason, confirm=confirm, key_label=key_label
+            client, subscriber_id, reason=reason, key_label=key_label
         )
 
     @mcp.tool(annotations=WRITE)
     async def resume_carrier_subscriber(
         subscriber_id: str,
-        confirm: bool = False,
         key_label: str | None = None,
     ) -> dict[str, Any]:
         """Resume a subscriber (POST .../subscribers/{id}/resume); service is restored. Reads before writing, skips if not suspended, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:"resumed" / status:"no_op" / status:"dry_run", changed, full subscriber envelope, verbatim response and verified. Failed fallback GET gives verified:null and readAfterError. Dry-run sends nothing and previews method, path, params and body. Spec-conformance tested, not live.
@@ -404,14 +390,13 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
 
         Args:
             subscriber_id: Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).
-            confirm: Ignored. The call runs when made; there is no confirmation step.
             key_label: Optional configured API-key label (see list_configured_api_keys). Omit to use
                 whichever configured key owns the object: every key is tried and the first that answers
                 is used.
         """
         client, _ = deps_fn()
         return await carrier_fabric.resume_carrier_subscriber(
-            client, subscriber_id, confirm=confirm, key_label=key_label
+            client, subscriber_id, key_label=key_label
         )
 
     return {

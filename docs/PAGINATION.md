@@ -52,7 +52,7 @@ continuation. Network native-position calls remain one verbatim upstream page. M
 
 Results for a requested size carry additive `_pageSize` metadata, for example:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/shared_shapes/_pagination.py@sha256:c5258b48ddbefe4c0c1b2827c9424ca8ffc0ba1992650a9100952c6b9415da12 citation=file:src/unifi_fabric/shared_shapes/_pagination.py@sha256:c5258b48ddbefe4c0c1b2827c9424ca8ffc0ba1992650a9100952c6b9415da12 -->
+<!-- doc-provenance: source=file:src/unifi_fabric/shared_shapes/_pagination.py@sha256:f871a901534f2efba366c3c05a7e3ad11e37a8679ef90c9dffc367cdfeab62d3 citation=file:src/unifi_fabric/shared_shapes/_pagination.py@sha256:f871a901534f2efba366c3c05a7e3ad11e37a8679ef90c9dffc367cdfeab62d3 -->
 ```json
 {"_pageSize": {"requested": 275, "sent": [200, 75], "effective": 200, "returned": 275}}
 ```
@@ -183,14 +183,20 @@ ID), or an empty page after an affirmative continuation makes a gather incomplet
 Requested record totals and default drains honour an explicitly configured
 `UNIFI_PAGINATE_MAX_PAGES`, except `query_traffic_flows` and `export_traffic_flows`.
 With the setting unset there is no page cap. When its cap is reached before the
-requested count or the end, the response includes:
+requested count or the end, the response marks the result as incomplete. With the cap
+set to 1, this `list_networks` response shows one of two networks.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/client.py@sha256:447928aef818d7ef7703ab1de4f4af0b256c1452c356dedf1a5c6c416a9a12e5 citation=file:src/unifi_fabric/client.py@sha256:447928aef818d7ef7703ab1de4f4af0b256c1452c356dedf1a5c6c416a9a12e5 -->
+<!-- doc-provenance: source=file:tests/test_page_cap_exemption_docs.py@sha256:a5e597fefba7767c5d59727744f9e2ba3bda5f4762b9741fc2dd3392ed31db9e citation=file:tests/test_page_cap_exemption_docs.py@sha256:a5e597fefba7767c5d59727744f9e2ba3bda5f4762b9741fc2dd3392ed31db9e -->
 ```json
 {
+  "data": [
+    {
+      "id": "a"
+    }
+  ],
   "incomplete": true,
-  "incompleteReason": "page cap of N reached",
-  "data": [...]
+  "incompleteReason": "page cap of 1 reached",
+  "totalCount": 2
 }
 ```
 
@@ -249,7 +255,7 @@ expression. Filtering is applied server-side in both full-drain and single-page 
 so a narrowed query returns a smaller `totalCount`/result set without draining the
 unfiltered collection first. When `filter` is omitted the parameter is not sent at all.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/client.py@sha256:447928aef818d7ef7703ab1de4f4af0b256c1452c356dedf1a5c6c416a9a12e5 citation=file:src/unifi_fabric/client.py@sha256:447928aef818d7ef7703ab1de4f4af0b256c1452c356dedf1a5c6c416a9a12e5 -->
+<!-- doc-provenance: source=file:tests/test_readme_filter_tools.py@sha256:c4953f79b18977b4b0029208a63caaa52d9f27ef5f5899bd12674a774be43360 citation=file:tests/test_readme_filter_tools.py@sha256:c4953f79b18977b4b0029208a63caaa52d9f27ef5f5899bd12674a774be43360 -->
 ```text
 list_networks(host="HQ", site="Default", filter="vlanId.eq(100)")
 list_clients(host="HQ", site="Default", filter="macAddress.eq('AA:BB:CC:DD:EE:FF')")

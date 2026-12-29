@@ -17,6 +17,7 @@ from typing import Any
 
 from ...argument_values import require_finite
 from ...client import UniFiClient, is_dry_run_preview, validate_id
+from ...matching import require_record_ids
 from ...registry import Registry
 from ...shared_shapes._classic_objects import listed_record_id, require_listed_record, v2_site
 from ...shared_shapes._results import (
@@ -24,6 +25,7 @@ from ...shared_shapes._results import (
     requested_leaves_verdict,
     safe_read_after,
 )
+from ...shared_shapes._rmw_guard import RmwGuard
 from ._v2_records import (
     merge_leaves,
     site_slug,
@@ -86,11 +88,13 @@ async def update_static_dns_record(
             read_after=read_after,
         )
 
-    current = await listed(record_id)
-    resolved = listed_record_id(current, "record_id")
-    response = await client.put(
-        f"{collection}/{resolved}", key=key, json=merge_leaves(current, changes)
-    )
+    async with RmwGuard(client) as guard:
+        current = await guard.read(f"{collection}/{record_id}", lambda: listed(record_id))
+        resolved = listed_record_id(current, "record_id")
+        require_record_ids(dict(record), current, record_id, kind=STATIC_DNS_RECORD_KIND)
+        response = await client.put(
+            f"{collection}/{resolved}", key=key, json=merge_leaves(current, changes), **guard.send
+        )
     if is_dry_run_preview(response):
         return response
     after, error = await safe_read_after(lambda: listed(resolved, read_after=True))

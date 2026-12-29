@@ -38,9 +38,9 @@ from typing import Any
 import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 
-from unifi_fabric._spec_drift import (  # noqa: E402
+from tools._spec_drift import (  # noqa: E402
     extract_service_endpoints,
     strip_example_annotations,
 )

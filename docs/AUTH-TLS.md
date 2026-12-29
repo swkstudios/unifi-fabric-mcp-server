@@ -76,7 +76,7 @@ When unset (the default), the server runs without transport-layer authentication
 <!-- BEGIN GENERATED: install-pins-1 -->
 ```bash
 # Docker: with UNIFI_API_KEY and MCP_BEARER_TOKEN exported, -e NAME with no value passes each from your shell
-docker run -e UNIFI_API_KEY -e MCP_AUTH_MODE=bearer -e MCP_BEARER_TOKEN -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.0
+docker run -e UNIFI_API_KEY -e MCP_AUTH_MODE=bearer -e MCP_BEARER_TOKEN -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.1
 ```
 <!-- END GENERATED -->
 
@@ -87,7 +87,7 @@ docker run -e UNIFI_API_KEY -e MCP_AUTH_MODE=bearer -e MCP_BEARER_TOKEN -p 3000:
 # Docker Compose
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.0
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.1
     environment:
       UNIFI_API_KEY: your-api-key-here
       MCP_AUTH_MODE: bearer
@@ -149,7 +149,7 @@ docker run \
   -e MCP_TLS_KEYFILE=/certs/key.pem \
   -v /path/to/certs:/certs:ro \
   -p 3000:3000 \
-  ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.0
+  ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.1
 ```
 <!-- END GENERATED -->
 
@@ -160,7 +160,7 @@ docker run \
 # Docker Compose — bearer auth with in-server HTTPS
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.0
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.1
     environment:
       UNIFI_API_KEY: your-api-key-here
       MCP_AUTH_MODE: bearer
@@ -232,7 +232,7 @@ docker run \
   -e MCP_TLS_CA_CERTS=/certs/ca-cert.pem \
   -v /path/to/certs:/certs:ro \
   -p 3000:3000 \
-  ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.0
+  ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.1
 ```
 <!-- END GENERATED -->
 

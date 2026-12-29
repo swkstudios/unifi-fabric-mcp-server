@@ -261,7 +261,7 @@ class _MalformedSiteUpstream(uh.FakeUpstream):
 
     def _resolution_body(self, req: httpx.Request, key: str) -> Any:
         body = super()._resolution_body(req, key)
-        if req.url.path.endswith("/v1/sites") and isinstance(body, dict):
+        if req.url.path == "/v1/sites" and isinstance(body, dict):
             bad = {"siteId": "f" * 24, "hostId": uh.HOST_ID, "meta": 123}
             body = {**body, "data": [bad, *body.get("data", [])]}
         return body

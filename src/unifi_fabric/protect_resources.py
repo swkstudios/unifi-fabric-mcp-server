@@ -26,6 +26,7 @@ from __future__ import annotations
 import base64
 import binascii
 import time
+import weakref
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
@@ -243,23 +244,17 @@ class ProtectResources:
         app: FastMCP,
         *,
         clock: Callable[[], float] | None = None,
-        broker: Callable[[], Any] | None = None,
     ) -> None:
-        self.app = app
+        # Weak: FastMCP's type-adapter caches keep the handlers, and with them this object.
+        self.app = weakref.proxy(app)
         self._clock = clock
-        self._broker = broker
 
     def clock(self) -> float:
         return self._clock() if self._clock is not None else time.time()
 
     async def call(self, name: str, arguments: dict[str, Any]) -> Any:
         """Call registered read tool ``name`` through the full middleware chain."""
-        token = self._broker() if self._broker is not None else None
-        try:
-            return _structured(await self.app.call_tool(name, arguments))
-        finally:
-            if token is not None:
-                token.var.reset(token)
+        return _structured(await self.app.call_tool(name, arguments))
 
     # ------------------------------------------------------------------ events
     async def _events(self, host: str, window_seconds: str | None) -> dict[str, Any]:
@@ -490,7 +485,6 @@ def register(
     app: FastMCP,
     *,
     evaluator: Any,
-    broker: Callable[[], Any] | None = None,
 ) -> ProtectResources:
     """Register the Protect resources and their listing filter on ``app``."""
     # This static catalog has no subscriptions or list-change publishers. FastMCP 4.2
@@ -500,7 +494,7 @@ def register(
     low_level.notification_options.prompts_changed = False
     low_level.notification_options.resources_changed = False
     low_level.notification_options.tools_changed = False
-    handlers = ProtectResources(app, broker=broker)
+    handlers = ProtectResources(app)
     assistant = Annotations(audience=["assistant"], priority=0.6)
     both = Annotations(audience=["user", "assistant"], priority=0.7)
 

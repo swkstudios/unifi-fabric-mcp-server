@@ -350,6 +350,8 @@ class ConsoleLimiter:
         self.counters = Counters()
         # The same normalized console identity also scopes guarded write evidence.
         self.mutation_sequencer = _MutationSequencer()
+        # Conditional writes whose read may be stale read again and send one at a time.
+        self.revalidation_sequencer = _MutationSequencer()
         self._mutation_version = 0
         self._mutations_in_flight = 0
         # Registry borrowers hold state across admission, network I/O and retry sleeps.
@@ -373,12 +375,12 @@ class ConsoleLimiter:
         with self._lock:
             self._mutations_in_flight += 1
 
-    def settle_mutation(self, *, unsent: bool = False, uncertain: bool = False) -> None:
+    def settle_mutation(self, *, unsent: bool = False, unreconciled: bool = False) -> None:
         with self._lock:
             self._mutations_in_flight -= 1
             if not unsent:
                 self._mutation_version += 1
-            self._unreconciled_mutation |= uncertain
+            self._unreconciled_mutation |= unreconciled
 
     def _idle(self, now: float) -> bool:
         with self._lock:

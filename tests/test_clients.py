@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, call
 import pytest
 
 from tests.conftest import MULTIKEY_HOSTS_BY_LABEL
+from tools.refusals import classify
 from unifi_fabric.client import UniFiClient, UniFiConnectionError
 from unifi_fabric.config import Settings
 from unifi_fabric.families.clients.clients import _CLASSIC_CMD_BASE
@@ -32,7 +33,6 @@ from unifi_fabric.families.clients.clients import (
     _unblock_client as unblock_client,
 )
 from unifi_fabric.families.network.network import PROXY_BASE
-from unifi_fabric.refusals import classify
 
 HOST_ID = "host-001"
 SITE_ID = "11111111-0000-0000-0000-000000000001"

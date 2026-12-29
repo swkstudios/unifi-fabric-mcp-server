@@ -45,7 +45,7 @@ from ...client import (
 )
 from ...config import APIKeyConfig
 from ...read_only import guard_action
-from ...registry import Registry
+from ...registry import Registry, resolve_host_target
 from ...route_secrets import UPS_PAIRING_SECRET as UPS_PAIRING_SECRET
 from ...selector_args import check_selector
 from ...shared_shapes._classic_cmd import ClassicCommandError, classic_rc_failure
@@ -236,8 +236,7 @@ def _bool_text(value: bool | None) -> str | None:
 async def _resolve_host(registry: Registry, host: str) -> tuple[APIKeyConfig | None, str]:
     """``(key, host_id)`` for a console selector (name or id), on its owning key."""
     validate_selector(host, "host")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     return key, host_id
 
 

@@ -198,7 +198,7 @@ CUSTOM = {
     "stormctrl_bcast_rate": 100,
     "op_mode": "switch",
 }
-PROFILE_KEPT = {"port_idx", "name", "poe_mode", "setting_preference"}
+PROFILE_KEPT = {"port_idx", "name", "poe_mode"}
 
 
 class ProfileClearingUpstream(uh.FakeUpstream):
@@ -210,6 +210,8 @@ class ProfileClearingUpstream(uh.FakeUpstream):
         before = by_port(self.overlay["port_overrides"])
         response = super().__call__(req)
         if req.method == "PUT":
+            # A copy: the fake stores the PUT body itself, which the tests assert on.
+            self.overlay["port_overrides"] = copy.deepcopy(self.overlay["port_overrides"])
             for row in self.overlay["port_overrides"]:
                 profile = row.get("portconf_id")
                 if profile and profile != before.get(row["port_idx"], {}).get("portconf_id"):
@@ -244,6 +246,21 @@ async def test_new_profile_on_a_custom_port_drops_custom_fields_and_verifies(mon
     assert out["_outcome"] == "verified"
     assert out["_mismatches"] == []
     assert out["changed"]["5"]["stormctrl_bcast_rate"] == {"before": 100, "after": None}
+    await c.close()
+
+
+@pytest.mark.parametrize("explicit", [{}, {"setting_preference": "manual"}])
+async def test_new_profile_carries_setting_preference_only_when_asked(monkeypatch, explicit):
+    """Switches drop the stored preference with the other custom fields; one the caller
+    names is still sent and judged."""
+    up = profile_upstream(CUSTOM)
+    c, r = install(monkeypatch, up)
+    out = await update(c, r, ports=[{"port_idx": 5, "portconf_id": uh.ARG_HEX, **explicit}])
+    [put] = puts(up)
+    [row] = put.sent_json["port_overrides"]
+    assert row.get("setting_preference") == explicit.get("setting_preference")
+    assert out["_outcome"] == ("mismatch" if explicit else "verified")
+    assert [m["field"] for m in out["_mismatches"]] == list(explicit)
     await c.close()
 
 
@@ -475,30 +492,6 @@ async def test_same_switch_concurrent_calls_do_not_lose_each_others_merge(monkey
     put_positions = [i for i, (m, _) in enumerate(methods) if m == "PUT"]
     assert methods[put_positions[0] + 1][0] == "GET"
     assert methods[put_positions[0] + 2][0] == "GET"
-    await c.close()
-
-
-async def test_writer_without_the_lock_loses_updates_documented_boundary(monkeypatch):
-    """The lock binds only this editor; a writer that does not take it can race."""
-    up = switch_upstream()
-    c, r = install(monkeypatch, up)
-    monkeypatch.setattr(spo, "switch_lock", lambda *a: asyncio.Lock())
-    await asyncio.gather(
-        update(c, r, ports=[{"port_idx": 1, "name": "from-first"}]),
-        update(c, r, ports=[{"port_idx": 5, "name": "from-second"}]),
-    )
-    final = by_port(up.overlay["port_overrides"])
-    assert not (final[1]["name"] == "from-first" and final[5]["name"] == "from-second")
-    await c.close()
-
-
-async def test_different_switches_use_different_locks(monkeypatch):
-    up = switch_upstream()
-    c, _ = install(monkeypatch, up)
-    a = spo.switch_lock(c, "h", "default", "a" * 24)
-    assert a is spo.switch_lock(c, "h", "default", "a" * 24)
-    assert a is not spo.switch_lock(c, "h", "default", "b" * 24)
-    assert a is not spo.switch_lock(c, "h", "other", "a" * 24)
     await c.close()
 
 

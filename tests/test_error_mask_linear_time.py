@@ -13,6 +13,8 @@ import time
 
 import pytest
 
+from tests.cpu_scaling import SCALE, python_line_events
+from unifi_fabric import redaction
 from unifi_fabric.redaction import REDACTION_MASK, mask_error_text
 
 #: Generous for a loaded CI runner; the unbounded masker took 16 s on 8,000 brackets.
@@ -86,19 +88,53 @@ def _cpu(text: str) -> tuple[str, float]:
     return out, time.process_time() - start
 
 
+def _cpu_unchanged(pairs: int) -> float:
+    """CPU seconds to mask ``pairs`` short pairs, which must come back unchanged."""
+    text = "a=v " * pairs
+    out, seconds = _cpu(text)
+    assert out == text  # nothing credential-named: returned whole, not withheld
+    return seconds
+
+
 def test_many_short_pairs_scale_linearly_and_stay_unmasked() -> None:
     # Every key=value token of the fallback scan once copied the whole rest of the text:
     # 160,000 pairs took seconds and came back unchanged, never reaching the work bound.
-    timings = {}
-    for n in (10_000, 40_000, 160_000):
-        text = "a=v " * n
-        out, seconds = _cpu(text)
-        assert out == text  # nothing credential-named: returned whole, not withheld
-        timings[n] = seconds
-    assert timings[160_000] < 2 * LIMIT_SECONDS  # CPU seconds; quadratic took 3 s here
-    # 4x the pairs: linear work grows about 4x (measured 4.0); the quadratic copy grew
-    # about 10x (2.94 s / 0.30 s).
-    assert timings[160_000] < max(timings[40_000], 0.01) * 7
+    _cpu_unchanged(10_000)
+    # Load only ever adds CPU time, so the lowest of interleaved readings is the cleanest.
+    readings = [(_cpu_unchanged(40_000), _cpu_unchanged(320_000)) for _ in range(2)]
+    small, large = map(min, zip(*readings, strict=True))
+    # 8x the pairs: linear work grows about 8x, the quadratic copy about 35x.
+    assert large < max(small, 0.01) * 16, readings
+
+
+class _SliceCounter(str):
+    """Counts the characters that indexing and slicing this string copy out."""
+
+    copied = 0
+
+    def __getitem__(self, key):
+        part = super().__getitem__(key)
+        self.copied += len(part)
+        return part
+
+
+def _value_scan_line_events(pairs: int) -> int:
+    """Lines run to scan ``pairs`` pairs that reach the value slice, checking its copies."""
+    # "a=v " leaves at the key filter. "a_token=1 " passes it, and an unquoted number under
+    # a suffix-named key is never masked.
+    text = _SliceCounter("a_token=1 " * pairs)
+    out: list[str] = []
+    events = python_line_events(
+        redaction, lambda: out.append(redaction._fail_closed_error_text(text))
+    )
+    assert out == [text]
+    assert pairs <= text.copied <= len(text), text.copied
+    return events
+
+
+def test_fallback_value_scan_stays_linear_without_a_clock() -> None:
+    small, large = _value_scan_line_events(500), _value_scan_line_events(2_000)
+    assert large <= SCALE * small, (small, large)
 
 
 def test_a_credential_after_many_short_pairs_is_still_masked() -> None:

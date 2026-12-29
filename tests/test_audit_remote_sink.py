@@ -15,6 +15,7 @@ import re
 import socket
 import ssl
 import threading
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -256,8 +257,8 @@ def tracked_streams() -> Iterator[list[AuditStream]]:
     yield streams
     for stream in streams:
         close_audit_stream(stream)
-        if isinstance(stream.sink, RemoteSink) and stream.sink._thread is not None:
-            stream.sink._thread.join()
+        if stream.remote is not None and stream.remote._thread is not None:
+            stream.remote._thread.join()
 
 
 def test_record_helper_keeps_extra_fields() -> None:
@@ -962,7 +963,7 @@ def test_generated_reference_labels_the_numeric_remote_settings() -> None:
         assert rows[f"UNIFI_AUDIT_REMOTE_{name}"].strip() == f"integer, {minimum} or more"
     for name in ("RETRY_BACKOFF_SECONDS", "FLUSH_INTERVAL_SECONDS"):
         assert rows[f"UNIFI_AUDIT_REMOTE_{name}"].strip() == "number above 0"
-    assert "audit HMAC key (Code Mode argument audit and pseudonymised audit identifiers)" in text
+    assert "audit HMAC key for pseudonymised audit identifiers" in text
 
 
 def test_post_bounds_collector_response_drain_and_closes_socket(
@@ -1054,3 +1055,313 @@ def test_batch_max_records_1_bounds_buffer_during_outage_and_recovers(
             dropped_by_reason[reason] = dropped_by_reason.get(reason, 0) + rec["dropped_count"]
     assert dropped_by_reason.get("attempts_exhausted", 0) > 0
     assert dropped_by_reason.get("buffer_full", 0) > 0
+
+
+# ======================================= recovery loop, drop counts, shutdown, threads
+class _Script:
+    """A sender whose attempts answer from ``statuses`` (the last one repeats)."""
+
+    def __init__(self, statuses: list[int], **cfg: Any) -> None:
+        self.sender = RemoteSender(
+            RemoteConfig(url="http://127.0.0.1:9/a", plaintext=True, **cfg), sleep=lambda _s: None
+        )
+        self.statuses = statuses
+        self.posts: list[list[dict[str, Any]]] = []
+        self.sender._post = self._post  # type: ignore[method-assign]
+
+    def _post(self, _batch_id: str, batch: list[tuple[int, bytes]]) -> int:
+        assert len(self.posts) < 60, "the sender never stops posting"
+        self.posts.append([json.loads(line) for _, line in batch])
+        return self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
+
+    def events(self) -> list[list[str]]:
+        return [[r["event"] for r in post] for post in self.posts]
+
+
+def test_a_retried_recovery_record_never_begets_another() -> None:
+    script = _Script([503, 204] * 30, max_attempts=2)
+    script.sender.emit(_record())
+    assert script.sender.pump() is True
+    assert script.events() == [["call"]] * 2 + [["audit_remote_recovered"]] * 2
+    assert not script.sender.failing and script.sender.buffered() == 0
+    assert script.sender._episode_failed_attempts == script.sender._episode_dropped == 0
+
+
+@pytest.mark.parametrize(("status", "reason"), [(400, "rejected"), (503, "attempts_exhausted")])
+@pytest.mark.parametrize("batch_max_records", [1, 100])
+def test_a_failed_drop_summary_keeps_the_count_and_goes_quiet(
+    status: int, reason: str, batch_max_records: int
+) -> None:
+    script = _Script([status], max_attempts=1, batch_max_records=batch_max_records)
+    sender = script.sender
+    for _ in range(100 if batch_max_records == 100 else 5):
+        sender.emit(_record())
+    real = sender.buffered()
+    sender.emit({"bad": object()})  # a second reason: two summaries must not take turns
+    for _ in range(40):
+        sender.pump()
+    idle = len(script.posts)
+    for _ in range(10):
+        sender.pump()
+    assert len(script.posts) == idle  # nothing new to say: no POST on an idle buffer
+    pending = sender._pending[reason]
+    assert (pending.first_seq, pending.last_seq, pending.count) == (1, real, real)
+    assert sender._pending["unserializable"].count == 1
+    assert sender.failing
+
+    script.statuses[:] = [200]
+    sender.emit(_record("later"))
+    assert sender.pump() is True
+    sent = [r for post in script.posts[idle:] for r in post]
+    assert sent[0]["event"] == "later" and sent[-1]["event"] == "audit_remote_recovered"
+    assert sent[-1]["dropped_records"] == real + 1
+    counts = {r["reason"]: r["dropped_count"] for r in sent[1:-1]}
+    assert counts == {reason: real, "unserializable": 1}
+    assert sender._pending == {} and not sender.failing
+
+
+def test_a_dropped_recovery_record_is_not_counted_and_not_lost() -> None:
+    script = _Script([503, 200, 400, 200], max_attempts=2)
+    script.sender.emit(_record())
+    assert script.sender.pump() is False  # the recovery record was rejected
+    assert script.sender._pending == {} and script.sender.failing
+    assert script.sender.pump() is True and len(script.posts) == 3
+    script.sender.emit(_record())
+    assert script.sender.pump() is True
+    recovered = script.posts[-1][0]
+    assert recovered["event"] == "audit_remote_recovered"
+    assert (recovered["failed_attempts"], recovered["dropped_records"]) == (2, 0)
+
+
+@pytest.mark.parametrize("batch_max_records", [1, 100])
+def test_drops_made_while_a_batch_is_in_flight_precede_the_recovery(
+    batch_max_records: int,
+) -> None:
+    script = _Script([200], batch_max_records=batch_max_records, buffer_max_records=1)
+    sender, post = script.sender, script.sender._post
+
+    def drop_two(batch_id: str, batch: list[tuple[int, bytes]]) -> int:
+        if not script.posts:
+            sender.emit({"bad": object()})
+            sender.emit(_record("overflow"))
+        return post(batch_id, batch)
+
+    sender._post = drop_two  # type: ignore[method-assign]
+    sender.emit(_record())
+    assert sender.pump() is True
+    order = [r.get("reason", r["event"]) for p in script.posts for r in p]
+    assert order == ["call", "unserializable", "buffer_full", "audit_remote_recovered"]
+
+
+def test_only_one_pump_runs_at_a_time() -> None:
+    script = _Script([200], batch_max_records=1)
+    sender = script.sender
+    release, started = threading.Event(), threading.Event()
+    active: list[int] = []
+    peak: list[int] = []
+
+    def send(_batch: Any) -> str:
+        active.append(1)
+        peak.append(len(active))
+        started.set()
+        release.wait()
+        active.pop()
+        return "acked"
+
+    sender._send = send  # type: ignore[method-assign]
+    sender.emit(_record())
+    sender.emit(_record())
+    pumps = [threading.Thread(target=sender.pump, daemon=True) for _ in range(2)]
+    for thread in pumps:
+        thread.start()
+    started.wait()
+    time.sleep(0.2)  # room for a second pump to enter
+    release.set()
+    for thread in pumps:
+        thread.join()
+    assert max(peak) == 1 and sender.buffered() == 0
+
+
+@pytest.mark.parametrize("line", ['{"event":"a"}\n', '{"event":\r"a"}', '{\n"event":"a"}'])
+def test_a_line_with_a_raw_line_break_is_unserializable(line: str) -> None:
+    sender = _Script([200]).sender
+    sender.emit_line(line)
+    assert sender.buffered() == 0 and sender._pending["unserializable"].count == 1
+
+
+def _worker(port: int, scheme: str = "http", **cfg: Any) -> RemoteSink:
+    """A started sink whose next delivery round is an hour away."""
+    return RemoteSink(
+        RemoteConfig(
+            url=f"{scheme}://127.0.0.1:{port}/a",
+            plaintext=scheme == "http",
+            **{"flush_interval": 3600.0, **cfg},
+        )
+    )
+
+
+def _discards(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return re.findall(r"closed with (\d+) unacknowledged", caplog.text)
+
+
+def test_close_flushes_the_tail_to_a_healthy_collector(caplog: pytest.LogCaptureFixture) -> None:
+    with _Collector() as collector:
+        sink = _worker(collector.port, batch_max_records=2)
+        for i in range(5):
+            sink.write(json.dumps(_record(f"e{i}")))
+        sink.close()
+        assert sink._thread is not None and not sink._thread.is_alive()
+        assert [r["event"] for r in collector.records()] == [f"e{i}" for i in range(5)]
+        assert {r["headers"]["connection"] for r in collector.requests} == {"close"}
+        sink.start()  # no worker after close
+        assert not sink._thread.is_alive()
+        sink.write(json.dumps(_record("late")))
+    assert sink.sender.buffered() == 0 and "is closed" in caplog.text
+    assert _discards(caplog) == []
+
+
+@pytest.mark.parametrize("status", [400, 503])
+def test_close_makes_one_attempt_and_counts_what_is_left(
+    status: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    with _Collector(status=status) as collector:
+        sink = _worker(collector.port, batch_max_records=2)
+        for i in range(5):
+            sink.write(json.dumps(_record(f"e{i}")))
+        sink.write("not json")
+        sink.close()
+        sink.close()
+        assert len(collector.requests) == 1
+    assert sink._thread is not None and not sink._thread.is_alive()
+    assert _discards(caplog) == ["6"]  # the refused record was never reported either
+
+
+def test_close_interrupts_a_backoff_and_keeps_the_batch(caplog: pytest.LogCaptureFixture) -> None:
+    with _Collector(status=503) as collector:
+        sink = _worker(collector.port, flush_interval=0.01, backoff=3600.0)
+        sink.write(json.dumps(_record()))
+        collector.wait_records(1)
+        sink.close()
+        assert sink._thread is not None and not sink._thread.is_alive()
+        assert len(collector.requests) == 1
+    assert sink.sender.buffered() == 1 and _discards(caplog) == ["1"]
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_close_aborts_a_stalled_collector_at_the_deadline(
+    scheme: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    with socket.socket() as blocker:
+        blocker.bind(("127.0.0.1", 0))
+        blocker.listen(1)  # accepts, never answers
+        sink = _worker(blocker.getsockname()[1], scheme)
+        for _ in range(3):
+            sink.write(json.dumps(_record()))
+        started = time.monotonic()
+        sink.close()
+        elapsed = time.monotonic() - started
+        assert sink._thread is not None and not sink._thread.is_alive()
+    assert 1.5 < elapsed < 3
+    assert _discards(caplog) == ["3"]
+
+
+def test_an_aborted_sender_opens_no_connection() -> None:
+    with _Collector() as collector:
+        sender = RemoteSender(
+            RemoteConfig(url=f"http://127.0.0.1:{collector.port}/a", plaintext=True)
+        )
+        sender.emit(_record())
+        sender.abort()
+        assert sender.pump() is False
+        with pytest.raises(ConnectionAbortedError):  # an attempt that was still connecting
+            sender._post("b", [(1, b"{}")])
+    assert collector.requests == [] and sender.buffered() == 1
+
+
+@pytest.mark.parametrize("target", ["_build_chain", "IdentifierHasher"])
+def test_a_failed_stream_setup_leaves_no_worker(
+    target: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unifi_fabric import audit, audit_identifiers
+
+    def boom(*_a: Any) -> None:
+        raise RuntimeError("setup failed")
+
+    sinks: list[RemoteSink] = []
+    original = RemoteSink.__init__
+
+    def track(self: RemoteSink, *args: Any, **kwargs: Any) -> None:
+        original(self, *args, **kwargs)
+        sinks.append(self)
+
+    monkeypatch.setattr(RemoteSink, "__init__", track)
+    monkeypatch.setattr(audit if target == "_build_chain" else audit_identifiers, target, boom)
+    settings = _settings(
+        audit_sink="remote",
+        audit_remote_url="https://collector.test/a",
+        audit_hmac_identifiers="true",
+        audit_hmac_key="A" * 43,
+    )
+    with pytest.raises(RuntimeError, match="setup failed"):
+        configure_audit_stream(settings)
+    (sink,) = sinks
+    assert sink._thread is None or not sink._thread.is_alive()
+
+
+async def test_client_close_flushes_off_the_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unifi_fabric import client as client_module
+
+    client = client_module.UniFiClient(
+        _settings(audit_sink="remote", audit_remote_url="https://collector.test/a")
+    )
+    threads: list[int] = []
+
+    def close(stream: AuditStream | None) -> None:
+        threads.append(threading.get_ident())
+        close_audit_stream(stream)
+
+    monkeypatch.setattr(client_module, "close_audit_stream", close)
+    await client.close()
+    assert len(threads) == 1 and threads[0] != threading.get_ident()
+
+
+@pytest.mark.parametrize("seed", range(25))
+def test_every_record_is_acknowledged_reported_dropped_or_still_counted(seed: int) -> None:
+    import random
+
+    rng = random.Random(seed)  # noqa: S311 - a reproducible interleaving, not a secret
+    sender = RemoteSender(
+        RemoteConfig(
+            url="http://127.0.0.1:9/a",
+            plaintext=True,
+            max_attempts=rng.choice([1, 2]),
+            batch_max_records=rng.choice([1, 2, 5]),
+            buffer_max_records=rng.choice([1, 3, 8]),
+        ),
+        sleep=lambda _s: None,
+    )
+    acked: list[dict[str, Any]] = []
+    emitted = 0
+
+    def emit() -> None:
+        nonlocal emitted
+        sender.emit(_record() if rng.random() < 0.8 else {"bad": object()})
+        emitted += 1
+
+    def post(_batch_id: str, batch: list[tuple[int, bytes]]) -> int:
+        if rng.random() < 0.3:
+            emit()  # arrives while the batch is in flight
+        status = rng.choice([200, 200, 400, 503])
+        if status == 200:
+            acked.extend(json.loads(line) for _, line in batch)
+        return status
+
+    sender._post = post  # type: ignore[method-assign]
+    for _ in range(120):
+        if rng.random() < 0.6:
+            emit()
+        else:
+            sender.pump(rng.choice([1, None]))
+        told = sum(1 if r["event"] == "call" else r.get("dropped_count", 0) for r in acked)
+        assert emitted == told + sender.undelivered()
+        assert sender._buf_bytes == sum(len(line) + 1 for _, line in sender._buf)

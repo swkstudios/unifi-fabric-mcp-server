@@ -17,7 +17,7 @@ from ...macs import colon_mac as _colon_mac
 from ...macs import is_mac as _is_mac
 from ...macs import record_mac
 from ...matching import id_key, usable_native_id
-from ...registry import Registry, _assert_uuid
+from ...registry import Registry, _assert_uuid, resolve_host_target
 from ...resolution_state import note_incomplete_resolution
 from ...shared_shapes._classic_objects import v2_site
 from ...shared_shapes._clients_shared import (  # noqa: F401  (shared)
@@ -273,8 +273,7 @@ async def _list_active_clients(
 ) -> Any:
     """The controller's v2 active-client list, verbatim (one request; the route is not
     paginated in the web UI's use of it)."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     validate_id(site_slug, "site_slug")
     params = v2_flag_params(flags)
@@ -313,8 +312,7 @@ async def _list_clients(
     """
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
     resolved_filter = _resolve_client_filter(client_type, filter)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     base: dict[str, Any] = {}
@@ -336,8 +334,7 @@ async def _get_client(
 ) -> dict[str, Any]:
     """Get details for a single client (by UUID, or by MAC resolved with list_clients)."""
     _validate_client_ref(client_id)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     client_id, _mac = await _resolve_client(client, host_id, site_id, client_id, key)
@@ -356,8 +353,7 @@ async def _execute_client_action(
     """Execute a client action: AUTHORIZE_GUEST_ACCESS or UNAUTHORIZE_GUEST_ACCESS."""
     _check_client_action(action)
     _validate_client_ref(client_id)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     client_id, _mac = await _resolve_client(client, host_id, site_id, client_id, key)
@@ -376,8 +372,7 @@ async def _block_client(
 ) -> dict[str, Any]:
     """Block a client on a site via Classic REST stamgr."""
     _validate_client_ref(client_id)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     mac = await _stamgr_mac(client, host_id, site_id, client_id, key)
@@ -396,8 +391,7 @@ async def _unblock_client(
 ) -> dict[str, Any]:
     """Unblock a previously blocked client on a site via Classic REST stamgr."""
     _validate_client_ref(client_id)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     mac = await _stamgr_mac(client, host_id, site_id, client_id, key)
@@ -418,8 +412,7 @@ async def _reconnect_client(
 ) -> dict[str, Any]:
     """Force a client to reconnect on a site via Classic REST stamgr."""
     _validate_client_ref(client_id)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     mac = await _stamgr_mac(client, host_id, site_id, client_id, key)
@@ -438,8 +431,7 @@ async def _wake_client(
 ) -> dict[str, Any]:
     """Send a Wake-on-LAN packet to a client through the Network v2 wake-on-lan route."""
     _validate_client_ref(client_id)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     mac = await _stamgr_mac(client, host_id, site_id, client_id, key)

@@ -11,7 +11,7 @@ from typing import Any
 
 from ..client import UniFiClient
 from ..config import APIKeyConfig
-from ..registry import Registry, _assert_uuid
+from ..registry import Registry, _assert_uuid, resolve_host_target
 from ..shared_shapes._network_shared import _proxy
 from ..shared_shapes._pagination import collect_offset, offset_list_result, validate_pagination
 
@@ -58,8 +58,7 @@ async def list_radius_profiles(
     truncating silently.
     """
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await _drain_offset_list(
@@ -91,8 +90,7 @@ async def list_vpn_servers(
     truncating silently.
     """
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await _drain_offset_list(

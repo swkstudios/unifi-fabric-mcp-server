@@ -31,6 +31,7 @@ from ...client import (
     validate_id,
 )
 from ...config import APIKeyConfig
+from ...matching import find_by_id, require_record_ids
 from ...redaction import drop_and_note_masked_fields
 from ...registry import Registry
 from ...request_policy import _dry_run as request_dry_run_scope
@@ -43,6 +44,7 @@ from ...shared_shapes._history_common import (
 )
 from ...shared_shapes._keys import with_context
 from ...shared_shapes._results import deletion_result, requested_leaves_verdict, safe_read_after
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...write_body import IDENTITY_FIELDS, require_update_fields
 from .schemas import (  # the family's shapes (family-owned layout)
     _ENERGY,
@@ -120,13 +122,9 @@ async def _listed_record(
                 f"Unexpected response shape from GET {path}: row {index} expected an object, "
                 f"got {describe_shape(row)}"
             )
-    wanted = identifier.lower()
-    for row in rows:
-        if any(
-            isinstance(row.get(field), str) and row[field].lower() == wanted
-            for field in ("_id", "id")
-        ):
-            return row
+    match = find_by_id(rows, identifier, "_id", "id")
+    if match is not None:
+        return match
     choices = sorted(filter(None, (_record_choice(row, client) for row in rows)), key=_by_value)
     raise ValueError(
         f"{label} {identifier!r} not found; valid choices: {', '.join(choices) or '(none)'}. "
@@ -141,14 +139,11 @@ async def _listed_record(
 async def _target_id(
     client: UniFiClient, path: str, key: APIKeyConfig | None, identifier: str, label: str
 ) -> tuple[dict[str, Any], str]:
-    """The listed record and the upstream id it matched (its ``_id`` or ``id``)."""
+    """The listed record and its own id (its ``_id``, else its ``id``)."""
     record = await _listed_record(client, path, key, identifier, label)
-    wanted = identifier.lower()
-    resolved = next(
-        record[field]
-        for field in ("_id", "id")
-        if isinstance(record.get(field), str) and record[field].lower() == wanted
-    )
+    resolved = _record_id(record)
+    if resolved is None:  # pragma: no cover - find_by_id only matches string ids
+        raise UniFiConnectionError(f"Selected {label} in GET {path} has no string _id or id")
     validate_id(resolved, "id")
     return record, resolved
 
@@ -161,19 +156,32 @@ async def _verified_update(
     changes: dict[str, Any],
     label: str,
     *,
+    body: dict[str, Any] | None = None,
     list_only_fields: frozenset[str] = frozenset(),
 ) -> Any:
     """Read-merge-write, then read back every requested leaf with strict comparison.
 
     A non-object write body is kept whole under ``response`` so the verdict keys are never dropped.
     """
-    current, resolved = await _target_id(client, collection, key, identifier, label)
-    current = {
-        name: value
-        for name, value in current.items()
-        if name not in list_only_fields or name in changes
-    }
-    response = await client.put(f"{collection}/{resolved}", key=key, json=_merge(current, changes))
+
+    def stored(record: dict[str, Any]) -> dict[str, Any]:
+        return {
+            name: value
+            for name, value in record.items()
+            if name not in list_only_fields or name in changes
+        }
+
+    async with RmwGuard(client) as guard:
+        current, resolved = await guard.read(
+            f"{collection}/{identifier}",
+            lambda: _target_id(client, collection, key, identifier, label),
+            lambda read: stored(read[0]),
+        )
+        require_record_ids(body or {}, current, identifier, kind=label)
+        current = stored(current)
+        response = await client.put(
+            f"{collection}/{resolved}", key=key, json=_merge(current, changes), **guard.send
+        )
     if is_dry_run_preview(response):
         return response
     after, error = await safe_read_after(
@@ -234,6 +242,7 @@ async def update_energy_saving_policy(
         policy_id,
         changes,
         "energy-saving policy",
+        body=policy,
         list_only_fields=frozenset({"device_names", "estimated_energy_savings"}),
     )
 
@@ -302,6 +311,7 @@ async def update_port_automation(
         automation_id,
         changes,
         "port automation",
+        body=automation,
     )
 
 
@@ -354,6 +364,7 @@ async def update_power_supervisor(
         supervisor_id,
         changes,
         "power supervisor",
+        body=supervisor,
     )
 
 
@@ -389,7 +400,13 @@ async def update_power_supervisor_link(
     changes = _update_body("update_power_supervisor_link", link, "link")
     key, host_id, slug = await resolve_site_slug(registry, host, site)
     return await _verified_update(
-        client, v2_site(host_id, slug, _LINKS), key, link_id, changes, "power-supervisor link"
+        client,
+        v2_site(host_id, slug, _LINKS),
+        key,
+        link_id,
+        changes,
+        "power-supervisor link",
+        body=link,
     )
 
 

@@ -131,6 +131,8 @@ DOCS_CONTRACT: tuple[str, ...] = (
     "tests/test_release_state_contract.py",
     "tests/test_doc_counts_generated.py",
     "tests/test_testing_doc_coverage.py",
+    "tests/test_markdown_lint.py",
+    "tests/test_tool_reference.py",
 )
 
 

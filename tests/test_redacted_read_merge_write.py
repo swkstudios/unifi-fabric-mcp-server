@@ -21,7 +21,8 @@ from fastmcp.exceptions import ToolError
 from tests import tool_args
 from tests import upstream_harness as uh
 from tests._tool_catalog import tools_by_name
-from unifi_fabric import refusals, route_secrets, server
+from tools import refusals
+from unifi_fabric import route_secrets, server
 from unifi_fabric.client import UniFiClient
 from unifi_fabric.config import Settings
 from unifi_fabric.families.network import network_routing_topology as rt

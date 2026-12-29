@@ -16,7 +16,7 @@ from ...client import (
 from ...macs import is_mac, normalize_mac, record_mac
 from ...matching import id_key, same_id
 from ...read_post_routes import post_read
-from ...registry import Registry
+from ...registry import Registry, resolve_host_target
 from ...selector_args import check_selector
 from ...shared_shapes._classic_objects import v2_site
 from ...shared_shapes._clients_shared import resolve_list_source, v2_flag_params
@@ -54,8 +54,7 @@ def _classic_stat(host_id: str, site_slug: str, path: str) -> str:
 async def _list_controller_stat_schemas(client: UniFiClient, registry: Registry, host: str) -> Any:
     """Return the schemas exposed by the Network 11.x statistics engine."""
     check_selector("host", host)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     return await client.get(_MODERN_STATS_BASE.format(host_id=host_id) + "/schemas", key=key)
 
 
@@ -85,8 +84,7 @@ def _narrowed(response: dict[str, Any], records: list[dict[str, Any]]) -> dict[s
 async def _get_site_statistics(
     client: UniFiClient, registry: Registry, host: str, site: str
 ) -> Any:
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return with_health_summary(
         await client.get(_classic_stat(host_id, site_slug, "/health"), key=key)
@@ -94,8 +92,7 @@ async def _get_site_statistics(
 
 
 async def _get_system_info(client: UniFiClient, registry: Registry, host: str, site: str) -> Any:
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_stat(host_id, site_slug, "/sysinfo"), key=key)
 
@@ -103,15 +100,13 @@ async def _get_system_info(client: UniFiClient, registry: Registry, host: str, s
 async def _list_active_clients_stats(
     client: UniFiClient, registry: Registry, host: str, site: str
 ) -> Any:
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_stat(host_id, site_slug, "/sta"), key=key)
 
 
 async def _list_device_stats(client: UniFiClient, registry: Registry, host: str, site: str) -> Any:
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_stat(host_id, site_slug, "/device"), key=key)
 
@@ -142,8 +137,7 @@ async def _list_client_sessions(
         )
     start_s = require_epoch_seconds(start, "start")
     end_s = require_epoch_seconds(end, "end")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     body = {"type": session_type, "start": start_s, "end": end_s}
     try:
@@ -184,8 +178,7 @@ async def _get_historical_stats(
         )
     start_ms = seconds_to_millis(require_epoch_seconds(start, "start"))
     end_ms = seconds_to_millis(require_epoch_seconds(end, "end"))
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     body: dict[str, Any] = {"start": start_ms, "end": end_ms}
     if attrs is not None:
@@ -213,8 +206,7 @@ async def _list_speedtest_results(
     """Read the legacy archive of speed-test results for an epoch-seconds window."""
     start_ms = seconds_to_millis(require_epoch_seconds(start, "start"))
     end_ms = seconds_to_millis(require_epoch_seconds(end, "end"))
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     body = {
         "attrs": [
@@ -284,8 +276,7 @@ async def _list_known_clients(
         )
         if within_hours is not None:
             params["withinHours"] = str(within_hours)
-        key = await registry.resolve_key_for_host(host)
-        host_id = await registry.resolve_host_id(host, key=key)
+        key, host_id = await resolve_host_target(registry, host)
         site_slug = await registry.resolve_site_slug(site, host_id, key=key)
         validate_id(site_slug, "site_slug")
         try:
@@ -296,8 +287,7 @@ async def _list_known_clients(
             )
         except UniFiConnectionError as exc:
             raise translate_host_not_found(exc, host) from exc
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     try:
         response = await client.get(_classic_stat(host_id, site_slug, "/alluser"), key=key)
@@ -439,8 +429,7 @@ async def _get_client_link_diagnostics(
     else:
         for index, cid in enumerate(client_ids or []):
             validate_selector(cid, f"client_ids[{index}]")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     response = await client.get(_classic_stat(host_id, site_slug, "/sta"), key=key)
     records = _stat_records(response, "/stat/sta")
@@ -488,8 +477,7 @@ async def _get_device_port_state(
     validate_selector(device_id, "device_id")
     if port_idx is not None and port_idx < 0:
         raise ValueError("'port_idx' must be a non-negative port number.")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     response = await client.get(_classic_stat(host_id, site_slug, "/device"), key=key)
     records = _stat_records(response, "/stat/device")
@@ -545,8 +533,7 @@ async def _get_device_stp_state(
     is performed.
     """
     validate_selector(device_id, "device_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     response = await client.get(_classic_stat(host_id, site_slug, "/device"), key=key)
     records = _stat_records(response, "/stat/device")

@@ -4,7 +4,7 @@ Each server wrapper is a thin pass-through to ``unifi_fabric.families.protect.pr
 confirm, and env-gate logic lives in that module and is tested in
 ``test_protect_families``. These tests execute every wrapper once (so registration and
 argument wiring are exercised) and assert it forwards ``client``/``registry`` and its
-arguments to the right delegate, threading ``confirm``/optional kwargs through unchanged.
+arguments to the right delegate, threading optional kwargs through unchanged.
 """
 
 from __future__ import annotations
@@ -99,35 +99,35 @@ async def test_create_arm_profile_splats_settings(globs):
     assert result == {"id": "arm-9"}
 
 
-# Confirm-threading wrappers (single-id physical actions + delete).
-CONFIRM_CASES = [
-    ("delete_arm_profile", {"arm_profile_id": "a"}, ("a",), {"confirm": True}),
-    ("enable_arm", {}, (), {"confirm": True}),
-    ("disable_arm", {}, (), {"confirm": True}),
-    ("siren_play", {"siren_id": "s", "duration": 10}, ("s",), {"confirm": True, "duration": 10}),
-    ("siren_stop", {"siren_id": "s"}, ("s",), {"confirm": True}),
+# Pass-through wrappers (single-id physical actions + delete).
+ACTION_CASES = [
+    ("delete_arm_profile", {"arm_profile_id": "a"}, ("a",), {}),
+    ("enable_arm", {}, (), {}),
+    ("disable_arm", {}, (), {}),
+    ("siren_play", {"siren_id": "s", "duration": 10}, ("s",), {"duration": 10}),
+    ("siren_stop", {"siren_id": "s"}, ("s",), {}),
     (
         "siren_test_sound",
         {"siren_id": "s", "volume": 50},
         ("s",),
-        {"confirm": True, "volume": 50},
+        {"volume": 50},
     ),
     (
         "speaker_test_sound",
         {"speaker_id": "sp", "volume": 30},
         ("sp",),
-        {"confirm": True, "volume": 30},
+        {"volume": 30},
     ),
 ]
 
 
-@pytest.mark.parametrize("name,kwargs,d_args,d_kwargs", CONFIRM_CASES)
-async def test_confirm_wrapper_threads_confirm(globs, name, kwargs, d_args, d_kwargs):
+@pytest.mark.parametrize("name,kwargs,d_args,d_kwargs", ACTION_CASES)
+async def test_action_wrapper_threads_arguments(globs, name, kwargs, d_args, d_kwargs):
     client, registry = globs
     expected = {"status": "ok"}
     with patch.object(server.protect, name, new_callable=AsyncMock) as mock_fn:
         mock_fn.return_value = expected
-        result = await getattr(server, name)(HOST, confirm=True, **kwargs)
+        result = await getattr(server, name)(HOST, **kwargs)
     mock_fn.assert_awaited_once_with(client, registry, HOST, *d_args, **d_kwargs)
     assert result is expected
 
@@ -136,11 +136,9 @@ async def test_relay_activate_output_wrapper(globs):
     client, registry = globs
     with patch.object(server.protect, "relay_activate_output", new_callable=AsyncMock) as mock_fn:
         mock_fn.return_value = {"status": "ok"}
-        await server.relay_activate_output(
-            HOST, "r1", "2", confirm=True, state="on", pulse_duration=3000
-        )
+        await server.relay_activate_output(HOST, "r1", "2", state="on", pulse_duration=3000)
     mock_fn.assert_awaited_once_with(
-        client, registry, HOST, "r1", "2", confirm=True, state="on", pulse_duration=3000
+        client, registry, HOST, "r1", "2", state="on", pulse_duration=3000
     )
 
 
@@ -150,11 +148,9 @@ async def test_alarm_hub_trigger_output_wrapper(globs):
         server.protect, "alarm_hub_trigger_output", new_callable=AsyncMock
     ) as mock_fn:
         mock_fn.return_value = {"status": "ok"}
-        await server.alarm_hub_trigger_output(
-            HOST, "ah1", "1", confirm=True, enable=True, delay=0, duration=5000
-        )
+        await server.alarm_hub_trigger_output(HOST, "ah1", "1", enable=True, delay=0, duration=5000)
     mock_fn.assert_awaited_once_with(
-        client, registry, HOST, "ah1", "1", confirm=True, enable=True, delay=0, duration=5000
+        client, registry, HOST, "ah1", "1", enable=True, delay=0, duration=5000
     )
 
 
@@ -163,6 +159,6 @@ async def test_pos_ingest_transaction_wrapper(globs):
     txn = {"type": "sale", "externalId": "ext-1", "amount": 5}
     with patch.object(server.protect, "pos_ingest_transaction", new_callable=AsyncMock) as mock_fn:
         mock_fn.return_value = {"id": "evt-1"}
-        result = await server.pos_ingest_transaction(HOST, "cam-1", txn, confirm=True)
-    mock_fn.assert_awaited_once_with(client, registry, HOST, "cam-1", txn, confirm=True)
+        result = await server.pos_ingest_transaction(HOST, "cam-1", txn)
+    mock_fn.assert_awaited_once_with(client, registry, HOST, "cam-1", txn)
     assert result == {"id": "evt-1"}

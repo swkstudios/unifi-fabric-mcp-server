@@ -238,29 +238,27 @@ class TestValidation:
     @pytest.mark.parametrize("name", ["", "x" * 33])
     async def test_device_name_length(self, client, name):
         with pytest.raises(ValueError):
-            await update_mobility_device_name(client, WID, DID, name, confirm=True)
+            await update_mobility_device_name(client, WID, DID, name)
 
     async def test_wireless_lengths(self, client):
         with pytest.raises(ValueError):
-            await update_mobility_device_wireless(client, WID, DID, "s", "short", confirm=True)
+            await update_mobility_device_wireless(client, WID, DID, "s", "short")
 
     async def test_network_bad_dhcp_mode(self, client):
         with pytest.raises(ValueError):
-            await update_mobility_device_network(client, WID, DID, dhcp_mode="on", confirm=True)
+            await update_mobility_device_network(client, WID, DID, dhcp_mode="on")
 
     async def test_network_bad_ipv4(self, client):
         with pytest.raises(ValueError):
-            await update_mobility_device_network(
-                client, WID, DID, host_address="999.1.1.1", confirm=True
-            )
+            await update_mobility_device_network(client, WID, DID, host_address="999.1.1.1")
 
     async def test_network_negative_lease(self, client):
         with pytest.raises(ValueError):
-            await update_mobility_device_network(client, WID, DID, dhcp_lease_time=-1, confirm=True)
+            await update_mobility_device_network(client, WID, DID, dhcp_lease_time=-1)
 
     async def test_network_empty_body_rejected(self, client):
         with pytest.raises(ValueError):
-            await update_mobility_device_network(client, WID, DID, confirm=True)
+            await update_mobility_device_network(client, WID, DID)
 
 
 # --- Writes are enabled by default (opt out: family:mobility=deny) -----
@@ -294,7 +292,7 @@ class TestWriteGate:
             Response(200, json=_detail(name="New")),
         ]
         put = respx.put(DEV).mock(return_value=Response(204))
-        result = await update_mobility_device_name(client, WID, DID, "New", confirm=True)
+        result = await update_mobility_device_name(client, WID, DID, "New")
         assert result["status"] == "updated"
         assert put.call_count == 1
 
@@ -304,7 +302,7 @@ class TestWriteGate:
         respx.get(DEV).mock(return_value=Response(200, json=_detail(name="Old")))
         put = respx.put(DEV).mock(return_value=Response(204))
         with pytest.raises(ValueError, match="(?i)writes|mutation|disabled|opted"):
-            await update_mobility_device_name(client, WID, DID, "New", confirm=True)
+            await update_mobility_device_name(client, WID, DID, "New")
         assert not put.called
 
 
@@ -316,7 +314,7 @@ class TestUpdateName:
     async def test_no_op_when_name_matches(self, client):
         respx.get(DEV).mock(return_value=Response(200, json=_detail(name="Keep")))
         put = respx.put(DEV).mock(return_value=Response(204))
-        result = await update_mobility_device_name(client, WID, DID, "Keep", confirm=True)
+        result = await update_mobility_device_name(client, WID, DID, "Keep")
         assert result["status"] == "no_op"
         assert not put.called
 
@@ -340,7 +338,7 @@ class TestUpdateName:
             Response(200, json=_detail(name="New")),
         ]
         put = respx.put(DEV).mock(return_value=Response(204))
-        result = await update_mobility_device_name(client, WID, DID, "New", confirm=True)
+        result = await update_mobility_device_name(client, WID, DID, "New")
         # read-before + read-after == two GETs; exactly one PUT between them.
         assert get.call_count == 2
         assert put.call_count == 1
@@ -359,9 +357,7 @@ class TestUpdateNetwork:
     async def test_no_op_when_only_host_address_matches(self, client):
         respx.get(DEV).mock(return_value=Response(200, json=_detail(host_address="192.168.1.1")))
         put = respx.put(f"{DEV}/network").mock(return_value=Response(204))
-        result = await update_mobility_device_network(
-            client, WID, DID, host_address="192.168.1.1", confirm=True
-        )
+        result = await update_mobility_device_network(client, WID, DID, host_address="192.168.1.1")
         assert result["status"] == "no_op"
         assert not put.called
 
@@ -380,7 +376,6 @@ class TestUpdateNetwork:
             host_address="192.168.10.1",
             dhcp_mode="dhcp",
             dhcp_lease_time=86400,
-            confirm=True,
         )
         assert get.call_count == 2
         assert put.call_count == 1
@@ -441,9 +436,7 @@ class TestUpdateWireless:
             Response(200, json=_detail(wifi_ssid="New-SSID")),
         ]
         put = respx.put(f"{DEV}/wireless").mock(return_value=Response(204))
-        result = await update_mobility_device_wireless(
-            client, WID, DID, "New-SSID", "s3cr3tpass", confirm=True
-        )
+        result = await update_mobility_device_wireless(client, WID, DID, "New-SSID", "s3cr3tpass")
         assert get.call_count == 2
         assert put.call_count == 1
         body = _json.loads(put.calls[0].request.content)
@@ -462,9 +455,7 @@ class TestUpdateWireless:
         ]
         put = respx.put(f"{DEV}/wireless").mock(return_value=Response(204))
         with caplog.at_level(logging.DEBUG):
-            result = await update_mobility_device_wireless(
-                client, WID, DID, "New-SSID", secret, confirm=True
-            )
+            result = await update_mobility_device_wireless(client, WID, DID, "New-SSID", secret)
         # Retained nowhere in the returned payload (only the SSID is reported).
         assert secret not in _json.dumps(result)
         assert "password" not in result["changed"]
@@ -483,17 +474,13 @@ class TestUpdateWireless:
 # read-before leg (where a scope/permission failure lands first) and the PUT leg.
 
 _WRITE_CALLS = {
-    "name": (lambda c: update_mobility_device_name(c, WID, DID, "New", confirm=True), DEV),
+    "name": (lambda c: update_mobility_device_name(c, WID, DID, "New"), DEV),
     "network": (
-        lambda c: update_mobility_device_network(
-            c, WID, DID, host_address="192.168.10.1", confirm=True
-        ),
+        lambda c: update_mobility_device_network(c, WID, DID, host_address="192.168.10.1"),
         f"{DEV}/network",
     ),
     "wireless": (
-        lambda c: update_mobility_device_wireless(
-            c, WID, DID, "New-SSID", "password123", confirm=True
-        ),
+        lambda c: update_mobility_device_wireless(c, WID, DID, "New-SSID", "password123"),
         f"{DEV}/wireless",
     ),
 }
@@ -562,7 +549,7 @@ class TestPreflightErrors:
             )
         )
         with pytest.raises(UniFiConnectionError) as exc:
-            await update_mobility_device_name(client, WID, DID, "New", confirm=True)
+            await update_mobility_device_name(client, WID, DID, "New")
         assert "404" in str(exc.value)
         assert "subscription" in str(exc.value)
 
@@ -597,7 +584,7 @@ class TestUpstreamErrors:
             Response(200, json=_detail(name="New")),
         ]
         respx.put(DEV).mock(return_value=Response(204))
-        result = await update_mobility_device_name(client, WID, DID, "New", confirm=True)
+        result = await update_mobility_device_name(client, WID, DID, "New")
         assert result["status"] == "updated"
 
 
@@ -844,7 +831,7 @@ async def test_wireless_password_echo_scrubbed_on_error(client, enable_writes, m
     respx.get(DEV).mock(return_value=Response(200, json=_detail()))
     respx.put(f"{DEV}/wireless").mock(return_value=Response(400, json={"echo": secret}))
     with pytest.raises(UniFiConnectionError) as error:
-        await update_mobility_device_wireless(client, WID, DID, "New-SSID", secret, confirm=True)
+        await update_mobility_device_wireless(client, WID, DID, "New-SSID", secret)
     assert secret not in str(error.value)
 
 
@@ -854,7 +841,7 @@ async def test_wireless_error_retains_body_when_redaction_disabled(client, enabl
     respx.get(DEV).mock(return_value=Response(200, json=_detail()))
     respx.put(f"{DEV}/wireless").mock(return_value=Response(400, json={"echo": secret}))
     with pytest.raises(UniFiConnectionError) as error:
-        await update_mobility_device_wireless(client, WID, DID, "New-SSID", secret, confirm=True)
+        await update_mobility_device_wireless(client, WID, DID, "New-SSID", secret)
     assert secret in str(error.value)
 
 

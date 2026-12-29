@@ -34,7 +34,8 @@ from ...client import (
     validate_id,
     validate_selector,
 )
-from ...registry import Registry
+from ...config import APIKeyConfig
+from ...registry import Registry, resolve_host_target
 from ...shared_shapes._pagination import verbatim_list_result
 from .schemas import (  # the family's shapes (family-owned layout)
     _PROJECT_ARRAYS,
@@ -167,6 +168,7 @@ async def _fetch_project_document(
     registry: Registry,
     host: str,
     mode: str,
+    owner: tuple[APIKeyConfig | None, str] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Fetch the InnerSpace project document, preferring the documented API.
 
@@ -196,8 +198,7 @@ async def _fetch_project_document(
     once by ``_validated_project``.
     """
     normalized = _normalize_mode(mode)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = owner or await resolve_host_target(registry, host)
     integration_path = _integration_proxy(host_id, "/v1/project")
     legacy_path = _proxy(host_id, "/project")
 
@@ -354,8 +355,7 @@ async def get_innerspace_project(
         if value is not None:
             validate_selector(value, argument)
             params[wire] = value
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     path = _proxy(host_id, "/project")
     raw = await client.get(path, key=key, params=params)
     if not isinstance(raw, dict):
@@ -553,8 +553,7 @@ async def _fetch_integration_list(
     """
     if site_id is not None:
         validate_selector(site_id, "site_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     full_path = _integration_proxy(host_id, path)
     try:
         raw = await client.get(full_path, key=key, params=_site_params(site_id))
@@ -702,8 +701,7 @@ async def get_innerspace_asset(
     """
     validate_id(plan_id, "plan_id")
     filename_seg = _asset_filename_segment(filename)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     full_path = _integration_proxy(host_id, f"/v1/assets/{plan_id}/{filename_seg}")
     try:
         content, content_type = await client.get_binary(full_path, key=key)

@@ -891,13 +891,11 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
         host: str,
         site: str,
         rule: dict[str, Any],
-        confirm: bool = False,
     ) -> Any:
         """Create a classic L3/L4 firewall rule for a site.
 
         This is an immediate, destructive Network write. It can change which traffic is
-        allowed through the site's firewall. ``confirm`` is accepted for compatibility
-        and ignored; the write runs whether it is true or false.
+        allowed through the site's firewall.
 
         This uses the private Early Access Site Manager route because the current official
         Network specification publishes only zone-based firewall policies. Prefer
@@ -920,9 +918,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 controller to validate. Observed fields include name, action, enabled,
                 ruleset, rule_index, protocol, src_address, dst_address,
                 src_networkconf_id, dst_networkconf_id and dst_port.
-            confirm: Accepted and ignored. The write always runs. Example: false.
         """
-        del confirm
         client, registry = deps_fn()
         return await network_services_proxy.create_firewall_rule(client, registry, host, site, rule)
 

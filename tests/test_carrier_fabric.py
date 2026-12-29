@@ -294,27 +294,27 @@ class TestValidation:
     @pytest.mark.parametrize("num", ["", "x" * 33])
     async def test_create_subscriber_number_length(self, client, num):
         with pytest.raises(ValueError):
-            await create_carrier_subscriber(client, num, confirm=True)
+            await create_carrier_subscriber(client, num)
 
     async def test_create_name_too_long(self, client):
         with pytest.raises(ValueError):
-            await create_carrier_subscriber(client, "SN-1", name="x" * 129, confirm=True)
+            await create_carrier_subscriber(client, "SN-1", name="x" * 129)
 
     async def test_create_bad_metadata(self, client):
         with pytest.raises(ValueError):
-            await create_carrier_subscriber(client, "SN-1", metadata=["nope"], confirm=True)
+            await create_carrier_subscriber(client, "SN-1", metadata=["nope"])
 
     async def test_patch_requires_a_field(self, client):
         with pytest.raises(ValueError):
-            await update_carrier_subscriber(client, SID, confirm=True)
+            await update_carrier_subscriber(client, SID)
 
     async def test_attach_bad_host(self, client):
         with pytest.raises(ValueError):
-            await attach_carrier_subscriber_host(client, SID, "", confirm=True)
+            await attach_carrier_subscriber_host(client, SID, "")
 
     async def test_assign_bad_plan_id(self, client):
         with pytest.raises(ValueError):
-            await assign_carrier_subscriber_plan(client, SID, "bad/../plan", confirm=True)
+            await assign_carrier_subscriber_plan(client, SID, "bad/../plan")
 
 
 # --- Writes are enabled by default (opt out: UNIFI_WRITE_EXCEPTIONS entry family:carrier=deny)
@@ -341,7 +341,7 @@ class TestWriteGate:
     @respx.mock
     async def test_create_runs_when_gate_unset(self, client):
         post = respx.post(SUBS).mock(return_value=Response(201, json=_sub_response()))
-        result = await create_carrier_subscriber(client, "SN-1", confirm=True)
+        result = await create_carrier_subscriber(client, "SN-1")
         assert result["status"] == "created"
         assert post.called
 
@@ -349,7 +349,7 @@ class TestWriteGate:
     async def test_patch_runs_when_gate_unset(self, client):
         respx.get(SUB).mock(return_value=Response(200, json=_sub_response(name="Old")))
         patch = respx.patch(SUB).mock(return_value=Response(200, json=_sub_response(name="New")))
-        result = await update_carrier_subscriber(client, SID, name="New", confirm=True)
+        result = await update_carrier_subscriber(client, SID, name="New")
         assert result["status"] == "updated"
         assert patch.called
 
@@ -377,7 +377,6 @@ class TestCreate:
             service_address="2 Low St",
             plan_id=PID,
             metadata={"crm": "x"},
-            confirm=True,
         )
         assert post.call_count == 1
         assert _json.loads(post.calls[0].request.content) == {
@@ -401,7 +400,7 @@ class TestPatch:
     async def test_no_op_when_all_fields_match(self, client):
         respx.get(SUB).mock(return_value=Response(200, json=_sub_response(name="Same")))
         patch = respx.patch(SUB)
-        result = await update_carrier_subscriber(client, SID, name="Same", confirm=True)
+        result = await update_carrier_subscriber(client, SID, name="Same")
         assert result["status"] == "no_op"
         assert not patch.called
 
@@ -417,7 +416,7 @@ class TestPatch:
     async def test_updated_read_before_and_after(self, client, enable_writes):
         get = respx.get(SUB).mock(return_value=Response(200, json=_sub_response(name="Old")))
         patch = respx.patch(SUB).mock(return_value=Response(200, json=_sub_response(name="New")))
-        result = await update_carrier_subscriber(client, SID, name="New", confirm=True)
+        result = await update_carrier_subscriber(client, SID, name="New")
         assert get.call_count == 1  # read-before; read-after comes from the PATCH body
         assert _json.loads(patch.calls[0].request.content) == {"name": "New"}
         assert result["status"] == "updated"
@@ -428,7 +427,7 @@ class TestPatch:
     async def test_explicit_null_clears_nullable_field(self, client, enable_writes):
         respx.get(SUB).mock(return_value=Response(200, json=_sub_response(planId=PID)))
         patch = respx.patch(SUB).mock(return_value=Response(200, json=_sub_response(planId=None)))
-        result = await update_carrier_subscriber(client, SID, plan_id=None, confirm=True)
+        result = await update_carrier_subscriber(client, SID, plan_id=None)
         assert _json.loads(patch.calls[0].request.content) == {"planId": None}
         assert result["status"] == "updated"
 
@@ -524,7 +523,7 @@ class TestHost:
     async def test_attach_no_op_when_already_linked(self, client):
         respx.get(SUB).mock(return_value=Response(200, json=_sub_response(hostId="H-1")))
         put = respx.put(f"{SUB}/host")
-        result = await attach_carrier_subscriber_host(client, SID, "H-1", confirm=True)
+        result = await attach_carrier_subscriber_host(client, SID, "H-1")
         assert result["status"] == "no_op"
         assert not put.called
 
@@ -536,7 +535,7 @@ class TestHost:
                 200, json={"data": _subscriber(hostId="H-new"), "prevHostId": "H-old"}
             )
         )
-        result = await attach_carrier_subscriber_host(client, SID, "H-new", confirm=True)
+        result = await attach_carrier_subscriber_host(client, SID, "H-new")
         assert _json.loads(put.calls[0].request.content) == {"hostId": "H-new"}
         assert result["status"] == "attached"
         assert result["_prev_host_id"] == "H-old"
@@ -547,7 +546,7 @@ class TestHost:
     @respx.mock
     async def test_detach_no_op_when_unlinked(self, client):
         respx.get(SUB).mock(return_value=Response(200, json=_sub_response(hostId=None)))
-        result = await detach_carrier_subscriber_host(client, SID, confirm=True)
+        result = await detach_carrier_subscriber_host(client, SID)
         assert result["status"] == "no_op"
 
     @respx.mock
@@ -556,7 +555,7 @@ class TestHost:
         delete = respx.delete(f"{SUB}/host").mock(
             return_value=Response(200, json={"data": _subscriber(hostId=None), "prevHostId": "H-1"})
         )
-        result = await detach_carrier_subscriber_host(client, SID, confirm=True)
+        result = await detach_carrier_subscriber_host(client, SID)
         assert delete.call_count == 1
         assert result["status"] == "detached"
         assert result["_prev_host_id"] == "H-1"
@@ -571,7 +570,7 @@ class TestPlan:
     @respx.mock
     async def test_no_op_when_already_on_plan(self, client):
         respx.get(SUB).mock(return_value=Response(200, json=_sub_response(planId=PID)))
-        result = await assign_carrier_subscriber_plan(client, SID, PID, confirm=True)
+        result = await assign_carrier_subscriber_plan(client, SID, PID)
         assert result["status"] == "no_op"
 
     @respx.mock
@@ -580,7 +579,7 @@ class TestPlan:
         put = respx.put(f"{SUB}/plan").mock(
             return_value=Response(200, json=_sub_response(planId=PID))
         )
-        result = await assign_carrier_subscriber_plan(client, SID, PID, confirm=True)
+        result = await assign_carrier_subscriber_plan(client, SID, PID)
         assert _json.loads(put.calls[0].request.content) == {"planId": PID}
         assert result["status"] == "assigned"
         assert result["verified"] is True
@@ -593,7 +592,7 @@ class TestSuspendResume:
     @respx.mock
     async def test_suspend_no_op_when_already_suspended(self, client):
         respx.get(SUB).mock(return_value=Response(200, json=_sub_response(suspended=True)))
-        result = await suspend_carrier_subscriber(client, SID, confirm=True)
+        result = await suspend_carrier_subscriber(client, SID)
         assert result["status"] == "no_op"
 
     @respx.mock
@@ -604,7 +603,7 @@ class TestSuspendResume:
                 200, json=_sub_response(suspended=True, suspendReason="nonpayment")
             )
         )
-        result = await suspend_carrier_subscriber(client, SID, reason="nonpayment", confirm=True)
+        result = await suspend_carrier_subscriber(client, SID, reason="nonpayment")
         assert _json.loads(post.calls[0].request.content) == {"reason": "nonpayment"}
         assert result["status"] == "suspended"
         assert result["verified"] is True
@@ -615,13 +614,13 @@ class TestSuspendResume:
         post = respx.post(f"{SUB}/suspend").mock(
             return_value=Response(200, json=_sub_response(suspended=True))
         )
-        await suspend_carrier_subscriber(client, SID, confirm=True)
+        await suspend_carrier_subscriber(client, SID)
         assert post.calls[0].request.content in (b"", b"null")
 
     @respx.mock
     async def test_resume_no_op_when_not_suspended(self, client):
         respx.get(SUB).mock(return_value=Response(200, json=_sub_response(suspended=False)))
-        result = await resume_carrier_subscriber(client, SID, confirm=True)
+        result = await resume_carrier_subscriber(client, SID)
         assert result["status"] == "no_op"
 
     @respx.mock
@@ -640,7 +639,7 @@ class TestSuspendResume:
         post = respx.post(f"{SUB}/resume").mock(
             return_value=Response(200, json=_sub_response(suspended=False))
         )
-        result = await resume_carrier_subscriber(client, SID, confirm=True)
+        result = await resume_carrier_subscriber(client, SID)
         assert post.call_count == 1
         assert result["status"] == "resumed"
         assert result["verified"] is True
@@ -686,7 +685,7 @@ class TestErrorPassthrough:
         )
         put = respx.put(f"{SUB}/plan").mock(return_value=Response(200, json=_sub_response()))
         with pytest.raises(UniFiConnectionError):
-            await assign_carrier_subscriber_plan(client, SID, PID, confirm=True)
+            await assign_carrier_subscriber_plan(client, SID, PID)
         assert not put.called
 
     @respx.mock
@@ -699,7 +698,7 @@ class TestErrorPassthrough:
             )
         )
         with pytest.raises(UniFiConnectionError) as exc:
-            await attach_carrier_subscriber_host(client, SID, "H-1", confirm=True)
+            await attach_carrier_subscriber_host(client, SID, "H-1")
         assert "409" in str(exc.value)
 
 
@@ -714,32 +713,32 @@ class TestGateOffAllWrites:
         respx.get(SUB).mock(return_value=Response(200, json=_sub_response(hostId=None)))
         put = respx.put(f"{SUB}/host").mock(return_value=Response(200, json=_sub_response()))
         with pytest.raises(ValueError, match="(?i)writes|mutation|disabled|opted"):
-            await attach_carrier_subscriber_host(client, SID, "H-1", confirm=True)
+            await attach_carrier_subscriber_host(client, SID, "H-1")
         assert not put.called
 
     @respx.mock
     async def test_detach_disabled_when_gate_off(self, client, disable_writes):
         respx.get(SUB).mock(return_value=Response(200, json=_sub_response(hostId="H-1")))
         with pytest.raises(ValueError, match="(?i)writes|mutation|disabled|opted"):
-            await detach_carrier_subscriber_host(client, SID, confirm=True)
+            await detach_carrier_subscriber_host(client, SID)
 
     @respx.mock
     async def test_assign_disabled_when_gate_off(self, client, disable_writes):
         respx.get(SUB).mock(return_value=Response(200, json=_sub_response(planId=None)))
         with pytest.raises(ValueError, match="(?i)writes|mutation|disabled|opted"):
-            await assign_carrier_subscriber_plan(client, SID, PID, confirm=True)
+            await assign_carrier_subscriber_plan(client, SID, PID)
 
     @respx.mock
     async def test_suspend_disabled_when_gate_off(self, client, disable_writes):
         respx.get(SUB).mock(return_value=Response(200, json=_sub_response(suspended=False)))
         with pytest.raises(ValueError, match="(?i)writes|mutation|disabled|opted"):
-            await suspend_carrier_subscriber(client, SID, confirm=True)
+            await suspend_carrier_subscriber(client, SID)
 
     @respx.mock
     async def test_resume_disabled_when_gate_off(self, client, disable_writes):
         respx.get(SUB).mock(return_value=Response(200, json=_sub_response(suspended=True)))
         with pytest.raises(ValueError, match="(?i)writes|mutation|disabled|opted"):
-            await resume_carrier_subscriber(client, SID, confirm=True)
+            await resume_carrier_subscriber(client, SID)
 
 
 class TestNoConfirmAllWrites:
@@ -789,7 +788,7 @@ class TestNoConfirmAllWrites:
 class TestMoreValidation:
     async def test_validate_len_non_string(self, client):
         with pytest.raises(ValueError):
-            await create_carrier_subscriber(client, 12345, confirm=True)  # type: ignore[arg-type]
+            await create_carrier_subscriber(client, 12345)  # type: ignore[arg-type]
 
     async def test_list_bad_suspended_type(self, client):
         with pytest.raises(ValueError):
@@ -797,7 +796,7 @@ class TestMoreValidation:
 
     async def test_suspend_bad_reason_type(self, client):
         with pytest.raises(ValueError):
-            await suspend_carrier_subscriber(client, SID, reason=5, confirm=True)  # type: ignore[arg-type]
+            await suspend_carrier_subscriber(client, SID, reason=5)  # type: ignore[arg-type]
 
     @respx.mock
     async def test_patch_all_fields_serialised(self, client, enable_writes):
@@ -813,7 +812,6 @@ class TestMoreValidation:
             service_address="addr",
             plan_id=PID,
             metadata={"k": "v"},
-            confirm=True,
         )
         assert _json.loads(patch.calls[0].request.content) == {
             "subscriberNumber": "SN-2",
@@ -828,19 +826,17 @@ class TestMoreValidation:
     @respx.mock
     async def test_patch_bad_metadata(self, client):
         with pytest.raises(ValueError):
-            await update_carrier_subscriber(client, SID, metadata="nope", confirm=True)  # type: ignore[arg-type]
+            await update_carrier_subscriber(client, SID, metadata="nope")  # type: ignore[arg-type]
 
     async def test_create_email_too_long(self, client):
         with pytest.raises(ValueError):
-            await create_carrier_subscriber(client, "SN-1", email="e" * 256, confirm=True)
+            await create_carrier_subscriber(client, "SN-1", email="e" * 256)
 
     async def test_create_notes_and_addr_limits(self, client):
         with pytest.raises(ValueError):
-            await create_carrier_subscriber(client, "SN-1", notes="n" * 4097, confirm=True)
+            await create_carrier_subscriber(client, "SN-1", notes="n" * 4097)
         with pytest.raises(ValueError):
-            await create_carrier_subscriber(
-                client, "SN-1", service_address="a" * 1025, confirm=True
-            )
+            await create_carrier_subscriber(client, "SN-1", service_address="a" * 1025)
 
 
 # --- Cursor drain guards (single-key, multi-key, page-capped, all-fail) ---------
@@ -1254,7 +1250,7 @@ class TestWriteResultEnvelope:
     async def test_read_before_identity_mismatch_is_upstream_judged_and_sends_no_write(
         self, client
     ):
-        from unifi_fabric import refusals
+        from tools import refusals
         from unifi_fabric.refusal_audit import upstream_caused
 
         respx.get(SUB).mock(

@@ -53,6 +53,7 @@ from .._paging_identity import (
     page_is_repeat,
     page_stop,
     record_identity,
+    site_record_identity,
     unique_page_rows,
 )
 from ..client import (
@@ -61,6 +62,7 @@ from ..client import (
     UniFiConnectionError,
     describe_shape,
     is_dry_run_preview,
+    object_records,
     page_envelope,
     page_has_more,
     page_has_next_link,
@@ -73,7 +75,12 @@ from ._collection_completeness import (
     CONNECTED_DRAIN_NEXT_OFFSET,
     connected_page_boundary,
     connected_page_envelope,
+    cursor_page_boundary,
+    distinct_site_ids_error,
     is_connected_client_path,
+    is_network_integration_path,
+    is_proxy_sites_path,
+    offset_page_boundary,
     require_distinct_connected_ids,
 )
 from ._continuation import decode_continuation, encode_continuation
@@ -333,10 +340,16 @@ async def collect_batch(
     batch = PageSizeBatch(requested, known_max, default_size)
     if stored_size is not None:
         batch.sent = batch.effective = stored_size
+    initial_token = token
+    strict_cursor = family == "cursor" and path in {"/v1/hosts", "/v1/sites"}
+    identity_fn = (
+        site_record_identity if family == "cursor" and path == "/v1/sites" else record_identity
+    )
     rows: list[Any] = []
     gathered_identities: set[tuple[str, str | int] | None] = set()
     connected_ids: set[str] = set()
-    history = PageHistory()
+    site_ids: set[str] = set()
+    history = PageHistory(identity_fn=identity_fn)
     seen_rows = history.pages
     seen_tokens: set[str] = {token} if token is not None else set()
     number, pages = start, 0
@@ -351,6 +364,8 @@ async def collect_batch(
     number_wire_size = batch.sent
     consumed = 0
     connected_clients = family == "offset" and is_connected_client_path(path)
+    proxy_sites = family == "offset" and is_proxy_sites_path(path)
+    integration_offset = family == "offset" and is_network_integration_path(path)
     connected_more: bool | None = None
     while True:
         controls: dict[str, Any] = {}
@@ -445,6 +460,33 @@ async def collect_batch(
             except ValueError as exc:
                 reason = str(exc)
                 break
+        elif integration_offset:
+            if proxy_sites:  # a non-object row is a shape error, not a short total
+                object_records(got, f"GET {path}")
+            if isinstance(response, dict):
+                page_total(response, path)
+            boundary_total, connected_more, boundary_error = offset_page_boundary(
+                response,
+                total,
+                number,
+                len(got),
+                expected_rows=connected_more is True,
+                label="site page" if proxy_sites else "integration page",
+                stable_total=proxy_sites,
+            )
+            if boundary_error is None and proxy_sites:
+                boundary_error = distinct_site_ids_error(got, site_ids)
+            if boundary_error is not None:
+                if not proxy_sites:
+                    rows.extend(
+                        unique_page_rows(got, rows, gathered_identities, identity_fn=identity_fn)
+                    )
+                reason = boundary_error
+                break
+            total = boundary_total
+        elif strict_cursor:
+            if isinstance(response, dict):
+                page_total(response, path)
         elif isinstance(response, dict):
             observed_total = (
                 response.get("total_element_count")
@@ -493,11 +535,16 @@ async def collect_batch(
             first_oversized=first_oversized,
             record_offset=(number_origin or 0) + sum(len(page) for page in seen_rows[:1]),
             requested=requested,
+            identity_fn=identity_fn,
         )
         if stop is not None:
             reason = stop.reason
             if reason is None and connected_clients:
                 reason = "connected-client page repeated without terminal proof"
+            elif reason is None and proxy_sites:
+                reason = "site page repeated without terminal proof"
+            elif reason is None and strict_cursor:
+                reason = "cursor page repeated without terminal proof"
             if reason is None and family == "offset" and requested is not None and start > 0:
                 # An oversized repeated page can establish an unpaged collection only
                 # from offset zero. At a nonzero origin the server may have ignored
@@ -509,7 +556,12 @@ async def collect_batch(
                 )
             break
         if pages == 1:
-            first_oversized = controls.get(size_key) is not None and len(got) > controls[size_key]
+            sent_size = controls.get(size_key)
+            first_oversized = (
+                isinstance(sent_size, int)
+                and not isinstance(sent_size, bool)
+                and len(got) > sent_size
+            )
         previous_size = batch.effective
         batch.observe(response, got, family, first=pages == 1, requested_page=number)
         if family == "number" and number_origin is None and start and not got:
@@ -639,17 +691,33 @@ async def collect_batch(
             batch.effective = previous_size
         # Never discard records behind an opaque cursor or page-only continuation.
         # Offset APIs alone can resume at an arbitrary returned-record boundary.
-        fresh = unique_page_rows(got, rows, gathered_identities)
+        fresh = unique_page_rows(got, rows, gathered_identities, identity_fn=identity_fn)
         consumed = len(got)
         need = requested - len(rows) if requested is not None and family == "offset" else None
         trimmed = need is not None and len(fresh) > need
         if need is not None and trimmed:
             fresh = fresh[:need]
             consumed = physical_end(got, fresh)
+        if family == "cursor":
+            nxt = read_page_token(response, "nextToken", path)
+            more = nxt is not None
+            if strict_cursor:
+                total, boundary_error = cursor_page_boundary(
+                    response,
+                    total,
+                    len(rows) + len(fresh),
+                    len(got),
+                    has_next=more,
+                    resumed=initial_token is not None,
+                )
+                if boundary_error is not None:
+                    if total is not None:
+                        rows.extend(fresh)
+                    reason = boundary_error
+                    break
         rows.extend(fresh)
         if family == "cursor":
-            nxt = read_page_token(response, "nextToken", "pagination")
-            more = nxt is not None
+            pass
         elif family == "carrier":
             meta = response.get("meta") if isinstance(response, dict) else None
             if meta is not None and not isinstance(meta, dict):
@@ -758,9 +826,36 @@ async def collect_batch(
                                 reason = str(exc)
                                 more = False
                                 break
+                        elif integration_offset:
+                            if isinstance(probe, dict):
+                                page_total(probe, path)
+                            probe_total, _, probe_error = offset_page_boundary(
+                                probe,
+                                total,
+                                candidate,
+                                len(probe_rows),
+                                expected_rows=connected_more is True,
+                                label="site page" if proxy_sites else "integration page",
+                                stable_total=proxy_sites,
+                            )
+                            if probe_error is None and proxy_sites:
+                                delivered_ids = set()
+                                probe_error = distinct_site_ids_error(got[:consumed], delivered_ids)
+                                if probe_error is None:
+                                    probe_error = distinct_site_ids_error(probe_rows, delivered_ids)
+                            if probe_error is not None:
+                                reason = probe_error
+                                more = False
+                                break
+                            if not proxy_sites and probe_total is not None:
+                                total = probe_total
                         witness = probe_rows[:1]
                         if not witness:
-                            if not connected_clients and isinstance(probe, dict):
+                            if (
+                                not connected_clients
+                                and not integration_offset
+                                and isinstance(probe, dict)
+                            ):
                                 probe_total = page_total(probe, path)
                             if (
                                 trimmed
@@ -979,6 +1074,7 @@ async def collect_cursor(
             family="cursor",
             token=page_token,
             max_pages=client.paginate_max_pages,
+            path=path,
         )
     if page_token is not None or one_page:
         req = dict(params or {})
@@ -1019,6 +1115,7 @@ async def collect_cursor(
         family="cursor",
         default_size=page_size,
         max_pages=client.paginate_max_pages,
+        path=path,
     )
 
 

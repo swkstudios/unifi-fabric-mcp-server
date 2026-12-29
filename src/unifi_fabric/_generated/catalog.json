@@ -29,11 +29,6 @@
       "type": "string",
       "description": "Carrier Fabric service-plan UUID. Get it from list_carrier_service_plans (id)."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "key_label": {
       "anyOf": [
        {
@@ -56,7 +51,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/carrier.json"
    ],
@@ -90,11 +85,6 @@
       "type": "string",
       "description": "Gateway host id (Site Manager) in the same ISP org. Get it from list_hosts (id)."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "key_label": {
       "anyOf": [
        {
@@ -117,7 +107,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/carrier.json"
    ],
@@ -219,11 +209,6 @@
       "default": null,
       "description": "Optional profile key/values (body field metadata: object); its serialized\nJSON may be at most 8192 bytes of UTF-8, as the spec states.\nFree-form JSON object; arbitrary metadata properties are passed unchanged."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "key_label": {
       "anyOf": [
        {
@@ -245,7 +230,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/carrier.json"
    ],
@@ -275,11 +260,6 @@
       "type": "string",
       "description": "Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id)."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "key_label": {
       "anyOf": [
        {
@@ -301,7 +281,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/carrier.json"
    ],
@@ -581,11 +561,6 @@
       "type": "string",
       "description": "Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id)."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "key_label": {
       "anyOf": [
        {
@@ -607,7 +582,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/carrier.json"
    ],
@@ -649,11 +624,6 @@
       "default": null,
       "description": "Optional suspension reason, max 1024 chars (spec body reason)."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "key_label": {
       "anyOf": [
        {
@@ -675,7 +645,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/carrier.json"
    ],
@@ -784,11 +754,6 @@
       ],
       "description": "Optional replacement metadata object (body field metadata); it replaces the\nwhole document, so pass {} to empty it. Explicit metadata=null alone is a no-op;\nnull is forwarded only alongside another change and leaves metadata unchanged.\nOmission leaves metadata unchanged. A subscriber with no metadata reads back\nwithout the key (the spec omits it), which counts as {}: metadata={} on it is a no-op.\nIts serialized JSON may be at most 8192 bytes of UTF-8, as the spec states.\nFree-form JSON object; arbitrary metadata properties are passed unchanged."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "key_label": {
       "anyOf": [
        {
@@ -825,7 +790,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/carrier.json"
    ],
@@ -1085,11 +1050,6 @@
         "description": "(Optional) upload rate limit in kilobits per second"
        }
       }
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1100,7 +1060,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.clients:execute_client_action"
   },
@@ -2101,7 +2061,7 @@
     "openWorldHint": true,
     "api_class": "local"
    },
-   "description": "Relay DELETE /proxy/{path}, including private APIs; optional body verbatim, confirm ignored. Consequence: removes the target without undo. Returns method, routeClass, scope, path/resolvedPath, status, contentType, body, writeEnabled, readBefore/readAfter, noOp, changed, readAfterError; binary uses bodyBase64/sizeBytes. Confirmed deletion needs 2xx read-before and 404 read-after: noOp:false, changed:true. Otherwise noOp:null with noOpReason or readAfterError; changed (= not noOp) is present only when noOp is non-null. 4xx/5xx returned, 2xx errors reported; 401/403 adds _hint; readBefore/readAfter carry the same guidance. UNIFI_WRITE_POLICY=deny, family:connector=deny, or the route's area deny (family:network/protect/mobility/carrier/innerspace=deny) refuses writes; any area deny also refuses unclassified routes. Writes are never auto-retried on 429. Under dry-run policy no write is sent; status:\"dry_run\", body:{dryRun,sent,message,preview:{method,path,params,body}}. Site Manager spec limits: 25 s/request, 100 requests/min/console, 10 MB response body, firmware 5.0.3+.",
+   "description": "Relay DELETE /proxy/{path}, including private APIs; optional body verbatim. Consequence: removes the target without undo. Returns method, routeClass, scope, path/resolvedPath, status, contentType, body, writeEnabled, readBefore/readAfter, noOp, changed, readAfterError; binary uses bodyBase64/sizeBytes. Confirmed deletion needs 2xx read-before and 404 read-after: noOp:false, changed:true. Otherwise noOp:null with noOpReason or readAfterError; changed (= not noOp) is present only when noOp is non-null. 4xx/5xx returned, 2xx errors reported; 401/403 adds _hint; readBefore/readAfter carry the same guidance. UNIFI_WRITE_POLICY=deny, family:connector=deny, or the route's area deny (family:network/protect/mobility/carrier/innerspace=deny) refuses writes; any area deny also refuses unclassified routes. Writes are never auto-retried on 429. Under dry-run policy no write is sent; status:\"dry_run\", body:{dryRun,sent,message,preview:{method,path,params,body}}. Site Manager spec limits: 25 s/request, 100 requests/min/console, 10 MB response body, firmware 5.0.3+.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -2139,11 +2099,6 @@
       "default": null,
       "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.65 for network/integration/v1). Optional for DELETE.\nOmit to send no body; an explicit null is sent as the JSON body null.\nFree-form JSON object; the caller-chosen route determines its shape."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "scope": {
       "anyOf": [
        {
@@ -2179,7 +2134,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.6.0",
+   "version": "1.7.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/connector.json"
    ],
@@ -2281,7 +2236,7 @@
     "openWorldHint": true,
     "api_class": "local"
    },
-   "description": "Relay PATCH /proxy/{path}, private APIs; body verbatim, confirm ignored. Consequence: may restart or reprovision. Classic rest/device/{id} uses stat/device for its GET twin. InnerSpace shapes/{id}: probe absent ID; 4xx reachable, 200/204 stop. Returns method, routeClass, scope, path/resolvedPath, status, contentType, body, writeEnabled, readBefore/readAfter, noOp, changed, readAfterError; binary uses bodyBase64/sizeBytes. noOp true needs a 2xx write and matching reads; changed (= not noOp) is present only when noOp is non-null. Unknown noOp: noOpReason unless readAfterError explains it. readAfterError explains a failed or non-2xx read-after. 4xx/5xx returned, 2xx errors reported; 401/403 adds _hint; readBefore/readAfter carry the same guidance. UNIFI_WRITE_POLICY=deny, family:connector=deny, or the route's area deny (family:network/protect/mobility/carrier/innerspace=deny) refuses writes; any area deny also refuses unclassified routes. Writes are never auto-retried on 429. dry-run policy: no write; status:\"dry_run\", body:{dryRun,sent,message,preview:{method,path,params,body}}. limits: see fabric_connector_get.",
+   "description": "Relay PATCH /proxy/{path}, private APIs; body verbatim. Consequence: may restart or reprovision. Classic rest/device/{id} uses stat/device for its GET twin. InnerSpace shapes/{id}: probe absent ID; 4xx reachable, 200/204 stop. Returns method, routeClass, scope, path/resolvedPath, status, contentType, body, writeEnabled, readBefore/readAfter, noOp, changed, readAfterError; binary uses bodyBase64/sizeBytes. noOp true needs a 2xx write and matching reads; changed (= not noOp) is present only when noOp is non-null. Unknown noOp: noOpReason unless readAfterError explains it. readAfterError explains a failed or non-2xx read-after. 4xx/5xx returned, 2xx errors reported; 401/403 adds _hint; readBefore/readAfter carry the same guidance. UNIFI_WRITE_POLICY=deny, family:connector=deny, or the route's area deny (family:network/protect/mobility/carrier/innerspace=deny) refuses writes; any area deny also refuses unclassified routes. Writes are never auto-retried on 429. dry-run policy: no write; status:\"dry_run\", body:{dryRun,sent,message,preview:{method,path,params,body}}. limits: see fabric_connector_get.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -2330,11 +2285,6 @@
       "default": null,
       "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.65 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "scope": {
       "anyOf": [
        {
@@ -2370,7 +2320,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.7.0",
+   "version": "1.8.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/connector.json"
    ],
@@ -2391,7 +2341,7 @@
     "openWorldHint": true,
     "api_class": "local"
    },
-   "description": "Relay POST to a console /proxy/{path} route, including private APIs. The action happens immediately; body is sent verbatim and confirm ignored. There is no read-before/after GET twin. Returns method, routeClass, scope, path/resolvedPath, status, contentType, body and writeEnabled; binary uses bodyBase64/sizeBytes with body:null. HTTP 4xx/5xx returned, not raised; 2xx error bodies are reported; 401/403 adds _hint. Deny, family/area opt-outs or an unclassified route under an active area opt-out refuse writes. UNIFI_WRITE_POLICY=dry-run previews writes; family:connector=deny or the route's area deny (family:network/protect/mobility/carrier/innerspace=deny) can refuse them. Writes are never auto-retried on 429. Consequence: POST may change upstream state immediately. Under dry-run policy no write is sent; status:\"dry_run\", body:{dryRun,sent,message,preview:{method,path,params,body}}.  Site Manager spec limits: 25 s/request, 100 requests/min/console, 10 MB response body, firmware 5.0.3+.",
+   "description": "Relay POST to a console /proxy/{path} route, including private APIs. The action happens immediately; body is sent verbatim. There is no read-before/after GET twin. Returns method, routeClass, scope, path/resolvedPath, status, contentType, body and writeEnabled; binary uses bodyBase64/sizeBytes with body:null. HTTP 4xx/5xx returned, not raised; 2xx error bodies are reported; 401/403 adds _hint. Deny, family/area opt-outs or an unclassified route under an active area opt-out refuse writes. UNIFI_WRITE_POLICY=dry-run previews writes; family:connector=deny or the route's area deny (family:network/protect/mobility/carrier/innerspace=deny) can refuse them. Writes are never auto-retried on 429. Consequence: POST may change upstream state immediately. Under dry-run policy no write is sent; status:\"dry_run\", body:{dryRun,sent,message,preview:{method,path,params,body}}.  Site Manager spec limits: 25 s/request, 100 requests/min/console, 10 MB response body, firmware 5.0.3+.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -2440,11 +2390,6 @@
       "default": null,
       "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.65 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "scope": {
       "anyOf": [
        {
@@ -2480,7 +2425,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.7.0",
+   "version": "1.8.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/connector.json"
    ],
@@ -2501,7 +2446,7 @@
     "openWorldHint": true,
     "api_class": "local"
    },
-   "description": "Relay PUT /proxy/{path}, including private APIs; body verbatim, confirm ignored. Consequence: devices may restart or reprovision; omitted PUT fields may reset. Classic rest/device/{id} uses stat/device for its GET twin. Returns method, routeClass, scope, path/resolvedPath, status, contentType, body, writeEnabled, readBefore/readAfter, noOp, changed, readAfterError; binary uses bodyBase64/sizeBytes. noOp true needs a 2xx write and matching reads; changed (= not noOp) is present only when noOp is non-null. Unknown noOp: noOpReason unless readAfterError explains it. readAfterError explains a failed or non-2xx read-after. 4xx/5xx returned, 2xx errors reported; 401/403 adds _hint; readBefore/readAfter carry the same guidance. UNIFI_WRITE_POLICY=deny, family:connector=deny, or the route's area deny (family:network/protect/mobility/carrier/innerspace=deny) refuses writes; any area deny also refuses unclassified routes. Writes are never auto-retried on 429. Under dry-run policy no write is sent; status:\"dry_run\", body:{dryRun,sent,message,preview:{method,path,params,body}}. Connector limits: see fabric_connector_get.",
+   "description": "Relay PUT /proxy/{path}, including private APIs; body verbatim. Consequence: devices may restart or reprovision; omitted PUT fields may reset. Classic rest/device/{id} uses stat/device for its GET twin. Returns method, routeClass, scope, path/resolvedPath, status, contentType, body, writeEnabled, readBefore/readAfter, noOp, changed, readAfterError; binary uses bodyBase64/sizeBytes. noOp true needs a 2xx write and matching reads; changed (= not noOp) is present only when noOp is non-null. Unknown noOp: noOpReason unless readAfterError explains it. readAfterError explains a failed or non-2xx read-after. 4xx/5xx returned, 2xx errors reported; 401/403 adds _hint; readBefore/readAfter carry the same guidance. UNIFI_WRITE_POLICY=deny, family:connector=deny, or the route's area deny (family:network/protect/mobility/carrier/innerspace=deny) refuses writes; any area deny also refuses unclassified routes. Writes are never auto-retried on 429. Under dry-run policy no write is sent; status:\"dry_run\", body:{dryRun,sent,message,preview:{method,path,params,body}}. Connector limits: see fabric_connector_get.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -2550,11 +2495,6 @@
       "default": null,
       "description": "JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.\nNetwork 11.1.65 for network/integration/v1). Use the typed tool when one exists.\nFree-form JSON value: object, array (e.g. []), string, number, boolean or null.\nThe caller-chosen route determines its shape."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "scope": {
       "anyOf": [
        {
@@ -2590,7 +2530,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.7.0",
+   "version": "1.8.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/connector.json"
    ],
@@ -2648,11 +2588,6 @@
         "description": "MAC address of the device to adopt."
        }
       }
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -2662,7 +2597,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.devices:adopt_device"
   },
@@ -2775,11 +2710,6 @@
      "ignore_device_limit": {
       "type": "boolean",
       "description": "Required. Sent as the spec's required ignoreDeviceLimit; true\nadopts even when the console's device limit is reached, false respects the limit."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -2790,7 +2720,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.devices:approve_pending_device"
   },
@@ -3169,11 +3099,6 @@
         "description": "Variant tag; one of: 'RESTART'."
        }
       }
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -3184,7 +3109,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.devices:execute_device_action"
   },
@@ -3239,11 +3164,6 @@
         "description": "Variant tag; one of: 'POWER_CYCLE'."
        }
       }
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -3255,7 +3175,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.devices:execute_port_action"
   },
@@ -3339,11 +3259,6 @@
        }
       ],
       "description": "MAC address in any separator style, or a list of MACs. Get adopted MACs\nfrom list_site_devices and pending MACs from list_pending_devices.\nShape: string|string[]"
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -3353,7 +3268,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.devices:forget_device"
   },
@@ -3416,7 +3331,7 @@
     "openWorldHint": true,
     "api_class": "unofficial"
    },
-   "description": "Read an AP's radio configuration, capabilities and operating state per band.\n\nReturns the complete upstream envelope and every device record unchanged.\n_device selects the requested AP; _radio_table and _radio_table_stats project its\nconfiguration and operating state. _radios is keyed by ng (2.4 GHz), na (5 GHz),\n6e (6 GHz). Classic stat/device is used; rest/device has no GET.\nProvide host (console name or id from list_hosts) and site (network site name or UUID\nfrom list_local_sites).",
+   "description": "Read an AP's radio configuration, capabilities and operating state per band.\n\nReturns the complete upstream envelope and every device record unchanged.\n_device selects the requested AP; _radio_table and _radio_table_stats project its\nconfiguration and operating state. _radios is keyed by ng (2.4 GHz), na (5 GHz),\n6e (6 GHz), or by interface name (e.g. wifi1) for radios that share a band.\nClassic stat/device is used; rest/device has no GET.\nProvide host (console name or id from list_hosts) and site (network site name or UUID\nfrom list_local_sites).",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -3978,11 +3893,6 @@
       "default": true,
       "type": "boolean",
       "description": "true = start locate LED blink, false = stop."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -3992,7 +3902,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.devices:locate_device"
   },
@@ -4170,11 +4080,6 @@
       "type": "string",
       "description": "Adopted Network device UUID or MAC, not a Protect id.\nGet it from list_site_devices (data[].id or data[].macAddress)."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "reboot_type": {
       "anyOf": [
        {
@@ -4195,7 +4100,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.devices:restart_device"
   },
@@ -4479,11 +4384,6 @@
      "device_id": {
       "type": "string",
       "description": "Adopted Network device UUID or MAC, not a Protect id.\nGet it from list_site_devices (data[].id or data[].macAddress)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -4496,7 +4396,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/devices.json"
    ],
@@ -5082,11 +4982,6 @@
       "type": "string",
       "description": "Adopted Network device UUID or MAC, not a Protect id.\nGet it from list_site_devices (data[].id or data[].macAddress)."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "firmware_url": {
       "anyOf": [
        {
@@ -5107,7 +5002,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.devices:upgrade_device"
   },
@@ -5582,7 +5477,7 @@
     "openWorldHint": true,
     "api_class": "unofficial"
    },
-   "description": "Create a classic L3/L4 firewall rule for a site.\n\nThis is an immediate, destructive Network write. It can change which traffic is\nallowed through the site's firewall. ``confirm`` is accepted for compatibility\nand ignored; the write runs whether it is true or false.\n\nThis uses the private Early Access Site Manager route because the current official\nNetwork specification publishes only zone-based firewall policies. Prefer\ncreate_firewall_policy on zone-based Network releases.\n\nReturns the controller's response verbatim, typically {meta: {rc}, data: [...]}.\nUnder dry-run policy nothing is sent: the result is the bare dry-run preview\n{status: \"dry_run\", dryRun: true, sent: false, message,\npreview: {method, path, params, body}} instead of the upstream body.",
+   "description": "Create a classic L3/L4 firewall rule for a site.\n\nThis is an immediate, destructive Network write. It can change which traffic is\nallowed through the site's firewall.\n\nThis uses the private Early Access Site Manager route because the current official\nNetwork specification publishes only zone-based firewall policies. Prefer\ncreate_firewall_policy on zone-based Network releases.\n\nReturns the controller's response verbatim, typically {meta: {rc}, data: [...]}.\nUnder dry-run policy nothing is sent: the result is the bare dry-run preview\n{status: \"dry_run\", dryRun: true, sent: false, message,\npreview: {method, path, params, body}} instead of the upstream body.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -5599,11 +5494,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form classic firewall-rule request body, forwarded unchanged for the\ncontroller to validate. Observed fields include name, action, enabled,\nruleset, rule_index, protocol, src_address, dst_address,\nsrc_networkconf_id, dst_networkconf_id and dst_port."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -5613,7 +5503,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.4.0",
+   "version": "1.5.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.firewall:create_firewall_rule"
   },
@@ -7595,11 +7485,6 @@
      "host": {
       "type": "string",
       "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -7607,7 +7492,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:clean_innerspace_storage"
   },
@@ -7639,11 +7524,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Plan fields, e.g. {\"type\": \"image\", \"url\": \"/assets/plan.png\",\n\"title\": \"Ground floor\", \"siteId\": \"default\"}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -7652,7 +7532,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:create_innerspace_plan"
   },
@@ -7683,11 +7563,6 @@
      "directory": {
       "type": "string",
       "description": "Output directory on the console (dir), e.g. \"/data/support\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -7696,7 +7571,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:create_innerspace_support_dump"
   },
@@ -7727,11 +7602,6 @@
      "plan_id": {
       "type": "string",
       "description": "Plan id (UUID) from get_innerspace_project plans[].id, e.g.\n\"3fa85f64-5717-4562-b3fc-2c963f66afa6\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -7740,7 +7610,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:delete_innerspace_plan"
   },
@@ -7771,11 +7641,6 @@
      "directory": {
       "type": "string",
       "description": "Backup directory on the console (dir), e.g. \"/data/backup\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -7784,7 +7649,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:export_innerspace_backup"
   },
@@ -8338,11 +8203,6 @@
      "directory": {
       "type": "string",
       "description": "Backup directory on the console (dir), e.g. \"/data/backup\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -8351,7 +8211,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:import_innerspace_backup"
   },
@@ -8394,11 +8254,6 @@
       },
       "type": "array",
       "description": "Non-empty list of capture objects (an empty list fails before any\nrequest), e.g. [{\"title\": \"Lobby\", \"files\": {\"topView\":\n\"top.png\", \"3d.gltf\": \"scan.gltf\"}, \"devices\": [{\"id\": \"dev-1\",\n\"sku\": \"U7-Pro\"}]}].\nShape: {title?:string,files?:{topView?:string,'3d.gltf'?:string},\ndevices?:{id:string,sku:string}[]}[]; keys the server reads: none, each capture is\nsent as given"
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -8409,7 +8264,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:import_innerspace_captures"
   },
@@ -8453,11 +8308,6 @@
       ],
       "default": null,
       "description": "Optional free-form request body, e.g. {\"shapes\": []}; additive keys and\nmasked credential fields are removed before sending."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -8466,7 +8316,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:import_innerspace_dc_shapes"
   },
@@ -8501,11 +8351,6 @@
      "site_id": {
       "type": "string",
       "description": "UniFi site id (siteId query), e.g. \"default\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -8515,7 +8360,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:import_innerspace_shared_project"
   },
@@ -8832,11 +8677,6 @@
       },
       "type": "array",
       "description": "Non-empty list of plan objects with ordering (an empty list fails before\nany request), e.g. [{\"id\":\n\"3fa85f64-5717-4562-b3fc-2c963f66afa6\", \"ordering\": 0}].\nShape: {id:string,ordering:integer}[]; keys the server reads: none, the array is\nsent as given"
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -8845,7 +8685,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:reorder_innerspace_plans"
   },
@@ -8876,11 +8716,6 @@
      "site_id": {
       "type": "string",
       "description": "UniFi site id (siteId query), e.g. \"default\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -8889,7 +8724,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:retry_innerspace_plan_maps"
   },
@@ -8945,11 +8780,6 @@
       ],
       "default": null,
       "description": "Optional socketId query of the editor session, e.g. \"abc123\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -8958,7 +8788,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:transform_innerspace_shapes"
   },
@@ -8990,11 +8820,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Type fields, e.g. {\"id\": \"cabinet\", \"attenuation\": 6}.\nFree-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -9003,7 +8828,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:update_innerspace_attenuation_type"
   },
@@ -9039,11 +8864,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Plan fields to change, e.g. {\"title\": \"First floor\"}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -9053,7 +8873,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:update_innerspace_plan"
   },
@@ -9089,11 +8909,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Map fields to send, e.g. {\"rotation\": 90}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -9103,7 +8918,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:update_innerspace_plan_map"
   },
@@ -9135,11 +8950,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Project fields to send, e.g. {\"title\": \"Main office\"}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -9148,7 +8958,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:update_innerspace_project"
   },
@@ -9180,11 +8990,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Wall type fields, e.g. {\"id\": \"drywall\", \"attenuation\": 3}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -9193,7 +8998,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:update_innerspace_wall_type"
   },
@@ -9244,11 +9049,6 @@
       ],
       "default": null,
       "description": "Optional part media type, e.g. \"image/png\"; omitted lets the\nHTTP library pick it from the file name."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -9259,7 +9059,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.innerspace:upload_innerspace_plan_asset"
   },
@@ -9560,7 +9360,7 @@
     "openWorldHint": false,
     "api_class": "local"
    },
-   "description": "Find enabled tools by intent, ranked over names, descriptions and parameter schemas.\n\nDefault returns ten matches. Choose any positive limit, or null for every\nmatch; no tool or search result is hard-capped. more_available is true when\nthe limit cut the list (total_matched gives the full count): raise the limit\nor refine. Empty query browses tools.\nUse describe_tool for the exact schema, then call_read_tool or call_write_tool.\nEnabled families (tool counts): carrier: 11; clients: 17; connector: 5; devices: 43; firewall: 33; hotspot: 4; innerspace: 32; mobility: 8; network: 364; protect: 238; site_manager: 21; statistics: 19; vpn: 44.",
+   "description": "Find enabled tools by intent, ranked over names, descriptions and parameter schemas.\n\nDefault returns ten matches. Choose any positive limit, or null for every\nmatch; no tool or search result is hard-capped. more_available is true when\nthe limit cut the list (total_matched gives the full count): raise the limit\nor refine. Empty query browses tools.\nUse describe_tool for the exact schema, then call_read_tool or call_write_tool.\nEnabled families (tool counts): carrier: 11; clients: 17; connector: 5; devices: 43; firewall: 33; hotspot: 4; innerspace: 32; mobility: 8; network: 364; protect: 238; site_manager: 21; statistics: 17; vpn: 44.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -10006,11 +9806,6 @@
       "type": "string",
       "description": "New device name, 1-32 chars (spec UpdateDeviceNameReq.name)."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "key_label": {
       "anyOf": [
        {
@@ -10034,7 +9829,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/mobility.json"
    ],
@@ -10123,11 +9918,6 @@
       ],
       "description": "Optional lease seconds (>=0; 0 = infinite)."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "key_label": {
       "anyOf": [
        {
@@ -10150,7 +9940,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/mobility.json"
    ],
@@ -10192,11 +9982,6 @@
       "type": "string",
       "description": "New WPA2-PSK, 8-63 chars (spec UpdateWirelessReq.password)."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "key_label": {
       "anyOf": [
        {
@@ -10221,7 +10006,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/mobility.json"
    ],
@@ -10311,11 +10096,6 @@
       ],
       "default": null,
       "description": "Free-form command fields sent beside cmd; for example\n{\"mac\": \"02:00:5e:00:53:01\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -10324,7 +10104,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:activate_lte_trial"
   },
@@ -10387,7 +10167,7 @@
     "openWorldHint": true,
     "api_class": "unofficial"
    },
-   "description": "Allow a VLAN network on a shared switch port profile, remediating create_network D12_AUTO_EXCLUSION for each named profile. Fresh-read the profile, remove the network from excluded_networkconf_ids and PUT. This affects every port using the profile; confirm is accepted but ignored, and read-then-PUT is not atomic against concurrent edits. network_id accepts the Integration id or Classic _id; unknown ids fail with valid networks. Returns Classic {meta, data} plus _resolved_networks, _tagged_networks and _network {_id, id, name, vlan}; _profileNote appears only when the response lacks a profile. Dry-run previews without writing.\n\nUnder dry-run policy: status: \"dry_run\" dry-run preview.",
+   "description": "Allow a VLAN network on a shared switch port profile, remediating create_network D12_AUTO_EXCLUSION for each named profile. Fresh-read the profile, remove the network from excluded_networkconf_ids and PUT. This affects every port using the profile; read-then-PUT is not atomic against concurrent edits. network_id accepts the Integration id or Classic _id; unknown ids fail with valid networks. Returns Classic {meta, data} plus _resolved_networks, _tagged_networks and _network {_id, id, name, vlan}; _profileNote appears only when the response lacks a profile. Dry-run previews without writing.\n\nUnder dry-run policy: status: \"dry_run\" dry-run preview.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -10407,11 +10187,6 @@
      "network_id": {
       "type": "string",
       "description": "Network (networkconf) id to (un)exclude. Get it from list_networks (data[].id)\nor list_port_profiles (_resolved_networks)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -10422,7 +10197,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:allow_network_on_port_profile"
   },
@@ -10648,11 +10423,6 @@
       ],
       "default": null,
       "description": "Classic only: the AP MAC the guest is associated with; selects Classic,\ne.g. \"02:00:00:00:00:aa\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -10662,7 +10432,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:authorize_guest"
   },
@@ -10733,11 +10503,6 @@
       ],
       "default": null,
       "description": "UI account 2FA code; for example \"123456\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -10747,7 +10512,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:authorize_lte_device"
   },
@@ -10783,11 +10548,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Query parameters sent with the DELETE; must contain `filter`, which selects\nthe vouchers to delete (Network 11.1.65 DELETE /v1/sites/{siteId}/hotspot/vouchers),\ne.g. {\"filter\": \"name.eq('Conference')\"}. Filter syntax as list_hotspot_vouchers.\nFree-form JSON object; no fixed body shape is published."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -10800,7 +10560,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.5.0",
+   "version": "1.6.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/network.json"
    ],
@@ -10853,11 +10613,6 @@
        }
       ],
       "description": "Body sent verbatim; an empty {} or [] fails before any request; for example\n{\"data\": {\"usergroup_id\": \"65f1c0ffee01\"}, \"id\": [\"65f1c0ffee02\"]}.\nFree-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -10868,7 +10623,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:bulk_update_objects"
   },
@@ -11010,11 +10765,6 @@
       ],
       "default": null,
       "description": "Stack member unit of the port (with port_idx); for example 1."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -11024,7 +10774,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:clear_switch_counters"
   },
@@ -11075,11 +10825,6 @@
       ],
       "default": null,
       "description": "Sent as the body's dry_run; for example true."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -11090,7 +10835,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:clone_device_config"
   },
@@ -11127,11 +10872,6 @@
       "type": "string",
       "writeOnly": true,
       "description": "Secret device pairing code copied from its label; for example \"34970112332\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -11141,7 +10881,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:commission_matter_node"
   },
@@ -11310,11 +11050,6 @@
       "default": "set-locate",
       "type": "string",
       "description": "set-locate, unset-locate or reboot (sent as given); for example\n\"set-locate\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -11325,7 +11060,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:control_device_battery"
   },
@@ -11750,11 +11485,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form option body: name, code, type, width, signed, e.g.\n{\"name\": \"tftp-server\", \"code\": \"150\", \"type\": \"ipaddress\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -11764,7 +11494,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:create_dhcp_option"
   },
@@ -12081,11 +11811,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form package body, e.g. {\"name\": \"Trial\", \"amount\": 0,\n\"currency\": \"USD\", \"trial_duration_minutes\": 30, \"trial_reset\": 24}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -12095,7 +11820,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:create_hotspot_package"
   },
@@ -13496,11 +13221,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form SLA definition; for example {\"name\": \"Branch SLA\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -13510,7 +13230,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:create_wan_sla"
   },
@@ -14028,11 +13748,6 @@
      "option_id": {
       "type": "string",
       "description": "DHCP option _id from list_dhcp_options, e.g.\n\"000000000000000000000107\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -14042,7 +13757,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:delete_dhcp_option"
   },
@@ -14258,11 +13973,6 @@
      "file_id": {
       "type": "string",
       "description": "Portal file _id from the Classic rest/portalfile list, e.g.\n\"000000000000000000000107\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -14272,7 +13982,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:delete_guest_portal_file"
   },
@@ -14307,11 +14017,6 @@
      "package_id": {
       "type": "string",
       "description": "Package _id from list_hotspot_packages, e.g.\n\"000000000000000000000107\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -14321,7 +14026,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:delete_hotspot_package"
   },
@@ -15485,11 +15190,6 @@
      "sla_id": {
       "type": "string",
       "description": "SLA _id; for example \"0000000000000000000000aa\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -15499,7 +15199,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:delete_wan_sla"
   },
@@ -15649,11 +15349,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Body keys identifying the session, sent as given; for example\n{\"user_id\": \"000000000000000000000107\"}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -15663,7 +15358,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:disconnect_remote_vpn_user"
   },
@@ -15814,7 +15509,7 @@
     "openWorldHint": true,
     "api_class": "unofficial"
    },
-   "description": "Exclude a VLAN network from a shared switch port profile, removing its tag from every port using that profile. Fresh-read the profile, add the network Classic _id to excluded_networkconf_ids and PUT. confirm is accepted but ignored; read-then-PUT is not atomic against concurrent edits. network_id accepts the Integration id or Classic _id; unknown ids fail with valid networks. Returns Classic {meta, data} plus _resolved_networks, _tagged_networks and _network {_id, id, name, vlan}; _profileNote appears only when the response lacks a profile. Dry-run previews without writing.\n\nUnder dry-run policy: status: \"dry_run\" dry-run preview.",
+   "description": "Exclude a VLAN network from a shared switch port profile, removing its tag from every port using that profile. Fresh-read the profile, add the network Classic _id to excluded_networkconf_ids and PUT. Read-then-PUT is not atomic against concurrent edits. network_id accepts the Integration id or Classic _id; unknown ids fail with valid networks. Returns Classic {meta, data} plus _resolved_networks, _tagged_networks and _network {_id, id, name, vlan}; _profileNote appears only when the response lacks a profile. Dry-run previews without writing.\n\nUnder dry-run policy: status: \"dry_run\" dry-run preview.",
    "input_schema": {
     "type": "object",
     "additionalProperties": false,
@@ -15834,11 +15529,6 @@
      "network_id": {
       "type": "string",
       "description": "Network (networkconf) id to (un)exclude. Get it from list_networks (data[].id)\nor list_port_profiles (_resolved_networks)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -15849,7 +15539,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:exclude_network_on_port_profile"
   },
@@ -17493,11 +17183,6 @@
       ],
       "default": null,
       "description": "Free-form command fields; for example {\"mac\": \"02:00:5e:00:53:01\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -17506,7 +17191,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:get_inactive_sim_slot"
   },
@@ -17952,11 +17637,6 @@
       ],
       "default": null,
       "description": "UI account 2FA code; for example \"123456\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -17966,7 +17646,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:get_lte_subscription_status"
   },
@@ -19154,11 +18834,6 @@
       ],
       "default": null,
       "description": "Body of the time-estimate POST; for example\n{\"macs\": [\"02:00:5e:00:53:01\"]}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -19167,7 +18842,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:get_rolling_upgrade_plan"
   },
@@ -19555,11 +19230,6 @@
       ],
       "default": null,
       "description": "Number of sites. Alone, window 0 (the first page_size sites); with\npage, the size of the window. Fewer if the collection ends. Omit to drain all.\nExample: 1000."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -19567,7 +19237,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:get_sites_overview"
   },
@@ -24654,11 +24324,6 @@
       ],
       "default": null,
       "description": "Stack member unit of the ports; for example 1."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -24670,7 +24335,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:locate_switch_port"
   },
@@ -24719,11 +24384,6 @@
       ],
       "default": null,
       "description": "Further body keys sent as given; for example\n{\"mac\": \"02:00:5e:00:53:01\"}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -24732,7 +24392,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:manage_device_ssh_session"
   },
@@ -24776,11 +24436,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form command fields; for example {\"mac\": \"02:00:5e:00:53:01\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -24791,7 +24446,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:manage_esim_profile"
   },
@@ -25597,11 +25252,6 @@
      "host": {
       "type": "string",
       "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -25609,7 +25259,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:reboot_unifi_os_console"
   },
@@ -25704,11 +25354,6 @@
       "default": false,
       "type": "boolean",
       "description": "Recover a redundant power system port instead; for example false."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -25719,7 +25364,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:recover_switch_port"
   },
@@ -25853,11 +25498,6 @@
      "node_id": {
       "type": "string",
       "description": "Native Matter node id from list_matter_nodes; for example \"999999999999999999\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -25867,7 +25507,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:remove_matter_node"
   },
@@ -25906,11 +25546,6 @@
      "name": {
       "type": "string",
       "description": "New display name sent exactly as given; for example \"Desk lamp\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -25921,7 +25556,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:rename_matter_node"
   },
@@ -26093,11 +25728,6 @@
       ],
       "default": null,
       "description": "Request body sent as given; for example {\"keep_name\": true}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -26107,7 +25737,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:replace_device"
   },
@@ -26166,11 +25796,6 @@
       ],
       "default": null,
       "description": "Optional free-text comment, e.g. \"Calls drop in the kitchen\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -26182,7 +25807,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:report_incorrect_wifi_experience"
   },
@@ -26322,11 +25947,6 @@
       ],
       "default": null,
       "description": "Optional free-form request body; omitted, {} is sent like the web app,\ne.g. {}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -26335,7 +25955,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:reset_guest_access_settings"
   },
@@ -26379,11 +25999,6 @@
       ],
       "default": null,
       "description": "Free-form command fields; for example {\"mac\": \"02:00:5e:00:53:01\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -26392,7 +26007,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:reset_mobile_data_usage"
   },
@@ -26451,11 +26066,6 @@
       ],
       "default": null,
       "description": "Ports to clear. Shape: {port_idx:integer,unit_id?:integer}[].\nEach item names a port (unit_id for a stack member);\nfor example [{\"port_idx\": 5}]."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      },
      "body": {
       "anyOf": [
@@ -26536,7 +26146,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.6.0",
+   "version": "1.7.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:reset_switch_port"
   },
@@ -26644,11 +26254,6 @@
       ],
       "type": "string",
       "description": "\"client\" (default) or \"guest_session\", e.g. \"client\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -26658,7 +26263,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:revoke_guest_access"
   },
@@ -26737,11 +26342,6 @@
      "device": {
       "type": "string",
       "description": "Device MAC, Classic _id or exact name; for example \"02:00:5e:00:53:01\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -26751,7 +26351,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:run_device_self_test"
   },
@@ -26939,11 +26539,6 @@
       ],
       "default": null,
       "description": "Body {dev_id_override, ...} (free-form); omit to restore detection,\ne.g. {\"dev_id_override\": 4}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -26953,7 +26548,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:set_client_fingerprint_override"
   },
@@ -27010,11 +26605,6 @@
       ],
       "type": "string",
       "description": "\"client\" (default) or \"matter_node\", e.g. \"client\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -27024,7 +26614,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:set_client_icon"
   },
@@ -27282,11 +26872,6 @@
      "enabled": {
       "type": "boolean",
       "description": "True to enter alignment mode, false to leave it; for example true."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -27297,7 +26882,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:set_device_alignment_mode"
   },
@@ -27336,11 +26921,6 @@
      "enabled": {
       "type": "boolean",
       "description": "True to enter rearrange mode, false to leave it; for example true."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -27351,7 +26931,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:set_device_rearrange_mode"
   },
@@ -27391,11 +26971,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Request body sent as given; for example {\"device_tag_additions\":\n[\"000000000000000000000107\"], \"device_tag_removals\": []}. Arrays contain tag\n_ids; the object remains free-form."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -27406,7 +26981,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:set_device_tag_assignments"
   },
@@ -27446,11 +27021,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form APN profile fields; for example {\"apn\": \"internet\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -27461,7 +27031,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:set_lte_apn_profile"
   },
@@ -27497,11 +27067,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form request body; for example {\"enabled\": true}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -27511,7 +27076,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:set_lte_failover"
   },
@@ -27575,11 +27140,6 @@
       ],
       "default": null,
       "description": "Delay before power off in seconds, sent as given; for example 0."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -27590,7 +27150,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:set_outlet_power"
   },
@@ -27653,11 +27213,6 @@
       ],
       "default": null,
       "description": "Second preferred uplink, sent as given; for example \"02:00:5e:00:53:0b\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -27668,7 +27223,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:set_priority_uplink"
   },
@@ -27804,11 +27359,6 @@
       ],
       "default": null,
       "description": "UI account password for the UPS (pair); for example \"example-pass\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -27818,7 +27368,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:set_ups_pairing"
   },
@@ -28053,11 +27603,6 @@
      "device": {
       "type": "string",
       "description": "Bridge MAC, Classic _id or exact name; for example \"02:00:5e:00:53:01\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -28067,7 +27612,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:unpair_building_bridge"
   },
@@ -28264,11 +27809,6 @@
       "default": "",
       "type": "string",
       "description": "HTTP or HTTPS firmware URL, or \"\" for the release; for example \"\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -28279,7 +27819,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:update_device_battery_settings"
   },
@@ -28319,11 +27859,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form fields to change, e.g. {\"name\": \"tftp-backup\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -28334,7 +27869,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:update_dhcp_option"
   },
@@ -28760,11 +28295,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form fields to change, e.g. {\"amount\": 6}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -28775,7 +28305,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:update_hotspot_package"
   },
@@ -28850,11 +28380,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form command fields; for example {\"mac\": \"02:00:5e:00:53:01\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -28864,7 +28389,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:update_lte_device"
   },
@@ -30299,11 +29824,6 @@
       ],
       "default": null,
       "description": "Sent as the testConfigId query parameter; for example\n\"example-test-config\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -30313,7 +29833,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:update_wan_load_balancing"
   },
@@ -30353,11 +29873,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Fields to change; for example {\"name\": \"Branch SLA\"}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -30368,7 +29883,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:update_wan_sla"
   },
@@ -30782,11 +30297,6 @@
       ],
       "default": null,
       "description": "Free-form extra command fields; for example {\"slot\": 1}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -30796,7 +30306,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.network:verify_sim_pin"
   },
@@ -30839,11 +30349,6 @@
      "agreement_type": {
       "type": "string",
       "description": "Agreement type sent as type, e.g. \"cloud-archive\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -30855,7 +30360,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:accept_ironclad_terms"
   },
@@ -30943,11 +30448,6 @@
       ],
       "default": null,
       "description": "Other asset fields sent as given (free-form object); for example\n{\"title\": \"Side door\"}.\nA key a typed argument also sets fails before any request."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -30962,7 +30462,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -31049,11 +30549,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Adoption body sent as given (free-form object); for example\n{\"host\": \"192.0.2.50\", \"username\": \"admin\", \"password\": \"example-pass\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -31065,7 +30560,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -31109,11 +30604,6 @@
        }
       ],
       "description": "Output channel id on that device; spec: integer 0 or 1 (an integer, or the same\nvalue as a decimal string '0'|'1'). See get_alarm_hub."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      },
      "enable": {
       "anyOf": [
@@ -31162,7 +30652,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -31231,11 +30721,6 @@
       ],
       "default": null,
       "description": "Event id from list_protect_events; for example \"000000000000000000000e01\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -31247,7 +30732,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -31439,11 +30924,6 @@
      "bridge_id": {
       "type": "string",
       "description": "Bridge id (24-hex) from list_bridges, sent as assignedBridge; for\nexample \"00000000000000000000010e\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -31456,7 +30936,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -31550,11 +31030,6 @@
      "camera_id": {
       "type": "string",
       "description": "Camera id from list_cameras; for example \"000000000000000000000103\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -31566,7 +31041,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -31599,11 +31074,6 @@
      "archive_id": {
       "type": "string",
       "description": "Archive task id from start_cloud_video_archive,\ne.g. \"000000000000000000000115\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -31612,7 +31082,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:cancel_cloud_archive_task"
   },
@@ -31639,11 +31109,6 @@
      "host": {
       "type": "string",
       "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -31654,7 +31119,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -32029,11 +31494,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form wifi-setup body, sent as given (keys unpublished); for\nexample {\"ssid\": \"Cameras-IoT\", \"password\": \"correct-horse-battery\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -32046,7 +31506,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -32079,11 +31539,6 @@
      "code": {
       "type": "string",
       "description": "Device authorization code from the provider, e.g. \"ABCD-EFGH\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -32092,7 +31547,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:connect_cloud_archive_provider"
   },
@@ -32124,11 +31579,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Native connection object, e.g.\n{\"host\": \"192.0.2.10\", \"username\": \"admin\", \"password\": \"example-password\"}.\nFree-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -32137,7 +31587,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:connect_unifi_video_server"
   },
@@ -32187,11 +31637,6 @@
       ],
       "default": null,
       "description": "Request body sent as given (free-form object), such as the cameras\nand time window of a start; for example {\"cameraIds\": [\"66d0...\"]}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -32203,7 +31648,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -32339,11 +31784,6 @@
       "type": "object",
       "description": "One shortcut object, sent inside an array (free-form); for example\n{\"placement\": {\"x\": 0, \"y\": 0}, \"shortcut\": {\"type\": \"webhook\", \"name\":\n\"Gate view\", \"url\": \"http://192.0.2.1/\", \"method\": \"GET\", \"headers\": null,\n\"body\": null, \"auth\": null, \"timeout\": 1}}."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "validate_schema": {
       "default": false,
       "type": "boolean",
@@ -32360,7 +31800,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -32653,11 +32093,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Native Protect automation object, e.g.\n{\"name\": \"Night lights\", \"enabled\": true, \"triggers\": [], \"actions\": []}.\nFree-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -32666,7 +32101,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:create_protect_automation"
   },
@@ -32693,11 +32128,6 @@
      "host": {
       "type": "string",
       "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -32705,7 +32135,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:create_protect_backup"
   },
@@ -32761,11 +32191,6 @@
       ],
       "default": null,
       "description": "Other case fields sent as given (free-form object), such as location,\nincidentType, incidentSeverity, incidentTimestamp; for example\n{\"location\": \"Garage\"}.\nA key a typed argument also sets fails before any request."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -32777,7 +32202,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -32811,11 +32236,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Device-tag JSON body, for example {\"name\": \"Loading\"}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -32824,7 +32244,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:create_protect_device_tag"
   },
@@ -32856,11 +32276,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "User-group JSON body, for example {\"name\": \"Operators\"}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -32869,7 +32284,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:create_protect_user_group"
   },
@@ -32905,11 +32320,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Patrol object sent as given (free-form); for example {\"name\": \"Yard\ntour\", \"slot\": 0, \"presets\": [0, 1], \"presetDurationSeconds\": 10}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -32922,7 +32332,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -32960,11 +32370,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Preset object sent as given (free-form); for example {\"name\": \"Gate\",\n\"slot\": 1}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -32977,7 +32382,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -33149,11 +32554,6 @@
      "arm_profile_id": {
       "type": "string",
       "description": "Protect arm profile id. Get it from list_arm_profiles (id). Protect id\n(24-hex) — not a Network device UUID."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -33165,7 +32565,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -33205,11 +32605,6 @@
       },
       "type": "array",
       "description": "Non-empty list of shortcut ids (the camera's shortcuts[].id); for example\n[\"000000000000000000000109\"]."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -33222,7 +32617,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -33267,11 +32662,6 @@
      "credential_id": {
       "type": "string",
       "description": "The enrolled card or fingerprint id; for example\n\"00000000000000000000010a\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -33285,7 +32675,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -33362,11 +32752,6 @@
      "liveview_id": {
       "type": "string",
       "description": "Required liveview id, for example \"000000000000000000000103\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -33375,7 +32760,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:delete_liveview"
   },
@@ -33406,11 +32791,6 @@
      "automation_id": {
       "type": "string",
       "description": "Automation id from list_protect_automations,\ne.g. \"000000000000000000000112\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -33419,7 +32799,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:delete_protect_automation"
   },
@@ -33450,11 +32830,6 @@
      "backup_id": {
       "type": "string",
       "description": "Backup id from list_protect_backups, e.g. \"backup-1718000000000\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -33463,7 +32838,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:delete_protect_backup"
   },
@@ -33494,11 +32869,6 @@
      "case_id": {
       "type": "string",
       "description": "Case id from list_protect_cases; for example \"000000000000000000000c01\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -33510,7 +32880,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -33543,11 +32913,6 @@
      "tag_id": {
       "type": "string",
       "description": "Required device-tag id from list_protect_device_tags, for example \"000000000000000000000103\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -33556,7 +32921,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:delete_protect_device_tag"
   },
@@ -33596,11 +32961,6 @@
       "default": false,
       "type": "boolean",
       "description": "Whether to ignore the extension, for example false."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -33610,7 +32970,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:delete_protect_file"
   },
@@ -33641,11 +33001,6 @@
      "group_id": {
       "type": "string",
       "description": "Required user-group id, for example \"000000000000000000000103\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -33654,7 +33009,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:delete_protect_user_group"
   },
@@ -33689,11 +33044,6 @@
      "slot": {
       "type": "integer",
       "description": "Patrol slot 0-4 (the patrol's slot field); for example 0."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -33706,7 +33056,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -33743,11 +33093,6 @@
      "slot": {
       "type": "integer",
       "description": "Preset slot (the preset's slot field); for example 1."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -33760,7 +33105,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -33845,11 +33190,6 @@
      "end": {
       "type": "integer",
       "description": "Window end, epoch SECONDS; for example 1760230800."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -33863,7 +33203,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -33896,11 +33236,6 @@
      "ringtone_id": {
       "type": "string",
       "description": "Required ringtone id, for example \"000000000000000000000103\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -33909,7 +33244,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:delete_ringtone"
   },
@@ -33995,11 +33330,6 @@
      "host": {
       "type": "string",
       "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -34010,7 +33340,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -34043,11 +33373,6 @@
      "camera_id": {
       "type": "string",
       "description": "Protect camera id. Get it from list_cameras (id). Protect id (24-hex) — not a\nNetwork device UUID."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -34059,7 +33384,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -34175,11 +33500,6 @@
      "provider": {
       "type": "string",
       "description": "Cloud archive provider id as Protect names it, e.g. \"google-drive\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -34188,7 +33508,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:disconnect_cloud_archive_provider"
   },
@@ -34215,11 +33535,6 @@
      "host": {
       "type": "string",
       "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -34230,7 +33545,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -34396,11 +33711,6 @@
       ],
       "default": null,
       "description": "assign only: other body keys sent as given (free-form); for example\n{\"name\": \"Front door card\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -34413,7 +33723,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -34561,11 +33871,6 @@
       ],
       "default": null,
       "description": "Window end for prepare, epoch SECONDS (sent as ms); for example 1760227260."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -34575,7 +33880,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:export_edge_recording"
   },
@@ -34634,11 +33939,6 @@
       ],
       "default": null,
       "description": "Export job id returned by prepare, for download only (with prepare it\nfails before any request); for example\n\"000000000000000000000d01\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -34647,7 +33947,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:export_protect_case"
   },
@@ -37215,11 +36515,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Native backup import object, e.g. {\"name\": \"backup-1718000000000\"}.\nFree-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -37228,7 +36523,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:import_protect_backup"
   },
@@ -38922,11 +38217,6 @@
      "device_id": {
       "type": "string",
       "description": "Protect device id (24-hex); for example \"00000000000000000000010b\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -38939,7 +38229,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -39048,11 +38338,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Movement object sent as given (free-form; shape not published); for\nexample {\"type\": \"continuous\", \"payload\": {\"x\": 10, \"y\": 0, \"z\": 0}}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -39065,7 +38350,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -39119,11 +38404,6 @@
       ],
       "default": null,
       "description": "Speaker body sent as given (free-form object); for example\n{\"volume\": 60, \"repeatTimes\": 1}. Protect rejects volume without\nrepeatTimes: pass volume and repeatTimes together (with or without\nringtoneId), or omit all three."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -39136,7 +38416,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.4.0",
+   "version": "1.5.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -39248,11 +38528,6 @@
         "description": "Transaction type One of: 'sale', 'refund'."
        }
       }
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -39265,7 +38540,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -39302,11 +38577,6 @@
      "slot": {
       "type": "integer",
       "description": "PTZ preset slot to move to (path param slot): -1 is the home preset, 0 or more\nthe other presets (spec); a smaller value is refused before any request."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -39319,7 +38589,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -39352,11 +38622,6 @@
      "camera_id": {
       "type": "string",
       "description": "PTZ camera id from list_cameras; for example \"000000000000000000000103\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -39368,7 +38633,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -39405,11 +38670,6 @@
      "slot": {
       "type": "integer",
       "description": "PTZ patrol slot number 0-4 (path param slot)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -39422,7 +38682,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -39455,11 +38715,6 @@
      "camera_id": {
       "type": "string",
       "description": "Protect camera id. Get it from list_cameras (id). Protect id (24-hex) — not a\nNetwork device UUID."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -39471,7 +38726,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -39532,11 +38787,6 @@
       ],
       "default": null,
       "description": "Also reset the device to defaults, sent as ?reset=; for example false."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -39549,7 +38799,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -39696,11 +38946,6 @@
      "camera_id": {
       "type": "string",
       "description": "Id of the camera whose storage to reformat, from list_cameras;\nfor example \"000000000000000000000103\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -39712,7 +38957,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -39757,11 +39002,6 @@
       ],
       "description": "Output channel id on that device; spec: integer 0 or 1 (an integer, or the same\nvalue as a decimal string '0'|'1'). See get_relay."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "state": {
       "anyOf": [
        {
@@ -39797,7 +39037,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -39834,11 +39074,6 @@
      "asset_id": {
       "type": "string",
       "description": "Asset id from list_protect_case_assets; for example\n\"000000000000000000000a01\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -39851,7 +39086,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -40011,11 +39246,6 @@
      "camera_id": {
       "type": "string",
       "description": "Camera id from list_cameras; for example \"000000000000000000000103\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -40027,7 +39257,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -40056,11 +39286,6 @@
      "host": {
       "type": "string",
       "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -40068,7 +39293,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:reset_protect_automations"
   },
@@ -40099,11 +39324,6 @@
      "backup_id": {
       "type": "string",
       "description": "Backup id from list_protect_backups, e.g. \"backup-1718000000000\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -40112,7 +39332,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:restore_protect_backup"
   },
@@ -40139,11 +39359,6 @@
      "host": {
       "type": "string",
       "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -40151,7 +39366,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:restore_protect_database"
   },
@@ -40383,11 +39598,6 @@
      "paired": {
       "type": "boolean",
       "description": "true pairs, false unpairs; for example true."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -40401,7 +39611,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -40438,11 +39648,6 @@
      "enabled": {
       "type": "boolean",
       "description": "true sends enable-control, false sends disable-control; for example\nfalse."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -40455,7 +39660,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -40492,11 +39697,6 @@
      "locked": {
       "type": "boolean",
       "description": "true locks, false unlocks; for example true."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -40509,7 +39709,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -40546,11 +39746,6 @@
      "scale": {
       "type": "string",
       "description": "Scale value sent as one path segment; for example \"1\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -40563,7 +39758,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -40600,11 +39795,6 @@
      "codec": {
       "type": "string",
       "description": "Codec name, sent as the name query parameter; for example \"h265\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -40617,7 +39807,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -40670,11 +39860,6 @@
       ],
       "default": null,
       "description": "Optional extra seconds to hold the lock open (the console accepts an\ninteger from 0 to 60 and answers 400 otherwise); omitted from the request when\nnot set; for example 10."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -40687,7 +39872,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.5.0",
+   "version": "1.6.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -40724,11 +39909,6 @@
      "mount_state": {
       "type": "string",
       "description": "Value sent as mountState: \"unmounted\" unmounts the storage and \"mounted\"\nmounts it again (the console judges the value); for example \"unmounted\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -40741,7 +39921,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.4.0",
+   "version": "1.5.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -40790,11 +39970,6 @@
       ],
       "default": null,
       "description": "Removal only: also reset the console to defaults; for example false."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -40807,7 +39982,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -40896,11 +40071,6 @@
       ],
       "default": null,
       "description": "List form only (with one event id it fails before any request): per-object\nmarks sent as idsWithObject, each\n{eventId, objectId}; for example [{\"eventId\": \"0000...\", \"objectId\": \"0000...\"}].\nShape: {eventId:string,objectId:string}[]"
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -40913,7 +40083,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.4.0",
+   "version": "1.5.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -40947,11 +40117,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Native receivers object, e.g.\n{\"userIds\": [\"000000000000000000000113\"]}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -40960,7 +40125,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:set_protect_notification_receivers"
   },
@@ -41007,11 +40172,6 @@
       ],
       "default": null,
       "description": "Mute expiry in epoch milliseconds, for example 1893456000000; null uses the upstream default."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -41021,7 +40181,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:set_protect_notifications_muted"
   },
@@ -41056,11 +40216,6 @@
      "open_window": {
       "type": "boolean",
       "description": "true opens the window, false closes it (sent as open); for example\ntrue."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -41073,7 +40228,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -41178,11 +40333,6 @@
       "type": "string",
       "description": "Protect siren id. Get it from list_sirens (id). Protect id (24-hex) — not a\nNetwork device UUID."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "duration": {
       "anyOf": [
        {
@@ -41205,7 +40355,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -41238,11 +40388,6 @@
      "siren_id": {
       "type": "string",
       "description": "Protect siren id. Get it from list_sirens (id). Protect id (24-hex) — not a\nNetwork device UUID."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -41254,7 +40399,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -41288,11 +40433,6 @@
       "type": "string",
       "description": "Protect siren id. Get it from list_sirens (id). Protect id (24-hex) — not a\nNetwork device UUID."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "volume": {
       "anyOf": [
        {
@@ -41315,7 +40455,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -41349,11 +40489,6 @@
       "type": "string",
       "description": "Protect speaker id. Get it from list_speakers (id). Protect id (24-hex) — not a\nNetwork device UUID."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "volume": {
       "anyOf": [
        {
@@ -41376,7 +40511,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -41410,11 +40545,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Native archive request object, e.g.\n{\"cameraIds\": [\"000000000000000000000114\"], \"start\": 1718000000000,\n\"end\": 1718003600000}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -41423,7 +40553,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:start_cloud_video_archive"
   },
@@ -41454,11 +40584,6 @@
      "camera_id": {
       "type": "string",
       "description": "Protect camera id. Get it from list_cameras (id). Protect id (24-hex) — not a\nNetwork device UUID."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -41470,7 +40595,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -41547,11 +40672,6 @@
      "speaker_id": {
       "type": "string",
       "description": "Speaker id (24-hex) from list_speakers; for example\n\"00000000000000000000010f\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -41563,7 +40683,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -41596,11 +40716,6 @@
      "camera_id": {
       "type": "string",
       "description": "Doorbell camera id from list_cameras; for example\n\"000000000000000000000103\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -41612,7 +40727,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -41649,11 +40764,6 @@
      "nvr_mac": {
       "type": "string",
       "description": "MAC address of the NVR to take over the camera, sent as nvrMac; for\nexample \"02:00:5e:00:53:01\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -41666,7 +40776,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -41699,11 +40809,6 @@
      "webhook_id": {
       "type": "string",
       "description": "Alarm Manager webhook id (from the Protect Alarm Manager webhook trigger; the\nspec alarmTriggerId, a user-defined string). Any non-empty string without a control\ncharacter is accepted and percent-encoded into the path as one segment (\".\" / \"..\"\nsegments are refused). No list tool exists; verify before calling."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -41715,7 +40820,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -41752,11 +40857,6 @@
      "shortcut_id": {
       "type": "string",
       "description": "Shortcut id (the camera's shortcuts[].id); for example\n\"000000000000000000000109\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -41769,7 +40869,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -41802,11 +40902,6 @@
      "camera_id": {
       "type": "string",
       "description": "Camera id from list_cameras; for example \"000000000000000000000103\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -41818,7 +40913,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -43001,11 +42096,6 @@
       "type": "object",
       "description": "One shortcut update, sent inside an array (free-form): the shortcut's id plus\nthe parts to change; for example {\"id\": \"000000000000000000000109\",\n\"placement\": {\"x\": 0, \"y\": 0}}. Protect 7.3.74 rejected anything but an\narray of {id, placement?, shortcut?} with an AJV 400."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "validate_schema": {
       "default": false,
       "type": "boolean",
@@ -43022,7 +42112,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -43139,11 +42229,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form recording-settings body, sent as given (keys\nunpublished); for example {\"enabled\": true}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -43156,7 +42241,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -43794,11 +42879,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Fields to change (free-form), sent as given; for example\n{\"name\": \"Lobby policy\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -43811,7 +42891,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -43849,11 +42929,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Fields to change, nested as on the record, e.g. {\"enabled\": false}.\nFree-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -43863,7 +42938,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:update_protect_automation"
   },
@@ -43943,11 +43018,6 @@
       ],
       "default": null,
       "description": "Other case fields sent as given (free-form object); for example\n{\"incidentSeverity\": \"high\"}.\nA key a typed argument also sets fails before any request."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -43959,7 +43029,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -44057,11 +43127,6 @@
       ],
       "default": null,
       "description": "Other asset fields sent as given (free-form object); for example\n{\"isMuted\": true}.\nA key a typed argument also sets fails before any request."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -44074,7 +43139,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -44107,11 +43172,6 @@
      "device_password": {
       "type": "string",
       "description": "Device password string, for example \"example-device-password\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -44120,7 +43180,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:update_protect_device_password"
   },
@@ -44182,11 +43242,6 @@
       ],
       "default": null,
       "description": "Protect device id (24-hex), required for every type but nvr; for\nexample \"00000000000000000000010b\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -44199,7 +43254,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -44237,11 +43292,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Requested JSON leaves, for example {\"name\": \"Operators\", \"settings\": {\"enabled\": true}}.\nFree-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -44251,7 +43301,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:update_protect_device_tag"
   },
@@ -44288,11 +43338,6 @@
       "type": "object",
       "description": "Requested JSON leaves, for example {\"name\": \"Operators\", \"settings\": {\"enabled\": true}}.\nFree-form object."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "expected_settings_digest": {
       "anyOf": [
        {
@@ -44313,7 +43358,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.4.0",
+   "version": "1.5.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:update_protect_user"
   },
@@ -44350,11 +43395,6 @@
       "type": "object",
       "description": "Requested JSON leaves, for example {\"name\": \"Operators\", \"settings\": {\"enabled\": true}}.\nFree-form object."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "expected_settings_digest": {
       "anyOf": [
        {
@@ -44375,7 +43415,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.4.0",
+   "version": "1.5.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:update_protect_user_group"
   },
@@ -44415,11 +43455,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Patrol fields to change (free-form); for example {\"name\": \"Yard tour\",\n\"presetDurationSeconds\": 15}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -44433,7 +43468,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -44475,11 +43510,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Preset fields to change (free-form); for example {\"name\": \"Front gate\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -44493,7 +43523,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -45125,11 +44155,6 @@
      "host": {
       "type": "string",
       "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -45140,7 +44165,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -45188,11 +44213,6 @@
      "device_id": {
       "type": "string",
       "description": "Protect device id (24-hex); for example \"00000000000000000000010b\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -45205,7 +44225,7 @@
     "additionalProperties": true,
     "type": "object"
    },
-   "version": "1.3.0",
+   "version": "1.4.0",
    "fixtures": [
     "tests/fixtures/behavior_baseline/protect.json"
    ],
@@ -45313,11 +44333,6 @@
       "default": "audio/mpeg",
       "type": "string",
       "description": "Media type, for example \"audio/mpeg\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -45327,7 +44342,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.protect:upload_ringtone"
   },
@@ -47194,54 +46209,6 @@
    "handler": "unifi_fabric._generated.adapters.statistics:get_device_stp_state"
   },
   {
-   "id": "statistics.get_event_stream_status",
-   "family": "statistics",
-   "family_id": "statistics",
-   "name": "get_event_stream_status",
-   "api_source_id": "server/local",
-   "api_status": "local",
-   "read_only": true,
-   "annotations": {
-    "readOnlyHint": true,
-    "destructiveHint": false,
-    "idempotentHint": true,
-    "openWorldHint": false,
-    "api_class": "local"
-   },
-   "description": "Report local Network/Protect live event stream availability and listener health without contacting a console. Fabric cannot carry their WebSocket feeds, so both currently report supported:false, state:\"unsupported\" and polling tools under fallback_tools; no MCP notification subscription. Returns {products:[{product,supported,state,transport,stream,summary,checked,evidence,fallback_tools,listeners}],note}. If supported later, state may be inactive or a listener state connecting/connected/reconnecting/error/closed. Listener fields cover console/site, attachment, coverage start, connection counters, last_error, gaps and bounded buffer sequence/capacity; times are epoch seconds.",
-   "input_schema": {
-    "type": "object",
-    "additionalProperties": false,
-    "properties": {
-     "product": {
-      "anyOf": [
-       {
-        "enum": [
-         "network",
-         "protect"
-        ],
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Optional product: 'network' or 'protect'. Omit for both. Example: \"protect\"."
-     }
-    }
-   },
-   "output_schema": {
-    "additionalProperties": true,
-    "type": "object"
-   },
-   "version": "1.1.0",
-   "fixtures": [
-    "tests/fixtures/behavior_baseline/statistics.json"
-   ],
-   "handler": "unifi_fabric._generated.adapters.statistics:get_event_stream_status"
-  },
-  {
    "id": "statistics.get_historical_stats",
    "family": "statistics",
    "family_id": "statistics",
@@ -48051,92 +47018,6 @@
    "handler": "unifi_fabric._generated.adapters.statistics:list_speedtest_results"
   },
   {
-   "id": "statistics.read_recent_events",
-   "family": "statistics",
-   "family_id": "statistics",
-   "name": "read_recent_events",
-   "api_source_id": "network/official",
-   "api_status": "official",
-   "read_only": true,
-   "annotations": {
-    "readOnlyHint": true,
-    "destructiveHint": false,
-    "idempotentHint": true,
-    "openWorldHint": true,
-    "api_class": "official"
-   },
-   "description": "Read recent live events for one console; both products answer unsupported (Network and Protect) through Fabric today: resolves host/site, reports valid choices for unknown selectors, opens no stream. Returns {product,host,site,console_id,site_key,state:\"unsupported\",supported:false,attached:false,reason,compatibility,use_instead,note} with no events key. Poll list_network_events/get_system_log/list_ips_events for Network or list_protect_events/collect_protect_events/collect_protect_device_changes for Protect. after_seq and max_events have no effect until a bounded buffer is supported. Reading never subscribes the MCP client to notifications.",
-   "input_schema": {
-    "type": "object",
-    "additionalProperties": false,
-    "properties": {
-     "product": {
-      "description": "Product whose event buffer to read: 'network' or 'protect'.",
-      "enum": [
-       "network",
-       "protect"
-      ],
-      "type": "string"
-     },
-     "host": {
-      "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).",
-      "type": "string"
-     },
-     "site": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Network site name or id from list_local_sites (e.g. \"Default\"); required for 'network', omit for 'protect'."
-     },
-     "after_seq": {
-      "anyOf": [
-       {
-        "minimum": 0,
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Cursor: return events with seq greater than this, oldest first. Pass the next_after_seq of the previous read. Omit to get the newest events."
-     },
-     "max_events": {
-      "anyOf": [
-       {
-        "minimum": 1,
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "description": "Optional maximum number of events to return. Omit to return every matching buffered event. Example: 100."
-     }
-    },
-    "required": [
-     "product",
-     "host"
-    ]
-   },
-   "output_schema": {
-    "additionalProperties": true,
-    "type": "object"
-   },
-   "version": "1.3.0",
-   "fixtures": [
-    "tests/fixtures/behavior_baseline/statistics.json"
-   ],
-   "handler": "unifi_fabric._generated.adapters.statistics:read_recent_events"
-  },
-  {
    "id": "vpn.control_site_vpn",
    "family": "vpn",
    "family_id": "vpn",
@@ -48209,11 +47090,6 @@
       ],
       "default": null,
       "description": "Optional free-form extra parameters, e.g. {\"name\": \"branch-vpn\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -48223,7 +47099,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.vpn:control_site_vpn"
   },
@@ -48412,11 +47288,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form add-site-vpn parameters, e.g. {\"site\": \"branch-1\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -48426,7 +47297,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.vpn:create_site_vpn"
   },
@@ -48462,11 +47333,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form record object, e.g. {\"key\": \"nas.example.com\", \"value\": \"192.0.2.20\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -48476,7 +47342,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.vpn:create_static_dns_record"
   },
@@ -48520,11 +47386,6 @@
       ],
       "default": null,
       "description": "Optional free-form request body, e.g. {\"name\": \"guest-laptop\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -48533,7 +47394,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.vpn:create_teleport_invitation"
   },
@@ -48736,11 +47597,6 @@
       },
       "type": "array",
       "description": "Non-empty free-form array of user objects (an empty list fails before any\nrequest), e.g. [{\"name\": \"laptop-01\"}]."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -48751,7 +47607,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.vpn:create_wireguard_users"
   },
@@ -48888,11 +47744,6 @@
      "vpn_site": {
       "type": "string",
       "description": "The peer site sent as the body's site, e.g. \"branch-1\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -48903,7 +47754,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.vpn:delete_site_vpn"
   },
@@ -48938,11 +47789,6 @@
      "record_id": {
       "type": "string",
       "description": "Record _id from list_static_dns_records, e.g. \"000000000000000000000107\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -48952,7 +47798,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.vpn:delete_static_dns_record"
   },
@@ -49100,11 +47946,6 @@
       },
       "type": "array",
       "description": "Non-empty list of user _ids or objects with _id (an empty list fails before\nany request), e.g. [\"000000000000000000000108\"].\nShape: (string|{_id:string,...})[]; each entry is sent as given"
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -49115,7 +47956,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.vpn:delete_wireguard_users"
   },
@@ -49954,11 +48795,6 @@
       ],
       "default": null,
       "description": "Number of invitations. Alone, window 0 (the first page_size records,\nfewer only at the end); with page_number, the size of the window. Omit to\ndrain all. Example: `100`."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -49967,7 +48803,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.vpn:query_teleport_invitations"
   },
@@ -50015,11 +48851,6 @@
       ],
       "default": null,
       "description": "Optional free-form request body, e.g. {\"name\": \"guest-laptop\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -50029,7 +48860,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.vpn:remove_teleport_client"
   },
@@ -50064,11 +48895,6 @@
      "server_id": {
       "type": "string",
       "description": "VPN server id from list_vpn_servers or its Classic _id,\ne.g. \"000000000000000000000107\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -50078,7 +48904,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.vpn:restart_vpn_server"
   },
@@ -50113,11 +48939,6 @@
      "invitation_id": {
       "type": "string",
       "description": "Invitation id from query_teleport_invitations,\ne.g. \"000000000000000000000107\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -50127,7 +48948,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.vpn:revoke_teleport_invitation"
   },
@@ -50163,11 +48984,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form settings to change, e.g. {\"enabled\": true}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -50177,7 +48993,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.1.0",
+   "version": "1.2.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.vpn:update_ipsec_settings"
   },
@@ -50317,11 +49133,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Fields to change, e.g. {\"value\": \"192.0.2.21\"}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -50332,7 +49143,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.vpn:update_static_dns_record"
   },
@@ -50538,11 +49349,6 @@
       },
       "type": "array",
       "description": "Non-empty array of _id plus fields to change (an empty list fails before any\nrequest), e.g. [{\"_id\": \"000000000000000000000108\", \"name\": \"laptop-02\"}].\nShape: {_id:string,...}[]; the other keys of each entry are the fields to change"
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -50553,7 +49359,7 @@
     ]
    },
    "output_schema": null,
-   "version": "1.2.0",
+   "version": "1.3.0",
    "fixtures": [],
    "handler": "unifi_fabric._generated.adapters.vpn:update_wireguard_users"
   }

@@ -51,7 +51,7 @@ from ...client import (
 )
 from ...config import APIKeyConfig
 from ...macs import colon_mac, is_mac, record_mac
-from ...matching import find_by_id
+from ...matching import find_by_id, require_record_ids
 from ...redaction import drop_masked_fields, note_dropped_fields
 from ...registry import Registry
 from ...route_secrets import mask_request_body, mask_response_body, request_secrets
@@ -69,6 +69,7 @@ from ...shared_shapes._results import (
     safe_read_after,
     with_read_after_error,
 )
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...write_body import require_update_fields
 from .schemas import (  # the family's shapes (family-owned layout)
     _INSIGHT_ROUTES,
@@ -593,20 +594,21 @@ async def update_wan_load_balancing(
     changes = _changes(configuration, "configuration")
     key, host_id, slug = await _v2_site(registry, host, site)
     path = v2_site(host_id, slug, "/wan/load-balancing/configuration")
-    current = await client.get(path, key=key)
-    # An object is merged; any other body has no fields to merge into, so the
-    # configuration is sent as given and the read-back decides the verdict.
-    merged = (
-        _merged(strip_additive_keys(current), changes) if isinstance(current, dict) else changes
-    )
-    params = _given(testConfigId=test_config_id) or None
-    response = await client.put(path, key=key, json=merged, params=params)
-    if is_dry_run_preview(response):
-        return response
 
     async def read() -> Any:
         return await client.get(path, key=key)
 
+    async with RmwGuard(client) as guard:
+        current = await guard.read(path, read)
+        # An object is merged; any other body has no fields to merge into, so the
+        # configuration is sent as given and the read-back decides the verdict.
+        merged = (
+            _merged(strip_additive_keys(current), changes) if isinstance(current, dict) else changes
+        )
+        params = _given(testConfigId=test_config_id) or None
+        response = await client.put(path, key=key, json=merged, params=params, **guard.send)
+    if is_dry_run_preview(response):
+        return response
     after, error = await safe_read_after(read)
     return _verdict_result(response, changes, after, error)
 
@@ -698,12 +700,16 @@ async def update_wan_sla(
     wanted = _changes(changes, "changes")
     key, host_id, slug = await _v2_site(registry, host, site)
     collection = v2_site(host_id, slug, "/wan-slas")
-    record, segment = await _find_sla(client, collection, sla_id, key)
-    merged = _merged(strip_additive_keys(record), wanted)
-    for identity in ("_id", "id"):
-        if identity in record:
-            merged[identity] = record[identity]  # the upstream spelling, never the caller's
-    response = await client.put(f"{collection}/{segment}", key=key, json=merged)
+    async with RmwGuard(client) as guard:
+        record, segment = await guard.read(
+            f"{collection}/{sla_id}", lambda: _find_sla(client, collection, sla_id, key)
+        )
+        require_record_ids(changes, record, sla_id, segment, kind="WAN SLA")
+        merged = _merged(strip_additive_keys(record), wanted)
+        for identity in ("_id", "id"):
+            if identity in record:
+                merged[identity] = record[identity]  # the upstream spelling, never the caller's
+        response = await client.put(f"{collection}/{segment}", key=key, json=merged, **guard.send)
     if is_dry_run_preview(response):
         return response
 

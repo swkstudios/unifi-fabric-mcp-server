@@ -1,19 +1,291 @@
 {
  "docs/CATALOG.md": {
   "sha256":
-                                "0811c1e4-1da250f1-3ead5190-209ada65-fc0b592a-a8be70b1-fa22526c-56f6f82e",
+                                "9b48e093-2cf7c892-26a653c0-5a4176d6-07a801a8-a83c51f0-0bdf8d5e-4d37553b",
   "sections": {},
   "cited_by": []
  },
  "docs/CONFIGURATION.md": {
-  "sha256":
-                                "14cd9d2e-806e64b9-aa1f1a5b-669ea143-9f7f79a5-142eab2e-5c93ac3a-47415953",
+  "blocks": [
+   {
+    "sha256":
+                                "4e932fc6-daca4cc4-3cd24b77-f937e511-c2e96ea3-643d7d59-b474503e-bb9d7be3"
+   },
+   {
+    "sha256":
+                                "14117796-ae5a0f1f-ff3ecc02-34727254-9210d1d1-0b2ac798-02106142-498cf2b4"
+   },
+   {
+    "sha256":
+                                "125c8ad0-d5e931a2-9353aa77-23b55ce4-05b35660-77970485-ed9cef98-19ef3513"
+   },
+   {
+    "sha256":
+                                "56cb7f3a-2b89c17b-6753b1a5-4701622d-bff6567b-578417ce-809ca7cb-8381eb7c"
+   },
+   {
+    "sha256":
+                                "493ada7f-147212f5-a6ab3ae4-52bde950-baf7bc46-436b5e4b-d53b26b7-711c93e6"
+   },
+   {
+    "sha256":
+                                "6507b472-2535b6e2-7f70ea00-ea15e013-2a727753-37fdf0de-d4ed52a5-4b9d05de"
+   },
+   {
+    "sha256":
+                                "9312fcce-d31e9a57-3b4c110a-18e17538-d64c8790-f3fc6532-54a2c9d0-a60b9e21"
+   },
+   {
+    "sha256":
+                                "46eaf7f5-80a68936-26c964f1-56687456-dbc3e31f-f5a7dd52-01f16a8a-da2afaa4"
+   },
+   {
+    "sha256":
+                                "1238233b-140c1bc7-8e88f00e-960a0cb7-e2f3ddb7-ff88d329-f87ec0a6-85d4b6e8"
+   },
+   {
+    "sha256":
+                                "ba0ab8a0-171950c8-a3af81a6-38475032-c6962806-5dae8daf-5cbb6d24-1b1f337a"
+   },
+   {
+    "sha256":
+                                "6ee17889-77e525fe-40f73afb-da871d1a-d1a2f48e-4e33a7af-f33d9aa1-17aae1ad"
+   },
+   {
+    "sha256":
+                                "d593097f-686eae36-b2742709-d8ee4afa-55aee038-a4005c49-0532b117-1e3dc21d"
+   },
+   {
+    "sha256":
+                                "70f14710-3fdbabb2-b6d6d0a5-7b1720b5-a07d4ea7-d8e791d0-68cc6e0f-0167c41d"
+   },
+   {
+    "sha256":
+                                "1db88972-2bd536f1-4031058b-242043df-dba0896b-5c62fe4b-e36a591a-fee4dea7"
+   },
+   {
+    "sha256":
+                                "56cb7f3a-2b89c17b-6753b1a5-4701622d-bff6567b-578417ce-809ca7cb-8381eb7c"
+   },
+   {
+    "sha256":
+                                "13592f90-0d9124c7-ce207ccf-f484673c-9012f532-f11ae79c-c30feb3f-29b6c0b4"
+   },
+   {
+    "sha256":
+                                "e97ee599-1134c9a6-c5ee0c8b-d9626b84-762b057c-b817e77b-3899ee69-5a4ff42b"
+   },
+   {
+    "sha256":
+                                "b02c4124-d6ca59e1-2f5dee88-a2a1d41e-b0fb9822-1005751a-91263ca9-ab1d99e7"
+   },
+   {
+    "sha256":
+                                "46eaf7f5-80a68936-26c964f1-56687456-dbc3e31f-f5a7dd52-01f16a8a-da2afaa4"
+   },
+   {
+    "sha256":
+                                "06b6afd9-d4eafc81-72acae01-499a539d-d3d1f94d-da7a0fcb-881e9479-6e4378ce"
+   },
+   {
+    "sha256":
+                                "2d486a2f-1c51fa42-70f218e6-f293b974-7e028eaa-154ad716-c46fd485-561f7aed"
+   },
+   {
+    "sha256":
+                                "46eaf7f5-80a68936-26c964f1-56687456-dbc3e31f-f5a7dd52-01f16a8a-da2afaa4"
+   },
+   {
+    "sha256":
+                                "0ca98bc4-f0031723-a8d5135e-4450f38d-386a8c8b-3ae75ef4-4e1cf20b-93482460"
+   },
+   {
+    "sha256":
+                                "e8104797-de948b40-99ca690e-3e20cd5f-48f7f800-1755ab18-3e470e1e-0d7a05d4"
+   },
+   {
+    "sha256":
+                                "c3969f69-fb9765ea-6a45f5ed-743f1fb9-3f498579-9fac7b9e-9c7b16aa-213a3dfd"
+   },
+   {
+    "sha256":
+                                "46eaf7f5-80a68936-26c964f1-56687456-dbc3e31f-f5a7dd52-01f16a8a-da2afaa4"
+   },
+   {
+    "sha256":
+                                "6da68fae-07c68e40-b1b95227-285f02e4-240c0431-95f27dfe-78273226-544b9c22"
+   },
+   {
+    "sha256":
+                                "46eaf7f5-80a68936-26c964f1-56687456-dbc3e31f-f5a7dd52-01f16a8a-da2afaa4"
+   },
+   {
+    "sha256":
+                                "c1918a7a-a0532335-2cf31cb4-59e85108-5bf9fb05-02984596-ad0dac87-e52cfafe"
+   },
+   {
+    "sha256":
+                                "46eaf7f5-80a68936-26c964f1-56687456-dbc3e31f-f5a7dd52-01f16a8a-da2afaa4"
+   },
+   {
+    "sha256":
+                                "a8194e52-0aaa9108-89f79e1b-bd9f8d27-10dce77c-a233b368-fa389609-bbc47672"
+   },
+   {
+    "sha256":
+                                "26d37c91-88f508e8-bd0c7693-2b6012ef-08bffa7c-736c2111-c1dea33d-6e681e8f"
+   },
+   {
+    "sha256":
+                                "3c7ecfce-b338dd1c-7e4ce985-e5acc51b-f7db5f06-85875e11-e214a759-3fe7d85a"
+   },
+   {
+    "sha256":
+                                "46eaf7f5-80a68936-26c964f1-56687456-dbc3e31f-f5a7dd52-01f16a8a-da2afaa4"
+   },
+   {
+    "sha256":
+                                "05ebbe30-006e770e-7ef5df23-28c5720c-40e0904b-4ddd92f0-eeac270c-8a9a2ab2"
+   },
+   {
+    "sha256":
+                                "28de48da-886a7210-7f487c62-a924e8dc-ab3a709d-ff62b2ba-7503ad4f-e70ffd29"
+   },
+   {
+    "sha256":
+                                "d54131cd-008fe3c5-64ba4d54-d15f215a-55ea0803-660a1cd2-943528a5-4f318823"
+   },
+   {
+    "sha256":
+                                "46eaf7f5-80a68936-26c964f1-56687456-dbc3e31f-f5a7dd52-01f16a8a-da2afaa4"
+   },
+   {
+    "sha256":
+                                "b1983c10-c84a2970-9703532b-1e5e6c4d-8d14db61-82648851-1223adba-cb3c5c06"
+   },
+   {
+    "sha256":
+                                "1517e6f7-b8482311-199e5dfa-8d8e76c4-742e04e9-0f7da743-fd0b1825-ee637e44"
+   },
+   {
+    "sha256":
+                                "e67e2b4d-ba583012-b5c4558f-a10c19b9-c973f458-7b87a88c-f4dd546d-09f2f934"
+   },
+   {
+    "sha256":
+                                "46eaf7f5-80a68936-26c964f1-56687456-dbc3e31f-f5a7dd52-01f16a8a-da2afaa4"
+   },
+   {
+    "sha256":
+                                "c7c5b936-bb20d421-a0e980ae-a8504f1f-32e13461-e08e3ecd-e11b93db-3f159670"
+   },
+   {
+    "sha256":
+                                "46eaf7f5-80a68936-26c964f1-56687456-dbc3e31f-f5a7dd52-01f16a8a-da2afaa4"
+   },
+   {
+    "sha256":
+                                "3603717c-3f9ebe60-42906666-5b7189b0-e7f79839-f5dd1a4f-4a3f79b5-93773cfb"
+   },
+   {
+    "sha256":
+                                "b2211050-64fe2973-56463e22-0e27bb7b-4029ab00-0b7fb987-fcc20fe5-9cb77ef6"
+   },
+   {
+    "sha256":
+                                "34d26d83-38a4e9df-cdc6d454-17b6725a-0af78867-0260824b-3ae46425-124fa065"
+   },
+   {
+    "sha256":
+                                "6d7ca57a-fd234aa2-3e5cf7fa-5f2360c1-b6c44e0b-2e14f309-7f4dafcb-0007b797"
+   },
+   {
+    "sha256":
+                                "46eaf7f5-80a68936-26c964f1-56687456-dbc3e31f-f5a7dd52-01f16a8a-da2afaa4"
+   },
+   {
+    "sha256":
+                                "185c61fe-bf909bcd-347dd1cd-22a7efce-a5a1e968-41534e68-919de09e-5de67ba3"
+   },
+   {
+    "sha256":
+                                "28360fa3-5cc7bb13-64b203ae-9e40d921-5954a74b-7b3c6646-2564897c-f5003b89"
+   },
+   {
+    "sha256":
+                                "46eaf7f5-80a68936-26c964f1-56687456-dbc3e31f-f5a7dd52-01f16a8a-da2afaa4"
+   },
+   {
+    "sha256":
+                                "b920fa17-7379c5d1-02025039-99380aa9-b37bc199-de9e981b-99ff3c68-3164f465"
+   },
+   {
+    "sha256":
+                                "f73419cf-ddeefd96-fa7bfd77-c72e5ae2-4df2bc66-dac0d710-e31ff1f6-62d96c3e"
+   },
+   {
+    "sha256":
+                                "cdc7442a-57d18c6b-d3fe5a52-5812e8de-5e2075eb-704b4e4e-c788f906-1b6de8bf"
+   },
+   {
+    "sha256":
+                                "76edcd65-ca0de698-114c9fa9-ba826359-8d3d1227-d4b8d6d6-d771ea46-320c8c0f"
+   },
+   {
+    "sha256":
+                                "271baf57-17ff4812-7f370280-ffed612e-5bd93f6e-b19de671-5cb76008-fb4b2133"
+   },
+   {
+    "sha256":
+                                "e362ea2c-6b754a96-4b908d9d-15b6a959-2ac39f8c-a39060cc-896368f0-2f9237d5"
+   },
+   {
+    "sha256":
+                                "e71201bd-41945de2-343ac38d-4df4fc9e-69d16f35-d7754a77-e7e58b0b-a5872522"
+   },
+   {
+    "sha256":
+                                "f203da53-9d66b922-c68abd04-331be124-ff26bec4-b81dd9dd-5fa66b1d-2b82b437"
+   },
+   {
+    "sha256":
+                                "79af0682-f852c0f9-a7d6026c-433075a5-c2c7e632-1e660905-30d92506-63a95712"
+   },
+   {
+    "sha256":
+                                "cb58b8ae-e3a9b33d-24be23cc-de4dca9b-d84b4e94-757ed37c-58a3dfbc-8cb7cadc"
+   },
+   {
+    "sha256":
+                                "95a84a34-93f45b91-4fba932a-7a005559-a13e92d2-949f2cfe-a14837e8-9ce9852c"
+   },
+   {
+    "sha256":
+                                "5483112d-17987ab1-683c29a0-a2cfcf21-cf160152-4f2c8dc9-c7c7c166-85c39fd7"
+   },
+   {
+    "sha256":
+                                "56cb7f3a-2b89c17b-6753b1a5-4701622d-bff6567b-578417ce-809ca7cb-8381eb7c"
+   },
+   {
+    "sha256":
+                                "5c002563-e60b7d24-512aa312-e2dcfb34-cda5148f-edccfc12-57c57677-7632b793"
+   },
+   {
+    "sha256":
+                                "9cb94d20-bdc09a4c-c969001c-3bab1697-6a8d64b8-b614c201-77755519-afe8d0f6"
+   },
+   {
+    "sha256":
+                                "b3e71882-618bc0af-5d8171e0-4bf0704f-3d6e3ada-f7c06b30-298e3098-76e06947"
+   }
+  ],
   "sections": {},
   "cited_by": []
  },
  "docs/TOOL-USAGE.md": {
   "sha256":
-                                "8ef94df0-2de4e36f-50aaae29-2594d8f1-9c6bc293-85d606ce-e69ecaa8-5f307572",
+                                "790ccecd-006b0690-c7a634be-646c64b9-d9082388-304ced54-25426cef-b15782ee",
   "sections": {
    "adopt_device":
                                 "c9d79cd9-8fbeb1f1-8f6ace80-c812471d-9c4188a1-cb38fafb-c1f269bc-ff5c757e",
@@ -183,7 +455,85 @@
  },
  "docs/TOOLS.md": {
   "sha256":
-                                "76de84b8-02d0a0e9-ded9d92c-a6dfdaf5-ddfcbe9f-9becbc05-740f4af1-0edbe080",
+                                "096cc05b-0ca34102-59744a9c-79eccdf3-e2a85d84-b70e0501-aaf4fd3e-ea9cd6dc",
+  "sections": {},
+  "cited_by": []
+ },
+ "docs/tools/carrier.md": {
+  "sha256":
+                                "5ee59b06-75107bfb-10c46908-a85ed752-1ce7bda2-5b0b6ad4-22dc6992-cd5b6bfa",
+  "sections": {},
+  "cited_by": []
+ },
+ "docs/tools/clients.md": {
+  "sha256":
+                                "6c68c373-50d0db7b-b6875e8d-f3557a28-40bf1585-cf7a3aee-d9605d55-ea2500ae",
+  "sections": {},
+  "cited_by": []
+ },
+ "docs/tools/connector.md": {
+  "sha256":
+                                "c0b79370-1575bbc5-90e840f7-55f1c99a-f229936d-ba6ce0e0-9bf4c5f4-8507c181",
+  "sections": {},
+  "cited_by": []
+ },
+ "docs/tools/devices.md": {
+  "sha256":
+                                "362bf849-969b7be1-f4321748-7bf1774c-81f50077-532fe56f-923cbd5f-dfe0f932",
+  "sections": {},
+  "cited_by": []
+ },
+ "docs/tools/firewall.md": {
+  "sha256":
+                                "76e3b685-f858c1c4-a39c77ba-1bde5a9d-85f1bd54-2409e900-3753e96c-209c4957",
+  "sections": {},
+  "cited_by": []
+ },
+ "docs/tools/hotspot.md": {
+  "sha256":
+                                "3a456617-4d89744e-82cf4953-ff15d2e1-f26fff79-9e05acec-d9885943-1c5a779c",
+  "sections": {},
+  "cited_by": []
+ },
+ "docs/tools/innerspace.md": {
+  "sha256":
+                                "ccb2d6fe-07cda96b-9f6ab998-4ba59d19-f58d9dc2-ba93521a-ae6f90e0-a6cb56e2",
+  "sections": {},
+  "cited_by": []
+ },
+ "docs/tools/mobility.md": {
+  "sha256":
+                                "52a6460c-ee29a29a-a12ba7d7-ec9950c0-cb839aa7-5a949608-c9ca0ac1-816920f8",
+  "sections": {},
+  "cited_by": []
+ },
+ "docs/tools/network.md": {
+  "sha256":
+                                "08c26e21-75fce033-2a0249a2-b07312f3-57d0f6c7-842afccd-4afc1dce-c281d10d",
+  "sections": {},
+  "cited_by": []
+ },
+ "docs/tools/protect.md": {
+  "sha256":
+                                "379dc4c0-b2544bd3-bfb0a477-56afe993-907edbeb-484c0503-e7c44765-69bfcc07",
+  "sections": {},
+  "cited_by": []
+ },
+ "docs/tools/site_manager.md": {
+  "sha256":
+                                "5183c72e-e6afd8a1-aa6f2cfd-7d14a549-2001da15-9e6f7e8b-292db293-115f7d83",
+  "sections": {},
+  "cited_by": []
+ },
+ "docs/tools/statistics.md": {
+  "sha256":
+                                "e76b5c96-f708b714-d1adfc41-6fe25919-f1621847-37a972e8-6ccb8222-bebec9e7",
+  "sections": {},
+  "cited_by": []
+ },
+ "docs/tools/vpn.md": {
+  "sha256":
+                                "362bad44-bf8aef62-062b248f-c0b115eb-f506e2f7-14f7af0a-d126820b-3536bcb9",
   "sections": {},
   "cited_by": []
  }

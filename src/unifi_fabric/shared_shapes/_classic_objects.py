@@ -28,8 +28,8 @@ from ..client import (
     validate_id,
 )
 from ..config import APIKeyConfig
-from ..matching import find_by_id, name_matches, same_id, with_upstream_id
-from ..registry import Registry
+from ..matching import find_by_id, name_matches, require_matching_id, same_id
+from ..registry import Registry, resolve_host_target
 from ..secret_scrub import configured_secrets, scrub
 from ..selector_syntax import name_reason
 
@@ -76,8 +76,7 @@ async def resolve_site_slug(
     registry: Registry, host: str, site: str
 ) -> tuple[APIKeyConfig | None, str, str]:
     """``(key, host_id, site_slug)`` for a console + Network site (Classic and v2 paths)."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return key, host_id, site_slug
 
@@ -392,12 +391,13 @@ def listed_record_id(
     return value
 
 
-def addressed_body(body: dict[str, Any], *upstream_ids: object) -> dict[str, Any]:
-    """A Classic / v2 write ``body`` whose ``_id`` names the target in another spelling,
-    re-spelt as the upstream id it names (the record's ``_id``, or another id of the same
-    record such as a networkconf ``external_id``;
-    :func:`~unifi_fabric.matching.with_upstream_id`)."""
-    return with_upstream_id(body, "_id", *upstream_ids)
+def addressed_body(body: dict[str, Any], upstream_id: object, *aliases: object) -> dict[str, Any]:
+    """A Classic / v2 write ``body`` whose ``_id``, if any, names the target -- by its
+    ``upstream_id`` or one of ``aliases`` (the caller's id argument, a networkconf
+    ``external_id``) -- and is sent as ``upstream_id``. Any other ``_id`` is refused
+    (:func:`~unifi_fabric.matching.require_matching_id`)."""
+    body = require_matching_id(body, "_id", upstream_id, *aliases, kind="record")
+    return {**body, "_id": upstream_id} if "_id" in body else body
 
 
 def native_legacy_id(body: dict[str, Any], record: dict[str, Any]) -> dict[str, Any]:

@@ -17,7 +17,7 @@ committed file is stale. It is a derived record, not what the server runs from:
 
 The package also holds the typed catalog metadata that sits alongside the current
 registration and changes nothing at runtime: :mod:`unifi_fabric.catalog.models`
-(``ToolSpec``, ``FamilySpec`` and the call-sensitive ``CallPolicy`` of the catalog
+(``RuntimeToolSpec``, ``FamilySpec`` and the call-sensitive ``CallPolicy`` of the catalog
 inventory, distinct from this module's ``catalog.json`` row) and
 :mod:`unifi_fabric.catalog.inventory` (the deterministic inventory, built and checked
 against the runtime at generation and test time; the runtime never imports it).
@@ -148,6 +148,24 @@ def _thaw(value: Any) -> Any:
 
 
 @dataclass(frozen=True, slots=True)
+class HandlerRef:
+    """A ``"<module>:<symbol>"`` reference to a generated adapter."""
+
+    module: str
+    symbol: str
+
+    @classmethod
+    def parse(cls, text: str) -> HandlerRef:
+        module, sep, symbol = text.partition(":")
+        if not sep or not module or not symbol or ":" in symbol:
+            raise ValueError(f"HandlerRef must be '<module>:<symbol>', got {text!r}")
+        return cls(module=module, symbol=symbol)
+
+    def __str__(self) -> str:
+        return f"{self.module}:{self.symbol}"
+
+
+@dataclass(frozen=True, slots=True)
 class ToolSpec:
     """One public tool's metadata record (immutable)."""
 
@@ -158,11 +176,11 @@ class ToolSpec:
     api_source_id: str
     api_status: str
     read_only: bool
-    annotations: Mapping[str, Any]
     description: str
     input_schema: Mapping[str, Any]
     output_schema: Mapping[str, Any] | None
     version: str
+    annotations: Mapping[str, Any] = field(default_factory=dict)
     fixtures: tuple[str, ...] = field(default_factory=tuple)
     handler: str = ""
 
@@ -194,6 +212,11 @@ class ToolSpec:
     def key(self) -> tuple[str, str]:
         """The registration key ``(family, name)``."""
         return (self.family, self.name)
+
+    @property
+    def handler_ref(self) -> HandlerRef:
+        """Parsed ``<module>:<symbol>`` adapter reference."""
+        return HandlerRef.parse(self.handler)
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,6 +267,13 @@ def render_catalog(catalog: Catalog) -> str:
 @cache
 def load_catalog(path: Path = CATALOG_PATH) -> Catalog:
     """Load and parse the committed catalog (cached; the file is immutable at runtime)."""
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Catalog file not found at {path}. "
+            "catalog.json is a source-tree build artifact excluded from installed wheels; "
+            "pass specs/baseline explicitly or run scripts/gen_tool_catalog.py --write in a "
+            "source checkout."
+        )
     return Catalog.from_dict(json.loads(path.read_text(encoding="utf-8")))
 
 

@@ -42,7 +42,7 @@ RUN case "$TARGETARCH" in \
 # Source layer: build the wheel with the hash-pinned hatchling (no build isolation, so
 # nothing unpinned is fetched) and install only the project (pure Python) into the
 # virtualenv.
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md hatch_build.py ./
 COPY src/ ./src/
 RUN for f in \
       src/unifi_fabric/_generated/tool_index.py \

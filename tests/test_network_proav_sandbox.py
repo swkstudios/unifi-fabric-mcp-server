@@ -126,10 +126,15 @@ class Client:
             }
         return {"echo": body, "path": path}
 
-    async def post(self, path: str, *, key: None, json: Any = None, params: Any = None) -> Any:
+    def mutation_version(self, _path: str, _lease: Any) -> int:
+        return 0
+
+    async def post(
+        self, path: str, *, key: None, json: Any = None, params: Any = None, **_guard: Any
+    ) -> Any:
         return self._write("POST", path, json, params)
 
-    async def put(self, path: str, *, key: None, json: Any) -> Any:
+    async def put(self, path: str, *, key: None, json: Any, **_guard: Any) -> Any:
         if path.endswith("/digital-twin/layout") and not self.dry_run:
             self.layout = copy.deepcopy(json)
         return self._write("PUT", path, json)
@@ -249,7 +254,7 @@ async def test_invalid_input_fails_before_any_resolution_or_request(call: Any) -
 
 
 async def test_invalid_input_messages_name_the_argument_and_are_registered() -> None:
-    from unifi_fabric import refusals
+    from tools import refusals
 
     cases = [
         (sandbox.get_proav_matrix(Client(), Registry(), HOST, SITE, "x"), "kind"),
@@ -290,7 +295,7 @@ async def test_layout_update_merges_requested_leaves_and_verifies() -> None:
 
 async def test_layout_update_not_applied_is_never_verified() -> None:
     class Ignoring(Client):
-        async def put(self, path: str, *, key: None, json: Any) -> Any:
+        async def put(self, path: str, *, key: None, json: Any, **_guard: Any) -> Any:
             return self._write("PUT", path, json)
 
     result = await sandbox.update_digital_twin_layout(
@@ -627,7 +632,9 @@ class MulticastNotServed(Client):
             f"HTTP 404 from GET {path}: {NotServedUpstream.page}", status=404
         )
 
-    async def post(self, path: str, *, key: None, params: Any = None, json: Any = None) -> Any:
+    async def post(
+        self, path: str, *, key: None, params: Any = None, json: Any = None, **_guard: Any
+    ) -> Any:
         self.calls.append(("POST", path, json, params))
         raise UniFiConnectionError(
             f"HTTP 404 from POST {path}: {NotServedUpstream.page}", status=404
@@ -657,7 +664,9 @@ async def test_multicast_404_keeps_the_upstream_page_and_adds_an_actionable_hint
 
 async def test_multicast_other_upstream_errors_pass_through_without_the_hint() -> None:
     class Throttled(MulticastNotServed):
-        async def post(self, path: str, *, key: None, params: Any = None, json: Any = None) -> Any:
+        async def post(
+            self, path: str, *, key: None, params: Any = None, json: Any = None, **_guard: Any
+        ) -> Any:
             raise UniFiConnectionError(f"HTTP 429 from POST {path}: throttled", status=429)
 
     with pytest.raises(UniFiConnectionError) as info:

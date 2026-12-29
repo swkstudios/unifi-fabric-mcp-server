@@ -9,12 +9,24 @@ from unifi_fabric.config import Settings
 
 
 def test_tool_mode_config():
+    import base64
+
+    from unifi_fabric.discovery import TOOL_MODES
+
+    assert TOOL_MODES == ("discovery", "full")
     assert Settings().tool_mode == "discovery"
     assert Settings(tool_mode="discovery").tool_mode == "discovery"
     assert Settings(tool_mode="full").tool_mode == "full"
     assert Settings(tool_mode="").tool_mode == "discovery"
-    with pytest.raises(ValidationError, match="discovery.*full|full.*discovery"):
+    with pytest.raises(ValidationError, match="UNIFI_TOOL_MODE must be one of discovery, full"):
         Settings(tool_mode="typo")
+    valid_key = base64.urlsafe_b64encode(bytes(32)).rstrip(b"=").decode()
+    for removed in ("codemode", "CODEMODE", " codemode "):
+        with pytest.raises(
+            ValidationError,
+            match=r"UNIFI_TOOL_MODE=codemode.*removed in v0\.8\.1.*discovery",
+        ):
+            Settings(tool_mode=removed, audit_hmac_key=valid_key)
 
 
 async def clone_app():
@@ -494,41 +506,5 @@ async def test_stopword_and_no_match_searches_are_actionable():
             for query in ("the and to", "quasarflibbertigibbet"):
                 with pytest.raises(Exception, match="Try a broader query|Try a tool name"):
                     await client.call_tool("search_tools", {"query": query})
-    finally:
-        cleanup()
-
-
-async def test_discovery_write_accepts_and_ignores_outer_and_inner_confirm(monkeypatch):
-    from tests import tool_args
-    from tests import upstream_harness as uh
-    from unifi_fabric.discovery import apply_tool_mode
-
-    app = await clone_app()
-    tool = await app.get_tool("restart_device")
-    arguments = tool_args.generated_args(tool)
-    arguments.pop("confirm", None)
-    cleanup = await apply_tool_mode(app, "discovery")
-    results = []
-    requests = []
-    try:
-        async with Client(app) as client:
-            for outer in ({}, {"confirm": True}, {"confirm": False}):
-                for inner in ({}, {"confirm": True}, {"confirm": False}):
-                    upstream = uh.FakeUpstream()
-                    with monkeypatch.context() as scoped:
-                        uh.install(scoped, upstream)
-                        tool_args.prepare_upstream("restart_device", upstream)
-                        target_args = tool_args.resolve_placeholders(
-                            "restart_device", {**arguments, **inner}
-                        )
-                        result = await client.call_tool(
-                            "call_write_tool",
-                            {"name": "restart_device", "arguments": target_args, **outer},
-                        )
-                        results.append(result.data)
-                        requests.append(upstream.served)
-                        assert upstream.writes()
-        assert all(value == results[0] for value in results)
-        assert all(value == requests[0] for value in requests)
     finally:
         cleanup()

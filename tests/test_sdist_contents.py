@@ -51,6 +51,7 @@ def test_sdist_file_list(tmp_path, monkeypatch):
     wheel_names = _wheel_names(wheels[0])
 
     assert "pyproject.toml" in rel_names
+    assert "hatch_build.py" in rel_names
     assert "README.md" in rel_names
     assert "LICENSE" in rel_names
     assert "PKG-INFO" in rel_names
@@ -71,7 +72,16 @@ def test_sdist_file_list(tmp_path, monkeypatch):
     assert "Dockerfile" not in rel_names
     # Hatchling automatically includes license/notice and VCS exclusion metadata.
     assert all(
-        name in {"pyproject.toml", "README.md", "LICENSE", "NOTICE", ".gitignore", "PKG-INFO"}
+        name
+        in {
+            "pyproject.toml",
+            "README.md",
+            "LICENSE",
+            "NOTICE",
+            ".gitignore",
+            "PKG-INFO",
+            "hatch_build.py",
+        }
         or name.startswith("src/unifi_fabric/")
         for name in rel_names
     )
@@ -124,7 +134,7 @@ def test_public_tree_excludes_catalog_json_from_sdist_and_wheel(tmp_path):
     exclude it from both sdist and wheel while keeping catalog/deferred.json."""
     public_tree = tmp_path / "public-tree"
     public_tree.mkdir()
-    for rel in ("pyproject.toml", "README.md", "LICENSE", "NOTICE"):
+    for rel in ("pyproject.toml", "README.md", "LICENSE", "NOTICE", "hatch_build.py"):
         src_file = ROOT / rel
         if src_file.is_file():
             shutil.copy2(src_file, public_tree / rel)

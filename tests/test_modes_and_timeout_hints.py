@@ -1,6 +1,5 @@
 """Startup mode discovery, synthetic write status, and actionable refusals."""
 
-import base64
 import json
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -18,7 +17,7 @@ from unifi_fabric.families.mobility import mobility
 from unifi_fabric.families.protect import protect
 
 
-@pytest.mark.parametrize("tool_mode", ["full", "discovery", "codemode"])
+@pytest.mark.parametrize("tool_mode", ["full", "discovery"])
 @pytest.mark.parametrize(
     "read_only,dry_run", [(False, False), (True, False), (False, True), (True, True)]
 )
@@ -28,8 +27,7 @@ async def test_initialize_instructions_report_actual_modes(
     expected = "deny" if read_only else "dry-run" if dry_run else "allow"
     if expected != "allow":
         monkeypatch.setenv("UNIFI_WRITE_POLICY", expected)
-    audit_key = base64.urlsafe_b64encode(bytes(range(32))).rstrip(b"=").decode()
-    settings = Settings(api_key="synthetic-unit-key", tool_mode=tool_mode, audit_hmac_key=audit_key)
+    settings = Settings(api_key="synthetic-unit-key", tool_mode=tool_mode)
     monkeypatch.setattr(server, "get_settings", lambda: settings)
     monkeypatch.setattr(server.policy, "apply_exposure", AsyncMock(return_value=[]))
     async with Client(server.mcp, mode="legacy") as client:

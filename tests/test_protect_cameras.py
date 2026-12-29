@@ -228,7 +228,7 @@ class TestGetRtspsStream:
 class TestTalkbackStart:
     async def test_basic(self, client, registry):
         client.request.return_value = resp({"sessionId": "sess-1", "status": "started"})
-        result = await talkback_start(client, registry, "h", "cam-1", confirm=True)
+        result = await talkback_start(client, registry, "h", "cam-1")
         assert_write(
             client,
             "POST",
@@ -240,12 +240,12 @@ class TestTalkbackStart:
 
     async def test_non_dict_fallback(self, client, registry):
         client.request.return_value = resp()
-        result = await talkback_start(client, registry, "h", "cam-1", confirm=True)
+        result = await talkback_start(client, registry, "h", "cam-1")
         assert result == {"status": "sent", "response": None}  # empty body reported
 
     async def test_resolves_host(self, client, registry):
         client.request.return_value = resp({"status": "ok"})
-        await talkback_start(client, registry, "console-x", "cam-5", confirm=True)
+        await talkback_start(client, registry, "console-x", "cam-5")
         registry.resolve_host_id.assert_called_once_with("console-x", key=None)
 
 
@@ -255,7 +255,7 @@ class TestTalkbackStart:
 class TestDisableMicPermanently:
     async def test_basic(self, client, registry):
         client.request.return_value = resp({"micDisabled": True})
-        result = await disable_mic_permanently(client, registry, "h", "cam-1", confirm=True)
+        result = await disable_mic_permanently(client, registry, "h", "cam-1")
         assert_write(
             client,
             "POST",
@@ -267,12 +267,12 @@ class TestDisableMicPermanently:
 
     async def test_non_dict_fallback(self, client, registry):
         client.request.return_value = resp()
-        result = await disable_mic_permanently(client, registry, "h", "cam-1", confirm=True)
+        result = await disable_mic_permanently(client, registry, "h", "cam-1")
         assert result == {"status": "sent", "response": None}  # empty body reported
 
     async def test_resolves_host(self, client, registry):
         client.request.return_value = resp({"status": "ok"})
-        await disable_mic_permanently(client, registry, "console-y", "cam-7", confirm=True)
+        await disable_mic_permanently(client, registry, "console-y", "cam-7")
         registry.resolve_host_id.assert_called_once_with("console-y", key=None)
 
 
@@ -282,24 +282,24 @@ class TestDisableMicPermanently:
 class TestPtzGoto:
     async def test_basic(self, client, registry):
         client.request.return_value = resp({"status": "moving"})
-        result = await ptz_goto(client, registry, "h", "cam-1", 2, confirm=True)
+        result = await ptz_goto(client, registry, "h", "cam-1", 2)
         assert_write(client, "POST", f"{BASE}/cameras/cam-1/ptz/goto/2", json=None, key=None)
         assert result["response"]["status"] == "moving"
 
     async def test_slot_zero(self, client, registry):
         client.request.return_value = resp({"status": "ok"})
-        result = await ptz_goto(client, registry, "h", "cam-1", 0, confirm=True)
+        result = await ptz_goto(client, registry, "h", "cam-1", 0)
         assert_write(client, "POST", f"{BASE}/cameras/cam-1/ptz/goto/0", json=None, key=None)
         assert result == {"status": "sent", "response": {"status": "ok"}}
 
     async def test_non_dict_fallback(self, client, registry):
         client.request.return_value = resp()
-        result = await ptz_goto(client, registry, "h", "cam-1", 1, confirm=True)
+        result = await ptz_goto(client, registry, "h", "cam-1", 1)
         assert result == {"status": "sent", "response": None}  # empty body reported
 
     async def test_resolves_host(self, client, registry):
         client.request.return_value = resp({"status": "ok"})
-        await ptz_goto(client, registry, "ptz-console", "cam-ptz", 3, confirm=True)
+        await ptz_goto(client, registry, "ptz-console", "cam-ptz", 3)
         registry.resolve_host_id.assert_called_once_with("ptz-console", key=None)
 
 
@@ -309,7 +309,7 @@ class TestPtzGoto:
 class TestPtzPatrolStart:
     async def test_basic(self, client, registry):
         client.request.return_value = resp({"patrolling": True})
-        result = await ptz_patrol_start(client, registry, "h", "cam-1", 1, confirm=True)
+        result = await ptz_patrol_start(client, registry, "h", "cam-1", 1)
         assert_write(
             client,
             "POST",
@@ -321,7 +321,7 @@ class TestPtzPatrolStart:
 
     async def test_non_dict_fallback(self, client, registry):
         client.request.return_value = resp()
-        result = await ptz_patrol_start(client, registry, "h", "cam-1", 0, confirm=True)
+        result = await ptz_patrol_start(client, registry, "h", "cam-1", 0)
         assert result == {"status": "sent", "response": None}  # empty body reported
 
 
@@ -331,7 +331,7 @@ class TestPtzPatrolStart:
 class TestPtzPatrolStop:
     async def test_basic(self, client, registry):
         client.request.return_value = resp({"patrolling": False})
-        result = await ptz_patrol_stop(client, registry, "h", "cam-1", confirm=True)
+        result = await ptz_patrol_stop(client, registry, "h", "cam-1")
         assert_write(
             client,
             "POST",
@@ -343,18 +343,18 @@ class TestPtzPatrolStop:
 
     async def test_non_dict_fallback(self, client, registry):
         client.request.return_value = resp()
-        result = await ptz_patrol_stop(client, registry, "h", "cam-1", confirm=True)
+        result = await ptz_patrol_stop(client, registry, "h", "cam-1")
         assert result == {"status": "sent", "response": None}  # empty body reported
 
     async def test_resolves_host(self, client, registry):
         client.request.return_value = resp({"status": "ok"})
-        await ptz_patrol_stop(client, registry, "console-z", "cam-ptz", confirm=True)
+        await ptz_patrol_stop(client, registry, "console-z", "cam-ptz")
         registry.resolve_host_id.assert_called_once_with("console-z", key=None)
 
 
-# --- Confirm + mutation-gate guards for physical camera actions ---
+# --- Mutation-gate guards for physical camera actions ---
 # Each tuple: (callable, extra positional args, expected POST path suffix). The gate
-# accepts an omitted confirm and refuses before HTTP when mutations are disabled.
+# refuses before HTTP when mutations are disabled.
 _CAMERA_ACTIONS = [
     (talkback_start, ("cam-1",), "/cameras/cam-1/talkback-session"),
     (disable_mic_permanently, ("cam-1",), "/cameras/cam-1/disable-mic-permanently"),
@@ -365,19 +365,9 @@ _CAMERA_ACTIONS = [
 
 
 @pytest.mark.parametrize("fn,args,suffix", _CAMERA_ACTIONS)
-async def test_camera_action_runs_without_confirm(client, registry, fn, args, suffix):
-    # No gate: confirm is accepted but ignored; the action runs without it.
+async def test_camera_action_runs(client, registry, fn, args, suffix):
     client.request.return_value = resp({})
     result = await fn(client, registry, "h", *args)
-    # physical actions are never auto-retried on 429 (a retry could repeat them)
-    assert_write(client, "POST", f"{BASE}{suffix}", json=None, key=None)
-    assert result == {"status": "sent", "response": {}}
-
-
-@pytest.mark.parametrize("fn,args,suffix", _CAMERA_ACTIONS)
-async def test_camera_action_executes_with_confirm(client, registry, fn, args, suffix):
-    client.request.return_value = resp({})
-    result = await fn(client, registry, "h", *args, confirm=True)
     # physical actions are never auto-retried on 429 (a retry could repeat them)
     assert_write(client, "POST", f"{BASE}{suffix}", json=None, key=None)
     assert result == {"status": "sent", "response": {}}
@@ -389,7 +379,7 @@ async def test_camera_action_gate_disabled_beats_confirm(
 ):
     monkeypatch.setenv("UNIFI_WRITE_EXCEPTIONS", PROTECT_MUTATIONS_ENV)
     with pytest.raises(ValueError, match="(?i)writes|mutation|disabled|opted"):
-        await fn(client, registry, "h", *args, confirm=True)
+        await fn(client, registry, "h", *args)
     client.request.assert_not_called()
 
 

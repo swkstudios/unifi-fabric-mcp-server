@@ -330,8 +330,6 @@ async def test_relay_write_outcome_survives_any_post_write_exception(monkeypatch
     payload, audit = await _relay(monkeypatch, tool, up)
     assert payload["status"] == 200
     assert payload["postWriteError"] == "RuntimeError: post-write processing failed"
-    # confirm is accepted and ignored by policy, so no result reports it.
-    assert "confirmed" not in payload
     assert base64.b64decode(payload["bodyBase64"]) == b'{"ok": true}'
     assert len(_writes(up, tool)) == 1
     assert len(audit) == 1 and "status=200" in audit[0], audit

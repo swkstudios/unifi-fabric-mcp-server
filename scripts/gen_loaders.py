@@ -43,7 +43,7 @@ from types import ModuleType
 from typing import Any, NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 
 PKG = ROOT / "src" / "unifi_fabric"
 FAMILIES = PKG / "families"
@@ -289,8 +289,8 @@ def _module_family_dirs(module: ModuleType) -> set[str]:
 
 def scanned_dependencies() -> dict[str, tuple[str, ...]]:
     """Each catalog family's dependencies as the inventory scanned them before the map."""
+    from tools.catalog.inventory import loader_ref, runtime_view
     from unifi_fabric.catalog import META_FAMILY, load_catalog
-    from unifi_fabric.catalog.inventory import loader_ref, runtime_view
     from unifi_fabric.families import ALL_FAMILIES
 
     view = asyncio.run(runtime_view())

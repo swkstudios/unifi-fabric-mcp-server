@@ -11,14 +11,13 @@ handler still applies (``handlers.py`` indexes them).
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Any
 
 from fastmcp import FastMCP
-from pydantic import Field
 
 from ...tool_annotations import READ_ONLY
-from . import event_streams, statistics, system_log
-from .schemas import Product, SystemLogClass
+from . import statistics, system_log
+from .schemas import SystemLogClass
 
 
 def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
@@ -604,87 +603,4 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         client, registry = deps_fn()
         return await system_log._collect_network_incident_evidence(
             client, registry, host, site, start, end, log_classes
-        )
-
-
-def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
-    """Register the event-stream tools."""
-
-    @mcp.tool(annotations=READ_ONLY)
-    async def get_event_stream_status(
-        product: Annotated[
-            Product | None,
-            Field(
-                description=(
-                    "Optional product: 'network' or 'protect'. Omit for both. Example: \"protect\"."
-                )
-            ),
-        ] = None,
-    ) -> dict[str, Any]:
-        """Report local Network/Protect live event stream availability and listener health without contacting a console. Fabric cannot carry their WebSocket feeds, so both currently report supported:false, state:"unsupported" and polling tools under fallback_tools; no MCP notification subscription. Returns {products:[{product,supported,state,transport,stream,summary,checked,evidence,fallback_tools,listeners}],note}. If supported later, state may be inactive or a listener state connecting/connected/reconnecting/error/closed. Listener fields cover console/site, attachment, coverage start, connection counters, last_error, gaps and bounded buffer sequence/capacity; times are epoch seconds.
-
-        Args:
-            product: Optional product, "network" or "protect"; omit for both. Example: "protect".
-        """
-        return event_streams.event_stream_status(product)
-
-    @mcp.tool(annotations=READ_ONLY)
-    async def read_recent_events(
-        product: Annotated[
-            Product,
-            Field(description="Product whose event buffer to read: 'network' or 'protect'."),
-        ],
-        host: Annotated[
-            str,
-            Field(
-                description=(
-                    "Console name or id from list_hosts (reportedState.hostname or name, or "
-                    'the long data[].id). Example: "my-console".'
-                )
-            ),
-        ],
-        site: Annotated[
-            str | None,
-            Field(
-                description=(
-                    'Network site name or id from list_local_sites (e.g. "Default"); '
-                    "required for 'network', omit for 'protect'."
-                )
-            ),
-        ] = None,
-        after_seq: Annotated[
-            int | None,
-            Field(
-                ge=0,
-                description=(
-                    "Cursor: return events with seq greater than this, oldest first. Pass the "
-                    "next_after_seq of the previous read. Omit to get the newest events."
-                ),
-            ),
-        ] = None,
-        max_events: Annotated[
-            int | None,
-            Field(
-                ge=1,
-                description=(
-                    "Optional maximum number of events to return. Omit to return every "
-                    "matching buffered event. Example: 100."
-                ),
-            ),
-        ] = None,
-    ) -> dict[str, Any]:
-        """Read recent live events for one console; both products answer unsupported (Network and Protect) through Fabric today: resolves host/site, reports valid choices for unknown selectors, opens no stream. Returns {product,host,site,console_id,site_key,state:"unsupported",supported:false,attached:false,reason,compatibility,use_instead,note} with no events key. Poll list_network_events/get_system_log/list_ips_events for Network or list_protect_events/collect_protect_events/collect_protect_device_changes for Protect. after_seq and max_events have no effect until a bounded buffer is supported. Reading never subscribes the MCP client to notifications.
-
-        Args:
-            product: "network" or "protect". Example: "protect".
-            host: Console name or id from list_hosts. Example: "my-console".
-            site: Network site name or id from list_local_sites (e.g. "Default"); required for
-                "network", omit for "protect".
-            after_seq: Cursor; events with a greater seq, oldest first. Pass next_after_seq from
-                the previous read. Omit for the newest events. Example: 120.
-            max_events: Optional maximum number of events returned; omit for all. Example: 100.
-        """
-        client, registry = deps_fn()
-        return await event_streams.read_recent_event_buffer(
-            registry, client, product, host, site, after_seq, max_events
         )

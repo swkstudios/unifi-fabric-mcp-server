@@ -4,6 +4,7 @@ floors with the bound-hit rate reported, never gated (V3-2)."""
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -416,6 +417,46 @@ def test_oracle_reuse_changes_no_result():
         first = scrub_oracle.reference_spans(text, secrets)
         scrub_oracle._all_views.cache_clear()
         assert scrub_oracle.reference_spans(text, secrets) == first
+
+
+def _basic_token(prefix, secret):
+    """The stdlib base64 of ``prefix`` + ``secret``, as a Basic credential carries it."""
+    return base64.b64encode((prefix + secret).encode()).decode()
+
+
+def _percent(text):
+    return "".join(f"%{ord(char):02X}" for char in text)
+
+
+@pytest.mark.parametrize(
+    ("prefix", "aligned"),
+    [("ab:", True), ("abc:", False), ("u:", False)],
+    ids=["shift-0", "shift-1", "shift-2"],
+)
+def test_embedded_base64_masks_the_whole_run(prefix, aligned):
+    """G4 fragments: a base64 run holding the secret after a prefix is masked whole, in the
+    text and in a decoded view. At shifts 1 and 2 no other form of the secret is in the
+    run, so only the fragment rule can find it. The corpora hold no base64."""
+    secret = _LONG_SYNTHETIC
+    token = _basic_token(prefix, secret)
+    assert any(form in token for form in scrub_oracle.forms(secret)) is aligned
+    for run in (token, _percent(token)):
+        # "." is outside the base64 alphabet: the neighbours are not part of the run.
+        text = f"x.{run}.y"
+        assert scrub_oracle.reference_spans(text, [secret]) == [(2, 2 + len(run))]
+
+
+@pytest.mark.parametrize("prefix", ["ab:", "abc:", "u:"], ids=["shift-0", "shift-1", "shift-2"])
+def test_embedded_base64_lookalikes_are_preserved(prefix):
+    """The same runs stay unchanged for a secret one character away, and when a character
+    outside the base64 alphabet splits the run so that neither part holds a fragment."""
+    secret = _LONG_SYNTHETIC
+    lookalike = secret[:9] + "X" + secret[10:]
+    token = _basic_token(prefix, secret)
+    half = len(token) // 2
+    for run in (_basic_token(prefix, lookalike), f"{token[:half]}.{token[half:]}"):
+        for text in (f"x.{run}.y", f"x.{_percent(run)}.y"):
+            assert scrub_oracle.reference_spans(text, [secret]) == []
 
 
 def case_bytes(corpus, seed, index, text, secrets):

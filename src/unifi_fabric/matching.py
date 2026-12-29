@@ -85,6 +85,31 @@ def with_upstream_id(body: dict[str, Any], field: str, *upstream_ids: object) ->
     return body
 
 
+def require_matching_id(
+    body: dict[str, Any], field: str, /, *allowed_ids: object, kind: str
+) -> dict[str, Any]:
+    """:func:`with_upstream_id`, refusing an identity ``field`` that names anything but one of
+    ``allowed_ids``: an update body never redirects the write to another object."""
+    if field in body and not any(same_id(body[field], allowed) for allowed in allowed_ids):
+        addressed = next(filter(None, allowed_ids), None)
+        raise ValueError(
+            f"{kind} body {field} does not match the addressed {kind} {addressed!r}. "
+            f"Remove the body {field} or use that id. No write was sent."
+        )
+    return with_upstream_id(body, field, *allowed_ids)
+
+
+def require_record_ids(
+    body: dict[str, Any], record: dict[str, Any], *identifiers: object, kind: str
+) -> dict[str, Any]:
+    """:func:`require_matching_id` for ``_id`` and ``id``, either of which may name any id of
+    the addressed ``record`` or the caller's ``identifiers``."""
+    allowed = (record.get("_id"), record.get("id"), record.get("external_id"), *identifiers)
+    for field in ("_id", "id"):
+        body = require_matching_id(body, field, *allowed, kind=kind)
+    return body
+
+
 def find_by_id(
     records: Iterable[dict[str, Any]], wanted: object, *fields: str
 ) -> dict[str, Any] | None:

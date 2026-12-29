@@ -4,7 +4,7 @@ from copy import deepcopy
 
 import pytest
 
-from unifi_fabric._spec_drift import (
+from tools._spec_drift import (
     SUPPORTED_KEYWORDS,
     build_service_spec,
     diff_service,

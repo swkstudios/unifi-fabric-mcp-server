@@ -181,35 +181,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
     ),
     Refusal(
-        "event-stream-site-selector",
-        SELECTOR_SYNTAX,
-        "The event-stream tools' own key grammar: a Network buffer is per console and site, "
-        "a Protect buffer per console, so site is required for network and refused for "
-        "protect (an argument naming nothing, or naming a selector the product does not have)",
-        r"^site is a Network selector; Protect events are per console|"
-        r"^site is required for product 'network'",
-        ("families/statistics/event_streams.py:_check_site_selector",),
-        frozenset({"read_recent_events"}),
-    ),
-    Refusal(
-        "event-stream-product",
-        SELECTOR_SYNTAX,
-        "The event-stream products are the server's own closed set (network, protect); the "
-        "tool schemas already restrict product to it",
-        r"^Unknown event-stream product ",
-        ("stream_buffers.py:compatibility", "stream_buffers.py:StreamManager.compatibility"),
-        frozenset({"get_event_stream_status", "read_recent_events"}),
-    ),
-    Refusal(
-        "event-stream-cursor",
-        SELECTOR_SYNTAX,
-        "The buffer cursor is the server's own sequence number: a value beyond the newest seq "
-        "this process issued names no position (a restarted server starts again at 0)",
-        r"^after_seq \d+ is beyond this buffer's newest seq ",
-        ("stream_buffers.py:EventBuffer.read",),
-        frozenset({"read_recent_events"}),
-    ),
-    Refusal(
         "network-batch-delete-ids-type",
         JSON_VALIDITY,
         "the v2 batch-delete tools send a bare JSON array of id strings; a value that is "
@@ -571,7 +542,7 @@ REFUSALS: tuple[Refusal, ...] = (
         "the HTTP chokepoint's own path rule: a request path with traversal or a "
         "scheme is never sent",
         r"^Unsafe API path ",
-        ("client.py:UniFiClient._request",),
+        ("client.py:UniFiClient._classify_request",),
     ),
     Refusal(
         "firmware-url-scheme",
@@ -1170,6 +1141,15 @@ REFUSALS: tuple[Refusal, ...] = (
             "families/network/network_wifi_radio.py:configure_wifi_wan",
         ),
     ),
+    Refusal(
+        "confirm-false",
+        OPERATOR_POLICY,
+        "an explicit confirm=false on a write while UNIFI_WRITE_POLICY=allow: the caller asks "
+        "for no change and the write would run, so it is refused before any request and the "
+        "message names the preview policies; an omitted confirm runs the write",
+        r"^confirm=false refused",
+        ("confirm_compat.py:gate",),
+    ),
     # Before area-write-opt-out: its message names the active opt-out variable(s).
     Refusal(
         "relay-namespace",
@@ -1284,7 +1264,6 @@ REFUSALS: tuple[Refusal, ...] = (
             "write_body.py:EmptyUpdateMiddleware.on_call_tool",
             "families/protect/protect.py:_fields_to_send",
             "families/protect/protect_private.py:_settings_body",
-            "client.py:UniFiClient._request",
             "families/network/network_device_operations.py:_empty",
         ),
     ),
@@ -1310,7 +1289,7 @@ REFUSALS: tuple[Refusal, ...] = (
         "a transport timeout after the command was sent; its outcome cannot be inferred "
         "without reading controller/device state",
         r"[Oo]utcome (is )?unknown|Request timed out:",
-        ("client.py:UniFiClient._request",),
+        ("client.py:UniFiClient._send_recorded",),
         upstream_reason="The command was sent upstream; only its outcome is unknown.",
     ),
     Refusal(
@@ -1318,7 +1297,7 @@ REFUSALS: tuple[Refusal, ...] = (
         UPSTREAM_JUDGED,
         "a capped upstream scheduled-task enumeration cannot safely resolve an id",
         r"Scheduled-task lookup is incomplete",
-        ("families/devices/scheduled_tasks.py:_resolve",),
+        ("families/devices/scheduled_tasks.py:_resolve.read",),
         upstream_reason="Id resolution requires the upstream scheduled-task enumeration.",
     ),
     Refusal(
@@ -1336,7 +1315,7 @@ REFUSALS: tuple[Refusal, ...] = (
             "registry.py:match_host",
             "registry.py:_match_proxy_site",
             "registry.py:match_ea_site",
-            "registry.py:Registry.resolve_key_for_host",
+            "registry.py:Registry._host_owners",
             "registry.py:Registry.resolve_host_id",
             "registry.py:Registry._refuse_name_on_partial_sites",
             "registry.py:Registry.resolve_site_id",
@@ -1405,6 +1384,17 @@ REFUSALS: tuple[Refusal, ...] = (
             "shared_shapes/_site_config_shared.py:_addressed_config_body",
         ),
         upstream_reason="The body _id is compared with the record resolved upstream.",
+    ),
+    Refusal(
+        "body-id-conflict",
+        UPSTREAM_JUDGED,
+        "a free-form update body whose identity field names another object than the one the id "
+        "argument addresses: refused before any request where the argument is the only identity, "
+        "else against the record READ from the upstream, before the write",
+        r"body (?:_id|id|planId) does not match the addressed ",
+        ("matching.py:require_matching_id",),
+        upstream_reason="A listed record can carry several ids (_id, id, external_id); a body id "
+        "naming any of them is accepted.",
     ),
     Refusal(
         "masked-element-unmatched",

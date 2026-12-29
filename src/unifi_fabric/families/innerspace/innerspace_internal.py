@@ -34,9 +34,10 @@ from ...client import (
     validate_selector,
 )
 from ...config import APIKeyConfig
+from ...matching import require_matching_id, with_upstream_id
 from ...read_only import ReadOnlyModeError, guard_action
 from ...redaction import drop_and_note_masked_fields
-from ...registry import Registry
+from ...registry import Registry, pin_host, resolve_host_target
 from ...shared_shapes._keys import with_context
 from ...shared_shapes._results import (
     ADDITIVE_READ_AFTER_ERROR_KEY,
@@ -47,6 +48,7 @@ from ...shared_shapes._results import (
     safe_read_after,
     short_circuit_no_op,
 )
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...write_body import require_unmasked_fields, require_update_fields
 from . import innerspace
 from .schemas import (  # the family's shapes (family-owned layout)
@@ -130,9 +132,7 @@ def _guard(client: UniFiClient, tool: str, method: str) -> None:
 
 async def _host(registry: Registry, host: str) -> tuple[APIKeyConfig | None, str]:
     """The owning API key and the console host id (multi-key aware)."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
-    return key, host_id
+    return await resolve_host_target(registry, host)
 
 
 # --------------------------------------------------------------------------- reads
@@ -258,6 +258,7 @@ async def delete_innerspace_plan(
     as the upstream spells it.
     """
     _guard(client, "delete_innerspace_plan", "DELETE")
+    registry = pin_host(registry, host)
     plan = _uuid(plan_id, "plan_id")
     raw = await innerspace.get_innerspace_project(client, registry, host)
     selected = _select_plan(_project_plans(raw, host), plan, host)
@@ -288,14 +289,17 @@ async def update_innerspace_plan_map(
     no write, and the PATCH path carries the plan id as the upstream spells it.
     """
     _guard(client, "update_innerspace_plan_map", "PATCH")
+    registry = pin_host(registry, host)
     plan = _uuid(plan_id, "plan_id")
     body = _update_body(fields, "update_innerspace_plan_map")
+    # ``planId`` names the plan; the map's own ``id`` is a different object and is kept.
+    body = require_matching_id(body, "planId", plan, kind="plan")
     raw = await innerspace.get_innerspace_project(client, registry, host)
     selected = _select_plan(_project_plans(raw, host), plan, host)
     upstream_id = str(selected.get("id", plan))
-    # An id field naming the same plan is sent in the upstream spelling too.
-    if isinstance(body.get("id"), str) and body["id"].lower() == upstream_id.lower():
-        body = {**body, "id": upstream_id}
+    # A field naming the same plan is sent in the upstream spelling too.
+    for field in ("id", "planId"):
+        body = with_upstream_id(body, field, upstream_id)
     return await _patch(client, registry, host, f"/api/project/plan/{upstream_id}/map", json=body)
 
 
@@ -363,28 +367,39 @@ async def update_innerspace_plan(
     ``_note`` without writing (never under dry-run, which returns the PATCH preview).
     """
     _guard(client, "update_innerspace_plan", "PATCH")
+    registry = pin_host(registry, host)
     plan = _uuid(plan_id, "plan_id")
     changes = _update_body(fields, "update_innerspace_plan")
+    changes = require_matching_id(changes, "id", plan, kind="plan")
+
+    key, host_id = await _host(registry, host)
 
     async def read_plan() -> dict[str, Any]:
         raw = await innerspace.get_innerspace_project(client, registry, host)
         return _select_plan(_project_plans(raw, host), plan, host)
 
-    before = await read_plan()
-    # The plan id in the upstream's own spelling (the match is case-insensitive); an
-    # ``id`` field naming the same plan is sent in that spelling too.
-    upstream_id = str(before.get("id", plan))
-    if isinstance(changes.get("id"), str) and changes["id"].lower() == upstream_id.lower():
-        changes = {**changes, "id": upstream_id}
-    if short_circuit_no_op(client, requested_leaves_match(changes, before)):
-        return with_context(
-            before, {"_noOp": True, VERIFIED_KEY: True, "_note": "no change needed"}
+    async def reread_plan() -> dict[str, Any]:
+        raw, _project = await innerspace._fetch_project_document(
+            client, registry, host, "3D", (key, host_id)
         )
-    merged = _merge(strip_additive_keys(before), changes)
-    key, host_id = await _host(registry, host)
-    response = await client.patch(
-        _app(host_id, f"/api/project/plan/{upstream_id}"), key=key, json=merged
-    )
+        return _select_plan(_project_plans(raw, host), plan, host)
+
+    async with RmwGuard(client) as guard:
+        before = await guard.read(
+            _app(host_id, f"/api/project/plan/{plan}"), read_plan, reread=reread_plan
+        )
+        # The plan id in the upstream's own spelling (the match is case-insensitive); an
+        # ``id`` field naming the same plan is sent in that spelling too.
+        upstream_id = str(before.get("id", plan))
+        changes = with_upstream_id(changes, "id", upstream_id)
+        if short_circuit_no_op(client, requested_leaves_match(changes, before)):
+            return with_context(
+                before, {"_noOp": True, VERIFIED_KEY: True, "_note": "no change needed"}
+            )
+        merged = _merge(strip_additive_keys(before), changes)
+        response = await client.patch(
+            _app(host_id, f"/api/project/plan/{upstream_id}"), key=key, json=merged, **guard.send
+        )
     if is_dry_run_preview(response):
         return response
     after, error = await safe_read_after(read_plan)

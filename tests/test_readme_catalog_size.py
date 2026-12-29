@@ -277,7 +277,6 @@ def test_generator_rewrites_every_documented_figure(tmp_path, monkeypatch) -> No
         tools=987,
         read_only=321,
         writes=666,
-        confirm=19,
         full_kb=654,
         families={fam: (900 + i, 321_000 + i * 1000) for i, fam in enumerate(families)},
         modes={"full": (987, 654_321), "discovery": (7, 4_321)},
@@ -303,7 +302,7 @@ def test_generator_rewrites_every_documented_figure(tmp_path, monkeypatch) -> No
     new_changelog = gen.render_changelog(changelog, fig)
     new_catalog = gen.render_catalog(catalog, fig)
     new_coverage = gen.render_coverage(gen.COVERAGE.read_text(), fig)
-    assert "19 write and action tools accept an optional `confirm`" in new_coverage
+    assert "this release's 987 tools" in new_coverage
     assert "loading the entire 987-tool catalog" in new_readme
     assert "**987 tools, loaded on demand.** 901 are active by default" in new_readme
     assert "`UNIFI_FAMILY_ALLOW=all` (987 domain tools)" in new_catalog
@@ -525,9 +524,6 @@ def test_annotation_figures_match_the_registered_catalog():
     catalog = tools()
     assert reads == sum(is_read(tool) for tool in catalog)
     assert writes == sum(not is_read(tool) for tool in catalog)
-    assert gen.confirm_parameter_count() == sum(
-        "confirm" in (tool.parameters.get("properties") or {}) for tool in catalog
-    )
 
 
 def test_generator_leaves_a_dated_first_section_untouched() -> None:

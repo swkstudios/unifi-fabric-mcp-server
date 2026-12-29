@@ -26,7 +26,7 @@ from ...client import (
     upstream_error_value,
     validate_id,
 )
-from ...matching import same_id, with_upstream_id
+from ...matching import require_matching_id, same_id, with_upstream_id
 from ...protect_patch_provenance import record_protect_patch
 from ...read_only import guard_action
 from ...registry import Registry
@@ -36,6 +36,7 @@ from ...shared_shapes._results import (
     requested_leaves_match,
     safe_read_after,
 )
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...switches import dry_run_active
 from .protect import (
     _as_list,
@@ -160,25 +161,26 @@ async def update_protect_device_tag(
 ) -> dict[str, Any]:
     """Patch a known device tag and verify requested leaves by a collection read-back."""
     _segment(tag_id, "tag_id")
-    body = _body(changes, "update_protect_device_tag")
+    body = require_matching_id(
+        _body(changes, "update_protect_device_tag"), "id", tag_id, kind="device tag"
+    )
     _require_mutations()
     guard_action("PATCH")
     key, host_id = await _resolve(registry, host)
-    before = _find(await _device_tags(client, key, host_id), tag_id, "Protect device tag")
-    body = with_upstream_id(body, "id", before["id"])
-    path = _private(host_id, f"/device-tags/{_segment(str(before['id']), 'tag_id')}")
-    dry_run = client.dry_run or dry_run_active(path=path)
-    if not dry_run and requested_leaves_match(body, before):
-        return _result(before, status="noop", verified=True)
-    response = await client.patch(path, key=key, json=_merge(before, body))
-    if dry_run:
-        return response
 
     async def read_tag() -> dict[str, Any]:
-        return _find(
-            await _device_tags(client, key, host_id), str(before["id"]), "Protect device tag"
-        )
+        return _find(await _device_tags(client, key, host_id), tag_id, "Protect device tag")
 
+    async with RmwGuard(client) as guard:
+        before = await guard.read(_private(host_id, f"/device-tags/{tag_id}"), read_tag)
+        body = with_upstream_id(body, "id", before["id"])
+        path = _private(host_id, f"/device-tags/{_segment(str(before['id']), 'tag_id')}")
+        dry_run = client.dry_run or dry_run_active(path=path)
+        if not dry_run and requested_leaves_match(body, before):
+            return _result(before, status="noop", verified=True)
+        response = await client.patch(path, key=key, json=_merge(before, body), **guard.send)
+    if dry_run:
+        return response
     after, error = await safe_read_after(read_tag)
     return _verified_result(response, body, before, after, error)
 
@@ -252,6 +254,7 @@ async def _patch_record(
         r"[a-f0-9]{64}", expected_settings_digest
     ):
         raise ValueError("expected_settings_digest must be a lowercase SHA-256 hex digest")
+    body = require_matching_id(body, "id", item_id, kind="user" if family == "users" else "group")
     key, host_id = await _resolve(registry, host)
     path = _private(host_id, f"/{family}/{item_id}")
     audit_tool = "update_protect_user" if family == "users" else "update_protect_user_group"
@@ -357,16 +360,26 @@ async def set_protect_notifications_muted(
     _require_mutations()
     guard_action("POST" if muted else "DELETE")
     key, host_id = await _resolve(registry, host)
-    user = await _bootstrap_record(client, key, host_id, "users", user_id)
-    path = _private(host_id, f"/users/{_segment(user['id'], 'user_id')}/notifications/mute")
-    before = user.get("notificationSnoozeSettings")
-    body = {"validUntil": valid_until} if muted else {}
-    dry_run = client.dry_run or dry_run_active(path=path)
-    response = await (
-        client.post(path, key=key, json=_merge(before if isinstance(before, dict) else {}, body))
-        if muted
-        else client.delete(path, key=key)
-    )
+    async with RmwGuard(client) as guard:
+        user = await guard.read(
+            _private(host_id, f"/users/{user_id}/notifications/mute"),
+            lambda: _bootstrap_record(client, key, host_id, "users", user_id),
+            lambda record: record.get("notificationSnoozeSettings"),
+        )
+        path = _private(host_id, f"/users/{_segment(user['id'], 'user_id')}/notifications/mute")
+        before = user.get("notificationSnoozeSettings")
+        body = {"validUntil": valid_until} if muted else {}
+        dry_run = client.dry_run or dry_run_active(path=path)
+        response = await (
+            client.post(
+                path,
+                key=key,
+                json=_merge(before if isinstance(before, dict) else {}, body),
+                **guard.send,
+            )
+            if muted
+            else client.delete(path, key=key)
+        )
     if dry_run:
         return response
     after_user, error = await safe_read_after(

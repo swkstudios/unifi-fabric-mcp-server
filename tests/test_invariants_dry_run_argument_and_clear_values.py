@@ -25,7 +25,8 @@ from fastmcp.exceptions import ToolError
 from tests import tool_args
 from tests import upstream_harness as uh
 from tests._tool_catalog import LazyCatalog, lazy_parametrize
-from unifi_fabric import refusals, server
+from tools import refusals
+from unifi_fabric import server
 from unifi_fabric.client import is_dry_run_preview
 from unifi_fabric.families.devices.schemas import _NETWORK_LISTS, _NETWORK_SCALARS
 from unifi_fabric.families.network.schemas import _NETWORKCONF_SINGLE_ID_FIELDS

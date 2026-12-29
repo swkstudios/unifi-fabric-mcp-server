@@ -127,6 +127,7 @@ def _upstream():
         resolve_host_id=AsyncMock(return_value=_UUID),
         resolve_site_id=AsyncMock(return_value=_UUID),
         resolve_site_slug=AsyncMock(return_value="default"),
+        snapshot_token=lambda: 1,
     )
     return client, registry
 

@@ -22,8 +22,7 @@ What is replaced, in every record field, in the JSON and text formats and on eve
 
 Free-text fields (``reason``, ``message``) are covered for MAC shapes only; a user
 identifier in prose has no reliable shape. The HMAC input is domain-separated
-(``unifi-fabric/audit-identifier/v1``), so a token never equals a Code Mode argument HMAC
-made with the same key.
+(``unifi-fabric/audit-identifier/v1``).
 """
 
 from __future__ import annotations

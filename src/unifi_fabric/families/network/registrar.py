@@ -1892,7 +1892,6 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         rx_rate_limit_kbps: int | None = None,
         tx_rate_limit_kbps: int | None = None,
         ap_mac: str | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Authorize guest portal access immediately; revoke with revoke_guest_access. A connected guest uses official AUTHORIZE_GUEST_ACCESS; an offline MAC or ap_mac uses Classic authorize-guest. The official action refuses non-guests. Optional limits are sent only when given: time_limit_minutes maps to timeLimitMinutes/minutes, data_limit_mbytes to dataUsageLimitMBytes/bytes, rx_rate_limit_kbps to rxRateLimitKbps/down and tx_rate_limit_kbps to txRateLimitKbps/up. Returns upstream data with _route and _reason; Classic requires rc ok. Dry-run sends nothing and returns a preview.
 
@@ -1914,7 +1913,6 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             tx_rate_limit_kbps: Upload limit in kbps, e.g. 2000 (official 2-100000).
             ap_mac: Classic only: the AP MAC the guest is associated with; selects Classic,
                 e.g. "02:00:00:00:00:aa".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         c, registry = deps_fn()
         return await network_clients_guests.authorize_guest(
@@ -1936,7 +1934,6 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         guest: str,
         target_type: GuestTarget = "client",
-        confirm: bool = False,
     ) -> Any:
         """Revoke guest portal access immediately; the guest must pass the portal again. target_type=client (default) uses official UNAUTHORIZE_GUEST_ACCESS for a connected MAC or UUID, or Classic unauthorize-guest for an offline MAC. target_type=guest_session treats guest as a session _id from list_hotspot_authorizations and uses Classic hotspot terminate. The selector matters because both IDs can be UUIDs. Official action refuses non-guests; Classic requires rc ok. Returns {deleted, message, response}; dry-run sends nothing and returns deleted: false with a preview.
 
@@ -1959,7 +1956,6 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 guest_session, the session _id from list_hotspot_authorizations, e.g.
                 "02:00:00:00:00:01" (client) or "00000000-0000-0000-0000-000000000001".
             target_type: "client" (default) or "guest_session", e.g. "client".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         c, registry = deps_fn()
         return await network_clients_guests.revoke_guest_access(
@@ -2118,7 +2114,6 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         target_id: str,
         icon: dict[str, Any] | None = None,
         target_type: IconTarget = "client",
-        confirm: bool = False,
     ) -> Any:
         """Set or remove the UI icon of a client or Matter node; connectivity is unaffected. With icon, PUT the object to the v2 ai-icon route. Returns the upstream body for PUT. Without icon, DELETE restores the default and returns {deleted, message, response}. The unpublished body observed in the UI has icon_id, icon_set_id, request_id, selected_index and assets [{url, width, height}]; empty objects fail validation. Unknown client MACs fail locally with valid clients; a known MAC without a v2 record gets upstream 404. DELETE returns {deleted, message, response} (response verbatim); on dry-run, deleted: false and no write is sent. Dry-run sends nothing and previews the PUT or DELETE.
 
@@ -2141,7 +2136,6 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 the web app icon generator's object with keys icon_id, icon_set_id,
                 request_id, selected_index and assets ([{url, width, height}]).
             target_type: "client" (default) or "matter_node", e.g. "client".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         c, registry = deps_fn()
         return await network_clients_guests.set_client_icon(
@@ -2154,7 +2148,6 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         client: str,
         override: dict[str, Any] | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Override or restore a client's detected type through the Network v2 route. With override, PUT station/{mac}/fingerprint_override using required dev_id_override, mac (always set to the resolved client MAC; a mac in override is replaced), and optional search_query, dev_type, dev_vendor and dev_model. Without override, DELETE restores detection. Current has_override/dev_id_override is in list_dhcp_leases or get_local_client. Returns: PUT gives upstream data; DELETE returns {deleted, message, response} (response verbatim); true means accepted, without verifying absence. Dry-run previews without writing and reports deleted: false on DELETE.
 
@@ -2170,7 +2163,6 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             client: Client MAC (any form) or connected client UUID, e.g. "aa:bb:cc:dd:ee:ff".
             override: Body {dev_id_override, ...} (free-form); omit to restore detection,
                 e.g. {"dev_id_override": 4}.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         c, registry = deps_fn()
         return await network_clients_guests.set_client_fingerprint_override(
@@ -2185,7 +2177,6 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         target: str,
         reason: str,
         comment: str | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Report that a client's or AP's WiFi experience score is wrong (sends feedback
         to Ubiquiti; cannot be withdrawn).
@@ -2215,7 +2206,6 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             reason: e.g. "POOR_LATENCY" (web app: DROPPED_CONNECTIVITY, POOR_LATENCY,
                 POOR_THROUGHPUT).
             comment: Optional free-text comment, e.g. "Calls drop in the kitchen".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         c, registry = deps_fn()
         return await network_clients_guests.report_incorrect_wifi_experience(
@@ -2291,9 +2281,7 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         return await network_clients_guests.list_dhcp_options(c, registry, host, site)
 
     @mcp.tool(name="create_dhcp_option", annotations=WRITE)
-    async def _create_dhcp_option(
-        host: str, site: str, option: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def _create_dhcp_option(host: str, site: str, option: dict[str, Any]) -> Any:
         """Define a custom DHCP option (Classic POST rest/dhcpoption).
 
         Request body: no published schema; the controller's fields are name (letters, digits, - and _; a 31-character name was rejected with api.err.InvalidValue), code (the option number; the web app allows 7-254 except reserved codes; stored as an integer), type (text, ipaddress, integer, boolean, hexarray, macaddress), width (8, 16 or 32 for integers) and signed. The body is sent as given. Networks then reference the option by name. Route: Classic only.
@@ -2311,14 +2299,13 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or UUID, e.g. "Default".
             option: Free-form option body: name, code, type, width, signed, e.g.
                 {"name": "tftp-server", "code": "150", "type": "ipaddress"}.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         c, registry = deps_fn()
         return await network_clients_guests.create_dhcp_option(c, registry, host, site, option)
 
     @mcp.tool(name="update_dhcp_option", annotations=WRITE)
     async def _update_dhcp_option(
-        host: str, site: str, option_id: str, fields: dict[str, Any], confirm: bool = False
+        host: str, site: str, option_id: str, fields: dict[str, Any]
     ) -> Any:
         """Update a Classic DHCP option by _id. Resolve option_id in list_dhcp_options first; unknown ids fail with valid ids. Pass changed fields such as name, code, type, width or signed; the stored record is merged because Classic PUT rejects partial objects. Empty updates are refused and empty list strings dropped. Returns the Classic {meta, data} envelope plus type-strict _verified; differences appear in _unverifiedFields, read-back failure in _readAfterError. Dry-run sends nothing and returns a preview.  Non-object upstream bodies go under response.
 
@@ -2338,7 +2325,6 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             option_id: DHCP option _id from list_dhcp_options, e.g.
                 "000000000000000000000107".
             fields: Free-form fields to change, e.g. {"name": "tftp-backup"}.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         c, registry = deps_fn()
         return await network_clients_guests.update_dhcp_option(
@@ -2346,9 +2332,7 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(name="delete_dhcp_option", annotations=WRITE)
-    async def _delete_dhcp_option(
-        host: str, site: str, option_id: str, confirm: bool = False
-    ) -> Any:
+    async def _delete_dhcp_option(host: str, site: str, option_id: str) -> Any:
         """Delete a custom DHCP option by _id (Classic DELETE rest/dhcpoption/{id}).
 
         Consequence: networks stop handing out this option; there is no undo. The id is
@@ -2371,7 +2355,6 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or UUID, e.g. "Default".
             option_id: DHCP option _id from list_dhcp_options, e.g.
                 "000000000000000000000107".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         c, registry = deps_fn()
         return await network_clients_guests.delete_dhcp_option(c, registry, host, site, option_id)
@@ -2476,9 +2459,7 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(name="create_hotspot_package", annotations=WRITE)
-    async def _create_hotspot_package(
-        host: str, site: str, package: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def _create_hotspot_package(host: str, site: str, package: dict[str, Any]) -> Any:
         """Create a Classic guest portal billing package. Send package verbatim; observed fields include name, amount, currency, hours, trial_duration_minutes, trial_reset, charged_as, index, limit_overwrite, limit_up, limit_down, limit_quota and payment_fields_* switches. A zero-amount trial worked on Network 11.0.81 without payments; paid packages failed with InvalidHotspotPackageDuration. Guests see packages only when payment_enabled in get_hotspot_settings. Returns {meta, data}; the new _id is data[0]._id. Dry-run sends nothing and returns a preview.
 
         Dry-run returns a dry-run preview without sending.
@@ -2496,14 +2477,13 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or UUID, e.g. "Default".
             package: Free-form package body, e.g. {"name": "Trial", "amount": 0,
                 "currency": "USD", "trial_duration_minutes": 30, "trial_reset": 24}.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         c, registry = deps_fn()
         return await network_clients_guests.create_hotspot_package(c, registry, host, site, package)
 
     @mcp.tool(name="update_hotspot_package", annotations=WRITE)
     async def _update_hotspot_package(
-        host: str, site: str, package_id: str, fields: dict[str, Any], confirm: bool = False
+        host: str, site: str, package_id: str, fields: dict[str, Any]
     ) -> Any:
         """Update a Classic guest portal billing package by _id. Resolve package_id in list_hotspot_packages first; unknown ids fail with valid ids. Send only fields to change; the stored record is merged because Classic PUT rejects partial objects. Empty updates are refused and empty list strings dropped. Returns Classic {meta, data} plus type-strict _verified; differences appear in _unverifiedFields, read-back failure in _readAfterError. Dry-run sends nothing and returns a preview.  Non-object upstream bodies go under response.
 
@@ -2523,7 +2503,6 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             package_id: Package _id from list_hotspot_packages, e.g.
                 "000000000000000000000107".
             fields: Free-form fields to change, e.g. {"amount": 6}.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         c, registry = deps_fn()
         return await network_clients_guests.update_hotspot_package(
@@ -2531,9 +2510,7 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(name="delete_hotspot_package", annotations=WRITE)
-    async def _delete_hotspot_package(
-        host: str, site: str, package_id: str, confirm: bool = False
-    ) -> Any:
+    async def _delete_hotspot_package(host: str, site: str, package_id: str) -> Any:
         """Delete a guest portal billing package by _id (Classic DELETE rest/hotspotpackage/{id}).
 
         Consequence: guests can no longer buy this package; there is no undo. The id is
@@ -2556,7 +2533,6 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or UUID, e.g. "Default".
             package_id: Package _id from list_hotspot_packages, e.g.
                 "000000000000000000000107".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         c, registry = deps_fn()
         return await network_clients_guests.delete_hotspot_package(
@@ -2564,9 +2540,7 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(name="delete_guest_portal_file", annotations=WRITE)
-    async def _delete_guest_portal_file(
-        host: str, site: str, file_id: str, confirm: bool = False
-    ) -> Any:
+    async def _delete_guest_portal_file(host: str, site: str, file_id: str) -> Any:
         """Delete an uploaded guest portal file (logo or background image) by _id
         (Classic DELETE rest/portalfile/{id}).
 
@@ -2590,7 +2564,6 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or UUID, e.g. "Default".
             file_id: Portal file _id from the Classic rest/portalfile list, e.g.
                 "000000000000000000000107".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         c, registry = deps_fn()
         return await network_clients_guests.delete_guest_portal_file(
@@ -2599,7 +2572,7 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(name="reset_guest_access_settings", annotations=WRITE)
     async def _reset_guest_access_settings(
-        host: str, site: str, body: dict[str, Any] | None = None, confirm: bool = False
+        host: str, site: str, body: dict[str, Any] | None = None
     ) -> Any:
         """Reset the guest portal (guest access) settings to their defaults
         (v2 POST settings/guest-access/reset).
@@ -2622,7 +2595,6 @@ def register_4(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or UUID, e.g. "Default".
             body: Optional free-form request body; omitted, {} is sent like the web app,
                 e.g. {}.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         c, registry = deps_fn()
         return await network_clients_guests.reset_guest_access_settings(
@@ -3262,7 +3234,7 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         return cast(tuple[UniFiClient, Registry], deps_fn())
 
     @mcp.tool(name="reboot_unifi_os_console", annotations=WRITE)
-    async def reboot_unifi_os_console_tool(host: str, confirm: bool = False) -> Any:
+    async def reboot_unifi_os_console_tool(host: str) -> Any:
         """Ask Network to reboot the whole UniFi OS console, interrupting all applications, devices and clients; destructive, non-idempotent and never auto-retried. The Network proxy route POST /api/system/reboot is absent on Network 11.0.99; UniFi OS serves reboot at the console root, which this connector does not relay. Expect an upstream error and no reboot on that version. Returns upstream data or error verbatim. Dry-run previews without sending.
 
         Consequence: a supported route would restart the console and interrupt its apps and clients.
@@ -3275,9 +3247,7 @@ def register_6(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".
-            confirm: Accepted and ignored for compatibility; e.g. false.
         """
-        del confirm
         return await network_controller_admin.reboot_unifi_os_console(*deps(), host)
 
     @mcp.tool(name="create_stored_backup", annotations=WRITE)
@@ -4467,9 +4437,7 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         return await matter._list_matter_nodes(client, registry, host, site)
 
     @mcp.tool(annotations=WRITE)
-    async def commission_matter_node(
-        host: str, site: str, setup_code: SecretStr, confirm: bool = False
-    ) -> Any:
+    async def commission_matter_node(host: str, site: str, setup_code: SecretStr) -> Any:
         """Commission a Matter device using its setup code through the cloud connector.
 
         Consequence: the device joins this console's Matter fabric and becomes a node that
@@ -4490,15 +4458,12 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or composite id from list_hosts; for example "Gateway".
             site: Network site name, id or slug from list_local_sites; for example "default".
             setup_code: Secret device pairing code copied from its label; for example "34970112332".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await matter._commission_matter_node(client, registry, host, site, setup_code)
 
     @mcp.tool(annotations=WRITE)
-    async def rename_matter_node(
-        host: str, site: str, node_id: str, name: str, confirm: bool = False
-    ) -> Any:
+    async def rename_matter_node(host: str, site: str, node_id: str, name: str) -> Any:
         """Rename a commissioned Matter node through the cloud connector.
 
         Sends PUT matter/nodes/{node_id} with {name} and returns the native body
@@ -4514,13 +4479,12 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name, id or slug from list_local_sites; for example "default".
             node_id: Native Matter node id from list_matter_nodes; for example "999999999999999999".
             name: New display name sent exactly as given; for example "Desk lamp".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await matter._rename_matter_node(client, registry, host, site, node_id, name)
 
     @mcp.tool(annotations=WRITE)
-    async def remove_matter_node(host: str, site: str, node_id: str, confirm: bool = False) -> Any:
+    async def remove_matter_node(host: str, site: str, node_id: str) -> Any:
         """Remove a commissioned Matter node through the cloud connector.
 
         Consequence: the node leaves this console's Matter fabric and can no longer be
@@ -4536,7 +4500,6 @@ def register_8(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or composite id from list_hosts; for example "Gateway".
             site: Network site name, id or slug from list_local_sites; for example "default".
             node_id: Native Matter node id from list_matter_nodes; for example "999999999999999999".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await matter._remove_matter_node(client, registry, host, site, node_id)
@@ -5338,7 +5301,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
         host: str,
         site: str,
         filter_params: dict[str, Any],
-        confirm: bool = False,
     ) -> dict[str, Any]:
         """Bulk delete hotspot vouchers matching filter criteria.
 
@@ -5368,9 +5330,6 @@ def register_9(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[
                 the vouchers to delete (Network 11.1.65 DELETE /v1/sites/{siteId}/hotspot/vouchers),
                 e.g. {"filter": "name.eq('Conference')"}. Filter syntax as list_hotspot_vouchers.
                 Free-form JSON object; no fixed body shape is published.
-            confirm: Ignored; accepted for backward compatibility. The call executes immediately when
-                made unless the operator opted in to dry-run policy (then nothing is
-                sent upstream and a preview of the request is returned).
         """
         client, registry = deps_fn()
         response = await network_services_proxy.bulk_delete_hotspot_vouchers(
@@ -6442,7 +6401,6 @@ def register_12(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         sort_direction: str | None = None,
         page: int | None = None,
         page_size: int | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Get Network site device, client and health counts via POST /v2/api/sites/overview. Default drains all pages; page alone returns one zero-based native page. page_size alone gets the first page_size sites; with page, the window starts at page*page_size. _nextPage resumes with the same page_size; _pageSize reports requested, sent (each pageSize sent, in request order), effective and returned counts. No _nextPage: nothing follows the window, or the call stopped incomplete. Returns the upstream envelope with gathered data, _count and _pages; caps or malformed paging add _incomplete/_incompleteReason. A first page without data passes through. Sites include device/client counts and WAN uptime/association percentages. Consequence: none intended; the query changes nothing. Write class: its POST is not read-POST allowlisted, so UNIFI_WRITE_POLICY=deny hides the whole tool and discovery mode runs it through call_write_tool. Under dry-run policy no write is sent; the dry-run preview carries status:"dry_run", dryRun, sent, message and preview (method, path, params, body).
 
@@ -6458,7 +6416,6 @@ def register_12(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             page_size: Number of sites. Alone, window 0 (the first page_size sites); with
                 page, the size of the window. Fewer if the collection ends. Omit to drain all.
                 Example: 1000.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_controller_insights._impl_overview(
@@ -6580,7 +6537,6 @@ def register_12(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         ups_mac: str | None = None,
         username: str | None = None,
         password: str | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Pair a console with a UniFi UPS for safe shutdown, or unpair it.
 
@@ -6607,7 +6563,6 @@ def register_12(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             username: UI account username or email for the UPS (pair); for example
                 "admin@example.com".
             password: UI account password for the UPS (pair); for example "example-pass".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_controller_insights._impl_ups_pairing(
@@ -8286,7 +8241,6 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         ubic_username: str | None = None,
         ubic_password: str | None = None,
         ubic_2fa_token: str | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Check LTE backup subscriptions for nonempty macs from list_devices; unknown device MACs fail with valid devices. Sends Classic POST cmd/lte with cmd check-subscription and only supplied ubic_username, x_ubic_password (from ubic_password) and ubic_2fa_token. Returns {meta, data}; success requires meta.rc ok.  Credentials appear unmasked unless UNIFI_REDACT_SECRETS is enabled. Dry-run previews without sending.
 
@@ -8308,7 +8262,6 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             ubic_password: UI account password, sent as x_ubic_password; for example
                 "example-pass".
             ubic_2fa_token: UI account 2FA code; for example "123456".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_mobile_wan._impl_subscription(
@@ -8323,9 +8276,7 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @tool
-    async def activate_lte_trial(
-        host: str, site: str, params: dict[str, Any] | None = None, confirm: bool = False
-    ) -> Any:
+    async def activate_lte_trial(host: str, site: str, params: dict[str, Any] | None = None) -> Any:
         """Activate the UniFi LTE trial subscription on a site.
 
         Required: host and site. Sends Classic POST api/s/{site}/cmd/lte with cmd
@@ -8343,7 +8294,6 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or id from list_local_sites; for example "Default".
             params: Free-form command fields sent beside cmd; for example
                 {"mac": "02:00:5e:00:53:01"}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_mobile_wan._impl_trial(client, registry, host, site, params)
@@ -8356,7 +8306,6 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         ubic_username: str | None = None,
         ubic_password: str | None = None,
         ubic_2fa_token: str | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Authorize a UniFi LTE device against the UI account that holds its subscription.
 
@@ -8380,7 +8329,6 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             ubic_password: UI account password, sent as x_ubic_password; for example
                 "example-pass".
             ubic_2fa_token: UI account 2FA code; for example "123456".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_mobile_wan._impl_authorize(
@@ -8395,9 +8343,7 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @tool
-    async def set_lte_apn_profile(
-        host: str, site: str, mac: str, profile: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def set_lte_apn_profile(host: str, site: str, mac: str, profile: dict[str, Any]) -> Any:
         """Set the cellular APN profile of a UniFi LTE device.
 
         Required: host, site, mac (the LTE device MAC from list_devices; it must be a device of the
@@ -8418,7 +8364,6 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or id from list_local_sites; for example "Default".
             mac: LTE device MAC; for example "02:00:5e:00:53:01".
             profile: Free-form APN profile fields; for example {"apn": "internet"}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_mobile_wan._impl_apn(client, registry, host, site, mac, profile)
@@ -8431,7 +8376,6 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         mac: str | None = None,
         manager: LteManager = "lte",
         params: dict[str, Any] | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Unlock a PIN-locked SIM card by sending its PIN.
 
@@ -8457,7 +8401,6 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             mac: Device MAC; for example "02:00:5e:00:53:01".
             manager: lte or mbb; for example "lte".
             params: Free-form extra command fields; for example {"slot": 1}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_mobile_wan._impl_pin(
@@ -8465,9 +8408,7 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @tool
-    async def update_lte_device(
-        host: str, site: str, params: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def update_lte_device(host: str, site: str, params: dict[str, Any]) -> Any:
         """Update a UniFi LTE device's cellular settings through the LTE command manager.
 
         Required: host, site and params. Sends Classic POST api/s/{site}/cmd/lte with cmd
@@ -8483,14 +8424,13 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id from list_hosts; for example "Home UDM".
             site: Network site name or id from list_local_sites; for example "Default".
             params: Free-form command fields; for example {"mac": "02:00:5e:00:53:01"}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_mobile_wan._impl_update_device(client, registry, host, site, params)
 
     @tool
     async def manage_esim_profile(
-        host: str, site: str, action: EsimAction, params: dict[str, Any], confirm: bool = False
+        host: str, site: str, action: EsimAction, params: dict[str, Any]
     ) -> Any:
         """Add or delete an eSIM profile on a UniFi mobile-broadband device.
 
@@ -8511,14 +8451,13 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or id from list_local_sites; for example "Default".
             action: add or delete; for example "add".
             params: Free-form command fields; for example {"mac": "02:00:5e:00:53:01"}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_mobile_wan._impl_esim(client, registry, host, site, action, params)
 
     @tool
     async def get_inactive_sim_slot(
-        host: str, site: str, params: dict[str, Any] | None = None, confirm: bool = False
+        host: str, site: str, params: dict[str, Any] | None = None
     ) -> Any:
         """Read the SIM card in the inactive slot of a dual-SIM mobile-broadband device.
 
@@ -8538,14 +8477,13 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id from list_hosts; for example "Home UDM".
             site: Network site name or id from list_local_sites; for example "Default".
             params: Free-form command fields; for example {"mac": "02:00:5e:00:53:01"}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_mobile_wan._impl_inactive_slot(client, registry, host, site, params)
 
     @tool
     async def reset_mobile_data_usage(
-        host: str, site: str, params: dict[str, Any] | None = None, confirm: bool = False
+        host: str, site: str, params: dict[str, Any] | None = None
     ) -> Any:
         """Reset the mobile data usage counter of a UniFi mobile-broadband device.
 
@@ -8562,15 +8500,12 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id from list_hosts; for example "Home UDM".
             site: Network site name or id from list_local_sites; for example "Default".
             params: Free-form command fields; for example {"mac": "02:00:5e:00:53:01"}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_mobile_wan._impl_reset_usage(client, registry, host, site, params)
 
     @tool
-    async def set_lte_failover(
-        host: str, site: str, body: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def set_lte_failover(host: str, site: str, body: dict[str, Any]) -> Any:
         """Enable LTE failover for the site's LAN as the Network web app does.
 
         Required: host, site and body. Sends PUT
@@ -8588,7 +8523,6 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id from list_hosts; for example "Home UDM".
             site: Network site name or id from list_local_sites; for example "Default".
             body: Free-form request body; for example {"enabled": true}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_mobile_wan._impl_failover(client, registry, host, site, body)
@@ -8618,7 +8552,6 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         configuration: dict[str, Any],
         test_config_id: str | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Change the site's multi-WAN load-balancing configuration and verify it.
 
@@ -8641,7 +8574,6 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             configuration: Fields to change, free-form; for example {"mode": "failover"}.
             test_config_id: Sent as the testConfigId query parameter; for example
                 "example-test-config".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_mobile_wan._impl_lb_update(
@@ -8709,9 +8641,7 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         return await network_mobile_wan._impl_sla_list(client, registry, host, site)
 
     @tool
-    async def create_wan_sla(
-        host: str, site: str, sla: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def create_wan_sla(host: str, site: str, sla: dict[str, Any]) -> Any:
         """Create a WAN SLA definition.
 
         Required: host, site and sla. Sends POST /v2/api/site/{site}/wan-slas with sla as
@@ -8725,15 +8655,12 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id from list_hosts; for example "Home UDM".
             site: Network site name or id from list_local_sites; for example "Default".
             sla: Free-form SLA definition; for example {"name": "Branch SLA"}.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_mobile_wan._impl_sla_create(client, registry, host, site, sla)
 
     @tool
-    async def update_wan_sla(
-        host: str, site: str, sla_id: str, changes: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def update_wan_sla(host: str, site: str, sla_id: str, changes: dict[str, Any]) -> Any:
         """Change a WAN SLA definition and verify it.
 
         Required: host, site, sla_id (an _id from list_wan_slas; an unknown id fails
@@ -8753,7 +8680,6 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or id from list_local_sites; for example "Default".
             sla_id: SLA _id; for example "0000000000000000000000aa".
             changes: Fields to change; for example {"name": "Branch SLA"}. Free-form object.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_mobile_wan._impl_sla_update(
@@ -8761,7 +8687,7 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @tool
-    async def delete_wan_sla(host: str, site: str, sla_id: str, confirm: bool = False) -> Any:
+    async def delete_wan_sla(host: str, site: str, sla_id: str) -> Any:
         """Delete a WAN SLA definition.
 
         Required: host, site and sla_id (an _id from list_wan_slas). The list is read
@@ -8778,7 +8704,6 @@ def register_16(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id from list_hosts; for example "Home UDM".
             site: Network site name or id from list_local_sites; for example "Default".
             sla_id: SLA _id; for example "0000000000000000000000aa".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_mobile_wan._impl_sla_delete(client, registry, host, site, sla_id)
@@ -8830,7 +8755,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         action: str = "build",
         params: dict[str, Any] | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Open, answer or close a WebRTC SSH session through Classic cmd/devmgr. action accepts only build, sdp_answer, close or their SSH command names; unknown actions are refused before any request. These map to build-ssh-session, ssh-sdp-answer and close-ssh-session. params is free-form and sent beside cmd without added keys. build opens a shell channel; close ends it. Returns Classic {meta,data} verbatim, requiring meta.rc "ok"; errors retain the upstream body. Dry-run sends nothing and previews method/path/params/body.
 
@@ -8845,7 +8769,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 "build".
             params: Further body keys sent as given; for example
                 {"mac": "02:00:5e:00:53:01"}. Free-form object.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_ssh(
@@ -8859,7 +8782,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         device: str,
         port_idx: int | None = None,
         unit_id: int | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Reset a switch's traffic and error counters, or one port's.
 
@@ -8878,7 +8800,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             device: Switch MAC, Classic _id or exact name; for example "02:00:5e:00:53:01".
             port_idx: Port number to clear only that port; for example 5.
             unit_id: Stack member unit of the port (with port_idx); for example 1.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_clear(
@@ -8892,7 +8813,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         device: str,
         source_device: str,
         clone_dry_run: bool | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Copy one device's configuration onto another device of the same model.
 
@@ -8914,7 +8834,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             source_device: Source device MAC, Classic _id or exact name; for example
                 "02:00:5e:00:53:01".
             clone_dry_run: Sent as the body's dry_run; for example true.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_clone(
@@ -8929,7 +8848,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         outlet_index: int,
         outlet_fields: dict[str, Any] | None = None,
         delay_time_to_off: int | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Control one outlet of a UniFi PDU or outlet device.
 
@@ -8953,7 +8871,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             outlet_fields: Further outlet entry keys; for example {"relay_state": false}.
                 Free-form object.
             delay_time_to_off: Delay before power off in seconds, sent as given; for example 0.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_outlet(
@@ -8968,7 +8885,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         port_idx: int,
         unit_id: int | None = None,
         rps: bool = False,
-        confirm: bool = False,
     ) -> Any:
         """Recover a switch port the switch has disabled (for example after a loop or err-disable).
 
@@ -8991,7 +8907,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             port_idx: Port number; for example 5.
             unit_id: Stack member unit of the port; for example 1.
             rps: Recover a redundant power system port instead; for example false.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_recover(
@@ -8999,7 +8914,7 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @tool
-    async def run_device_self_test(host: str, site: str, device: str, confirm: bool = False) -> Any:
+    async def run_device_self_test(host: str, site: str, device: str) -> Any:
         """Start a device self-test (the web app's UPS self-test).
 
         Sends Classic cmd/devmgr self-test {mac}. Returns {meta, data} verbatim; success requires
@@ -9014,15 +8929,12 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or composite id from list_hosts; for example "Home UDM".
             site: Network site name or id from list_local_sites; for example "Default".
             device: Device MAC, Classic _id or exact name; for example "02:00:5e:00:53:01".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_self_test(client, registry, host, site, device)
 
     @tool
-    async def set_device_alignment_mode(
-        host: str, site: str, device: str, enabled: bool, confirm: bool = False
-    ) -> Any:
+    async def set_device_alignment_mode(host: str, site: str, device: str, enabled: bool) -> Any:
         """Turn a point-to-point bridge's antenna alignment mode on or off.
 
         Sends Classic cmd/devmgr set-alignment {mac} (enabled true) or unset-alignment {mac}.
@@ -9038,7 +8950,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or id from list_local_sites; for example "Default".
             device: Bridge MAC, Classic _id or exact name; for example "02:00:5e:00:53:01".
             enabled: True to enter alignment mode, false to leave it; for example true.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_alignment(
@@ -9053,7 +8964,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         enabled: bool,
         prefer1: str | None = None,
         prefer2: str | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Set or clear a device's preferred uplinks.
 
@@ -9073,7 +8983,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             enabled: True to set, false to clear; for example true.
             prefer1: First preferred uplink, sent as given; for example "02:00:5e:00:53:0a".
             prefer2: Second preferred uplink, sent as given; for example "02:00:5e:00:53:0b".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_priority(
@@ -9081,9 +8990,7 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @tool
-    async def set_device_rearrange_mode(
-        host: str, site: str, device: str, enabled: bool, confirm: bool = False
-    ) -> Any:
+    async def set_device_rearrange_mode(host: str, site: str, device: str, enabled: bool) -> Any:
         """Turn a switch stack's rearrange mode on or off (high-availability stacking).
 
         Sends Classic cmd/devmgr set-rearrange {mac} (enabled true) or unset-rearrange {mac}, as the
@@ -9100,7 +9007,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or id from list_local_sites; for example "Default".
             device: Switch MAC, Classic _id or exact name; for example "02:00:5e:00:53:01".
             enabled: True to enter rearrange mode, false to leave it; for example true.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_rearrange(
@@ -9108,9 +9014,7 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @tool
-    async def disconnect_remote_vpn_user(
-        host: str, site: str, params: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def disconnect_remote_vpn_user(host: str, site: str, params: dict[str, Any]) -> Any:
         """Disconnect a connected remote-access VPN user session.
 
         Sends Classic cmd/devmgr terminate-remote-user-vpn with params beside cmd. The web app
@@ -9128,7 +9032,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or id from list_local_sites; for example "Default".
             params: Body keys identifying the session, sent as given; for example
                 {"user_id": "000000000000000000000107"}. Free-form object.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_vpn(client, registry, host, site, params)
@@ -9157,7 +9060,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         port_idx: int,
         enabled: bool,
         unit_id: int | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Blink (or stop blinking) the LEDs of switch ports so they can be found.
 
@@ -9178,7 +9080,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             port_idx: Port number; for example 5.
             enabled: True to start blinking, false to stop; for example true.
             unit_id: Stack member unit of the ports; for example 1.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_locate(
@@ -9186,9 +9087,7 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @tool
-    async def unpair_building_bridge(
-        host: str, site: str, device: str, confirm: bool = False
-    ) -> Any:
+    async def unpair_building_bridge(host: str, site: str, device: str) -> Any:
         """Unpair a UniFi Building Bridge (UBB) from its peer.
 
         Sends Classic POST cmd/devmgr/ubb-unpair {cmd: ubb-unpair, mac}. Returns {meta, data}
@@ -9203,7 +9102,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or composite id from list_hosts; for example "Home UDM".
             site: Network site name or id from list_local_sites; for example "Default".
             device: Bridge MAC, Classic _id or exact name; for example "02:00:5e:00:53:01".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_ubb(client, registry, host, site, device)
@@ -9214,7 +9112,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         device: str | None = None,
         ports: list[dict[str, Any]] | None = None,
-        confirm: bool = False,
         body: dict[str, Any] | None = None,
         port_id: str | None = None,
         precondition: SwitchPortPrecondition | None = None,
@@ -9241,7 +9138,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             ports: Ports to clear. Shape: {port_idx:integer,unit_id?:integer}[].
                 Each item names a port (unit_id for a stack member);
                 for example [{"port_idx": 5}].
-            confirm: Accepted and ignored for compatibility; for example false.
             body: Legacy free-form object sent verbatim, taking precedence over ports.
                 Uses port_id, or device when port_id is omitted; ports is ignored.
                 Shape: {port_idx:integer,unit_id?:integer}.
@@ -9319,7 +9215,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         time_estimate: bool = False,
         estimate_body: dict[str, Any] | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Plan a rolling firmware upgrade: eligible devices or the time estimate.
 
@@ -9343,7 +9238,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             time_estimate: True to POST the time estimate instead; for example false.
             estimate_body: Body of the time-estimate POST; for example
                 {"macs": ["02:00:5e:00:53:01"]}. Free-form object.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_rolling(
@@ -9379,7 +9273,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         replacement_mac: str | None = None,
         cancel: bool = False,
         body: dict[str, Any] | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Replace an adopted device with another one, or cancel a pending replacement.
 
@@ -9401,7 +9294,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             replacement_mac: MAC of the new device; for example "02:00:5e:00:53:02".
             cancel: True to cancel a pending replacement; for example false.
             body: Request body sent as given; for example {"keep_name": true}. Free-form object.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_replace(
@@ -9415,7 +9307,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         device: str,
         battery_ids: list[str],
         action: str = "set-locate",
-        confirm: bool = False,
     ) -> Any:
         """Locate or reboot battery packs attached to a UniFi power device.
 
@@ -9438,7 +9329,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 before any request); for example ["02:00:5e:00:53:21"].
             action: set-locate, unset-locate or reboot (sent as given); for example
                 "set-locate".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_battery(
@@ -9452,7 +9342,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         device: str,
         battery_ids: list[str],
         url: str = "",
-        confirm: bool = False,
     ) -> Any:
         """Upgrade the firmware of battery packs attached to a UniFi power device.
 
@@ -9474,7 +9363,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             battery_ids: Non-empty list of battery identifiers sent as macs (an empty list fails
                 before any request); for example ["02:00:5e:00:53:21"].
             url: HTTP or HTTPS firmware URL, or "" for the release; for example "".
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_battery_update(
@@ -9483,7 +9371,7 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @tool
     async def set_device_tag_assignments(
-        host: str, site: str, assignment_id: str, body: dict[str, Any], confirm: bool = False
+        host: str, site: str, assignment_id: str, body: dict[str, Any]
     ) -> Any:
         """Assign device tags (Network v2 device-tag assignment route).
 
@@ -9506,7 +9394,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             body: Request body sent as given; for example {"device_tag_additions":
                 ["000000000000000000000107"], "device_tag_removals": []}. Arrays contain tag
                 _ids; the object remains free-form.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_tag_assign(
@@ -9519,7 +9406,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         object_type: str,
         payload: dict[str, Any] | list[dict[str, Any]],
-        confirm: bool = False,
     ) -> Any:
         """Update many Classic objects in one request (the web app's bulk edit).
 
@@ -9540,7 +9426,6 @@ def register_17(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             payload: Body sent verbatim; an empty {} or [] fails before any request; for example
                 {"data": {"usergroup_id": "65f1c0ffee01"}, "id": ["65f1c0ffee02"]}.
                 Free-form object.
-            confirm: Accepted and ignored for compatibility; for example false.
         """
         client, registry = deps_fn()
         return await network_device_operations._impl_bulk(
@@ -10188,9 +10073,8 @@ def register_19(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable
         site: str,
         profile_id: str,
         network_id: str,
-        confirm: bool = False,
     ) -> Any:
-        """Allow a VLAN network on a shared switch port profile, remediating create_network D12_AUTO_EXCLUSION for each named profile. Fresh-read the profile, remove the network from excluded_networkconf_ids and PUT. This affects every port using the profile; confirm is accepted but ignored, and read-then-PUT is not atomic against concurrent edits. network_id accepts the Integration id or Classic _id; unknown ids fail with valid networks. Returns Classic {meta, data} plus _resolved_networks, _tagged_networks and _network {_id, id, name, vlan}; _profileNote appears only when the response lacks a profile. Dry-run previews without writing.
+        """Allow a VLAN network on a shared switch port profile, remediating create_network D12_AUTO_EXCLUSION for each named profile. Fresh-read the profile, remove the network from excluded_networkconf_ids and PUT. This affects every port using the profile; read-then-PUT is not atomic against concurrent edits. network_id accepts the Integration id or Classic _id; unknown ids fail with valid networks. Returns Classic {meta, data} plus _resolved_networks, _tagged_networks and _network {_id, id, name, vlan}; _profileNote appears only when the response lacks a profile. Dry-run previews without writing.
 
         Required arguments: host, site, profile_id, network_id.
 
@@ -10208,13 +10092,10 @@ def register_19(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable
                 (_id).
             network_id: Network (networkconf) id to (un)exclude. Get it from list_networks (data[].id)
                 or list_port_profiles (_resolved_networks).
-            confirm: Ignored; accepted for backward compatibility. The call executes immediately when
-                made unless the operator opted in to dry-run policy (then nothing is
-                sent upstream and a preview of the request is returned).
         """
         client, registry = deps_fn()
         return await network_services_proxy.allow_network_on_port_profile(
-            client, registry, host, site, profile_id, network_id, confirm=confirm
+            client, registry, host, site, profile_id, network_id
         )
 
     @mcp.tool(annotations=WRITE)
@@ -10223,9 +10104,8 @@ def register_19(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable
         site: str,
         profile_id: str,
         network_id: str,
-        confirm: bool = False,
     ) -> Any:
-        """Exclude a VLAN network from a shared switch port profile, removing its tag from every port using that profile. Fresh-read the profile, add the network Classic _id to excluded_networkconf_ids and PUT. confirm is accepted but ignored; read-then-PUT is not atomic against concurrent edits. network_id accepts the Integration id or Classic _id; unknown ids fail with valid networks. Returns Classic {meta, data} plus _resolved_networks, _tagged_networks and _network {_id, id, name, vlan}; _profileNote appears only when the response lacks a profile. Dry-run previews without writing.
+        """Exclude a VLAN network from a shared switch port profile, removing its tag from every port using that profile. Fresh-read the profile, add the network Classic _id to excluded_networkconf_ids and PUT. Read-then-PUT is not atomic against concurrent edits. network_id accepts the Integration id or Classic _id; unknown ids fail with valid networks. Returns Classic {meta, data} plus _resolved_networks, _tagged_networks and _network {_id, id, name, vlan}; _profileNote appears only when the response lacks a profile. Dry-run previews without writing.
 
         Required arguments: host, site, profile_id, network_id.
 
@@ -10243,13 +10123,10 @@ def register_19(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable
                 (_id).
             network_id: Network (networkconf) id to (un)exclude. Get it from list_networks (data[].id)
                 or list_port_profiles (_resolved_networks).
-            confirm: Ignored; accepted for backward compatibility. The call executes immediately when
-                made unless the operator opted in to dry-run policy (then nothing is
-                sent upstream and a preview of the request is returned).
         """
         client, registry = deps_fn()
         return await network_services_proxy.exclude_network_on_port_profile(
-            client, registry, host, site, profile_id, network_id, confirm=confirm
+            client, registry, host, site, profile_id, network_id
         )
 
     @mcp.tool(annotations=READ_ONLY)

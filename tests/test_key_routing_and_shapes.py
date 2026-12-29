@@ -139,7 +139,7 @@ async def test_mobility_and_carrier_route_across_keys(monkeypatch):
     put = respx.post(f"{BASE}/v1/carrier/subscribers/sub-b/suspend").mock(
         return_value=Response(200, json={"data": {"id": "sub-b", "suspended": True}})
     )
-    await carrier_fabric.suspend_carrier_subscriber(mk, "sub-b", confirm=True)
+    await carrier_fabric.suspend_carrier_subscriber(mk, "sub-b")
     assert put.calls[0].request.headers["X-API-KEY"] == "sk-b"  # the owning org's key
 
 

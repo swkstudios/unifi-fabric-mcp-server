@@ -62,9 +62,9 @@ def test_registry_exposes_tool_modes_and_write_policy():
     data = json.loads(SERVER_JSON.read_text())
     for package in data["packages"]:
         settings = {item["name"]: item for item in package["environmentVariables"]}
-        assert settings["UNIFI_TOOL_MODE"]["choices"] == ["discovery", "full", "codemode"]
+        assert settings["UNIFI_TOOL_MODE"]["choices"] == ["discovery", "full"]
         policy = settings["UNIFI_WRITE_POLICY"]
-        assert policy["choices"] == ["allow", "dry-run", "deny"]
+        assert policy["choices"] == ["allow", "confirm", "dry-run", "deny"]
         assert policy["default"] == "allow"
         assert policy["isRequired"] is False
 

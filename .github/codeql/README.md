@@ -34,8 +34,8 @@ The Stage L console identity is the one hashing model beyond the MAC. The mutati
 journal files each record under SHA-256 of the console id, so the digest must be the same
 in every process and stays unsalted. The barrier binds only the result of
 `pacing.normalize_console_id` at the single `hashlib.sha256(<result>.encode())` input of
-`_stagel._mutation_console_identity`, whose callee is the one decode, trim and upper-case
-function of `pacing.py`. The stock query reported the `mfa_type` and `mfa_id` parameters of
+`_mutation_console_identity` in `tools/harness/_stagel.py`, whose callee is the one decode,
+trim and upper-case function of `pacing.py`. The stock query reported the `mfa_type` and `mfa_id` parameters of
 `resend_mfa_code` as password sources reaching that hash through `pacing.console_id`.
 
 ## Exclusions

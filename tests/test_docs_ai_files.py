@@ -197,15 +197,18 @@ def test_forking_identity_matrix_matches_package_registry_and_image_identity():
 
 # --- B2/B3: AI-CHANGES recipe and generator table --------------------------------------
 
-_PATH = re.compile(r"`((?:scripts|tests|src|changelog\.d|docs|\.github)/[\w./-]+)`")
+_PATH = re.compile(r"`((?:scripts|tests|src|tools|changelog\.d|docs|\.github)/[\w./-]+)`")
 _COMMAND = re.compile(r"`(?:python3?|\.venv/bin/python|pytest)[^`]*`")
+
+
+_MCP_TOOL_METHODS = frozenset({"tools/list", "tools/call"})
 
 
 def _referenced_paths(text: str) -> set[str]:
     found = set()
     for m in _PATH.finditer(text):
         path = m[1].rstrip(".")
-        if "<" in path or "*" in path:
+        if "<" in path or "*" in path or path in _MCP_TOOL_METHODS:
             continue
         found.add(path)
     return found
@@ -277,7 +280,7 @@ def test_generated_outputs_have_listed_generator_with_check_mode_and_ci_job():
             assert "--check" not in source, f"{script} has --check but the table says none"
         elif script.startswith("scripts/"):
             assert '"--check"' in source, f"{script} has no --check mode"
-        for path in re.findall(r"`((?:docs|src|tests|plugins|packaging)/[\w./-]+)`", outputs):
+        for path in re.findall(r"`((?:docs|src|tests|tools|plugins|packaging)/[\w./-]+)`", outputs):
             assert (ROOT / path).exists(), (script, path)
         if ci_job.startswith("`"):
             workflow = re.search(r"in `(\.github/workflows/[\w.-]+)`", ci_job)
@@ -293,6 +296,7 @@ def test_generated_outputs_have_listed_generator_with_check_mode_and_ci_job():
     # Every generated artifact in the tree is an output of a listed generator.
     for generated in (
         "docs/TOOLS.md",
+        "docs/tools/<family>.md",
         "docs/site-stats.json",
         "src/unifi_fabric/generated_api_facts/_api_source_table.py",
         "tests/fixtures/tool_input_schemas_baseline.json",

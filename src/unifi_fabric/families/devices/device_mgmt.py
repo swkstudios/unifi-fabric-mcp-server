@@ -31,7 +31,7 @@ from ...header_credentials import (
 )
 from ...macs import colon_mac, is_mac, normalize_mac, record_mac
 from ...matching import id_key, same_id
-from ...registry import Registry, _assert_uuid
+from ...registry import Registry, _assert_uuid, resolve_host_target
 from ...resolution_state import note_incomplete_resolution
 from ...shared_shapes._classic_objects import (
     checked_classic_response,
@@ -369,8 +369,7 @@ async def _classic_devmgr(
     Returns the controller's ``{meta, data}`` envelope verbatim.
     """
     _validate_device_ref(device_id)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     mac = await _device_mac(client, host_id, site_id, device_id, key=key)
@@ -399,8 +398,7 @@ async def _classic_device_command(
 ) -> Any:
     """Source-defined MAC-addressed command, sent once; preserve upstream bodies."""
     _validate_device_ref(device_id)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     mac = await _device_mac(client, host_id, site_id, device_id, key=key)
@@ -447,8 +445,7 @@ async def _list_site_devices(
     sent as the string ``"None"``.
     """
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     url = _proxy(host_id, f"/sites/{site_id}/devices")
@@ -469,8 +466,7 @@ async def _adopt_device(
     device: dict[str, Any],
 ) -> dict[str, Any]:
     """Adopt a device onto a site."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     try:
@@ -495,8 +491,7 @@ async def _get_device(
 ) -> dict[str, Any]:
     """Get details for a single adopted device."""
     _validate_device_ref(device_id)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
 
@@ -521,8 +516,7 @@ async def _unadopt_device(
     unknown MAC fails listing the site's devices). Not auto-retried on HTTP 429.
     """
     _validate_device_ref(device_id)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     target = device_id
@@ -560,8 +554,7 @@ async def _execute_device_action(
     listing the site's devices). Not auto-retried on HTTP 429 (a physical action).
     """
     _validate_device_ref(device_id)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
 
@@ -589,8 +582,7 @@ async def _get_device_statistics(
 ) -> dict[str, Any]:
     """Get latest statistics for a device."""
     _validate_device_ref(device_id)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
 
@@ -620,8 +612,7 @@ async def _execute_port_action(
     physical action).
     """
     _validate_device_ref(device_id)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
 
@@ -729,8 +720,7 @@ async def _list_pending_devices(
     Drains every page by default; ``offset`` / ``limit`` fetch one page (native envelope).
     """
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     params = {"filter": filter} if filter is not None else None
     collected = await collect_offset(
         client,
@@ -859,8 +849,7 @@ async def _approve_pending_device(
             "its macAddress (list_pending_devices data[].macAddress), e.g. "
             "'02:00:5e:00:00:a1'."
         )
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     try:
@@ -922,8 +911,7 @@ async def _forget_device(
             "'aa:bb:cc:dd:ee:ff' or 'AABBCCDDEEFF'); get them from list_site_devices "
             "(data[].macAddress) or list_pending_devices (data[].macAddress)."
         )
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)

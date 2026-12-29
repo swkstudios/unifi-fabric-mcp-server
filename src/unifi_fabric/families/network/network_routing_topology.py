@@ -35,7 +35,7 @@ from ...client import (
     validate_id,
 )
 from ...config import APIKeyConfig
-from ...matching import find_by_id
+from ...matching import find_by_id, id_key, require_record_ids
 from ...redaction import drop_and_note_masked_fields
 from ...registry import Registry
 from ...selector_args import check_selector
@@ -53,6 +53,7 @@ from ...shared_shapes._results import (
     requested_leaves_verdict,
     safe_read_after,
 )
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...write_body import IDENTITY_FIELDS, require_unmasked_fields, require_update_fields
 from .schemas import (  # the family's shapes (family-owned layout)
     _BGP,
@@ -165,18 +166,11 @@ async def _listed_record(
     every valid id.
     """
     rows = _rows(await client.get(path, key=key), path)
-    wanted = identifier.lower()
-    candidates = rows
-    if "legacy_id" in fields:
-        # Field order is priority here: an alias never outranks another record's _id.
-        match = find_by_id(rows, identifier, *fields)
-        candidates = [] if match is None else [match]
-    for row in candidates:
-        if any(isinstance(row.get(f), str) and row[f].lower() == wanted for f in fields):
-            resolved = _record_id(row, fields)
-            if resolved is not None:
-                validate_id(resolved, "id")
-                return row, resolved
+    # Field order is priority here: an alias never outranks another record's _id.
+    match = find_by_id(rows, identifier, *fields)
+    if match is not None and (resolved := _record_id(match, fields)) is not None:
+        validate_id(resolved, "id")
+        return match, resolved
     choices = sorted(
         f"{upstream_error_value(row.get('name'), client)!r} "
         f"({field}={upstream_error_value(row[field], client)})"
@@ -214,13 +208,8 @@ async def _bgp_write_suffix(
     """Address the gateway singleton at /config; other listed records use their id route."""
     path = v2_site(host_id, slug, _BGP)
     rows = _rows(await client.get(path, key=key), path)
-    for row in rows:
-        if any(
-            isinstance(row.get(field), str) and row[field].lower() == resolved.lower()
-            for field in ("_id", "id")
-        ):
-            return _BGP
-    return f"{_BGP}/{resolved}"
+    listed = find_by_id(rows, resolved, "_id", "id") is not None
+    return _BGP if listed else f"{_BGP}/{resolved}"
 
 
 async def _verified_collection_update(
@@ -236,6 +225,7 @@ async def _verified_collection_update(
     label: str,
     method: Literal["POST", "PUT"] = "PUT",
     requested: dict[str, Any] | None = None,
+    body: dict[str, Any],
 ) -> Any:
     """Read-merge-write one collection record, then verify every requested leaf.
 
@@ -244,19 +234,25 @@ async def _verified_collection_update(
     """
     key, host_id, slug = await _site(registry, host, site)
     list_path = v2_site(host_id, slug, list_suffix)
-    with unmasked_read():  # the stored password is written back as stored
-        current, resolved = await _listed_record(client, list_path, key, identifier, label)
-    suffix = (
-        await _bgp_write_suffix(client, host_id, slug, key, resolved)
-        if write_suffix == _BGP
-        else f"{write_suffix}/{resolved}"
-    )
-    path = v2_site(host_id, slug, suffix)
-    body = keep_stored_secrets(client, _merge(current, changes), current, requested or {})
-    if method == "POST":
-        response = await client.post(path, key=key, json=body)
-    else:
-        response = await client.put(path, key=key, json=body)
+
+    async def read() -> tuple[dict[str, Any], str]:
+        with unmasked_read():  # the stored password is written back as stored
+            return await _listed_record(client, list_path, key, identifier, label)
+
+    async with RmwGuard(client) as guard:
+        current, resolved = await guard.read(f"{list_path}/{identifier}", read)
+        require_record_ids(body, current, identifier, kind=label)
+        suffix = (
+            await _bgp_write_suffix(client, host_id, slug, key, resolved)
+            if write_suffix == _BGP
+            else f"{write_suffix}/{resolved}"
+        )
+        path = v2_site(host_id, slug, suffix)
+        merged = keep_stored_secrets(client, _merge(current, changes), current, requested or {})
+        if method == "POST":
+            response = await client.post(path, key=key, json=merged, **guard.send)
+        else:
+            response = await client.put(path, key=key, json=merged, **guard.send)
     if is_dry_run_preview(response):
         return response
 
@@ -293,9 +289,9 @@ async def _delete_listed(
         return result
 
     async def read_after() -> set[str]:
-        return deletion_readback_ids(
-            _rows(await client.get(list_path, key=key), list_path), "_id", "id"
-        )
+        rows = _rows(await client.get(list_path, key=key), list_path)
+        deletion_readback_ids(rows, "_id", "id")  # refuses a row that carries no id
+        return {id_key(str(_record_id(row, ("_id", "id")))) for row in rows}
 
     rows, error = await safe_read_after(read_after)
     if error is not None or rows is None:
@@ -305,7 +301,7 @@ async def _delete_listed(
             readAfterError=error or "Read-after returned no records",
         )
     else:
-        remains = resolved.lower() in {identity.lower() for identity in rows}
+        remains = id_key(resolved) in rows
         if remains:
             result.update(
                 deleted=False, message=f"{label} {resolved} is still listed after delete."
@@ -396,6 +392,7 @@ async def update_bgp_config(
         label="BGP config",
         method="POST",
         requested=config,
+        body=config,
     )
 
 
@@ -458,6 +455,7 @@ async def update_ospf_router(
         changes=changes,
         label="OSPF router",
         requested=router,
+        body=router,
     )
 
 
@@ -495,15 +493,17 @@ async def update_global_network_config(
     changes = _update_body("update_global_network_config", config, "config")
     key, host_id, slug = await _site(registry, host, site)
     path = v2_site(host_id, slug, _GLOBAL)
-    current = _singleton(await client.get(path, key=key), path)
-    response = await client.put(path, key=key, json=_merge(current, changes))
+
+    async def read() -> dict[str, Any]:
+        return _singleton(await client.get(path, key=key), path)
+
+    async with RmwGuard(client) as guard:
+        current = await guard.read(path, read)
+        response = await client.put(path, key=key, json=_merge(current, changes), **guard.send)
     if is_dry_run_preview(response):
         return response
 
-    async def read_after() -> dict[str, Any]:
-        return _singleton(await client.get(path, key=key), path)
-
-    after, error = await safe_read_after(read_after)
+    after, error = await safe_read_after(read)
     return _with_verdict(response, changes, after, error)
 
 
@@ -525,7 +525,9 @@ async def migrate_network_to_layer3(
     key, host_id, slug = await _site(registry, host, site)
     record, resolved = await _network_record(client, key, host_id, slug, network_id)
     body = (
-        addressed_body(native_legacy_id(request, record), resolved)
+        addressed_body(
+            native_legacy_id(request, record), resolved, record.get("external_id"), network_id
+        )
         if isinstance(request, dict)
         else request
     )
@@ -614,11 +616,10 @@ async def manage_virtual_network(
         )
         key, host_id, slug = await _site(registry, host, site)
         return await client.post(v2_site(host_id, slug, _VNET), key=key, json=clean)
-    virtual_network = _update_body("manage_virtual_network", virtual_network, "virtual_network")
+    changes = _update_body("manage_virtual_network", virtual_network, "virtual_network")
+    require_record_ids(virtual_network, {}, vnet_id, kind="virtual network")
     key, host_id, slug = await _site(registry, host, site)
-    return await client.put(
-        v2_site(host_id, slug, f"{_VNET}/{vnet_id}"), key=key, json=virtual_network
-    )
+    return await client.put(v2_site(host_id, slug, f"{_VNET}/{vnet_id}"), key=key, json=changes)
 
 
 # --- Loop detection, MC-LAG, switch stacks ---
@@ -676,6 +677,7 @@ async def manage_mclag_group(
         identifier=str(resolved_id),
         changes=changes,
         label="MC-LAG group",
+        body=group or {},  # non-empty here: _update_body refused an absent group
     )
 
 
@@ -700,6 +702,7 @@ async def update_switch_stack(
         identifier=stack_id,
         changes=changes,
         label="switch stack",
+        body=stack,
     )
 
 

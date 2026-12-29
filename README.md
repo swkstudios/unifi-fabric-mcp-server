@@ -61,7 +61,7 @@ You can also manage networks, Wi-Fi and firewall policies. See
 ## Features
 
 <!-- BEGIN GENERATED: catalog-headline -->
-- **839 tools, loaded on demand.** 828 are active by default (`carrier` is
+- **837 tools, loaded on demand.** 826 are active by default (`carrier` is
   opt-in via `UNIFI_FAMILY_ALLOW=default,carrier` or `all`). Discovery mode gives
   your assistant a small search-and-call toolset instead of flooding its context
   with the whole catalog; the full catalog is one setting away.
@@ -77,8 +77,8 @@ You can also manage networks, Wi-Fi and firewall policies. See
   headers can carry each caller's own API keys (the server stores none) and tighten
   write policy or tool families per request, so one server can safely serve many
   users. See [header key mode](docs/CONFIGURATION.md#header-key-mode-unifi_key_mode).
-- **Write controls.** `allow`, `dry-run` or `deny` globally, with per-family and
-  per-tool exceptions.
+- **Write controls.** `allow`, `confirm`, `dry-run` or `deny` globally, with
+  per-family and per-tool exceptions.
 - **Everything is a switch.** Expose only the tool families you want, hide
   individual tools, run discovery mode or advertise the full catalog, and opt into
   redaction and audit logging; all of it is environment settings, no code changes.
@@ -98,13 +98,13 @@ You can also manage networks, Wi-Fi and firewall policies. See
 
 <p align="center">
 <!-- BEGIN GENERATED: install-pins-1 -->
-  <a href="https://insiders.vscode.dev/redirect/mcp/install?name=unifi-fabric&inputs=%5B%7B%22id%22%3A%22unifi_api_key%22%2C%22type%22%3A%22promptString%22%2C%22description%22%3A%22UniFi%20Fabric%20API%20key%22%2C%22password%22%3Atrue%7D%5D&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22--from%22%2C%22unifi-fabric-mcp-server%3D%3D0.8.0%22%2C%22unifi-fabric-mcp%22%5D%2C%22env%22%3A%7B%22UNIFI_API_KEY%22%3A%22%24%7Binput%3Aunifi_api_key%7D%22%7D%7D"><img src="https://img.shields.io/badge/VS_Code-Install-0098FF?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyBmaWxsPSJ3aGl0ZSIgcm9sZT0iaW1nIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI%2BPHRpdGxlPlZpc3VhbCBTdHVkaW8gQ29kZTwvdGl0bGU%2BPHBhdGggZD0iTTIzLjE1IDIuNTg3TDE4LjIxLjIxYTEuNDk0IDEuNDk0IDAgMCAwLTEuNzA1LjI5bC05LjQ2IDguNjMtNC4xMi0zLjEyOGEuOTk5Ljk5OSAwIDAgMC0xLjI3Ni4wNTdMLjMyNyA3LjI2MUExIDEgMCAwIDAgLjMyNiA4Ljc0TDMuODk5IDEyIC4zMjYgMTUuMjZhMSAxIDAgMCAwIC4wMDEgMS40NzlMMS42NSAxNy45NGEuOTk5Ljk5OSAwIDAgMCAxLjI3Ni4wNTdsNC4xMi0zLjEyOCA5LjQ2IDguNjNhMS40OTIgMS40OTIgMCAwIDAgMS43MDQuMjlsNC45NDItMi4zNzdBMS41IDEuNSAwIDAgMCAyNCAyMC4wNlYzLjkzOWExLjUgMS41IDAgMCAwLS44NS0xLjM1MnptLTUuMTQ2IDE0Ljg2MUwxMC44MjYgMTJsNy4xNzgtNS40NDh2MTAuODk2eiIvPjwvc3ZnPg%3D%3D" alt="Install in VS Code" /></a>&nbsp;
+  <a href="https://insiders.vscode.dev/redirect/mcp/install?name=unifi-fabric&inputs=%5B%7B%22id%22%3A%22unifi_api_key%22%2C%22type%22%3A%22promptString%22%2C%22description%22%3A%22UniFi%20Fabric%20API%20key%22%2C%22password%22%3Atrue%7D%5D&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22--from%22%2C%22unifi-fabric-mcp-server%3D%3D0.8.1%22%2C%22unifi-fabric-mcp%22%5D%2C%22env%22%3A%7B%22UNIFI_API_KEY%22%3A%22%24%7Binput%3Aunifi_api_key%7D%22%7D%7D"><img src="https://img.shields.io/badge/VS_Code-Install-0098FF?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyBmaWxsPSJ3aGl0ZSIgcm9sZT0iaW1nIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI%2BPHRpdGxlPlZpc3VhbCBTdHVkaW8gQ29kZTwvdGl0bGU%2BPHBhdGggZD0iTTIzLjE1IDIuNTg3TDE4LjIxLjIxYTEuNDk0IDEuNDk0IDAgMCAwLTEuNzA1LjI5bC05LjQ2IDguNjMtNC4xMi0zLjEyOGEuOTk5Ljk5OSAwIDAgMC0xLjI3Ni4wNTdMLjMyNyA3LjI2MUExIDEgMCAwIDAgLjMyNiA4Ljc0TDMuODk5IDEyIC4zMjYgMTUuMjZhMSAxIDAgMCAwIC4wMDEgMS40NzlMMS42NSAxNy45NGEuOTk5Ljk5OSAwIDAgMCAxLjI3Ni4wNTdsNC4xMi0zLjEyOCA5LjQ2IDguNjNhMS40OTIgMS40OTIgMCAwIDAgMS43MDQuMjlsNC45NDItMi4zNzdBMS41IDEuNSAwIDAgMCAyNCAyMC4wNlYzLjkzOWExLjUgMS41IDAgMCAwLS44NS0xLjM1MnptLTUuMTQ2IDE0Ljg2MUwxMC44MjYgMTJsNy4xNzgtNS40NDh2MTAuODk2eiIvPjwvc3ZnPg%3D%3D" alt="Install in VS Code" /></a>&nbsp;
 <!-- END GENERATED -->
 <!-- BEGIN GENERATED: install-pins-2 -->
-  <a href="https://cursor.com/install-mcp?name=unifi-fabric&config=eyJjb21tYW5kIjoidXZ4IC0tZnJvbSB1bmlmaS1mYWJyaWMtbWNwLXNlcnZlcj09MC44LjAgdW5pZmktZmFicmljLW1jcCIsImVudiI6eyJVTklGSV9BUElfS0VZIjoieW91ci1hcGkta2V5LWhlcmUifX0="><img src="https://img.shields.io/badge/Cursor-Install-111111?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyBmaWxsPSIjZmZmZmZmIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU%2BQ3Vyc29yPC90aXRsZT48cGF0aCBkPSJNMTEuNTAzLjEzMSAxLjg5MSA1LjY3OGEuODQuODQgMCAwIDAtLjQyLjcyNnYxMS4xODhjMCAuMy4xNjIuNTc1LjQyLjcyNGw5LjYwOSA1LjU1YTEgMSAwIDAgMCAuOTk4IDBsOS42MS01LjU1YS44NC44NCAwIDAgMCAuNDItLjcyNFY2LjQwNGEuODQuODQgMCAwIDAtLjQyLS43MjZMMTIuNDk3LjEzMWExLjAxIDEuMDEgMCAwIDAtLjk5NiAwTTIuNjU3IDYuMzM4aDE4LjU1Yy4yNjMgMCAuNDMuMjg3LjI5Ny41MTVMMTIuMjMgMjIuOTE4Yy0uMDYyLjEwNy0uMjI5LjA2NC0uMjI5LS4wNlYxMi4zMzVhLjU5LjU5IDAgMCAwLS4yOTUtLjUxbC05LjExLTUuMjU3Yy0uMTA5LS4wNjMtLjA2NC0uMjMuMDYxLS4yMyIvPjwvc3ZnPg%3D%3D" alt="Install in Cursor" /></a>&nbsp;
+  <a href="https://cursor.com/install-mcp?name=unifi-fabric&config=eyJjb21tYW5kIjoidXZ4IC0tZnJvbSB1bmlmaS1mYWJyaWMtbWNwLXNlcnZlcj09MC44LjEgdW5pZmktZmFicmljLW1jcCIsImVudiI6eyJVTklGSV9BUElfS0VZIjoieW91ci1hcGkta2V5LWhlcmUifX0="><img src="https://img.shields.io/badge/Cursor-Install-111111?style=flat-square&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyBmaWxsPSIjZmZmZmZmIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU%2BQ3Vyc29yPC90aXRsZT48cGF0aCBkPSJNMTEuNTAzLjEzMSAxLjg5MSA1LjY3OGEuODQuODQgMCAwIDAtLjQyLjcyNnYxMS4xODhjMCAuMy4xNjIuNTc1LjQyLjcyNGw5LjYwOSA1LjU1YTEgMSAwIDAgMCAuOTk4IDBsOS42MS01LjU1YS44NC44NCAwIDAgMCAuNDItLjcyNFY2LjQwNGEuODQuODQgMCAwIDAtLjQyLS43MjZMMTIuNDk3LjEzMWExLjAxIDEuMDEgMCAwIDAtLjk5NiAwTTIuNjU3IDYuMzM4aDE4LjU1Yy4yNjMgMCAuNDMuMjg3LjI5Ny41MTVMMTIuMjMgMjIuOTE4Yy0uMDYyLjEwNy0uMjI5LjA2NC0uMjI5LS4wNlYxMi4zMzVhLjU5LjU5IDAgMCAwLS4yOTUtLjUxbC05LjExLTUuMjU3Yy0uMTA5LS4wNjMtLjA2NC0uMjMuMDYxLS4yMyIvPjwvc3ZnPg%3D%3D" alt="Install in Cursor" /></a>&nbsp;
 <!-- END GENERATED -->
 <!-- BEGIN GENERATED: install-pins-3 -->
-  <a href="https://github.com/swkstudios/unifi-fabric-mcp-server/releases/download/v0.8.0/unifi-fabric-0.8.0.mcpb"><img src="https://img.shields.io/badge/Claude_Desktop-Install-d97757?style=flat-square&logo=claude&logoColor=white" alt="Install in Claude Desktop" /></a>
+  <a href="https://github.com/swkstudios/unifi-fabric-mcp-server/releases/download/v0.8.1/unifi-fabric-0.8.1.mcpb"><img src="https://img.shields.io/badge/Claude_Desktop-Install-d97757?style=flat-square&logo=claude&logoColor=white" alt="Install in Claude Desktop" /></a>
 <!-- END GENERATED -->
 </p>
 
@@ -132,8 +132,8 @@ read. Keep any file that holds the key private.
 
 <!-- BEGIN GENERATED: install-pins-4 -->
 > [!NOTE]
-> The package commands below use the currently published 0.8.0 release. This README
-> describes 0.8.0 source.
+> The package commands below use the currently published 0.8.1 release. This README
+> describes 0.8.1 source.
 > Upgrading from an earlier release? See the [migration guides](#more-info) before changing
 > settings.
 <!-- END GENERATED -->
@@ -162,7 +162,7 @@ from a terminal (the first line prompts for your key):
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
 : "${UNIFI_API_KEY:?API key required}"
-claude mcp add unifi-fabric -e 'UNIFI_API_KEY=${UNIFI_API_KEY}' -- uvx --from unifi-fabric-mcp-server==0.8.0 unifi-fabric-mcp
+claude mcp add unifi-fabric -e 'UNIFI_API_KEY=${UNIFI_API_KEY}' -- uvx --from unifi-fabric-mcp-server==0.8.1 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
@@ -182,7 +182,7 @@ configuration:
   "mcpServers": {
     "unifi-fabric": {
       "command": "/absolute/path/to/uvx",
-      "args": ["--from", "unifi-fabric-mcp-server==0.8.0", "unifi-fabric-mcp"],
+      "args": ["--from", "unifi-fabric-mcp-server==0.8.1", "unifi-fabric-mcp"],
       "env": { "UNIFI_API_KEY": "your-api-key-here" }
     }
   }
@@ -195,7 +195,7 @@ on Windows, and replace the key placeholder. Quit Claude Desktop completely and
 reopen it.
 
 <!-- BEGIN GENERATED: install-pins-7 -->
-Alternatively, [download the Claude Desktop extension (.mcpb)](https://github.com/swkstudios/unifi-fabric-mcp-server/releases/download/v0.8.0/unifi-fabric-0.8.0.mcpb)
+Alternatively, [download the Claude Desktop extension (.mcpb)](https://github.com/swkstudios/unifi-fabric-mcp-server/releases/download/v0.8.1/unifi-fabric-0.8.1.mcpb)
 and open it; Claude Desktop prompts for your API key during installation.
 <!-- END GENERATED -->
 
@@ -212,7 +212,7 @@ From a terminal (the first line prompts for your key, and the next saves it to a
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo
 (umask 077; mkdir -p "$HOME/.config/unifi-fabric"; printf '%s\n' "$UNIFI_API_KEY" > "$HOME/.config/unifi-fabric/api-key"); unset UNIFI_API_KEY
-codex mcp add unifi-fabric --env UNIFI_API_KEY_FILE="$HOME/.config/unifi-fabric/api-key" -- uvx --from unifi-fabric-mcp-server==0.8.0 unifi-fabric-mcp
+codex mcp add unifi-fabric --env UNIFI_API_KEY_FILE="$HOME/.config/unifi-fabric/api-key" -- uvx --from unifi-fabric-mcp-server==0.8.1 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
@@ -232,7 +232,7 @@ Export the key before starting `agy` — that keeps it out of config files
 <!-- BEGIN GENERATED: install-pins-9 -->
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
-agy mcp add unifi-fabric -- uvx --from unifi-fabric-mcp-server==0.8.0 unifi-fabric-mcp
+agy mcp add unifi-fabric -- uvx --from unifi-fabric-mcp-server==0.8.1 unifi-fabric-mcp
 agy
 ```
 <!-- END GENERATED -->
@@ -246,7 +246,7 @@ see exported variables. Save the key to a file only you can read and register it
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo
 (umask 077; mkdir -p "$HOME/.config/unifi-fabric"; printf '%s\n' "$UNIFI_API_KEY" > "$HOME/.config/unifi-fabric/api-key"); unset UNIFI_API_KEY
-agy mcp add --env UNIFI_API_KEY_FILE="$HOME/.config/unifi-fabric/api-key" unifi-fabric -- uvx --from unifi-fabric-mcp-server==0.8.0 unifi-fabric-mcp
+agy mcp add --env UNIFI_API_KEY_FILE="$HOME/.config/unifi-fabric/api-key" unifi-fabric -- uvx --from unifi-fabric-mcp-server==0.8.1 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
@@ -283,7 +283,7 @@ Use the install button above, or add this to `.vscode/mcp.json` in your workspac
   "servers": {
     "unifi-fabric": {
       "command": "uvx",
-      "args": ["--from", "unifi-fabric-mcp-server==0.8.0", "unifi-fabric-mcp"],
+      "args": ["--from", "unifi-fabric-mcp-server==0.8.1", "unifi-fabric-mcp"],
       "env": { "UNIFI_API_KEY": "${input:unifi_api_key}" }
     }
   }
@@ -307,7 +307,7 @@ the key placeholder:
   "mcpServers": {
     "unifi-fabric": {
       "command": "uvx",
-      "args": ["--from", "unifi-fabric-mcp-server==0.8.0", "unifi-fabric-mcp"],
+      "args": ["--from", "unifi-fabric-mcp-server==0.8.1", "unifi-fabric-mcp"],
       "env": { "UNIFI_API_KEY": "your-api-key-here" }
     }
   }
@@ -348,7 +348,7 @@ Run the server locally over stdio (Python 3.12+, or let uv fetch one):
 <!-- BEGIN GENERATED: install-pins-13 -->
 ```bash
 export UNIFI_API_KEY="your-api-key-here"
-uvx --from unifi-fabric-mcp-server==0.8.0 unifi-fabric-mcp
+uvx --from unifi-fabric-mcp-server==0.8.1 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
@@ -362,7 +362,7 @@ Or register it with the standard MCP configuration your client reads:
   "mcpServers": {
     "unifi-fabric": {
       "command": "uvx",
-      "args": ["--from", "unifi-fabric-mcp-server==0.8.0", "unifi-fabric-mcp"],
+      "args": ["--from", "unifi-fabric-mcp-server==0.8.1", "unifi-fabric-mcp"],
       "env": { "UNIFI_API_KEY": "your-api-key-here" }
     }
   }
@@ -371,10 +371,10 @@ Or register it with the standard MCP configuration your client reads:
 <!-- END GENERATED -->
 
 <!-- BEGIN GENERATED: install-pins-15 -->
-Prefer a one-time install with `pipx install unifi-fabric-mcp-server==0.8.0`.
+Prefer a one-time install with `pipx install unifi-fabric-mcp-server==0.8.1`.
 <!-- END GENERATED -->
 <!-- BEGIN GENERATED: install-pins-16 -->
-Alternatively, install once with `uv tool install unifi-fabric-mcp-server==0.8.0`.
+Alternatively, install once with `uv tool install unifi-fabric-mcp-server==0.8.1`.
 <!-- END GENERATED -->
 Use `"command": "unifi-fabric-mcp"` with no `args`.
 
@@ -394,7 +394,7 @@ token, so only clients holding the token can use your UniFi key:
 export MCP_BEARER_TOKEN="$(openssl rand -hex 32)"
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
 docker run -e UNIFI_API_KEY -e MCP_AUTH_MODE=bearer -e MCP_BEARER_TOKEN \
-  -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.0
+  -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.1
 ```
 <!-- END GENERATED -->
 
@@ -436,7 +436,7 @@ If it answers with your sites, you are connected — everything in
 
 <!-- BEGIN GENERATED: how-it-works-catalog -->
 By default, the server exposes a small set of discovery tools to your assistant rather
-than loading the entire 839-tool catalog into context at once (828 active by default;
+than loading the entire 837-tool catalog into context at once (826 active by default;
 `carrier` adds 11 Carrier Fabric tools via `UNIFI_FAMILY_ALLOW=default,carrier` or `all`).
 When you ask a question or request a change, the assistant searches the catalog, inspects
 the matching tool, and calls it through the server.
@@ -449,10 +449,16 @@ which reach your network devices and Protect deployment, and returns the respons
 the same path. You do not need to open inbound ports, log in directly to a controller,
 or install software on your consoles.
 
+**Official and private APIs.** Ubiquiti's official API serves 196 of the catalog's tools.
+The rest call private console endpoints, which Ubiquiti can change without notice. For
+official-only routes, set `UNIFI_EXCLUDE=unofficial,source:relay`; `unofficial` alone keeps
+the generic relays, which can reach private routes. See the
+[official-only catalog](docs/CONFIGURATION.md#official-only-catalog).
+
 ### Tool families
 
 <!-- BEGIN GENERATED: tool-families -->
-Catalog: **839 registered tools** (828 active by default); **820** are in the product
+Catalog: **837 registered tools** (826 active by default); **818** are in the product
 families listed below. The remaining 19 cover Ubiquiti's ISP and
 mobile-routing products (Carrier Fabric and Mobility), which this overview
 leaves out; Carrier Fabric (`carrier`, 11 opt-in tools) is disabled by default
@@ -465,8 +471,8 @@ see [coverage and limitations](docs/COVERAGE.md).
 | Network | 364 | Protect | 238 |
 | VPN | 44 | Devices | 43 |
 | Firewall | 33 | InnerSpace | 32 |
-| Site Manager | 21 | Statistics | 19 |
-| Clients | 17 | Connector relay | 5 |
+| Site Manager | 21 | Clients | 17 |
+| Statistics | 17 | Connector relay | 5 |
 | Hotspot | 4 |  |  |
 <!-- END GENERATED -->
 
@@ -475,7 +481,7 @@ see [coverage and limitations](docs/COVERAGE.md).
 <!-- BEGIN GENERATED: verification-status -->
 | Evidence | Result |
 |---|---|
-| Every tool runs in CI against a simulated upstream | 839 tools |
+| Every tool runs in CI against a simulated upstream | 837 tools |
 | Live-tested on a real console | 442 of 815 passed on build `b5c901fd0277`, 2026-11-14 |
 | Live write tools passed | 205 on that build and date |
 <!-- END GENERATED -->
@@ -496,8 +502,13 @@ Full results, failures and untested tools are in
 | Setting | Effect |
 |---|---|
 | `UNIFI_WRITE_POLICY=allow` | Default: read and write tools are available. |
+| `UNIFI_WRITE_POLICY=confirm` | A write returns a preview first and runs when repeated with `confirm=true`. |
 | `UNIFI_WRITE_POLICY=dry-run` | Writes return a preview of what would be sent; nothing changes. |
 | `UNIFI_WRITE_POLICY=deny` | Read-only: write tools are hidden and refused. |
+
+Responses pass through unchanged except for the server's own secrets, which are always masked.
+Set `UNIFI_REDACT_SECRETS=1` to also mask documented credential fields (Wi-Fi PSKs, RADIUS
+secrets, tokens). It is off by default. See [credential redaction](docs/CONFIGURATION.md#credential-redaction).
 
 <!-- install-case: readme-install-42 mode=non-executable reason=client-interaction-or-deployment-step-requires-user-setup -->
 <!-- doc-provenance: source=file:scripts/extract_install_cases.py@sha256:d3cdd7bf7d715a6d55d3db2caca3d1b177cc3209c71cd6621ee58cee36064291 case=readme-install-42 -->
@@ -508,7 +519,7 @@ export UNIFI_WRITE_POLICY=deny
 
 Per-family and per-tool exceptions are available through `UNIFI_WRITE_EXCEPTIONS`;
 see the [configuration guide](docs/CONFIGURATION.md).
-Upgrading from an older release? The variable names changed; see the [migration guide](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.1/docs/MIGRATING-0.7.1.md). Upgrading from 0.7.1? Nine tools are removed and `set_door_lock_state` changed; see the [0.7.2 migration guide](docs/MIGRATING-0.7.2.md).
+Upgrading from an older release? The variable names changed; see the [migration guide](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.1/docs/MIGRATING-0.7.1.md). Upgrading from 0.7.1? Nine tools are removed and `set_door_lock_state` changed; see the [0.7.2 migration guide](docs/MIGRATING-0.7.2.md). Upgrading from 0.8.0? Experimental Code Mode is removed; see the [0.8.1 migration guide](docs/MIGRATING-0.8.1.md).
 
 - **Review requests before they run** — use your MCP client's permission prompts.
 - **Responses can contain sensitive data** — the server masks its own configured
@@ -535,6 +546,7 @@ Release images are signed with Cosign and carry an SBOM and provenance attestati
 | [Docker deployment](docs/DOCKER.md) | Running as a shared HTTP service with auth and TLS |
 | [Migration guide](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.7.1/docs/MIGRATING-0.7.1.md) | Upgrading from an older release |
 | [0.7.2 migration guide](docs/MIGRATING-0.7.2.md) | Upgrading from 0.7.1: removed tools and changed routes |
+| [0.8.1 migration guide](docs/MIGRATING-0.8.1.md) | Upgrading from 0.8.0: experimental Code Mode removed |
 | [Tool usage](docs/TOOL-USAGE.md) | Workflows and examples for using the tools |
 | [Tool reference](docs/TOOLS.md) | Every tool, listed by family |
 | [Coverage](docs/COVERAGE.md) | Live-verification results, compatibility and limits |

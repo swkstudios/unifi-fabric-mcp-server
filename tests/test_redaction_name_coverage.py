@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tools.redaction_nonsecrets import NONSECRET_FIELDS
 from unifi_fabric.redaction import (
     CREDENTIAL_FIELDS,
     REDACTION_MASK,
@@ -15,7 +16,6 @@ from unifi_fabric.redaction import (
     is_credential_field,
     redact_credentials,
 )
-from unifi_fabric.redaction_nonsecrets import NONSECRET_FIELDS
 
 ROOT = Path(__file__).resolve().parents[1]
 CREDENTIAL_NAME = re.compile(

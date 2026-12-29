@@ -52,6 +52,7 @@ PUBLIC_MD = [
     ROOT / ".github" / "SECURITY.md",
     ROOT / ".github" / "PULL_REQUEST_TEMPLATE.md",
     *sorted(DOCS.glob("*.md")),
+    *sorted((DOCS / "tools").glob("*.md")),
     *sorted((ROOT / "plugins").glob("*/README.md")),
 ]
 PUBLIC_MD = [p for p in PUBLIC_MD if p.exists()]  # a missing required file fails its own test

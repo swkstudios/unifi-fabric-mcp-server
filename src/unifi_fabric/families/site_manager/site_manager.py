@@ -52,6 +52,7 @@ from ...registry import (
     filter_records,
     incomplete_reason,
     match_ea_site,
+    resolve_host_target,
 )
 from ...resolution_state import note_incomplete_resolution
 from ...selector_args import nested_selector_problems
@@ -139,12 +140,13 @@ async def list_hosts(
     labels = client.list_key_labels()
     if not paging and key_label is None and len(labels) > 1:
         envelopes: dict[str, Any] = {}
+        started_at = registry.snapshot_token()
         hosts, answering, errors, reasons = await _aggregate_lists_over_keys(
             client,
             labels,
             lambda key: client.paginate("/v1/hosts", key=key),
             identity=stable_id("id"),
-            on_success=lambda key, items: registry.set_hosts(items, key=key),
+            on_success=lambda key, items: registry.set_hosts(items, key=key, started_at=started_at),
             by_key=envelopes,
         )
         mk_result = report_keys(
@@ -155,6 +157,7 @@ async def list_hosts(
         return _mark_reasons(mk_result, reasons)
 
     label, key = page_mode_scope(client, key_label, tool="list_hosts", paging=_CURSOR_PAGING)
+    started_at = registry.snapshot_token()
     collected = await collect_cursor(
         client,
         "/v1/hosts",
@@ -169,7 +172,7 @@ async def list_hosts(
 
     # Update registry cache opportunistically (only a complete drain is cacheable).
     if not paging and not collected["incomplete"]:
-        await registry.set_hosts(raw_hosts, key=key)
+        await registry.set_hosts(raw_hosts, key=key, started_at=started_at)
 
     result: dict[str, Any] = {"data": raw_hosts, "_count": len(raw_hosts)}
     if collected["nextToken"]:
@@ -189,8 +192,7 @@ async def get_host(
     (including reportedState GPS coordinates) beside the envelope's ``httpStatusCode``
     and ``traceId``.
     """
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     path = f"/v1/hosts/{host_id}"
     return _object_body(await client.get(path, key=key), "GET", path)
 
@@ -274,12 +276,15 @@ async def list_sites(
     labels = client.list_key_labels()
     if not paging and key_label is None and len(labels) > 1:
         envelopes: dict[str, Any] = {}
+        started_at = registry.snapshot_token()
         sites, answering, errors, reasons = await _aggregate_lists_over_keys(
             client,
             labels,
             lambda key: client.paginate("/v1/sites", key=key),
             identity=stable_id("hostId", "siteId"),
-            on_success=lambda key, items: registry.set_ea_sites(items, key=key),
+            on_success=lambda key, items: registry.set_ea_sites(
+                items, key=key, started_at=started_at
+            ),
             nullable_items=True,
             by_key=envelopes,
         )
@@ -291,6 +296,7 @@ async def list_sites(
         return _mark_reasons(mk_result, reasons)
 
     label, key = page_mode_scope(client, key_label, tool="list_sites", paging=_CURSOR_PAGING)
+    started_at = registry.snapshot_token()
     collected = await collect_cursor(
         client,
         "/v1/sites",
@@ -304,7 +310,7 @@ async def list_sites(
     sites = collected["items"]
 
     if not paging and not collected["incomplete"]:
-        await registry.set_ea_sites(sites, key=key)
+        await registry.set_ea_sites(sites, key=key, started_at=started_at)
 
     result: dict[str, Any] = {"data": sites, "_count": len(sites)}
     if collected["nextToken"]:
@@ -940,12 +946,15 @@ async def list_all_sites_aggregated(
             return await client.paginate("/v1/sites", key=key)
 
         envelopes: dict[str, Any] = {}
+        started_at = registry.snapshot_token()
         sites, answering, errors, reasons = await _aggregate_lists_over_keys(
             client,
             labels,
             _fetch_v1_sites,
             identity=stable_id("hostId", "siteId"),
-            on_success=lambda key, items: registry.set_ea_sites(items, key=key),
+            on_success=lambda key, items: registry.set_ea_sites(
+                items, key=key, started_at=started_at
+            ),
             nullable_items=True,
             by_key=envelopes,
         )
@@ -956,12 +965,13 @@ async def list_all_sites_aggregated(
             mk_result["byKey"] = envelopes
         return _mark_reasons(mk_result, reasons)
 
+    started_at = registry.snapshot_token()
     collected = await collect_cursor(client, "/v1/sites")
     sites = collected["items"]
 
     # Refresh the Site Manager site registry cache only from a complete drain.
     if not collected["incomplete"]:
-        await registry.set_ea_sites(sites)
+        await registry.set_ea_sites(sites, started_at=started_at)
 
     return mark_incomplete(
         with_envelope({"data": sites, "_count": len(sites)}, collected), collected
@@ -1090,6 +1100,11 @@ async def search_across_sites(
             lambda key: registry.get_ea_sites(key=key),
             identity=stable_id("hostId", "siteId"),
             nullable_items=True,
+            host_id_of=lambda s: (
+                s.get("hostId")
+                if isinstance(s, dict) and isinstance(s.get("hostId"), str)
+                else None
+            ),
         )
         # Each failed key's site list, structured like a per-site entry: {key, siteId: "",
         # scope: "sites", reason}.
@@ -1246,6 +1261,7 @@ async def search_across_sites(
                     matches.append(item)
 
         return {
+            "hostId": host_id,
             "siteId": site_id,
             "siteName": site_name,
             "matches": matches,
@@ -1272,8 +1288,11 @@ async def search_across_sites(
 
     # A site with a failed scope is failed; a site whose lists were only capped
     # (incomplete) is neither failed nor succeeded and is counted separately.
-    failed_sites = {e["siteId"] for e in all_errors if e.get("scope") != "sites"}
-    incomplete_sites = {p["siteId"] for p in all_partial} - failed_sites
+    # Keyed by console and site: consoles can share a site id.
+    failed_sites = {(id_key(r["hostId"]), id_key(r["siteId"])) for r in results if r["errors"]}
+    incomplete_sites = {
+        (id_key(r["hostId"]), id_key(r["siteId"])) for r in results if r.get("partial")
+    } - failed_sites
     searched = len(sites_data) - len(skipped)
     if sites_data and not any(r.get("searched_ok") for r in results):
         # Every reason, never a sample: each skipped site and each failed scope.

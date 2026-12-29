@@ -134,22 +134,6 @@ async def test_search_tools_marker_counts_filtered_matches():
         restore()
 
 
-@pytest.mark.asyncio
-async def test_code_mode_search_tools_reports_truncation():
-    app, restore = await _discovery_app("codemode", audit_hmac_key=bytes(32))
-    try:
-        async with Client(app) as client:
-            listed = {t.name: t for t in await client.list_tools()}
-            result = await client.call_tool("search_tools", {"query": "", "limit": 3})
-        assert listed["search_tools"].output_schema == output_schemas.SEARCH_TOOLS
-        assert listed["describe_tool"].output_schema == output_schemas.DESCRIBE_TOOL
-        assert result.structured_content["more_available"] is True
-        assert result.structured_content["total_matched"] > 3
-        jsonschema.validate(result.structured_content, output_schemas.SEARCH_TOOLS)
-    finally:
-        restore()
-
-
 # ------------------------------------------------------------ advertised schemas
 def test_every_self_built_schema_property_is_described():
     for name, schema in output_schemas.SELF_BUILT.items():

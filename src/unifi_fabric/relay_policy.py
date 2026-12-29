@@ -25,7 +25,7 @@ from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from . import switches
 from .audit_vocabulary import UNSAFE_PATH, mask_path
 from .client import UniFiClient, has_dot_segment
-from .read_only import is_write_request, mark_write_denied
+from .read_only import decoded_path, is_write_request, mark_write_denied
 from .route_secrets import request_path_secrets
 from .secret_scrub import configured_secrets, scrub
 
@@ -313,9 +313,22 @@ def _check_unclassified_mutation(method: str, route_class: str) -> None:
         )
 
 
+def exception_areas(path: str) -> list[str]:
+    """The families whose per-area write exception reaches a relayed mutation on ``path``:
+    the area of its route, every area for an unclassified one
+    (:func:`_check_unclassified_mutation`), and none for a mapped route in no area."""
+    route_class = _match_namespace(decoded_path(path).strip().strip("/"))
+    return [
+        switch.family
+        for switch in switches.AREA_WRITE_SWITCHES
+        if route_class == UNCLASSIFIED or route_class.startswith(switch.relay_prefix)
+    ]
+
+
 def unclassified_dry_run(method: str, route_class: str) -> bool:
     """True when a relayed mutation on an ``unclassified`` route is previewed instead of
-    sent: some per-area ``family:<area>=dry-run`` entry is set.
+    sent: some per-area ``family:<area>=dry-run`` entry is set, or a ``=confirm`` one and the
+    call is not confirmed.
 
     The dry-run twin of :func:`_check_unclassified_mutation`: the route's area cannot be
     shown to be outside the area the entry names, so the entry previews exactly the
@@ -324,12 +337,11 @@ def unclassified_dry_run(method: str, route_class: str) -> bool:
     if route_class != UNCLASSIFIED or method.strip().upper() == "GET":
         return False
     from . import policy
+    from .confirm_compat import previews
 
     current = policy.current()
-    return any(
-        policy.family_exception(current, switch.family) == "dry-run"
-        for switch in switches.AREA_WRITE_SWITCHES
-    )
+    modes = [policy.family_exception(current, s.family) for s in switches.AREA_WRITE_SWITCHES]
+    return previews(policy.strictest("allow", *(m for m in modes if m and m != "deny")))
 
 
 class _RelayDotSegment(ValueError):

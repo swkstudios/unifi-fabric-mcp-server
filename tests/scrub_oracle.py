@@ -289,6 +289,11 @@ def forms(value):
     return frozenset(result)
 
 
+#: A base64 (standard or URL-safe) character, and a run of them with its padding.
+B64_CHAR = re.compile(r"[A-Za-z0-9+/_-]")
+B64_RUN = re.compile(B64_CHAR.pattern + r"+=*")
+
+
 def reference_spans(source, secrets):
     found = []
     # Per call, not per view: the forms of a secret and its length class do not depend on
@@ -318,11 +323,15 @@ def reference_spans(source, secrets):
                     if left and right:
                         found.append((a, b))
                     pos = i + 1
-        for run in re.finditer(r"[A-Za-z0-9+/_-]+=*", text):
-            if fragments is None:
-                fragments = _fragments(tuple(secrets))
-            if any(fragment in run.group() for fragment in fragments):
-                found.append((spans[run.start()][0], spans[run.end() - 1][1]))
+        # The fragments are built at the first run met, and a run is a substring of its
+        # view: a view holding no fragment has no run to mask.
+        if fragments is None and B64_CHAR.search(text):
+            fragments = _fragments(tuple(secrets))
+        if fragments and any(fragment in text for fragment in fragments):
+            for run in B64_RUN.finditer(text):
+                word = run.group()
+                if any(fragment in word for fragment in fragments):
+                    found.append((spans[run.start()][0], spans[run.end() - 1][1]))
     return merge(found)
 
 

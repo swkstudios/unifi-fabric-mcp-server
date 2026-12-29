@@ -35,8 +35,7 @@ import asyncio
 import inspect
 import re
 
-from unifi_fabric import server
-from unifi_fabric._instructions_audit import (
+from tools._instructions_audit import (
     instruction_tool_refs,
     param_scope_violations,
     parse_param_scope_buckets,
@@ -44,6 +43,7 @@ from unifi_fabric._instructions_audit import (
     tool_verbs,
     undocumented_required_params,
 )
+from unifi_fabric import server
 
 
 def _usage_workflows() -> str:

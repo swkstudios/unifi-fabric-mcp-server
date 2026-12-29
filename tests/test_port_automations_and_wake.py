@@ -83,10 +83,13 @@ class Client:
             }
         return {"echo": body}
 
-    async def post(self, path: str, *, key: None, json: Any) -> Any:
+    def mutation_version(self, _path: str, _lease: Any) -> int:
+        return 0
+
+    async def post(self, path: str, *, key: None, json: Any, **_guard: Any) -> Any:
         return self._write("POST", path, json)
 
-    async def put(self, path: str, *, key: None, json: Any) -> Any:
+    async def put(self, path: str, *, key: None, json: Any, **_guard: Any) -> Any:
         return self._write("PUT", path, json)
 
     async def delete(self, path: str, *, key: None) -> Any:

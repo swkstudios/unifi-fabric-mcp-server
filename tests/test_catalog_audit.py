@@ -26,8 +26,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from unifi_fabric import server
-from unifi_fabric._catalog_audit import (
+from tools._catalog_audit import (
     DEFAULT_GATEWAY_SLUG,
     CatalogDiff,
     base_tool_name,
@@ -36,6 +35,7 @@ from unifi_fabric._catalog_audit import (
     extract_catalog_names,
     federated_tool_name,
 )
+from unifi_fabric import server
 
 # Make scripts/ importable so the hermetic protocol test reuses the CLI fetch implementation.
 _SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"

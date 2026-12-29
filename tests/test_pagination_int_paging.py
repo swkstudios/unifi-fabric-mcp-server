@@ -22,7 +22,8 @@ from tests import tool_args
 from tests import upstream_harness as uh
 from tests._tool_catalog import lazy_parametrize
 from tests._tool_catalog import tools as catalog_tools
-from unifi_fabric import refusals, server
+from tools import refusals
+from unifi_fabric import server
 from unifi_fabric.client import PaginationAbortedError, UniFiClient
 from unifi_fabric.config import Settings
 from unifi_fabric.generated_api_facts._spec_limits_table import SPEC_LIMITS

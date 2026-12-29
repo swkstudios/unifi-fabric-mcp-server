@@ -65,14 +65,10 @@ def test_no_unreviewed_fn_reader() -> None:
     staging, or passes a stub through."""
     reviewed = {
         "_adapter_runtime.py",  # loads through the deferred path first (C7)
-        "_call_graph.py",  # build-time, its own scratch registration of every step
         "_read_only_audit.py",  # the audit: staging, the generator, write_names on loaded
-        "_request_shape_audit.py",  # build-time, every step loaded
         "argument_errors.py",  # on the resolved (loaded) tool
         "catalog/deferred.py",  # verification on staged tools
         "catalog/membership.py",  # a stub (no fn) is checked by its deferred_step
-        "catalog/inventory.py",  # build-time, runtime_view loads every step
-        "catalog_build.py",  # build-time, every step loaded
         "catalog_descriptions.py",  # an install pass: staging
         "discovery.py",  # describe envelope of a loaded tool
         "list_results.py",  # a stub (no fn) passes through

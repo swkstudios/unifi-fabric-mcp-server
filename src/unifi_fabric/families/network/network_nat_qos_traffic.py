@@ -47,6 +47,7 @@ from ...client import (
     validate_id,
 )
 from ...config import APIKeyConfig
+from ...matching import find_by_id, id_key, require_record_ids
 from ...read_post_routes import post_read
 from ...redaction import drop_and_note_masked_fields
 from ...registry import Registry
@@ -63,6 +64,7 @@ from ...shared_shapes._results import (
     safe_read_after,
     with_read_after_error,
 )
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...write_body import IDENTITY_FIELDS, require_unmasked_fields, require_update_fields
 from .schemas import (  # the family's shapes (family-owned layout)
     _CONTENT_FILTERS,
@@ -196,15 +198,10 @@ def _nc_row_id(row: dict[str, Any]) -> str | None:
     return None
 
 
-def _nc_match(rows: list[dict[str, Any]], wanted: str) -> dict[str, Any] | None:
-    lowered = wanted.lower()
-    for row in rows:
-        if any(
-            isinstance(row.get(field), str) and row[field].lower() == lowered
-            for field in ("_id", "id")
-        ):
-            return row
-    return None
+def _nc_native_ids(rows: list[dict[str, Any]]) -> set[str]:
+    """The id a write addresses for every row; a row that carries no id is refused."""
+    deletion_readback_ids(rows, "_id", "id")
+    return {id_key(native) for row in rows if (native := _nc_row_id(row)) is not None}
 
 
 def _by_value(choice: str) -> str:
@@ -243,7 +240,7 @@ async def _nc_listed(
     """The record of collection ``path`` whose ``_id`` or ``id`` is ``wanted``, or raise
     listing every valid id."""
     rows = _nc_rows(await client.get(path, key=key), path)
-    row = _nc_match(rows, wanted)
+    row = find_by_id(rows, wanted, "_id", "id")
     if row is None:
         message = _nc_unknown(label, wanted, rows, list_tool)
         if read_after:
@@ -265,7 +262,7 @@ async def _nc_target(
     """The listed record and its upstream id (validated as a URL path segment)."""
     row = await _nc_listed(client, path, key, wanted, label, list_tool)
     resolved = _nc_row_id(row)
-    if resolved is None:  # pragma: no cover - _nc_match only matches string ids
+    if resolved is None:  # pragma: no cover - find_by_id only matches string ids
         raise UniFiConnectionError(f"Selected {label} in GET {path} has no string _id or id")
     validate_id(resolved, "id")
     return row, resolved
@@ -327,8 +324,15 @@ async def _nc_update(
     changes = _nc_changes(tool, _nc_object(body, body_arg), body_arg)
     key, host_id, slug = await _nc_site(registry, host, site)
     path = v2_site(host_id, slug, collection)
-    current, resolved = await _nc_target(client, path, key, identifier, label, list_tool)
-    response = await client.put(f"{path}/{resolved}", key=key, json=_nc_merge(current, changes))
+    async with RmwGuard(client) as guard:
+        current, resolved = await guard.read(
+            f"{path}/{identifier}",
+            lambda: _nc_target(client, path, key, identifier, label, list_tool),
+        )
+        require_record_ids(body, current, identifier, kind=label)
+        response = await client.put(
+            f"{path}/{resolved}", key=key, json=_nc_merge(current, changes), **guard.send
+        )
     if is_dry_run_preview(response):
         # dry-run policy: nothing was written, so there is nothing to verify.
         return response
@@ -469,14 +473,20 @@ async def delete_qos_rule(
     key, host_id, slug = await _nc_site(registry, host, site)
     collection = v2_site(host_id, slug, _QOS)
     ids = [i for i in payload if isinstance(i, str)] if isinstance(payload, list) else []
+    selected: list[dict[str, Any]] = []
     selected_ids: set[str] = set()
     if ids and len(ids) == len(payload):
         rows = _nc_rows(await client.get(collection, key=key), collection)
         for wanted in ids:
-            row = _nc_match(rows, wanted)
+            row = find_by_id(rows, wanted, "_id", "id")
             if row is None:
                 raise ValueError(_nc_unknown("QoS rule", wanted, rows, "list_qos_rules"))
-            selected_ids.update(item.lower() for item in deletion_readback_ids([row], "_id", "id"))
+            selected.append(row)
+        # A deleted rule may stay listed under its alternate id only, but an id that is
+        # another rule's own names that rule.
+        kept = [row for row in rows if all(row is not other for other in selected)]
+        selected_ids = set(map(id_key, deletion_readback_ids(selected, "_id", "id")))
+        selected_ids -= {id_key(native) for row in kept if (native := _nc_row_id(row))}
     response = await client.post(
         f"{collection}/batch-delete", key=key, json=cast(dict[str, Any], payload)
     )
@@ -485,8 +495,7 @@ async def delete_qos_rule(
         return result
 
     async def read_after() -> set[str]:
-        rows = _nc_rows(await client.get(collection, key=key), collection)
-        return {item.lower() for item in deletion_readback_ids(rows, "_id", "id")}
+        return _nc_native_ids(_nc_rows(await client.get(collection, key=key), collection))
 
     after, error = await safe_read_after(read_after)
     if after is None:

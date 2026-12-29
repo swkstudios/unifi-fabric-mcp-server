@@ -417,13 +417,6 @@ LOADERS: tuple[Loader, ...] = (
         origin="system_log",
     ),
     Loader(
-        family="statistics",
-        module="registrar",
-        function="register_3",
-        deps="bound",
-        origin="event_streams",
-    ),
-    Loader(
         family="vpn",
         module="registrar",
         function="register_5",

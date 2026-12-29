@@ -803,8 +803,6 @@ MEMBERS: tuple[Member, ...] = (
     Member("list_ips_events", "statistics", "statistics/registrar:register_2"),
     Member("get_scoped_system_log", "statistics", "statistics/registrar:register_2"),
     Member("collect_network_incident_evidence", "statistics", "statistics/registrar:register_2"),
-    Member("get_event_stream_status", "statistics", "statistics/registrar:register_3"),
-    Member("read_recent_events", "statistics", "statistics/registrar:register_3"),
     Member("list_vpn_clients", "vpn", "vpn/registrar:register_5"),
     Member("create_vpn_client", "vpn", "vpn/registrar:register_5"),
     Member("update_vpn_client", "vpn", "vpn/registrar:register_5"),

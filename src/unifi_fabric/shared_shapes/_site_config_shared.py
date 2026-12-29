@@ -40,6 +40,7 @@ from ..shared_shapes._classic_objects import (
 from ..shared_shapes._keys import with_context
 from ..shared_shapes._payload import strip_empty_list_values
 from ..shared_shapes._results import deletion_result, leaf_equal
+from ._rmw_guard import RmwGuard
 
 
 @dataclass(frozen=True)
@@ -143,12 +144,19 @@ async def _resolve_config_record(
     coll: _Collection,
     *,
     write: bool = True,
+    guard: RmwGuard | None = None,
 ) -> tuple[APIKeyConfig | None, str, str, dict[str, Any]]:
     """``(key, host_id, site_slug, record)`` for the record ``wanted`` names in ``coll``."""
     validate_id(wanted, arg)
     key, host_id, site_slug = await resolve_site_slug(registry, host, site)
-    _body, records = await _config_rows(client, coll.url(host_id, site_slug), key)
-    return key, host_id, site_slug, _select_config_record(records, wanted, coll, write=write)
+    path = coll.url(host_id, site_slug)
+
+    async def read() -> dict[str, Any]:
+        _body, records = await _config_rows(client, path, key)
+        return _select_config_record(records, wanted, coll, write=write)
+
+    record = await (read() if guard is None else guard.read(f"{path}/{wanted}", read))
+    return key, host_id, site_slug, record
 
 
 async def _delete_config_record(
@@ -363,21 +371,24 @@ async def _update_config_record(
     # A single-id collection has no aliases to resolve: reject conflicts before reads.
     if coll.id_fields == ("_id",):
         _addressed_config_body(body, {"_id": wanted}, coll)
-    if merge:
-        key, host_id, site_slug, record = await _resolve_config_record(
-            client, registry, host, site, wanted, arg, coll
-        )
-    else:
-        with unmasked_read():  # stored list-element secrets are written back as stored
+    async with RmwGuard(client) as guard:
+        if merge:
             key, host_id, site_slug, record = await _resolve_config_record(
-                client, registry, host, site, wanted, arg, coll
+                client, registry, host, site, wanted, arg, coll, guard=guard
             )
-    upstream_id = record["_id"]
-    fields = _addressed_config_body(strip_additive_keys(body), record, coll)
-    if merge:
-        sent = _merge_config_body(record, fields)
-    else:
-        kept = keep_stored_secrets(client, fields, record, _list_parts(fields))
-        sent = drop_and_note_masked_fields(kept)
-    response = await client.put(coll.url(host_id, site_slug, f"/{upstream_id}"), key=key, json=sent)
+        else:
+            with unmasked_read():  # stored list-element secrets are written back as stored
+                key, host_id, site_slug, record = await _resolve_config_record(
+                    client, registry, host, site, wanted, arg, coll
+                )
+        upstream_id = record["_id"]
+        fields = _addressed_config_body(strip_additive_keys(body), record, coll)
+        if merge:
+            sent = _merge_config_body(record, fields)
+        else:
+            kept = keep_stored_secrets(client, fields, record, _list_parts(fields))
+            sent = drop_and_note_masked_fields(kept)
+        response = await client.put(
+            coll.url(host_id, site_slug, f"/{upstream_id}"), key=key, json=sent, **guard.send
+        )
     return _with_config_write_warnings(response, sent, coll)

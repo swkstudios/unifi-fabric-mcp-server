@@ -921,14 +921,6 @@ def test_object_parameters_have_a_shape():
     assert "eventId" in text and "objectId" in text
 
 
-def test_write_tools_accept_and_ignore_confirm():
-    tools = _registered()
-    for name in WRITE_TOOLS:
-        assert "confirm" in tools[name].parameters["properties"], name
-    for name in READ_TOOLS:
-        assert "confirm" not in tools[name].parameters["properties"], name
-
-
 def test_module_has_no_unregistered_raise_sites():
     """Every pre-upstream refusal here comes from an already-registered helper
     (validate_id, require_epoch_seconds, the empty-update guard, the Protect opt-out,
@@ -1505,10 +1497,13 @@ async def test_addressing_body_id_case_preserves_noop_and_write_verification(ass
     assert result.get("before", result.get("resource")) == before
 
 
-async def test_case_body_identity_normalization_leaves_unknown_and_nested_strings_strict():
+async def test_case_body_identity_refuses_unknown_and_leaves_nested_strings_strict():
     before = {"id": CASE, "nested": {"id": CASE}, "name": "same"}
-    requested = {"id": ASSET.upper(), "nested": {"id": CASE.upper()}}
+    requested = {"nested": {"id": CASE.upper()}}
     up = _patch_routes([before], [before], f"{BASE}/cases/{CASE}", f"{BASE}/cases")
+    with pytest.raises(ValueError, match="No write was sent"):
+        await run(up, pec.update_protect_case, CASE, fields={"id": ASSET.upper(), **requested})
+    assert not up.writes()
     result = await run(up, pec.update_protect_case, CASE, fields=requested)
     assert result["status"] == "updated" and result["verified"] is False
     assert body_of(up.writes()[0]) == requested

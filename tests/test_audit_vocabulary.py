@@ -724,8 +724,7 @@ def _without(name: str) -> tuple[membership.Member, ...]:
 
 def test_the_committed_site_figure_is_the_size_of_the_inventory() -> None:
     stats = json.loads((ROOT / "docs" / "site-stats.json").read_text())
-    tools_doc = (ROOT / "docs" / "TOOLS.md").read_text()
-    assert stats["tools"] == len(membership.MEMBERS) == site_stats.tools_doc_count(tools_doc)
+    assert stats["tools"] == len(membership.MEMBERS) == site_stats.documented_tools(ROOT)
 
 
 def test_the_route_template_follows_the_inventory(monkeypatch: pytest.MonkeyPatch) -> None:

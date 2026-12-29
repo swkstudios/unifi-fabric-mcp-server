@@ -41,7 +41,7 @@ from tests import tool_args
 from tests import upstream_harness as uh
 from tests._tool_catalog import lazy_parametrize
 from tests._tool_classes import tool_batches
-from unifi_fabric import refusals
+from tools import refusals
 from unifi_fabric.config import APIKeyConfig
 from unifi_fabric.families.protect import protect
 

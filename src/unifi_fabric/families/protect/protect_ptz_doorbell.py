@@ -39,7 +39,7 @@ from pydantic import StrictBool, TypeAdapter
 
 from ...client import UniFiClient, is_dry_run_preview, path_segment, upstream_error_value
 from ...config import APIKeyConfig
-from ...matching import same_id, with_upstream_id
+from ...matching import require_matching_id, same_id, with_upstream_id
 from ...read_only import guard_action
 from ...registry import Registry
 from ...selector_args import check_selector
@@ -49,6 +49,7 @@ from ...shared_shapes._results import (
     safe_read_after,
     short_circuit_no_op,
 )
+from ...shared_shapes._rmw_guard import RmwGuard
 from .protect import (
     _as_list,
     _dry_run_result,
@@ -164,6 +165,7 @@ async def _verified_update(
     what: str,
     *,
     array_body: bool = False,
+    send: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """PATCH with read-before / no-op / read-merge-write / type-strict read-after verify.
 
@@ -182,7 +184,9 @@ async def _verified_update(
             "resource": before,
         }
     body = fields if array_body else _merged_body(before, fields)
-    response = await client.patch(write_path, key=key, json=[body] if array_body else body)
+    response = await client.patch(
+        write_path, key=key, json=[body] if array_body else body, **(send or {})
+    )
     if is_dry_run_preview(response):
         return _dry_run_result(before, response)
 
@@ -265,22 +269,35 @@ async def _update_ptz_slot(
     _start_write("PATCH")
     fields = _fields_to_send(fields, f"PTZ {kind}")
     key, host_id = await _resolve(registry, host)
-    list_path, records = await _ptz_list(client, key, host_id, camera_seg, kind)
-    before = _require_slot(records, slot, kind, camera_id) or None
+    list_path = _private(host_id, f"/cameras/{camera_seg}/ptz/{kind}")
 
-    def _locate(body: Any) -> dict[str, Any] | None:
-        return _slot_record(_as_list(body, f"GET {list_path}"), slot)
+    async def read() -> dict[str, Any] | None:
+        _path, records = await _ptz_list(client, key, host_id, camera_seg, kind)
+        return _require_slot(records, slot, kind, camera_id) or None
 
-    return await _verified_update(
-        client,
-        key,
-        list_path,
-        _private(host_id, f"/cameras/{camera_seg}/ptz/{kind}/{slot}"),
-        before,
-        fields,
-        _locate,
-        f"PTZ {kind} slot {slot}",
-    )
+    async with RmwGuard(client) as guard:
+        before = await guard.read(
+            f"{list_path}/{slot}",
+            read,
+            lambda record: record and {field: record.get(field) for field in fields},
+        )
+        if before is not None and isinstance(before.get("id"), str):
+            fields = require_matching_id(fields, "id", before["id"], kind=f"PTZ {kind}")
+
+        def _locate(body: Any) -> dict[str, Any] | None:
+            return _slot_record(_as_list(body, f"GET {list_path}"), slot)
+
+        return await _verified_update(
+            client,
+            key,
+            list_path,
+            f"{list_path}/{slot}",
+            before,
+            fields,
+            _locate,
+            f"PTZ {kind} slot {slot}",
+            send=guard.send,
+        )
 
 
 async def _delete_ptz_slot(

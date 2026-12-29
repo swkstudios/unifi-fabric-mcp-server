@@ -12,7 +12,7 @@ from typing import Any
 
 from ...client import UniFiClient, UniFiConnectionError, describe_shape, validate_id
 from ...config import APIKeyConfig
-from ...registry import Registry
+from ...registry import Registry, resolve_host_target
 from ...shared_shapes._classic_objects import (
     addressed_body,
     listed_record_id,
@@ -46,8 +46,7 @@ async def _list_hotspot_operators(
     Returns the controller's ``{"meta": {...}, "data": [operator, ...]}`` envelope
     verbatim. A body that is not that envelope raises with the shape received.
     """
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     path = _classic_rest(host_id, site_slug, "/hotspotop")
     data = await client.get(path, key=key)
@@ -88,8 +87,7 @@ async def _create_hotspot_operator(
         password: Operator password.
         note: Optional note for this operator.
     """
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
 
     body: dict[str, Any] = {
@@ -145,15 +143,14 @@ async def _update_hotspot_operator(
     """
     validate_id(operator_id, "operator_id")
     clean = require_update_fields(fields, "update_hotspot_operator")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     upstream_id = await _require_operator(client, host_id, site_slug, operator_id, key)
     return dry_run_or_verbatim(
         await client.put(
             _classic_rest(host_id, site_slug, f"/hotspotop/{upstream_id}"),
             key=key,
-            json=strip_empty_list_values(addressed_body(clean, upstream_id)),
+            json=strip_empty_list_values(addressed_body(clean, upstream_id, operator_id)),
         )
     )
 
@@ -171,8 +168,7 @@ async def _delete_hotspot_operator(
     DELETE on an unknown id with HTTP 200): an unknown id fails listing every operator,
     and no DELETE is sent."""
     validate_id(operator_id, "operator_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     upstream_id = await _require_operator(client, host_id, site_slug, operator_id, key)
     response = await client.delete(

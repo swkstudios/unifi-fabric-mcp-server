@@ -88,13 +88,24 @@ A definite response advances the version, so a guarded write must validate again
 with earlier evidence. Stage L shares the pending records and versions across participants and
 checks the version between validation reads and again at handoff.
 
-A disconnect after possible handoff, HTTP 202, or an outcome-unknown gateway response keeps a
-guarded write from using evidence on that console. Reconcile the earlier operation at the upstream
-controller before resuming guarded writes. Confirm it completed or cannot still apply. An unchanged
-read alone cannot establish that a delayed operation has stopped. Once reconciled, restart the
-affected SDK process to clear its fence. In Stage L, end the affected run and provision a fresh
-authority for the next run after all participants have stopped. A crashed participant can leave a
-pending record that requires the same reconciliation.
+A disconnect after possible handoff, HTTP 202, or an outcome-unknown response (408, 502, 503 or
+504) also advances the version, so a guarded write reads the console again before it is sent. It
+does not block later writes. The server logs a `write outcome unknown` warning with the console,
+method, masked path and status or `no response`, when logging or the audit stream is on; it never
+logs the query, body or credentials. An unchanged read alone cannot establish that a delayed
+operation has stopped, so confirm the earlier change before repeating it.
+
+Under a Stage L send state, the same outcomes refuse every later guarded write on that console
+(`mutation-unreconciled`). Confirm at the upstream controller that the operation completed or cannot
+still apply, stop all participants of the run, then provision a fresh authority for the next run. A
+crashed participant can leave a pending record that requires the same reconciliation.
+
+An update that writes a whole record back holds that record's lock from its read to its write, so
+edits of one record in this process run one at a time. If another write to the console was pending
+or completed after the read, or the write waited for budget, the record is read again just before
+sending, and a changed record refuses the write as proven unsent (`WriteNotSentError.reason ==
+"conflict"` in Python). An uncontested write sends no extra read. Edits made outside this process
+are found only by such a second read.
 
 The pre-handoff guard has one 15-minute deadline (`GUARD_CAPACITY_SECONDS`) covering validation,
 capacity, connection setup and the header write. Capacity and settlement waits hold no request
@@ -112,7 +123,7 @@ is raised without replay. If the deadline expires before handoff begins, the ref
 unsent (`WriteNotSentError.reason == "capacity-deadline"` in Python). Over MCP, every proven-unsent
 refusal returns an error tool result (`isError: true`) whose `meta` carries only
 `{"unifi-fabric/request-disposition": "unsent"}`; the `WriteNotSentError.reason` codes
-(`evidence-superseded`, `capacity-deadline`, `mutation-unreconciled`, `authority`) are in-process
+(`evidence-superseded`, `capacity-deadline`, `mutation-unreconciled`, `authority`, `conflict`) are in-process
 Python attributes and are not sent as separate `meta` fields (the refusal explanation is in the
 error text). An interrupted header write has uncertain disposition and raises an error without
 `unifi-fabric/request-disposition` in `meta`. Response processing proceeds outside the mutation

@@ -351,3 +351,13 @@ def test_the_mobility_list_tools_the_page_calls_first_key_tools_do_not_aggregate
     for name in ("list_mobility_admins", "list_mobility_devices", "list_mobility_clients"):
         assert f"`{name}`" not in aggregate
     assert "the answer of the first key, in configuration order, that succeeds" in paragraph
+
+
+def test_docker_http_examples_publish_loopback_with_bearer_auth() -> None:
+    """Each example that publishes the HTTP port binds 127.0.0.1 and turns bearer auth on."""
+    blocks = re.findall(r"```[a-z]*\n(.*?)```", DOC, re.S)
+    published = [block for block in blocks if "3000:3000" in block]
+    assert len(published) == 3
+    for block in published:
+        assert "127.0.0.1:3000:3000" in block
+        assert re.search(r"MCP_AUTH_MODE[=:]\s*bearer", block), block

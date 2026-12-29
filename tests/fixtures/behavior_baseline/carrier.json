@@ -313,11 +313,6 @@
       "default": null,
       "description": "Optional profile key/values (body field metadata: object); its serialized\nJSON may be at most 8192 bytes of UTF-8, as the spec states.\nFree-form JSON object; arbitrary metadata properties are passed unchanged."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "key_label": {
       "anyOf": [
        {
@@ -443,11 +438,6 @@
       ],
       "description": "Optional replacement metadata object (body field metadata); it replaces the\nwhole document, so pass {} to empty it. Explicit metadata=null alone is a no-op;\nnull is forwarded only alongside another change and leaves metadata unchanged.\nOmission leaves metadata unchanged. A subscriber with no metadata reads back\nwithout the key (the spec omits it), which counts as {}: metadata={} on it is a no-op.\nIts serialized JSON may be at most 8192 bytes of UTF-8, as the spec states.\nFree-form JSON object; arbitrary metadata properties are passed unchanged."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "key_label": {
       "anyOf": [
        {
@@ -513,11 +503,6 @@
       "type": "string",
       "description": "Gateway host id (Site Manager) in the same ISP org. Get it from list_hosts (id)."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "key_label": {
       "anyOf": [
        {
@@ -564,11 +549,6 @@
      "subscriber_id": {
       "type": "string",
       "description": "Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      },
      "key_label": {
       "anyOf": [
@@ -619,11 +599,6 @@
      "plan_id": {
       "type": "string",
       "description": "Carrier Fabric service-plan UUID. Get it from list_carrier_service_plans (id)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      },
      "key_label": {
       "anyOf": [
@@ -684,11 +659,6 @@
       "default": null,
       "description": "Optional suspension reason, max 1024 chars (spec body reason)."
      },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
-     },
      "key_label": {
       "anyOf": [
        {
@@ -734,11 +704,6 @@
      "subscriber_id": {
       "type": "string",
       "description": "Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      },
      "key_label": {
       "anyOf": [
@@ -1048,7 +1013,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"create_carrier_subscriber\",\"title\":\"Create Carrier Subscriber\",\"description\":\"Create a Carrier subscriber (POST /v1/carrier/subscribers). subscriber_number is required, 1–32 characters. Optional name/email/notes/service_address have UTF-8 byte limits 128/255/4096/1024; plan_id is a UUID and metadata is an object. UNIFI_WRITE_EXCEPTIONS entry family:carrier=deny or UNIFI_WRITE_POLICY=deny refuses the guarded write. Returns status:\\\"created\\\", changed {from:null,to}, subscriber as the full 201 envelope when present, and verbatim response. Dry-run sends nothing and returns status:\\\"dry_run\\\", subscriber:null and a method/path/params/body preview. Spec-conformance tested, not live.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", subscriber: null, response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"subscriber_number\":{\"type\":\"string\",\"description\":\"Unique subscriber number, 1-32 chars. REQUIRED (body field\\nsubscriberNumber: string).\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Subscriber display name. Optional (body field name: string).\"},\"email\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Subscriber email. Optional (body field email: string(email)).\"},\"notes\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Free-text notes. Optional (body field notes: string).\"},\"service_address\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Free-text service address (a string, per the spec), at most 1024\\nbytes of UTF-8. Optional (body field serviceAddress: string).\"},\"plan_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Carrier Fabric service-plan UUID. Get it from list_carrier_service_plans (id).\"},\"metadata\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional profile key/values (body field metadata: object); its serialized\\nJSON may be at most 8192 bytes of UTF-8, as the spec states.\\nFree-form JSON object; arbitrary metadata properties are passed unchanged.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). With one key,\\nomit it. With several keys: when plan_id is given and key_label is omitted, the\\nsubscriber is created under the key that owns that plan; otherwise pass the label\\nof the organization that should own the subscriber (omitting it fails fast listing\\nthe configured labels, it never picks the first key).\"}},\"required\":[\"subscriber_number\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"carrier_fabric/official/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"create_carrier_subscriber\",\"title\":\"Create Carrier Subscriber\",\"description\":\"Create a Carrier subscriber (POST /v1/carrier/subscribers). subscriber_number is required, 1–32 characters. Optional name/email/notes/service_address have UTF-8 byte limits 128/255/4096/1024; plan_id is a UUID and metadata is an object. UNIFI_WRITE_EXCEPTIONS entry family:carrier=deny or UNIFI_WRITE_POLICY=deny refuses the guarded write. Returns status:\\\"created\\\", changed {from:null,to}, subscriber as the full 201 envelope when present, and verbatim response. Dry-run sends nothing and returns status:\\\"dry_run\\\", subscriber:null and a method/path/params/body preview. Spec-conformance tested, not live.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", subscriber: null, response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"subscriber_number\":{\"type\":\"string\",\"description\":\"Unique subscriber number, 1-32 chars. REQUIRED (body field\\nsubscriberNumber: string).\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Subscriber display name. Optional (body field name: string).\"},\"email\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Subscriber email. Optional (body field email: string(email)).\"},\"notes\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Free-text notes. Optional (body field notes: string).\"},\"service_address\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Free-text service address (a string, per the spec), at most 1024\\nbytes of UTF-8. Optional (body field serviceAddress: string).\"},\"plan_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Carrier Fabric service-plan UUID. Get it from list_carrier_service_plans (id).\"},\"metadata\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional profile key/values (body field metadata: object); its serialized\\nJSON may be at most 8192 bytes of UTF-8, as the spec states.\\nFree-form JSON object; arbitrary metadata properties are passed unchanged.\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). With one key,\\nomit it. With several keys: when plan_id is given and key_label is omitted, the\\nsubscriber is created under the key that owns that plan; otherwise pass the label\\nof the organization that should own the subscriber (omitting it fails fast listing\\nthe configured labels, it never picks the first key).\"}},\"required\":[\"subscriber_number\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"carrier_fabric/official/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -1134,11 +1099,6 @@
        "default": null,
        "description": "Optional profile key/values (body field metadata: object); its serialized\nJSON may be at most 8192 bytes of UTF-8, as the spec states.\nFree-form JSON object; arbitrary metadata properties are passed unchanged."
       },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
-      },
       "key_label": {
        "anyOf": [
         {
@@ -1180,7 +1140,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_carrier_subscriber\",\"title\":\"Update Carrier Subscriber\",\"description\":\"Update a Carrier subscriber (PATCH .../subscribers/{id}). Partial update: provide at least one field; omitted fields stay unchanged. subscriber_number is 1–32 trimmed characters. name, email, notes and service_address are limited to 128/255/4096/1024 UTF-8 bytes. Explicit null or clear_fields clears name, email, notes, serviceAddress or planId; subscriberNumber cannot be cleared. metadata=null leaves it unchanged (alone it is a no-op); use {} to empty it. Reads before writing, skips a matching no-op, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:\\\"updated\\\" / status:\\\"no_op\\\" / status:\\\"dry_run\\\", changed {from,to}, full subscriber envelope, verbatim response and verified; failed fallback GET gives verified:null and readAfterError. Spec-conformance tested, not live.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", subscriber (the record read first), response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"subscriber_id\":{\"type\":\"string\",\"description\":\"Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).\"},\"subscriber_number\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Unique subscriber number, 1-32 chars. Optional (body field\\nsubscriberNumber: string).\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Subscriber display name, non-empty after trimming (the spec rejects a blank name;\\nclear it with explicit null or clear_fields). Optional (body field name: string).\"},\"email\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Subscriber email. Optional (body field email: string(email)).\"},\"notes\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Free-text notes. Optional (body field notes: string).\"},\"service_address\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Free-text service address (a string, per the spec), at most 1024\\nbytes of UTF-8. Optional (body field serviceAddress: string).\"},\"plan_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Carrier Fabric service-plan UUID. Get it from list_carrier_service_plans (id).\"},\"metadata\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"description\":\"Optional replacement metadata object (body field metadata); it replaces the\\nwhole document, so pass {} to empty it. Explicit metadata=null alone is a no-op;\\nnull is forwarded only alongside another change and leaves metadata unchanged.\\nOmission leaves metadata unchanged. A subscriber with no metadata reads back\\nwithout the key (the spec omits it), which counts as {}: metadata={} on it is a no-op.\\nIts serialized JSON may be at most 8192 bytes of UTF-8, as the spec states.\\nFree-form JSON object; arbitrary metadata properties are passed unchanged.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"},\"clear_fields\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional list of fields to clear by sending JSON null: any of \\\"name\\\",\\n\\\"email\\\", \\\"notes\\\", \\\"service_address\\\", \\\"plan_id\\\". A field named here must not also be\\ngiven a value. Omit to clear nothing (the default; existing behaviour).\\nShape: ('name'|'email'|'notes'|'service_address'|'plan_id')[]\"}},\"required\":[\"subscriber_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"carrier_fabric/official/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_carrier_subscriber\",\"title\":\"Update Carrier Subscriber\",\"description\":\"Update a Carrier subscriber (PATCH .../subscribers/{id}). Partial update: provide at least one field; omitted fields stay unchanged. subscriber_number is 1–32 trimmed characters. name, email, notes and service_address are limited to 128/255/4096/1024 UTF-8 bytes. Explicit null or clear_fields clears name, email, notes, serviceAddress or planId; subscriberNumber cannot be cleared. metadata=null leaves it unchanged (alone it is a no-op); use {} to empty it. Reads before writing, skips a matching no-op, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:\\\"updated\\\" / status:\\\"no_op\\\" / status:\\\"dry_run\\\", changed {from,to}, full subscriber envelope, verbatim response and verified; failed fallback GET gives verified:null and readAfterError. Spec-conformance tested, not live.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", subscriber (the record read first), response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"subscriber_id\":{\"type\":\"string\",\"description\":\"Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).\"},\"subscriber_number\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Unique subscriber number, 1-32 chars. Optional (body field\\nsubscriberNumber: string).\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Subscriber display name, non-empty after trimming (the spec rejects a blank name;\\nclear it with explicit null or clear_fields). Optional (body field name: string).\"},\"email\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Subscriber email. Optional (body field email: string(email)).\"},\"notes\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Free-text notes. Optional (body field notes: string).\"},\"service_address\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Free-text service address (a string, per the spec), at most 1024\\nbytes of UTF-8. Optional (body field serviceAddress: string).\"},\"plan_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"Carrier Fabric service-plan UUID. Get it from list_carrier_service_plans (id).\"},\"metadata\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"description\":\"Optional replacement metadata object (body field metadata); it replaces the\\nwhole document, so pass {} to empty it. Explicit metadata=null alone is a no-op;\\nnull is forwarded only alongside another change and leaves metadata unchanged.\\nOmission leaves metadata unchanged. A subscriber with no metadata reads back\\nwithout the key (the spec omits it), which counts as {}: metadata={} on it is a no-op.\\nIts serialized JSON may be at most 8192 bytes of UTF-8, as the spec states.\\nFree-form JSON object; arbitrary metadata properties are passed unchanged.\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"},\"clear_fields\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional list of fields to clear by sending JSON null: any of \\\"name\\\",\\n\\\"email\\\", \\\"notes\\\", \\\"service_address\\\", \\\"plan_id\\\". A field named here must not also be\\ngiven a value. Omit to clear nothing (the default; existing behaviour).\\nShape: ('name'|'email'|'notes'|'service_address'|'plan_id')[]\"}},\"required\":[\"subscriber_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"carrier_fabric/official/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -1273,11 +1233,6 @@
        ],
        "description": "Optional replacement metadata object (body field metadata); it replaces the\nwhole document, so pass {} to empty it. Explicit metadata=null alone is a no-op;\nnull is forwarded only alongside another change and leaves metadata unchanged.\nOmission leaves metadata unchanged. A subscriber with no metadata reads back\nwithout the key (the spec omits it), which counts as {}: metadata={} on it is a no-op.\nIts serialized JSON may be at most 8192 bytes of UTF-8, as the spec states.\nFree-form JSON object; arbitrary metadata properties are passed unchanged."
       },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
-      },
       "key_label": {
        "anyOf": [
         {
@@ -1334,7 +1289,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"attach_carrier_subscriber_host\",\"title\":\"Attach Carrier Subscriber Host\",\"description\":\"Attach or re-link a subscriber gateway host (PUT .../subscribers/{id}/host). host_id must belong to the same ISP organization. Body: {hostId: host_id}. Reads before writing, skips an already linked host, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:\\\"attached\\\" / status:\\\"no_op\\\" / status:\\\"dry_run\\\", changed, _prev_host_id from prevHostId, full subscriber envelope, verbatim response and verified. Failed fallback GET gives verified:null and readAfterError. Dry-run sends nothing and previews method, path, params and body. Spec-conformance tested, not live.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", subscriber (the record read first), response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"subscriber_id\":{\"type\":\"string\",\"description\":\"Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).\"},\"host_id\":{\"type\":\"string\",\"description\":\"Gateway host id (Site Manager) in the same ISP org. Get it from list_hosts (id).\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"}},\"required\":[\"subscriber_id\",\"host_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"carrier_fabric/official/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"attach_carrier_subscriber_host\",\"title\":\"Attach Carrier Subscriber Host\",\"description\":\"Attach or re-link a subscriber gateway host (PUT .../subscribers/{id}/host). host_id must belong to the same ISP organization. Body: {hostId: host_id}. Reads before writing, skips an already linked host, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:\\\"attached\\\" / status:\\\"no_op\\\" / status:\\\"dry_run\\\", changed, _prev_host_id from prevHostId, full subscriber envelope, verbatim response and verified. Failed fallback GET gives verified:null and readAfterError. Dry-run sends nothing and previews method, path, params and body. Spec-conformance tested, not live.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", subscriber (the record read first), response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"subscriber_id\":{\"type\":\"string\",\"description\":\"Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).\"},\"host_id\":{\"type\":\"string\",\"description\":\"Gateway host id (Site Manager) in the same ISP org. Get it from list_hosts (id).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"}},\"required\":[\"subscriber_id\",\"host_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"carrier_fabric/official/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -1351,11 +1306,6 @@
       "host_id": {
        "type": "string",
        "description": "Gateway host id (Site Manager) in the same ISP org. Get it from list_hosts (id)."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       },
       "key_label": {
        "anyOf": [
@@ -1399,7 +1349,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"detach_carrier_subscriber_host\",\"title\":\"Detach Carrier Subscriber Host\",\"description\":\"Detach a subscriber gateway host (DELETE .../subscribers/{id}/host). The gateway is unlinked until attach_carrier_subscriber_host is called. Reads before writing, skips if no host is attached, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:\\\"detached\\\" / status:\\\"no_op\\\" / status:\\\"dry_run\\\", changed, _prev_host_id from prevHostId, full subscriber envelope, verbatim response and verified. Failed fallback GET gives verified:null and readAfterError. Dry-run sends nothing and previews method, path, params and body. Spec-conformance tested, not live.\\n\\nConsequence: the gateway is unlinked until attached again.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", subscriber (the record read first), response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"subscriber_id\":{\"type\":\"string\",\"description\":\"Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"}},\"required\":[\"subscriber_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"carrier_fabric/official/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"detach_carrier_subscriber_host\",\"title\":\"Detach Carrier Subscriber Host\",\"description\":\"Detach a subscriber gateway host (DELETE .../subscribers/{id}/host). The gateway is unlinked until attach_carrier_subscriber_host is called. Reads before writing, skips if no host is attached, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:\\\"detached\\\" / status:\\\"no_op\\\" / status:\\\"dry_run\\\", changed, _prev_host_id from prevHostId, full subscriber envelope, verbatim response and verified. Failed fallback GET gives verified:null and readAfterError. Dry-run sends nothing and previews method, path, params and body. Spec-conformance tested, not live.\\n\\nConsequence: the gateway is unlinked until attached again.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", subscriber (the record read first), response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"subscriber_id\":{\"type\":\"string\",\"description\":\"Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"}},\"required\":[\"subscriber_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"carrier_fabric/official/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -1412,11 +1362,6 @@
       "subscriber_id": {
        "type": "string",
        "description": "Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id)."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       },
       "key_label": {
        "anyOf": [
@@ -1459,7 +1404,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"assign_carrier_subscriber_plan\",\"title\":\"Assign Carrier Subscriber Plan\",\"description\":\"Assign a service plan (PUT .../subscribers/{id}/plan) with body {planId: plan_id}, where plan_id is a UUID from list_carrier_service_plans. An unknown or archived plan is rejected upstream. Reads before writing, skips if already on this plan, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:\\\"assigned\\\" / status:\\\"no_op\\\" / status:\\\"dry_run\\\", changed, full subscriber envelope, verbatim response and verified. Failed fallback GET gives verified:null and readAfterError. Dry-run sends nothing and previews method, path, params and body. Spec-conformance tested, not live.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", subscriber (the record read first), response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"subscriber_id\":{\"type\":\"string\",\"description\":\"Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).\"},\"plan_id\":{\"type\":\"string\",\"description\":\"Carrier Fabric service-plan UUID. Get it from list_carrier_service_plans (id).\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"}},\"required\":[\"subscriber_id\",\"plan_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"carrier_fabric/official/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"assign_carrier_subscriber_plan\",\"title\":\"Assign Carrier Subscriber Plan\",\"description\":\"Assign a service plan (PUT .../subscribers/{id}/plan) with body {planId: plan_id}, where plan_id is a UUID from list_carrier_service_plans. An unknown or archived plan is rejected upstream. Reads before writing, skips if already on this plan, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:\\\"assigned\\\" / status:\\\"no_op\\\" / status:\\\"dry_run\\\", changed, full subscriber envelope, verbatim response and verified. Failed fallback GET gives verified:null and readAfterError. Dry-run sends nothing and previews method, path, params and body. Spec-conformance tested, not live.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", subscriber (the record read first), response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"subscriber_id\":{\"type\":\"string\",\"description\":\"Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).\"},\"plan_id\":{\"type\":\"string\",\"description\":\"Carrier Fabric service-plan UUID. Get it from list_carrier_service_plans (id).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"}},\"required\":[\"subscriber_id\",\"plan_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"carrier_fabric/official/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -1476,11 +1421,6 @@
       "plan_id": {
        "type": "string",
        "description": "Carrier Fabric service-plan UUID. Get it from list_carrier_service_plans (id)."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       },
       "key_label": {
        "anyOf": [
@@ -1524,7 +1464,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"suspend_carrier_subscriber\",\"title\":\"Suspend Carrier Subscriber\",\"description\":\"Suspend a subscriber (POST .../subscribers/{id}/suspend); service stops until resume_carrier_subscriber. Optional reason is sent as {reason} and recorded on the subscriber. Reads before writing; skips only if already suspended and no new reason differs, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:\\\"suspended\\\" / status:\\\"no_op\\\" / status:\\\"dry_run\\\", changed (suspended and suspendReason when sent), full subscriber envelope, verbatim response and verified. Failed fallback GET gives verified:null and readAfterError. Dry-run sends nothing and previews method, path, params and body. Spec-conformance tested, not live.\\n\\nConsequence: subscriber service stops until resumed.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", subscriber (the record read first), response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"subscriber_id\":{\"type\":\"string\",\"description\":\"Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).\"},\"reason\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional suspension reason, max 1024 chars (spec body reason).\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"}},\"required\":[\"subscriber_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"carrier_fabric/official/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"suspend_carrier_subscriber\",\"title\":\"Suspend Carrier Subscriber\",\"description\":\"Suspend a subscriber (POST .../subscribers/{id}/suspend); service stops until resume_carrier_subscriber. Optional reason is sent as {reason} and recorded on the subscriber. Reads before writing; skips only if already suspended and no new reason differs, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:\\\"suspended\\\" / status:\\\"no_op\\\" / status:\\\"dry_run\\\", changed (suspended and suspendReason when sent), full subscriber envelope, verbatim response and verified. Failed fallback GET gives verified:null and readAfterError. Dry-run sends nothing and previews method, path, params and body. Spec-conformance tested, not live.\\n\\nConsequence: subscriber service stops until resumed.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", subscriber (the record read first), response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"subscriber_id\":{\"type\":\"string\",\"description\":\"Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).\"},\"reason\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional suspension reason, max 1024 chars (spec body reason).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"}},\"required\":[\"subscriber_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"carrier_fabric/official/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -1549,11 +1489,6 @@
        ],
        "default": null,
        "description": "Optional suspension reason, max 1024 chars (spec body reason)."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       },
       "key_label": {
        "anyOf": [
@@ -1596,7 +1531,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"resume_carrier_subscriber\",\"title\":\"Resume Carrier Subscriber\",\"description\":\"Resume a subscriber (POST .../subscribers/{id}/resume); service is restored. Reads before writing, skips if not suspended, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:\\\"resumed\\\" / status:\\\"no_op\\\" / status:\\\"dry_run\\\", changed, full subscriber envelope, verbatim response and verified. Failed fallback GET gives verified:null and readAfterError. Dry-run sends nothing and previews method, path, params and body. Spec-conformance tested, not live.\\n\\nConsequence: subscriber service is restored.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", subscriber (the record read first), response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"subscriber_id\":{\"type\":\"string\",\"description\":\"Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"}},\"required\":[\"subscriber_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"carrier_fabric/official/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"resume_carrier_subscriber\",\"title\":\"Resume Carrier Subscriber\",\"description\":\"Resume a subscriber (POST .../subscribers/{id}/resume); service is restored. Reads before writing, skips if not suspended, then verifies using a matching write response or a fallback GET. family:carrier=deny refuses before the read; UNIFI_WRITE_POLICY=deny also blocks. Returns status:\\\"resumed\\\" / status:\\\"no_op\\\" / status:\\\"dry_run\\\", changed, full subscriber envelope, verbatim response and verified. Failed fallback GET gives verified:null and readAfterError. Dry-run sends nothing and previews method, path, params and body. Spec-conformance tested, not live.\\n\\nConsequence: subscriber service is restored.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", subscriber (the record read first), response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"subscriber_id\":{\"type\":\"string\",\"description\":\"Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id).\"},\"key_label\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional configured API-key label (see list_configured_api_keys). Omit to use\\nwhichever configured key owns the object: every key is tried and the first that answers\\nis used.\"}},\"required\":[\"subscriber_id\"],\"type\":\"object\"},\"outputSchema\":{\"additionalProperties\":true,\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"carrier_fabric/official/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -1609,11 +1544,6 @@
       "subscriber_id": {
        "type": "string",
        "description": "Carrier Fabric subscriber UUID. Get it from list_carrier_subscribers (id)."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       },
       "key_label": {
        "anyOf": [
@@ -1701,8 +1631,7 @@
   "write_dry_run": {
    "tool": "create_carrier_subscriber",
    "arguments": {
-    "subscriber_number": "probe-subscriber",
-    "confirm": true
+    "subscriber_number": "probe-subscriber"
    },
    "env": {
     "UNIFI_FAMILY_ALLOW": "all",
@@ -1820,8 +1749,7 @@
   "write_denied": {
    "tool": "create_carrier_subscriber",
    "arguments": {
-    "subscriber_number": "probe-subscriber",
-    "confirm": true
+    "subscriber_number": "probe-subscriber"
    },
    "env": {
     "UNIFI_FAMILY_ALLOW": "all",

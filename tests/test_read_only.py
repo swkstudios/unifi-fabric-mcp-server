@@ -69,10 +69,10 @@ def _registered_tools() -> list:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("value", [None, "allow", "dry-run"])
+@pytest.mark.parametrize("value", [None, "allow", "confirm", "dry-run"])
 def test_default_off(monkeypatch, value):
-    # Only ``deny`` is read-only: unset (the default ``allow``), ``allow`` and ``dry-run``
-    # (a preview, not a refusal) are not.
+    # Only ``deny`` is read-only: unset (the default ``allow``), ``allow``, ``confirm`` and
+    # ``dry-run`` (a preview, not a refusal) are not.
     if value is None:
         monkeypatch.delenv(read_only.ENV_VAR, raising=False)
     else:

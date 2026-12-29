@@ -17,9 +17,10 @@ This module wires the policy evaluator into the request path:
   ``effective_policy`` and ``ignored_loosening``.
 - **Steps (5) and (6)**, ``tool_not_exposed`` and ``write_denied``, run in
   :class:`RequestPolicyMiddleware`, added after the ingress and before every tool guard,
-  argument check and upstream call. Codes (7)-(8) belong to Code Mode and (9) to
-  the header-credential lease, which is innermost.
-- Under an effective ``dry-run`` a write is not refused: the call runs with the client's
+  argument check and upstream call. Code (7) belongs to the header-credential lease,
+  which is innermost.
+- Under an effective ``dry-run``, or ``confirm`` until the call is confirmed
+  (:mod:`unifi_fabric.confirm_compat`), a write is not refused: the call runs with the client's
   existing dry-run preview forced on for the request (:func:`request_dry_run_active`), so
   it returns the existing dry-run result and sends no upstream mutation.
 - ``tools/list`` reads only the policy headers (never ``X-UniFi-Api-Key``). A bad policy
@@ -48,7 +49,7 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from mcp.shared.exceptions import MCPError
 
-from . import api_sources
+from . import api_sources, confirm_compat, switches
 from . import header_credentials as hc
 from . import policy as sp
 from .contracts import TOOLS_LIST_POLICY_ERROR_CODE, EffectivePolicy
@@ -221,11 +222,14 @@ def decide(
 _REQUEST_DRY_RUN: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "unifi_request_dry_run", default=False
 )
-_CATALOG: sp.Catalog | None = None
+#: The catalog of the server whose call is being served.
+_REQUEST_CATALOG: contextvars.ContextVar[sp.Catalog | None] = contextvars.ContextVar(
+    "unifi_request_catalog", default=None
+)
 
 
 def request_dry_run_active() -> bool:
-    """True while serving a write whose effective write mode is ``dry-run``."""
+    """True while serving a write its effective write mode previews."""
     return _REQUEST_DRY_RUN.get()
 
 
@@ -239,11 +243,13 @@ def _dry_run(active: bool) -> Iterator[None]:
 
 
 def visible_to_request(name: str) -> bool:
-    """False when the current request's policy hides tool ``name`` (discovery search)."""
+    """False when the current request's policy hides tool ``name`` (discovery search and
+    family counts)."""
     context = hc.current_request_context()
-    if context is None or _CATALOG is None:
+    catalog = _REQUEST_CATALOG.get()
+    if context is None or catalog is None:
         return True
-    facts = _CATALOG.tools.get(name)
+    facts = catalog.tools.get(name)
     return facts is None or sp.is_exposed(context.effective_policy, facts)
 
 
@@ -269,10 +275,8 @@ class RequestPolicy:
         return self._tools()
 
     def catalog(self) -> sp.Catalog:
-        global _CATALOG
         if self._catalog is None:
             self._catalog = catalog_from_tools(self._tools().values())
-            _CATALOG = self._catalog
         return self._catalog
 
     def header_source(self) -> HeaderSource:
@@ -315,7 +319,7 @@ class RequestPolicy:
 
 
 class RequestPolicyMiddleware(Middleware):
-    """Steps (5) ``tool_not_exposed`` and (6) ``write_denied``, request dry-run, tools/list.
+    """Steps (5) ``tool_not_exposed`` and (6) ``write_denied``, request preview, tools/list.
 
     Added after the ingress: the RequestContext it built carries the tightened policy. A
     call the ingress passes through without a context (no configured key: the tool reports it)
@@ -337,11 +341,54 @@ class RequestPolicyMiddleware(Middleware):
                 data={"error": {"code": hc.INVALID_POLICY_HEADER, "message": message}},
             ) from None
         catalog = self.evaluator.catalog()
-        return [
+        exposed = [
             tool
             for tool in tools
             if (facts := catalog.tools.get(tool.name)) is None or sp.is_exposed(policy, facts)
         ]
+        if "confirm" not in (policy.write_policy, *(v for _, v in policy.write_exceptions)):
+            return exposed
+        return [
+            confirm_compat.advertise(tool) if self._can_await(tool.name, policy) else tool
+            for tool in exposed
+        ]
+
+    def _can_await(self, name: str, policy: EffectivePolicy) -> bool:
+        """Whether some call of tool ``name`` is previewed until confirmed under ``policy``."""
+        catalog = self.evaluator.catalog().tools
+        if name == "call_write_tool":
+            return any(
+                self._can_await(target.name, policy)
+                for target in catalog.values()
+                if not target.is_meta and sp.is_exposed(policy, target)
+            )
+        facts = catalog.get(name)
+        if facts is None or facts.is_meta:
+            return False
+        relay = facts.family == "connector"  # the GET relay can write too
+        if not relay and not self.evaluator.is_write(name, {}):
+            return False
+        mode = switches.effective_mode(policy, name)
+        if mode == "allow" and relay:  # the route decides
+            areas = [switch.family for switch in switches.AREA_WRITE_SWITCHES]
+            return any(sp.family_exception(policy, area) == "confirm" for area in areas)
+        return mode == "confirm"
+
+    def _write_preview(
+        self, name: str, arguments: Mapping[str, Any], policy: EffectivePolicy
+    ) -> bool:
+        """Whether this call is a write to preview; its mode decides what ``confirm`` meant."""
+        from .relay_policy import exception_areas
+
+        facts = self.evaluator.catalog().tools.get(name)
+        if facts is None or facts.is_meta or not self.evaluator.is_write(name, arguments):
+            return False
+        path = arguments.get("path") if facts.family == "connector" else None
+        areas = exception_areas(path) if isinstance(path, str) else []
+        mode = switches.effective_mode(policy, name, areas)
+        if arguments.get("dry_run") is True:  # the tool's own preview: it awaits nothing
+            mode = sp.strictest(mode, "dry-run")
+        return confirm_compat.gate(mode)
 
     def write_refusal(self, name: str, arguments: Mapping[str, Any]) -> tuple[str, str] | None:
         """The ``(code, message)`` this request's policy refuses write tool ``name`` with.
@@ -377,18 +424,23 @@ class RequestPolicyMiddleware(Middleware):
                 policy, _ignored = self.evaluator.evaluate()
             except sp.PolicyHeaderError as exc:
                 raise refusal_error(hc.INVALID_POLICY_HEADER, str(exc)) from None
+        catalog = self.evaluator.catalog()
         code, message, mode = decide(
             name=name,
             arguments=arguments,
             policy=policy,
-            catalog=self.evaluator.catalog(),
+            catalog=catalog,
             is_write=self.evaluator.is_write,
         )
         if code is not None:
             _record_refusal(name, code)
             raise refusal_error(code, message)
-        with _dry_run(mode == "dry-run"):
-            return await call_next(context)
+        token = _REQUEST_CATALOG.set(catalog)
+        try:
+            with _dry_run(self._write_preview(name, arguments, policy) or mode == "dry-run"):
+                return await call_next(context)
+        finally:
+            _REQUEST_CATALOG.reset(token)
 
 
 def install(server: Any, *, headers: HeaderSource | None = None) -> RequestPolicy:

@@ -1,7 +1,7 @@
 {
   "name": "unifi-fabric",
   "displayName": "UniFi Fabric MCP",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "icon": "./.claude-plugin/icon.png",
   "description": "Runs the open-source UniFi Fabric MCP server on your own machine with your own UniFi Site Manager API key, so Claude Code can read and manage your UniFi sites, devices, clients, firewall, VPN and Protect cameras through Ubiquiti's cloud API (api.ui.com). Not affiliated with Ubiquiti Inc.",
   "author": {
@@ -33,13 +33,13 @@
     "write_policy": {
       "type": "string",
       "title": "Write policy",
-      "description": "allow (default): read and write tools both work. dry-run: every write returns a preview and nothing is sent to UniFi. deny: hide every write and action tool and refuse any call to one before anything is sent to UniFi; read tools keep working. Sets UNIFI_WRITE_POLICY. Lower case; a blank or other value stops the server from starting.",
+      "description": "allow (default): read and write tools both work. confirm: a write returns a preview first and runs when repeated with confirm=true. dry-run: every write returns a preview and nothing is sent to UniFi. deny: hide every write and action tool and refuse any call to one before anything is sent to UniFi; read tools keep working. Sets UNIFI_WRITE_POLICY. Lower case; a blank or other value stops the server from starting.",
       "default": "allow"
     },
     "tool_mode": {
       "type": "string",
       "title": "Tool mode",
-      "description": "discovery (default) advertises five discovery meta-tools; full advertises every selected domain tool. Choose full to keep the previous catalog or for gateways; codemode (experimental, read-only) advertises search_tools, describe_tool and execute; it needs UNIFI_AUDIT_HMAC_KEY (canonical unpadded base64url of exactly 32 bytes) exported in the environment Claude Code starts from, because this plugin has no option for it, and the server does not start without it.",
+      "description": "discovery (default) advertises five discovery meta-tools; full advertises every selected domain tool. Choose full to keep the previous catalog or for gateways.",
       "default": "discovery",
       "required": false
     },
@@ -56,7 +56,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "unifi-fabric-mcp-server==0.8.0",
+        "unifi-fabric-mcp-server==0.8.1",
         "unifi-fabric-mcp"
       ],
       "env": {

@@ -33,6 +33,7 @@ from pathlib import Path
 
 import pytest
 
+from scripts import tool_reference
 from scripts.gen_catalog_figures import PUBLISHED_VERSION
 from unifi_fabric import server
 
@@ -49,6 +50,7 @@ PLUGIN_MANIFEST = PLUGIN_DIR / ".claude-plugin" / "plugin.json"
 DOC_FILES = [
     README,
     *sorted((ROOT / "docs").glob("*.md")),
+    *sorted((ROOT / "docs" / "tools").glob("*.md")),
     ROOT / "CONTRIBUTING.md",
     ROOT / "AGENTS.md",
     ROOT / "PRIVACY.md",
@@ -325,9 +327,9 @@ def _prose_count_findings(path: Path, numbered, count: int) -> tuple[int, list[s
 def test_prose_tool_counts_equal_registry():
     bad = []
     seen = 0
-    # TOOLS.md is generated and checked by test_tools_reference_matches_registry; its
-    # prose carries per-category counts, not the catalog size.
-    for path in (p for p in DOC_FILES if p.name != "TOOLS.md"):
+    # The tool reference is generated and checked by test_tools_reference_matches_registry;
+    # its prose carries per-family and per-category counts, not the catalog size.
+    for path in (p for p in DOC_FILES if p.name != "TOOLS.md" and p.parent.name != "tools"):
         if path.name == "MIGRATING-0.7.md":
             continue  # Historical release detail intentionally contains old counts.
         found, stale = _prose_count_findings(path, _lines(path), _lz_TOOL_COUNT())
@@ -430,12 +432,15 @@ def test_catalog_body_shape_size_is_exact():
 
 REFERENCE_HEADING_RE = re.compile(r"^### ", re.M)
 REFERENCE_CATEGORY_RE = re.compile(r"^- \[[^\]]+\]\(#[^)]+\) \((\d+)\)$", re.M)
-ACCESS_ROW_RE = re.compile(r"^\| \[`(\w+)`\]\(#(\w+)\) \| `([\w-]+)` \| (read|write) \|$", re.M)
+_ACCESS_ROW = (
+    r'\| <a id="(\w+)"></a>\[`(\w+)`\]\(tools/([\w-]+)\.md#(\w+)\) \| `([\w-]+)` \| (read|write) \|'
+)
+ACCESS_ROW_RE = re.compile(rf"^{_ACCESS_ROW}$", re.M)
 # An encoded layer is the whole line decoded, so a hidden entry does not start the line:
 # the same three shapes, unanchored.
 HIDDEN_HEADING_RE = re.compile(r"### `\w+`")
 HIDDEN_CATEGORY_RE = re.compile(r"- \[[^\]]+\]\(#[^)]+\) \((\d+)\)")
-HIDDEN_ACCESS_ROW_RE = re.compile(r"\| \[`(\w+)`\]\(#(\w+)\) \| `([\w-]+)` \| (read|write) \|")
+HIDDEN_ACCESS_ROW_RE = re.compile(_ACCESS_ROW)
 
 
 def _tools_reference_findings(text: str, count: int) -> list[str]:
@@ -463,11 +468,17 @@ def _tools_reference_findings(text: str, count: int) -> list[str]:
 
 
 def test_tools_reference_matches_registry():
-    text = (ROOT / "docs" / "TOOLS.md").read_text()
-    assert _tools_reference_findings(text, _lz_TOOL_COUNT()) == []
+    """The index's category counts and each family page's headings and category counts."""
+    index = ROOT / "docs" / "TOOLS.md"
+    text = index.read_text()
+    assert not REFERENCE_HEADING_RE.search(text), "an entry belongs on its family's page"
+    pages = tool_reference.load(index).pages
+    categories = sum(int(n) for n in REFERENCE_CATEGORY_RE.findall(text))
+    assert categories == _lz_TOOL_COUNT()
+    assert _tools_reference_findings("\n".join(pages.values()), _lz_TOOL_COUNT()) == []
 
 
-def _access_index_findings(head: str, expected: list[tuple[str, str, str, str]]) -> list[str]:
+def _access_index_findings(head: str, expected: list[tuple[str, ...]]) -> list[str]:
     """Access-index rows that are not the registry's, in order, in the raw text; and any
     row hidden under an encoding (the index lists every tool once, in the clear)."""
     rows = ACCESS_ROW_RE.findall(head)
@@ -498,7 +509,9 @@ def test_tools_reference_access_index_matches_registry():
     families = build_family_index()
     expected = [
         (
+            tool.name.lower(),
             tool.name,
+            families[tool.name],
             tool.name.lower(),
             families[tool.name],
             selection_access(tool),
@@ -507,8 +520,12 @@ def test_tools_reference_access_index_matches_registry():
     ]
     assert _access_index_findings(head, expected) == []
     assert len(expected) == _lz_TOOL_COUNT()
-    headings = set(re.findall(r"^### `(\w+)`", text, re.M))
-    assert {name for name, *_ in expected} == headings
+    headed = {
+        (name, family)
+        for family, page in tool_reference.load(ROOT / "docs" / "TOOLS.md").pages.items()
+        for name in re.findall(r"^### `(\w+)`", page, re.M)
+    }
+    assert {(row[1], row[2]) for row in expected} == headed
 
 
 def test_documented_package_and_entry_point_names():
@@ -716,7 +733,7 @@ def test_client_integrations_default_to_discovery_with_full_opt_out():
     assert variables, "server.json declares no UNIFI_TOOL_MODE"
     for variable in variables:
         assert variable["default"] == "discovery"
-        assert variable["choices"] == ["discovery", "full", "codemode"]
+        assert variable["choices"] == ["discovery", "full"]
         assert variable["isRequired"] is False
 
 
@@ -954,10 +971,11 @@ def test_a_reference_entry_hidden_inside_an_encoding_is_caught(layer):
 
 @pytest.mark.parametrize("layer", LAYERS)
 def test_an_access_row_hidden_inside_an_encoding_is_caught(layer):
-    expected = [("get_thing", "get_thing", "network", "read")]
-    clear = "| [`get_thing`](#get_thing) | `network` | read |"
+    expected = [("get_thing", "get_thing", "network", "get_thing", "network", "read")]
+    row = '| <a id="get_thing"></a>[`get_thing`](tools/network.md#get_thing) | `network` | {} |'
+    clear = row.format("read")
     assert _access_index_findings(clear, expected) == []
-    stale = _hide("| [`get_thing`](#get_thing) | `network` | write |", layer)
+    stale = _hide(row.format("write"), layer)
     assert not ACCESS_ROW_RE.search(stale), "the planted row must not be visible raw"
     bad = _access_index_findings(clear + "\n" + stale, expected)
     assert any(_inside(layer) in f and "not a registry row" in f for f in bad), bad

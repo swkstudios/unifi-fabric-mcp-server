@@ -14,6 +14,13 @@ from unifi_fabric.families.protect import protect_automation_backup as mod_beta0
 from unifi_fabric.families.vpn import network_vpn_dns as mod_alpha07
 
 
+class _VersionedClient:
+    dry_run = False
+
+    def mutation_version(self, *_: Any) -> int:
+        return 0
+
+
 # ---- Folded from tests/test_verdict_non_object_alpha01.py: N01: a non-object write body keeps
 #   the additive ``_verified`` verdict under ``response``.
 def test_verified_wraps_a_non_object_body():
@@ -72,7 +79,7 @@ def test_with_verdict_keeps_an_object_body_verbatim_alpha08():
 
 # ---- Folded from tests/test_verdict_non_object_alpha09.py: N09: a non-object write body keeps
 #   ``_verified`` under ``response``.
-class _Client:
+class _Client(_VersionedClient):
     def __init__(self, put_body: Any) -> None:
         self.put_body = put_body
 
@@ -96,7 +103,7 @@ async def test_verified_update_wraps_a_non_object_body():
 _WAN = {"_id": "0123456789abcdef01234567", "purpose": "wan", "name": "WAN"}
 
 
-class _Client_alpha10:
+class _Client_alpha10(_VersionedClient):
     dry_run = False
 
 
@@ -123,7 +130,7 @@ async def test_configure_wifi_wan_wraps_a_non_object_body(monkeypatch):
 
 # ---- Folded from tests/test_verdict_non_object_alpha12.py: N12: update_digital_twin_layout keeps
 #   ``_verified`` for a non-object write body.
-class _Client_alpha12:
+class _Client_alpha12(_VersionedClient):
     async def get(self, path: str, **_: Any) -> Any:
         return {"a": 1}
 
@@ -145,7 +152,7 @@ async def test_update_digital_twin_layout_wraps_a_non_object_body(monkeypatch):
 
 # ---- Folded from tests/test_verdict_non_object_beta05.py: P05: update_protect_automation keeps
 #   ``_verified`` for a non-object write body.
-class _Client_beta05:
+class _Client_beta05(_VersionedClient):
     async def get(self, path: str, **_: Any) -> Any:
         return [{"id": "abc", "name": "old"}]
 

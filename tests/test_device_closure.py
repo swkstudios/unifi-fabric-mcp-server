@@ -1,6 +1,6 @@
 """Closure regression checks: transport uncertainty and relay argument secrets."""
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -9,6 +9,13 @@ from unifi_fabric.client import UniFiClient, UniFiConnectionError
 from unifi_fabric.config import Settings
 
 PATH = "/v1/connector/consoles/test/proxy/network/api/s/default/cmd/devmgr"
+
+
+def _failing_transport(error: Exception) -> httpx.AsyncClient:
+    """A real client, so requests carry a real URL; only the send fails."""
+    transport = httpx.AsyncClient(base_url="https://fixture.invalid")
+    transport.send = AsyncMock(side_effect=error)  # type: ignore[method-assign]
+    return transport
 
 
 @pytest.mark.parametrize("method", ["GET", "POST"])
@@ -26,7 +33,7 @@ PATH = "/v1/connector/consoles/test/proxy/network/api/s/default/cmd/devmgr"
 )
 async def test_transport_error_has_one_write_notice_and_send_tag(method, error_type, sent):
     client = UniFiClient(Settings(api_key="synthetic-closure-api-key"))
-    transport = MagicMock(send=AsyncMock(side_effect=error_type("synthetic failure")))
+    transport = _failing_transport(error_type("synthetic failure"))
     client._get_client = AsyncMock(return_value=transport)
     try:
         with pytest.raises(UniFiConnectionError) as raised:
@@ -46,7 +53,7 @@ async def test_transport_error_has_one_write_notice_and_send_tag(method, error_t
 async def test_adv_adopt_relay_error_follows_explicit_redaction_choice(redact, caplog):
     password = "synthetic-adopt-password-closure-sentinel"
     client = UniFiClient(Settings(api_key="synthetic-closure-api-key", redact_secrets=redact))
-    transport = MagicMock(send=AsyncMock(side_effect=httpx.ReadError(password)))
+    transport = _failing_transport(httpx.ReadError(password))
     client._get_client = AsyncMock(return_value=transport)
     try:
         with pytest.raises(UniFiConnectionError) as raised:
@@ -61,6 +68,7 @@ async def test_adv_adopt_relay_error_follows_explicit_redaction_choice(redact, c
             assert password in error
         # Logging remains an unconditional sink: the opt-in changes the surfaced error,
         # never a record emitted by the client.
+        assert "write outcome unknown" in caplog.text
         assert password not in caplog.text
     finally:
         await client.close()

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from unifi_fabric._spec_drift import (
+from tools._spec_drift import (
     _normalize_schema,
     _resolve_object,
     build_service_spec,
@@ -465,7 +465,7 @@ def _json_depth(value):
 
 
 def test_copy_json_is_iterative_independent_and_preserves_aliases():
-    from unifi_fabric._spec_drift import _copy_json
+    from tools._spec_drift import _copy_json
 
     deep = _nested_literal(5000)
     copied = _copy_json(deep)

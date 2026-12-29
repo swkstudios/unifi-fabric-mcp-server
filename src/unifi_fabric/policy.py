@@ -2,8 +2,9 @@
 
 Four settings decide what a server exposes and how its writes behave:
 
-* ``UNIFI_WRITE_POLICY`` = ``allow`` | ``dry-run`` | ``deny`` (unset: ``allow``).
-* ``UNIFI_WRITE_EXCEPTIONS``: one semicolon list of ``<target>=deny|dry-run`` where the
+* ``UNIFI_WRITE_POLICY`` = ``allow`` | ``confirm`` | ``dry-run`` | ``deny`` (unset:
+  ``allow``).
+* ``UNIFI_WRITE_EXCEPTIONS``: one semicolon list of ``<target>=deny|dry-run|confirm`` where the
   target is ``family:<family-id>`` or ``tool:<public-name>``. There is no allow exception.
 * ``UNIFI_FAMILY_ALLOW``: a comma set of frozen family IDs, ``default`` (every family
   except opt-in families: ``carrier``) or standalone ``all`` (every family, opt-in
@@ -12,8 +13,8 @@ Four settings decide what a server exposes and how its writes behave:
   (a sub-area module of the explicit inventory, :func:`unifi_fabric.catalog.membership.
   modules`), ``source:<selector>`` and ``unofficial``.
 
-The write order is allow < dry-run < deny, and the strictest of the global policy and every
-matching exception wins. Tokens are trimmed of ASCII whitespace; an empty, leading, trailing
+The write order is allow < confirm < dry-run < deny, and the strictest of the global policy and
+every matching exception wins. Tokens are trimmed of ASCII whitespace; an empty, leading, trailing
 or doubled separator is malformed; values and IDs are case-sensitive. A setting that is
 present but blank fails startup naming the setting. No token ever removes a meta tool: the
 discovery meta tools and ``list_configured_api_keys`` stay under the tool-mode rules only.
@@ -42,6 +43,7 @@ from functools import lru_cache
 from typing import IO, Any, Final
 
 from . import api_sources
+from ._harness_hook import note_policy_audit_loss
 from .contracts import EffectivePolicy, WritePolicy, canonical_policy_json, policy_digest
 from .families import ALL_FAMILIES
 
@@ -68,8 +70,8 @@ MIGRATION_COMMAND: Final = (
     "tools/migrate-0.7.1-env.py <config file>"
 )
 
-WRITE_POLICIES: Final[tuple[WritePolicy, ...]] = ("allow", "dry-run", "deny")
-EXCEPTION_VALUES: Final = ("deny", "dry-run")
+WRITE_POLICIES: Final[tuple[WritePolicy, ...]] = ("allow", "confirm", "dry-run", "deny")
+EXCEPTION_VALUES: Final = ("deny", "dry-run", "confirm")
 _RANK: Final = {value: rank for rank, value in enumerate(WRITE_POLICIES)}
 DEFAULT_WRITE_POLICY: Final[WritePolicy] = "allow"
 
@@ -204,7 +206,7 @@ class Catalog:
         unclassified: list[str] = []
         for name, tool_access in access.items():
             pairs = tuple(sources.get(name, ()))
-            if name in META_TOOL_NAMES or name == "execute":
+            if name in META_TOOL_NAMES:
                 tools[name] = ToolFacts(name, META_FAMILY, pairs, tool_access)
                 continue
             family = families.get(name)
@@ -302,7 +304,7 @@ _VALID_SELECTORS: Final = frozenset(api_sources.valid_selectors())
 
 
 def parse_write_policy(value: str) -> WritePolicy:
-    """One of allow, dry-run, deny (trimmed, case-sensitive)."""
+    """One of allow, confirm, dry-run, deny (trimmed, case-sensitive)."""
     text = _strip(value)
     for policy in WRITE_POLICIES:
         if text == policy:
@@ -311,13 +313,14 @@ def parse_write_policy(value: str) -> WritePolicy:
 
 
 def parse_write_exceptions(value: str, catalog: Catalog | None) -> tuple[tuple[str, str], ...]:
-    """The ``<target>=deny|dry-run`` pairs, sorted by target."""
+    """The ``<target>=deny|dry-run|confirm`` pairs, sorted by target."""
     out: dict[str, str] = {}
     for i, token in enumerate(_tokens(value, ";")):
         target, sep, mode = token.partition("=")
         if not sep or mode not in EXCEPTION_VALUES:
             raise _GrammarError(
-                f"item {i} (counted from 0) must be <target>=deny or <target>=dry-run; "
+                f"item {i} (counted from 0) must be <target>=deny, <target>=dry-run or "
+                "<target>=confirm; "
                 "there is no allow exception"
             )
         kind, colon, ident = target.partition(":")
@@ -703,13 +706,15 @@ def exposed_names(policy: EffectivePolicy, catalog: Catalog) -> frozenset[str]:
     return frozenset(name for name, facts in catalog.tools.items() if is_exposed(policy, facts))
 
 
+def strictest(*modes: str) -> WritePolicy:
+    """The strictest of the write modes given."""
+    return max(modes, key=_RANK.__getitem__)  # type: ignore[arg-type,return-value]
+
+
 def write_mode(policy: EffectivePolicy, *, tool_name: str, family: str) -> WritePolicy:
     """The strictest of the global policy and the exceptions matching this tool."""
-    mode: WritePolicy = policy.write_policy
-    for target, value in policy.write_exceptions:
-        if target in (f"family:{family}", f"tool:{tool_name}") and _RANK[value] > _RANK[mode]:  # type: ignore[index]
-            mode = value  # type: ignore[assignment]
-    return mode
+    targets = (f"family:{family}", f"tool:{tool_name}")
+    return strictest(policy.write_policy, *(v for t, v in policy.write_exceptions if t in targets))
 
 
 def narrows(policy: EffectivePolicy) -> bool:
@@ -795,8 +800,6 @@ REFUSAL_CODES: Final = frozenset(
         "key_label_not_allowed",
         "tool_not_exposed",
         "write_denied",
-        "code_mode_invalid_source",
-        "code_mode_busy",
         "credential_cache_saturated",
     }
 )
@@ -895,9 +898,7 @@ def emit(record: str, stream: IO[str] | None = None) -> None:
         out.flush()
     except (OSError, ValueError):
         # A closed or broken stderr must never turn a refusal into a crash.
-        if stream is None and os.environ.get("UNIFI_B15_OBSERVE_HANDOFF") == "1":
-            from ._b15_handoff import note_policy_audit_loss
-
+        if stream is None:
             note_policy_audit_loss()
     if stream is None and _record_listener is not None:
         try:

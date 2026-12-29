@@ -47,8 +47,13 @@ _PRIVATE = ("tests/", "src/", "schemas/")
 
 
 def _private(rel: str) -> bool:
-    """Code, fixtures and the private notes under a docs/ subfolder (stripped publicly)."""
-    return rel.startswith(_PRIVATE) or (rel.startswith("docs/") and rel.count("/") > 1)
+    """Code, fixtures and the private notes under a docs/ subfolder (stripped publicly).
+
+    docs/tools/ is the one public subfolder: the generated family pages.
+    """
+    return rel.startswith(_PRIVATE) or (
+        rel.startswith("docs/") and rel.count("/") > 1 and not rel.startswith("docs/tools/")
+    )
 
 
 # The shipped documentation surface as git pathspecs. A git pathspec's ``*`` also
@@ -249,6 +254,7 @@ def test_scope_is_the_whole_public_doc_set():
     for expected in (
         "README.md",
         "docs/TOOLS.md",
+        "docs/tools/network.md",
         ".github/SECURITY.md",
         "plugins/claude/README.md",
         "plugins/claude-desktop/manifest.json",
@@ -307,6 +313,7 @@ def test_tree_walk_skips_environment_and_build_output(tmp_path):
         "README.md",
         "config/defaults.yaml",
         "docs/TOOLS.md",
+        "docs/tools/network.md",
         "plugins/claude/bin/run.sh",
         "server.json",
         "tests/fixtures/sample.json",
@@ -363,7 +370,13 @@ def test_removed_tool_names_are_derived_and_a_misspelling_still_fails():
 
 @pytest.mark.parametrize(
     "rel",
-    ["README.md", "docs/TOOLS.md", "docs/CONFIGURATION.md", "plugins/claude/README.md"],
+    [
+        "README.md",
+        "docs/TOOLS.md",
+        "docs/tools/network.md",
+        "docs/CONFIGURATION.md",
+        "plugins/claude/README.md",
+    ],
 )
 def test_a_current_doc_naming_a_removed_tool_as_live_is_flagged(rel):
     """The removed-tool exemption is for history surfaces only."""

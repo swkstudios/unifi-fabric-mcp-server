@@ -7,7 +7,7 @@ One registration-time pass keeps these agent-facing invariants on the advertised
   The selector deliberately adds no common words such as product names or
   "case-insensitive": a term on every tool erases its weight in ``search_tools`` ranking
   ("case" would stop finding Protect cases).
-* Generic ``site``, ``confirm``, and offset-``limit`` parameter descriptions are compacted
+* Generic ``site`` and offset-``limit`` parameter descriptions are compacted
   to canonical one-line guidance while preserving tool-specific semantics and paging rules.
 * Redundant ``Required arguments:`` lines (already encoded in JSON Schema ``required``)
   and repeated dry-run preview envelope boilerplate (stated once in ``server.INSTRUCTIONS``)
@@ -33,7 +33,6 @@ _ORIGINAL_HOST = (
 HOST_DESCRIPTION = "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
 HOST_SELECTOR = "{console} name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
 SITE_DESCRIPTION = "Site name or id from list_local_sites."
-CONFIRM_DESCRIPTION = "Accepted and ignored (compatibility)."
 LIMIT_ONE_PAGE = (
     "Max records (pages of {max_page}); with offset, one explicit page. "
     "Omit both to drain all. Example: `25`."
@@ -85,10 +84,6 @@ _GENERIC_SITE = re.compile(
     r"(?: from list_local_sites)?"
     r"(?:[,;] (?:e\.g\.|for example) [\"']?[Dd]efault[\"']?)?\."
     r")",
-    re.DOTALL,
-)
-_GENERIC_CONFIRM = re.compile(
-    r"(?:Accepted and ignored|Ignored)[.;,\s].*",
     re.DOTALL,
 )
 _LIMIT_ONE_PAGE_RE = re.compile(
@@ -339,19 +334,17 @@ _FAMILY_TOOL = re.compile(
 )
 
 
-def surface_notes(name: str, description: str, *, read_only: bool = False) -> str:
+def surface_notes(name: str, description: str) -> str:
     """``description`` plus the shared tool-surface notes its tool ``name`` earns."""
-    del read_only
-    original = description
     notes: list[str] = []
     if name.endswith("_proxy") and PROXY_NOTE not in description:
         notes.append(PROXY_NOTE)
     match = _FAMILY_TOOL.match(name)
     if match and FAMILY_NOTES[match.group("key")] not in description:
         notes.append(FAMILY_NOTES[match.group("key")])
-    if not notes and description == original:
+    if not notes:
         return description
-    result = f"{description.rstrip()}\n\n{' '.join(notes)}" if notes else description
+    result = f"{description.rstrip()}\n\n{' '.join(notes)}"
     if len(result) > MAX_DESCRIPTION:
         result = result.replace(f"\n{PREVIEW_SHAPE_REPEAT}", "")
     return result
@@ -397,16 +390,6 @@ def _site_description(text: str) -> str | None:
         return None
     if _GENERIC_SITE.fullmatch(flat) is not None:
         return SITE_DESCRIPTION
-    return None
-
-
-def _confirm_description(text: str) -> str | None:
-    """The shared confirm text for compatibility-only confirm hints, or ``None``."""
-    flat = " ".join(text.split())
-    if flat == CONFIRM_DESCRIPTION:
-        return None
-    if _GENERIC_CONFIRM.fullmatch(flat) is not None:
-        return CONFIRM_DESCRIPTION
     return None
 
 
@@ -490,7 +473,6 @@ def install_compact_selector_descriptions(mcp: Any) -> int:
         for param_name, normalizer in (
             ("host", _host_description),
             ("site", _site_description),
-            ("confirm", _confirm_description),
             ("limit", _limit_description),
         ):
             spec = props.get(param_name)
@@ -514,12 +496,7 @@ def install_compact_selector_descriptions(mcp: Any) -> int:
             description = (
                 f"{description.rstrip()}\n\n{DELETION_RESULT}" if description else DELETION_RESULT
             )
-        annotations = getattr(component, "annotations", None)
-        description = surface_notes(
-            name,
-            description,
-            read_only=getattr(annotations, "read_only_hint", None) is True,
-        )
+        description = surface_notes(name, description)
         if description != (getattr(component, "description", None) or ""):
             component.description = description
             changed += 1

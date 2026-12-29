@@ -7,8 +7,9 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from tests import test_cross_tool_invariants as cti
+from tools import refusals
 from unifi_fabric import _read_only_audit as audit
-from unifi_fabric import read_only, refusals
+from unifi_fabric import read_only
 
 READ_COMMANDS = {
     "firmware": {"list-cached", "list-available"},
@@ -86,17 +87,17 @@ def test_registered_metadata_reads_and_physical_writes():
         ),
         (
             "Request timed out: -- Command outcome is unknown",
-            "client.py:UniFiClient._request",
+            "client.py:UniFiClient._send_recorded",
             refusals.UPSTREAM_JUDGED,
         ),
         (
             "Request timed out: -- outcome unknown; read back before retrying",
-            "client.py:UniFiClient._request",
+            "client.py:UniFiClient._send_recorded",
             refusals.UPSTREAM_JUDGED,
         ),
         (
             "Scheduled-task lookup is incomplete; cannot resolve an id safely.",
-            "families/devices/scheduled_tasks.py:_resolve",
+            "families/devices/scheduled_tasks.py:_resolve.read",
             refusals.UPSTREAM_JUDGED,
         ),
         (

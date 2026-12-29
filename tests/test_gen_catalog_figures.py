@@ -1,5 +1,6 @@
 """scripts/gen_catalog_figures.py: peer failure and interruption handling, published pins."""
 
+import contextlib
 import importlib.util
 import os
 import re
@@ -7,6 +8,7 @@ import shutil
 import signal
 import subprocess
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
@@ -211,20 +213,72 @@ def test_real_catalog_child_unblocks_signals_before_server_import(tmp_path, monk
     assert result["blocked_signals"] == []
 
 
+@contextlib.contextmanager
+def _isolated_import_state():
+    """Snapshot and restore ``sys.path`` and ``sys.modules`` around isolated script loads."""
+    saved_path = sys.path[:]
+    saved_modules = dict(sys.modules)
+    try:
+        yield
+    finally:
+        sys.path[:] = saved_path
+        for key in list(sys.modules):
+            if key not in saved_modules:
+                sys.modules.pop(key, None)
+            elif sys.modules[key] is not saved_modules[key]:
+                sys.modules[key] = saved_modules[key]
+        for key, module in saved_modules.items():
+            if key not in sys.modules:
+                sys.modules[key] = module
+
+
+def _exec_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _references_under(root: Path) -> tuple[list[str], dict[str, list[str]]]:
+    """Return any ``sys.path`` entries or ``sys.modules`` locations rooted under ``root``."""
+    roots = (root, root.resolve())
+
+    def _is_under(raw: str) -> bool:
+        if not raw:
+            return False
+        candidate = Path(raw)
+        return any(
+            candidate.is_relative_to(base) or candidate.resolve().is_relative_to(base)
+            for base in roots
+        )
+
+    leaked_paths = [entry for entry in sys.path if _is_under(entry)]
+    leaked_modules: dict[str, list[str]] = {}
+    for name, module in list(sys.modules.items()):
+        locations: list[str] = []
+        mod_file = getattr(module, "__file__", None)
+        if isinstance(mod_file, str) and _is_under(mod_file):
+            locations.append(mod_file)
+        mod_path = getattr(module, "__path__", None)
+        if isinstance(mod_path, Iterable) and not isinstance(mod_path, (str, bytes)):
+            for entry in mod_path:
+                if isinstance(entry, str) and _is_under(entry):
+                    locations.append(entry)
+        if locations:
+            leaked_modules[name] = locations
+    return leaked_paths, leaked_modules
+
+
 def test_generator_uses_dated_baseline_for_unpublished_record(tmp_path):
     shutil.copytree(
         ROOT / "scripts", tmp_path / "scripts", ignore=shutil.ignore_patterns("__pycache__")
     )
     (tmp_path / "CHANGELOG.md").write_text("## [0.7.3]\n\n## [0.7.2] - 2026-11-01\n")
     (tmp_path / "scripts/published-version.txt").write_text("0.7.3\n")
-    spec = importlib.util.spec_from_file_location(
-        "p25_generator_fixture", tmp_path / "scripts/gen_catalog_figures.py"
-    )
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    try:
-        spec.loader.exec_module(module)
+    with _isolated_import_state():
+        module = _exec_module("p25_generator_fixture", tmp_path / "scripts/gen_catalog_figures.py")
         assert module.PUBLISHED_VERSION == "0.7.2"
         assert (
             module.render_install_versions(
@@ -233,8 +287,7 @@ def test_generator_uses_dated_baseline_for_unpublished_record(tmp_path):
             == "published 0.7.2 release; unifi-fabric-mcp-server==0.7.2"
         )
         assert (tmp_path / "scripts/published-version.txt").read_text() == "0.7.3\n"
-    finally:
-        sys.modules.pop(spec.name, None)
+    assert _references_under(tmp_path) == ([], {})
 
 
 def test_pin_regions_have_renderer_callbacks():
@@ -254,20 +307,15 @@ def test_pure_figure_helper_imports_without_release_helper(tmp_path):
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     shutil.copy2(ROOT / "scripts/gen_catalog_figures.py", scripts)
-    spec = importlib.util.spec_from_file_location(
-        "p25_generator_without_release_helper", scripts / "gen_catalog_figures.py"
-    )
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    try:
-        spec.loader.exec_module(module)
+    with _isolated_import_state():
+        module = _exec_module(
+            "p25_generator_without_release_helper", scripts / "gen_catalog_figures.py"
+        )
         assert (
             module.mask_changelog_figures("## [0.7.3]\nHighlights: 7 tools\n")
             == "## [0.7.3]\nHighlights: # tools\n"
         )
-    finally:
-        sys.modules.pop(spec.name, None)
+    assert _references_under(tmp_path) == ([], {})
 
 
 def test_published_version_override_reaches_readme_pin_renderer(monkeypatch):
@@ -291,11 +339,9 @@ def test_published_version_override_reaches_readme_pin_renderer(monkeypatch):
 
 def test_release_helper_cache_isolated_by_generator_location(tmp_path):
     prefix = "prepare_release_corpus"
-    saved = {k: v for k, v in sys.modules.items() if k.startswith(prefix)}
-    for key in saved:
-        sys.modules.pop(key)
-    loaded = []
-    try:
+    with _isolated_import_state():
+        for key in [k for k in sys.modules if k.startswith(prefix)]:
+            sys.modules.pop(key)
         for number in (1, 2):
             scripts = tmp_path / str(number) / "scripts"
             scripts.mkdir(parents=True)
@@ -303,34 +349,24 @@ def test_release_helper_cache_isolated_by_generator_location(tmp_path):
             (scripts / "prepare_release.py").write_text(
                 f'def published_version(root):\n    return "0.7.{number}"\n'
             )
-            name = f"p25_location_generator_{number}"
-            spec = importlib.util.spec_from_file_location(name, scripts / "gen_catalog_figures.py")
-            module = importlib.util.module_from_spec(spec)
-            sys.modules[name] = module
-            loaded.append(name)
-            spec.loader.exec_module(module)
+            module = _exec_module(
+                f"p25_location_generator_{number}", scripts / "gen_catalog_figures.py"
+            )
             assert module.PUBLISHED_VERSION == f"0.7.{number}"
-    finally:
-        for key in list(sys.modules):
-            if key.startswith(prefix) or key in loaded:
-                sys.modules.pop(key)
-        sys.modules.update(saved)
+    assert _references_under(tmp_path) == ([], {})
 
 
 def test_release_helper_code_location_is_independent_of_data_root(tmp_path, monkeypatch):
-    name = "p25_generator_separate_data_root"
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts/gen_catalog_figures.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    try:
-        spec.loader.exec_module(module)
+    with _isolated_import_state():
+        module = _exec_module(
+            "p25_generator_separate_data_root", ROOT / "scripts/gen_catalog_figures.py"
+        )
         (tmp_path / "scripts").mkdir()
         (tmp_path / "scripts/published-version.txt").write_text("0.6.4\n")
         (tmp_path / "CHANGELOG.md").write_text("## [0.6.4] - 2026-01-01\n")
         monkeypatch.setattr(module, "ROOT", tmp_path)
         assert module.PUBLISHED_VERSION == "0.6.4"
-    finally:
-        sys.modules.pop(name, None)
+    assert _references_under(tmp_path) == ([], {})
 
 
 def test_pin_callbacks_use_fill_delimiter_without_accumulating_blank_lines(monkeypatch):

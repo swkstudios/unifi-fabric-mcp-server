@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from .catalog import (
+from unifi_fabric.catalog import (
     CATALOG_VERSION,
     DISCOVERY_META_TOOLS,
     INITIAL_TOOL_VERSION,
@@ -60,9 +60,9 @@ async def registered_tools() -> list[Any]:
     previous_mode = os.environ.get("UNIFI_TOOL_MODE")
     os.environ["UNIFI_TOOL_MODE"] = "full"
     try:
-        from .catalog.deferred import load_all
-        from .discovery import apply_tool_mode
-        from .server import mcp
+        from unifi_fabric.catalog.deferred import load_all
+        from unifi_fabric.discovery import apply_tool_mode
+        from unifi_fabric.server import mcp
 
         # Every step is loaded first: the derivation reads each tool's ``fn`` (public #41).
         load_all(mcp)
@@ -93,8 +93,8 @@ async def registered_tools() -> list[Any]:
 
 def classified_sources(names: list[str]) -> dict[str, str]:
     """``name -> primary app/source pair`` from the baseline source table."""
-    from .api_sources import primary_pair
-    from .generated_api_facts._api_source_table import TOOL_API_SOURCES
+    from unifi_fabric.api_sources import primary_pair
+    from unifi_fabric.generated_api_facts._api_source_table import TOOL_API_SOURCES
 
     out: dict[str, str] = {}
     for name in names:
@@ -108,8 +108,8 @@ def classified_sources(names: list[str]) -> dict[str, str]:
 
 def derivation(tools: list[Any], sources: Mapping[str, str]) -> dict[str, dict[str, Any]]:
     """``name -> annotations`` from the single source derivation (for_tool)."""
-    from ._read_only_audit import classify_tool_verbs, reaches_upstream
-    from .discovery import DISPATCH_TOOLS
+    from unifi_fabric._read_only_audit import classify_tool_verbs, reaches_upstream
+    from unifi_fabric.discovery import DISPATCH_TOOLS
 
     verbs = classify_tool_verbs(tools)
     out: dict[str, dict[str, Any]] = {}
@@ -142,8 +142,8 @@ def output_schema_fixtures(name: str) -> list[str]:
     holds no discovery meta tool); :data:`SELF_BUILT_FIXTURE` validates the results the
     server builds itself against their schemas, the discovery meta tools' among them.
     """
-    from .families import build_family_index
-    from .output_schemas import SELF_BUILT
+    from unifi_fabric.families import build_family_index
+    from unifi_fabric.output_schemas import SELF_BUILT
 
     family = build_family_index().get(name)
     found = [] if family is None else [BASELINE_FIXTURE.format(family=family)]
@@ -222,7 +222,7 @@ def build_catalog() -> Catalog:
     The tracked ledger (:func:`load_versions`) supplies per-tool versions, so a clean build
     is stable and only a schema change moves a version.
     """
-    from .catalog.membership import MEMBERS
+    from unifi_fabric.catalog.membership import MEMBERS
 
     old = load_versions()
     # A tool moved to another family keeps its history under its name.

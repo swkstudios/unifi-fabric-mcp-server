@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from scripts import tool_reference
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
@@ -35,9 +37,16 @@ def test_every_tracked_markdown_file_renders_cleanly():
     assert lint.check(files) == []
 
 
+def test_the_generated_tool_reference_renders_cleanly():
+    """The index and family pages are untracked here, so the tracked-file run never sees them."""
+    files = [ROOT / path for path in tool_reference.declared_outputs(ROOT)]
+    assert len(files) == 14
+    assert lint.check(files) == []
+
+
 def test_every_tools_reference_table_row_has_the_header_column_count():
-    """docs/TOOLS.md specifically: a ``string | null`` type once split 224 rows."""
-    lines = list(lint.prose_lines((ROOT / "docs" / "TOOLS.md").read_text()))
+    """The family pages specifically: a ``string | null`` type once split 224 rows."""
+    lines = list(lint.prose_lines(tool_reference.load(ROOT / "docs" / "TOOLS.md").text))
     rows = 0
     for index, (_number, line) in enumerate(lines):
         if line.startswith("| Name | Type | Required | Default | Description |"):

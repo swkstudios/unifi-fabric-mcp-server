@@ -112,11 +112,14 @@ _IN_CALL: contextvars.ContextVar[bool] = contextvars.ContextVar(
 _RUNNING: set[asyncio.Task[None]] = set()
 
 
-def _spawn(task: _Task, call: Coroutine[Any, Any, None], name: str) -> None:
-    """Start ``call`` for ``task``: the record and :data:`_RUNNING` hold its Task."""
+def _spawn(store: TaskStore, task: _Task, call: Coroutine[Any, Any, None], name: str) -> None:
+    """Start ``call`` for ``task``: the record and :data:`_RUNNING` hold its Task, and it
+    takes one of ``store``'s working slots until it is done."""
     runner = asyncio.create_task(call, name=name)
     _RUNNING.add(runner)
     runner.add_done_callback(_RUNNING.discard)
+    store._running.add(task.task_id)
+    runner.add_done_callback(lambda _: store._running.discard(task.task_id))
     task.runner = runner
 
 
@@ -304,7 +307,10 @@ class TaskStore:
     after they finish, and at most :data:`MAX_RETAINED_TASKS` of them."""
 
     def __init__(self) -> None:
+        #: Finished tasks are in the order they finished.
         self._tasks: OrderedDict[str, _Task] = OrderedDict()
+        #: The ids of calls still running, cleanup after ``tasks/cancel`` included.
+        self._running: set[str] = set()
 
     def _evict(self) -> None:
         now = time.monotonic()
@@ -330,6 +336,8 @@ class TaskStore:
 
     def finish(self, task: _Task, status: TaskStatus, **payload: Any) -> None:
         """Record ``task``'s outcome, release its call, and apply the retention limits."""
+        if task.status == "working" and task.task_id in self._tasks:
+            self._tasks.move_to_end(task.task_id)
         task.finish(status, **payload)
         self._evict()
 
@@ -337,7 +345,10 @@ class TaskStore:
         self._tasks.pop(task_id, None)
 
     def working(self) -> int:
-        return sum(1 for task in self._tasks.values() if task.status == "working")
+        """The slots in use: working tasks, and cancelled calls still cleaning up."""
+        return len(
+            self._running | {t for t, task in self._tasks.items() if task.status == "working"}
+        )
 
     def create(self, scope: str) -> _Task | None:
         """A new working task, or None when :data:`MAX_WORKING_TASKS` are working."""
@@ -434,7 +445,8 @@ class BackgroundTaskMiddleware(Middleware):
                 return await call_next(context)
             # create_task copies the current context: the request, its headers and
             # _IN_CALL, so the call runs as it would inline.
-            _spawn(task, _run(self._store, task, context, call_next), f"unifi-task:{name}")
+            call = _run(self._store, task, context, call_next)
+            _spawn(self._store, task, call, f"unifi-task:{name}")
             return task.handle()
         finally:
             _IN_CALL.reset(token)

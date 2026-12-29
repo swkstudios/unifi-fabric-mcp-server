@@ -958,14 +958,6 @@ def test_closed_choices_are_advertised_in_the_schema():
     assert all(v in view for v in nci.STATS_ROUTES)
 
 
-def test_write_tools_accept_and_ignore_confirm():
-    tools = _registered()
-    for name in WRITE_TOOLS:
-        assert "confirm" in tools[name].parameters["properties"], name
-    for name in READ_TOOLS:
-        assert "confirm" not in tools[name].parameters["properties"], name
-
-
 def test_the_raise_sites_are_the_classic_rc_check_and_the_client_ip_selector():
     """Every pre-upstream refusal here comes from an already-registered helper (selector
     and path-segment checks, integer epoch seconds, read-only mode, pydantic choice

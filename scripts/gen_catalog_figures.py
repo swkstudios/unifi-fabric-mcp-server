@@ -28,7 +28,7 @@ measures the running server and rewrites these figures in place:
 * the installation versions (package pins, image tags, release bundle links, the encoded
   install-badge pins and the pins named in prose) in every file of the release corpus
   (``prepare_release.pin_files``: the documents, the client manifests, the issue templates);
-* the catalog and ignored-confirm parameter counts in docs/COVERAGE.md;
+* the catalog counts in docs/COVERAGE.md;
 * the read-only and write annotation counts in CHANGELOG and the migration guide;
 * the official-only figures, wherever AGENTS.md, llms.txt and docs/CONFIGURATION.md state
   them: the tools that remain and are excluded in full mode
@@ -646,7 +646,7 @@ DOMAINS: tuple[Domain, ...] = (
     Domain("Mobility", delegates=("mobility",)),
     Domain("Carrier / ISP Fabric", delegates=("carrier_fabric",)),
     Domain("Connector Relay", delegates=("connector",)),
-    Domain("Statistics, History & Logs", modules=("statistics", "system_log", "event_streams")),
+    Domain("Statistics, History & Logs", modules=("statistics", "system_log")),
     Domain("Placement Snapshot", delegates=("placement_snapshot",)),
 )
 
@@ -677,17 +677,6 @@ def annotation_counts() -> tuple[int, int]:
     tools = asyncio.run(server.mcp.list_tools(run_middleware=False))
     reads = sum(bool(t.annotations and t.annotations.read_only_hint) for t in tools)
     return reads, len(tools) - reads
-
-
-def confirm_parameter_count() -> int:
-    """Count registered tools accepting the ignored compatibility parameter."""
-    import asyncio
-
-    sys.path.insert(0, str(ROOT / "src"))
-    import unifi_fabric.server as server
-
-    tools = asyncio.run(server.mcp.list_tools(run_middleware=False))
-    return sum("confirm" in (tool.parameters.get("properties") or {}) for tool in tools)
 
 
 def domain_counts(
@@ -814,7 +803,6 @@ class Figures:
     hidden: dict[str | None, int]
     read_only: int
     writes: int
-    confirm: int = 0
     #: Tools listed in full mode under OFFICIAL_ONLY_EXCLUDE (also with
     #: UNIFI_WRITE_POLICY=deny), and the generic relays UNIFI_EXCLUDE=unofficial alone keeps.
     official_only: int = 0
@@ -917,7 +905,6 @@ def measure(readme: str) -> Figures:
         hidden,
         read_only,
         writes,
-        confirm_parameter_count(),
         official_only,
         official_only_deny,
         official_relays,
@@ -1631,17 +1618,11 @@ def render_configuration(text: str, fig: Figures) -> str:
 
 
 def render_coverage(text: str, fig: Figures) -> str:
-    """Rewrite registered catalog and compatibility-parameter counts."""
-    text = _sub(
+    """Rewrite the registered catalog count."""
+    return _sub(
         text,
         r"this release's \d+ tools",
         lambda m: f"this release's {fig.tools} tools",
-        "COVERAGE",
-    )
-    return _sub(
-        text,
-        r"\d+ write and action tools accept an optional `confirm`",
-        lambda m: f"{fig.confirm} write and action tools accept an optional `confirm`",
         "COVERAGE",
     )
 

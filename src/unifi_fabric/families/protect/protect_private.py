@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import re
+from collections.abc import Iterable
 from typing import Any, get_args
 
 from pydantic import TypeAdapter
@@ -23,10 +24,10 @@ from ...client import (
     validate_host_id,
     validate_id,
 )
-from ...matching import id_key, name_keys, same_id
+from ...matching import id_key, name_keys, require_matching_id, same_id
 from ...read_only import guard_action, mark_write_denied
 from ...redaction import note_dropped_fields
-from ...registry import Registry
+from ...registry import Registry, pin_host, resolve_host_target
 from ...selector_syntax import name_reason
 from ...shared_shapes._history_common import (
     epoch_warnings,
@@ -35,6 +36,7 @@ from ...shared_shapes._history_common import (
     with_warnings,
 )
 from ...shared_shapes._results import requested_leaves_match, safe_read_after
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...write_body import update_problem
 from ..connector import connector
 from . import protect
@@ -343,6 +345,33 @@ def _requested_match(requested: Any, actual: Any) -> bool:
     return requested_leaves_match(requested, actual)
 
 
+async def _read_for_write(
+    client: UniFiClient,
+    registry: Registry,
+    host: str,
+    path: str,
+    fields: Iterable[str],
+    guard: RmwGuard,
+) -> dict[str, Any]:
+    """The relay GET of ``path``, guarded for a write of its top-level ``fields``."""
+    key, host_id = await resolve_host_target(registry, host)
+    url = connector._RELAY_BASE.format(host_id=host_id) + path
+
+    async def reread() -> dict[str, Any]:
+        read = await connector._safe_get(client, url, key)
+        if read.get("status") != 200:
+            raise UniFiConnectionError(f"Read-before GET {path} did not return HTTP 200")
+        return connector._route_response(client, "GET", path, read)
+
+    def stored(read: dict[str, Any]) -> Any:
+        body = read.get("body")
+        return {k: body.get(k) for k in fields} if isinstance(body, dict) else body
+
+    return await guard.read(
+        url, lambda: connector.connector_get(client, registry, host, path), stored, reread
+    )
+
+
 async def _update(
     client: UniFiClient,
     registry: Registry,
@@ -351,21 +380,28 @@ async def _update(
     settings: dict[str, Any],
     *,
     current: dict[str, Any] | None = None,
+    send: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Read-merge-PATCH; a caller that already validated GET path passes its body as current."""
     if current is None:
-        before = await connector.connector_get(client, registry, host, path)
-        if before.get("status") != 200:
-            return {**before, "_writeNotSent": True, "_verified": False, "_noOp": None}
-        body_before = before.get("body")
-        if not isinstance(body_before, dict):
-            raise UniFiConnectionError(
-                f"Read-before GET {path} needs an object, received {describe_shape(body_before)}"
+        async with RmwGuard(client) as guard:
+            before = await _read_for_write(client, registry, host, path, settings, guard)
+            if before.get("status") != 200:
+                return {**before, "_writeNotSent": True, "_verified": False, "_noOp": None}
+            body_before = before.get("body")
+            if not isinstance(body_before, dict):
+                raise UniFiConnectionError(
+                    f"Read-before GET {path} needs an object, received "
+                    f"{describe_shape(body_before)}"
+                )
+            return await _update(
+                client, registry, host, path, settings, current=body_before, send=guard.send
             )
-        current = body_before
     # Send only the requested top-level fields, with nested siblings preserved.
     body = {k: _merge(current.get(k), v) for k, v in settings.items()}
-    result = await connector.connector_write(client, registry, host, "PATCH", path, body=body)
+    result = await connector.connector_write(
+        client, registry, host, "PATCH", path, body=body, **(send or {})
+    )
     read_after = result.get("readAfter")
     after = read_after.get("body") if isinstance(read_after, dict) else None
     read_status = read_after.get("status") if isinstance(read_after, dict) else None
@@ -450,8 +486,10 @@ async def update_camera_private(
     client: UniFiClient, registry: Registry, host: str, camera_id: str, settings: dict[str, Any]
 ) -> dict[str, Any]:
     _guard("PATCH")
+    registry = pin_host(registry, host)
     body = _settings_body(settings, "camera settings")
     path = await _device_path(client, registry, host, "cameras", camera_id)
+    body = require_matching_id(body, "id", path.rsplit("/", 1)[1], kind="camera")
     return await _update(client, registry, host, path, body)
 
 
@@ -513,28 +551,33 @@ async def rename_camera_detection_zone(
 ) -> dict[str, Any]:
     """Rename one zone or line by replacing its whole array, only that ``name`` changed."""
     _guard("PATCH")
+    registry = pin_host(registry, host)
     zone_type = _ZONE_TYPE.validate_python(zone_type)
     if not new_name.strip():
         raise ValueError("new_name must not be blank")
     path = await _device_path(client, registry, host, "cameras", camera_id)
-    read = await connector.connector_get(client, registry, host, path)
-    if read.get("status") != 200:
-        return {**read, "_writeNotSent": True, "_verified": False, "_noOp": None}
-    camera = read.get("body")
-    if not isinstance(camera, dict) or not isinstance(camera.get(zone_type), list):
-        raise UniFiConnectionError(
-            f"GET {path} needs an object with a {zone_type} array, received "
-            f"{describe_shape(camera)}"
+    async with RmwGuard(client) as guard:
+        read = await _read_for_write(client, registry, host, path, [zone_type], guard)
+        if read.get("status") != 200:
+            return {**read, "_writeNotSent": True, "_verified": False, "_noOp": None}
+        camera = read.get("body")
+        if not isinstance(camera, dict) or not isinstance(camera.get(zone_type), list):
+            raise UniFiConnectionError(
+                f"GET {path} needs an object with a {zone_type} array, received "
+                f"{describe_shape(camera)}"
+            )
+        zones = copy.deepcopy(camera[zone_type])
+        zones[_match_zone(zones, zone)]["name"] = new_name
+        return await _update(
+            client, registry, host, path, {zone_type: zones}, current=camera, send=guard.send
         )
-    zones = copy.deepcopy(camera[zone_type])
-    zones[_match_zone(zones, zone)]["name"] = new_name
-    return await _update(client, registry, host, path, {zone_type: zones}, current=camera)
 
 
 async def update_nvr(
     client: UniFiClient, registry: Registry, host: str, settings: dict[str, Any]
 ) -> dict[str, Any]:
     _guard("PATCH")
+    registry = pin_host(registry, host)
     body = _settings_body(settings, "NVR settings")
     return await _update(client, registry, host, "protect/api/nvr", body)
 
@@ -543,8 +586,10 @@ async def update_sensor_private(
     client: UniFiClient, registry: Registry, host: str, sensor_id: str, settings: dict[str, Any]
 ) -> dict[str, Any]:
     _guard("PATCH")
+    registry = pin_host(registry, host)
     body = _settings_body(settings, "sensor settings")
     path = await _device_path(client, registry, host, "sensors", sensor_id)
+    body = require_matching_id(body, "id", path.rsplit("/", 1)[1], kind="sensor")
     return await _update(client, registry, host, path, body)
 
 
@@ -625,6 +670,7 @@ async def reboot_protect_device(
     client: UniFiClient, registry: Registry, host: str, device_type: DEVICE_TYPES, device_id: str
 ) -> dict[str, Any]:
     _guard("POST")
+    registry = pin_host(registry, host)
     if device_type not in ("camera", "sensor"):
         raise ValueError("device_type must be camera or sensor")
     path = await _device_path(client, registry, host, device_type + "s", device_id)
@@ -635,6 +681,7 @@ async def adopt_protect_device(
     client: UniFiClient, registry: Registry, host: str, device_type: DEVICE_TYPES, device_id: str
 ) -> dict[str, Any]:
     _guard("POST")
+    registry = pin_host(registry, host)
     if device_type not in ("camera", "sensor"):
         raise ValueError("device_type must be camera or sensor")
     native = await _resolve(client, registry, host, device_type + "s", device_id)
@@ -652,6 +699,7 @@ async def unadopt_protect_device(
     client: UniFiClient, registry: Registry, host: str, device_type: DEVICE_TYPES, device_id: str
 ) -> dict[str, Any]:
     _guard("DELETE")
+    registry = pin_host(registry, host)
     if device_type not in ("camera", "sensor"):
         raise ValueError("device_type must be camera or sensor")
     path = await _device_path(client, registry, host, device_type + "s", device_id)
@@ -712,6 +760,7 @@ async def clear_sensor_tamper(
     require_clear_state: bool = False,
 ) -> dict[str, Any]:
     _guard("POST")
+    registry = pin_host(registry, host)
     bound = require_exact_target or require_clear_state
     if bound:
         validate_host_id(host, "host")

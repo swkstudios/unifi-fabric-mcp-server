@@ -74,6 +74,71 @@ async def test_get_preserves_device_and_exposes_each_band(monkeypatch, radio_ups
     await c.close()
 
 
+def dual_5ghz(radio_upstream, *names):
+    """An AP with a 2.4 GHz radio and two 5 GHz radios whose interfaces are ``names``."""
+    rows = [{"radio": "ng", "name": "wifi0", "channel": "1", "ht": 20}]
+    rows += [
+        {"radio": "na", "channel": channel, "ht": 40, **({"name": name} if name else {})}
+        for name, channel in zip(names, ("36", "149"), strict=True)
+    ]
+    stats = [{**{k: v for k, v in row.items() if k != "ht"}, "num_sta": 1} for row in rows]
+    radio_upstream.overlay.update({"radio_table": rows, "radio_table_stats": stats[::-1]})
+    return rows
+
+
+async def test_dual_5ghz_radios_are_joined_by_interface_name(monkeypatch, radio_upstream):
+    rows = dual_5ghz(radio_upstream, "wifi1", "wifi2")
+    c, r = install(monkeypatch, radio_upstream)
+    out = await _get_device_radios(c, r, uh.HOST, uh.SITE, uh.ARG_HEX)
+    assert out["_radio_table"] == rows
+    assert {
+        key: (view["radio_table"]["channel"], [s["channel"] for s in view["radio_table_stats"]])
+        for key, view in out["_radios"].items()
+    } == {"ng": ("1", ["1"]), "wifi1": ("36", ["36"]), "wifi2": ("149", ["149"])}
+    await c.close()
+
+
+async def test_a_single_band_radio_without_a_name_is_joined_by_band(monkeypatch, radio_upstream):
+    dual_5ghz(radio_upstream, "wifi1", "wifi2")
+    del radio_upstream.overlay["radio_table_stats"][-1]["name"]
+    c, r = install(monkeypatch, radio_upstream)
+    out = await _get_device_radios(c, r, uh.HOST, uh.SITE, uh.ARG_HEX)
+    assert [s["radio"] for s in out["_radios"]["ng"]["radio_table_stats"]] == ["ng"]
+    await c.close()
+
+
+@pytest.mark.parametrize("names", [(None, None), ("wifi1", "wifi1"), ("wifi1", None)])
+async def test_same_band_radios_without_distinct_names_stay_ambiguous(
+    monkeypatch, radio_upstream, names
+):
+    dual_5ghz(radio_upstream, *names)
+    c, r = install(monkeypatch, radio_upstream)
+    with pytest.raises(ValueError, match="Ambiguous radio band"):
+        await _get_device_radios(c, r, uh.HOST, uh.SITE, uh.ARG_HEX)
+    await c.close()
+
+
+async def test_dual_5ghz_ap_updates_its_single_band_and_refuses_the_shared_one(
+    monkeypatch, radio_upstream
+):
+    rows = dual_5ghz(radio_upstream, "wifi1", "wifi2")
+    c, r = install(monkeypatch, radio_upstream)
+    with pytest.raises(ValueError, match=r"Ambiguous radio band na: .*wifi1.*wifi2"):
+        await _update_device_radio(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, {"na": {"ht": 40}})
+    assert not radio_upstream.writes()
+    with pytest.raises(
+        ValueError,
+        match=r"Unknown radio band '6e'; valid device bands: \['ng', 'na'\]",
+    ):
+        await _update_device_radio(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, {"6e": {"ht": 40}})
+    assert not radio_upstream.writes()
+    out = await _update_device_radio(c, r, uh.HOST, uh.SITE, uh.ARG_MAC, {"ng": {"channel": 6}})
+    [put] = radio_upstream.writes()
+    assert put.sent_json == {"radio_table": [{**rows[0], "channel": "6"}, *rows[1:]]}
+    assert out["changed"] == {"ng": {"channel": {"before": "1", "after": "6"}}}
+    await c.close()
+
+
 @pytest.mark.parametrize("global_dry", [False, True])
 async def test_dry_run_exact_full_body_and_diff(monkeypatch, radio_upstream, global_dry):
     c, r = install(monkeypatch, radio_upstream, dry_run=global_dry)

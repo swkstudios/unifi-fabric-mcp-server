@@ -49,9 +49,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-sys.path.insert(0, str(SRC))
+sys.path[:0] = [str(ROOT), str(SRC)]
 
-from unifi_fabric._spec_drift import (  # noqa: E402  (path set above)
+from tools._spec_drift import (  # noqa: E402  (path set above)
     ROOT_INDEX_URL,
     SUPPORTED_KEYWORDS,
     SpecSnapshot,

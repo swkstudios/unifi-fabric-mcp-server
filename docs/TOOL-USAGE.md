@@ -19,7 +19,7 @@ it reads local state.
   is annotated `readOnlyHint: false`, `destructiveHint: true` and `idempotentHint: false`.
 - `idempotentHint` is true for reads and for writes whose only upstream verb is PUT or
   DELETE; `openWorldHint` is false for local-state tools (`list_configured_api_keys`,
-  `get_event_stream_status`, `search_tools`, `describe_tool`, `list_tool_families`) and true for tools that reach UniFi.
+  `search_tools`, `describe_tool`, `list_tool_families`) and true for tools that reach UniFi.
 
 `UNIFI_WRITE_POLICY=deny` is opt-in (the default policy is `allow`). At startup it hides every tool that
 is not annotated `readOnlyHint: true` (except `fabric_connector_get`) from `tools/list`, discovery search, descriptions
@@ -50,11 +50,11 @@ that relay through the connector (for example `update_device_radio`, `start_spec
 `reboot_protect_device`), not only the four relay writes.
 
 <!-- BEGIN GENERATED: tool-mode-defaults -->
-Defaults: `UNIFI_TOOL_MODE=discovery` (modes `full`, `discovery`, `codemode`), `UNIFI_FAMILY_ALLOW` unset (every family except `carrier`; opt in with `UNIFI_FAMILY_ALLOW=default,carrier` or `UNIFI_FAMILY_ALLOW=all`), `UNIFI_EXCLUDE` unset, `UNIFI_WRITE_POLICY` unset (`allow`). Discovery mode advertises 5 meta-tools (`call_read_tool`, `call_write_tool`, `describe_tool`, `list_tool_families`, `search_tools`), or 4 with `UNIFI_WRITE_POLICY=deny`.
+Defaults: `UNIFI_TOOL_MODE=discovery` (modes `full`, `discovery`), `UNIFI_FAMILY_ALLOW` unset (every family except `carrier`; opt in with `UNIFI_FAMILY_ALLOW=default,carrier` or `UNIFI_FAMILY_ALLOW=all`), `UNIFI_EXCLUDE` unset, `UNIFI_WRITE_POLICY` unset (`allow`). Discovery mode advertises 5 meta-tools (`call_read_tool`, `call_write_tool`, `describe_tool`, `list_tool_families`, `search_tools`), or 4 with `UNIFI_WRITE_POLICY=deny`.
 <!-- END GENERATED -->
 
 <!-- BEGIN GENERATED: tool-mode-choices -->
-Empty or whitespace-only `UNIFI_TOOL_MODE` uses the default; any value other than `full`, `discovery`, `codemode` fails startup with an error naming `UNIFI_TOOL_MODE` and the valid choices.
+Empty or whitespace-only `UNIFI_TOOL_MODE` uses the default; any value other than `full`, `discovery` fails startup with an error naming `UNIFI_TOOL_MODE` and the valid choices.
 <!-- END GENERATED -->
 
 ## Server workflows
@@ -159,8 +159,7 @@ The 13 families are `carrier`, `clients`, `connector`, `devices`, `firewall`, `h
   `list_protect_users`, `get_protect_user`; ULP (UniFi account) users —
   `list_ulp_users`, `get_ulp_user`; application metadata —
   `get_protect_application_info`; POS overlay ingestion — `pos_ingest_transaction`.
-  Write/action tools honor the UNIFI_WRITE_EXCEPTIONS entry family:protect=deny (writes on by default); the confirm
-  argument is accepted and ignored. Live-stream
+  Write/action tools honor the UNIFI_WRITE_EXCEPTIONS entry family:protect=deny (writes on by default). Live-stream
   collectors — `collect_protect_events`, `collect_protect_device_changes` —
   bounded-window REST polls that return new events / device add-remove-modify
   changes in one call. A persistent Protect WebSocket subscription
@@ -193,7 +192,7 @@ The 13 families are `carrier`, `clients`, `connector`, `devices`, `firewall`, `h
   Identity: org-scoped via API key (no host/site). Once enabled, writes follow
   `UNIFI_WRITE_POLICY` (`allow` by default) and `UNIFI_WRITE_EXCEPTIONS` (add
   `family:carrier=deny` for read-only Carrier Fabric) and `UNIFI_EXCLUDE` applies as usual.
-  A `confirm` argument is ignored. Spec-conformance tested only (not against a live Carrier
+  Spec-conformance tested only (not against a live Carrier
   Fabric).
 - **InnerSpace writes** (`clean_innerspace_storage`, `create_innerspace_plan`, ...): enabled by
   default; add `family:innerspace=deny` to `UNIFI_WRITE_EXCEPTIONS` to refuse every InnerSpace write,
@@ -203,7 +202,7 @@ The 13 families are `carrier`, `clients`, `connector`, `devices`, `firewall`, `h
   `fabric_connector_get` is a write and follows the write policy and
   exceptions below), `fabric_connector_post/put/patch/delete` (read and write enabled by
   default; add `family:connector=deny` to `UNIFI_WRITE_EXCEPTIONS` for a
-  read-only deployment; the `confirm` argument is accepted and ignored). Relays requests to a console's
+  read-only deployment). Relays requests to a console's
   `/proxy/{path}` surface via the official Network Cloud Connector. Identity: `host`
   resolves to the owning API key + host id; `site` name/UUID substituted from Registry
   into `{site}`/`{site_id}` path placeholders.
@@ -212,8 +211,7 @@ The 13 families are `carrier`, `clients`, `connector`, `devices`, `firewall`, `h
   `list_mobility_clients`, `update_mobility_device_name`,
   `update_mobility_device_network`, `update_mobility_device_wireless`. Identity:
   `workspace_id` (not host/site). Writes are enabled by default; add
-  `family:mobility=deny` to `UNIFI_WRITE_EXCEPTIONS` for a read-only Mobility deployment. The
-  `confirm` argument is accepted and ignored.
+  `family:mobility=deny` to `UNIFI_WRITE_EXCEPTIONS` for a read-only Mobility deployment.
 
 ## Parameter Scope Quick Reference
 Examples by scope; the `required` list in each tool schema is authoritative.
@@ -308,6 +306,8 @@ Examples by scope; the `required` list in each tool schema is authoritative.
 3. `get_thumbnail` → fetch that detection's crop (base64 image with its upstream content_type).
 
 ## Important Notes
+- `search_across_sites` counts failed and incomplete sites per console and site, so consoles
+  that share a site id are counted separately.
 - **Read-only tools** change nothing, but by default they return credential fields verbatim:
   `get_protect_device_password`, `get_openvpn_client_config` and the WLAN, RADIUS, Dynamic
   DNS and VPN configuration reads can bring passwords, passphrases and keys into the model
@@ -394,6 +394,14 @@ is looked up in the console's Classic `self/sites` list, one extra read made onl
 else matches. That read is skipped, and the site is reported as not found, when `UNIFI_EXCLUDE` or
 `X-UniFi-Exclude` excludes `unofficial` or `network/private.classic` reads. Ids that a tool passes straight to the controller are not rewritten.
 
+## Ids inside update bodies
+
+The id argument chooses the object an update writes. A free-form body that also carries an
+identity field (`_id`, `id`, or `planId` for an InnerSpace plan map) must name that same object,
+in any spelling the object is known by; anything else is refused and no write is sent. Where an
+object can only be matched against its listed record, the list is read first. An InnerSpace plan
+map's own `id` is a separate object and is sent as given.
+
 ## Port profiles and VLAN auto-exclusion
 
 Switch port profiles reference networks by their internal `networkconf` id.
@@ -436,8 +444,7 @@ object to inspect.
   profile named in the warning. `network_id` accepts the Network Integration id (`list_networks`
   `data[].id`, the id `create_network` returns) or the Classic networkconf `_id`; an unknown id
   fails before any write, listing every network. The result also carries `_network`
-  (`{_id, id, name, vlan}`) and, when the controller returns no profile, `_profileNote`. The
-  optional `confirm` argument is accepted and ignored.
+  (`{_id, id, name, vlan}`) and, when the controller returns no profile, `_profileNote`.
 - `exclude_network_on_port_profile(...)` is the inverse (untag a network from a
   profile).
 
@@ -539,8 +546,8 @@ what you name and keeps the rest.
   sets `_emptyClearFallback: true`, and records a note in `_warnings`. Controllers that honor
   `port_overrides: []` still complete in a single PUT with no fallback.
 - Applying a `portconf_id` that differs from the port's current one drops the port's custom
-  settings, which the controller clears. Only `port_idx`, `name`, `poe_mode`,
-  `setting_preference` and the fields you pass are sent. A port in port monitoring or
+  settings, which the controller clears. Only `port_idx`, `name`, `poe_mode`
+  and the fields you pass are sent. A port in port monitoring or
   aggregation also keeps `op_mode` and its companion fields (including `aggregate_num_ports`,
   `aggregate_members`, and `lag_idx`), unless you change `op_mode`.
   Use dry_run to see what will be removed.
@@ -1722,11 +1729,11 @@ Ubiquiti's official Network Cloud Connector (and the Site Manager v1.0.0 OpenAPI
 
 | Tool | Availability |
 |------|--------------|
-| `fabric_connector_get` | Read; available by default and under every write opt-out. A known state-changing GET route (see `fabric_connector_get` for all four registered action GETs) is a write: it follows the same opt-outs, read-only mode and dry-run as the mutation tools (no `confirm`) |
-| `fabric_connector_post` | Mutation — writes **enabled by default**; opt out with `UNIFI_WRITE_EXCEPTIONS=family:connector=deny`. `confirm` is accepted and ignored |
-| `fabric_connector_put` | Mutation — writes **enabled by default**; opt out with `UNIFI_WRITE_EXCEPTIONS=family:connector=deny`. `confirm` is accepted and ignored |
-| `fabric_connector_patch` | Mutation — writes **enabled by default**; opt out with `UNIFI_WRITE_EXCEPTIONS=family:connector=deny`. `confirm` is accepted and ignored |
-| `fabric_connector_delete` | Mutation — writes **enabled by default**; opt out with `UNIFI_WRITE_EXCEPTIONS=family:connector=deny`. `confirm` is accepted and ignored |
+| `fabric_connector_get` | Read; available by default and under every write opt-out. A known state-changing GET route (see `fabric_connector_get` for all four registered action GETs) is a write: it follows the same opt-outs, read-only mode, dry-run and confirmation as the mutation tools |
+| `fabric_connector_post` | Mutation — writes **enabled by default**; opt out with `UNIFI_WRITE_EXCEPTIONS=family:connector=deny` |
+| `fabric_connector_put` | Mutation — writes **enabled by default**; opt out with `UNIFI_WRITE_EXCEPTIONS=family:connector=deny` |
+| `fabric_connector_patch` | Mutation — writes **enabled by default**; opt out with `UNIFI_WRITE_EXCEPTIONS=family:connector=deny` |
+| `fabric_connector_delete` | Mutation — writes **enabled by default**; opt out with `UNIFI_WRITE_EXCEPTIONS=family:connector=deny` |
 
 **`path`** is the relay-relative application path *after* `/proxy/` — e.g. `network/integration/v1/sites`, `network/api/s/{site}/rest/device/{id}`, or `innerspace/api/shapes/{id}`. Use the `{site}` (slug) or `{site_id}` (UUID) placeholder for the site segment; the server resolves the site through the Registry and substitutes its slug or UUID, and the result reports the path as sent, substituted site included, under `resolvedPath`. Like `path`, `resolvedPath` is relative to the console's `/proxy/`: the console id (resolved from `host`) and the API key are never part of either.
 
@@ -1735,7 +1742,7 @@ Guards (all enforced, none optional):
 - **Registry-only identity** — `host` (name/id) resolves to the owning API key + host id; `{site}`/`{site_id}` are substituted from the Registry.
 - **Route classes** (a route-to-area map, not a capability cap): Network `integration/v1`, Network Classic `api/s/{site}/rest|cmd|stat` (and every other Classic route), Network `v2/api`, Protect `integration/v1` and `api`, InnerSpace `integration/v1` and `api`, Access `integration/v1` and `api` each map to a `routeClass`, so a per-area write opt-out binds the relay as it binds that area's typed tools. Any other valid path (for example `talk/...`, `connect/...`, `drive/...`) relays with `routeClass: "unclassified"`: a GET always, and a mutation unless a per-area deny entry of `UNIFI_WRITE_EXCEPTIONS` (`family:network=deny`, `family:protect=deny`, `family:mobility=deny`, `family:carrier=deny` or `family:innerspace=deny`) is set. Its area cannot be proven, so while one is set the mutation is refused, naming the active entries.
 - **Positive-charset path validation** — `..`, `%`-encoding, backslash, whitespace, control characters, `//` empty segments, and a URL scheme (`://`) are rejected before any network call.
-- **Mutation gating (read + write on by default)** — an ordinary GET read is always available. A known state-changing GET route (see `fabric_connector_get` for all four registered action GETs) is a write: `family:connector=deny`, `family:protect=deny` and `UNIFI_WRITE_POLICY` (`deny` or `dry-run`) apply to it as to a mutation, and it is sent once. Connector writes are **enabled by default**; a deployment opts out by setting `UNIFI_WRITE_EXCEPTIONS=family:connector=deny` (see [Enabling / disabling connector writes](CONFIGURATION.md#enabling--disabling-connector-writes)). When opted out, a mutation is refused before the console is touched. The `confirm` argument is accepted for compatibility but is ignored.
+- **Mutation gating (read + write on by default)** — an ordinary GET read is always available. A known state-changing GET route (see `fabric_connector_get` for all four registered action GETs) is a write: `family:connector=deny`, `family:protect=deny` and `UNIFI_WRITE_POLICY` (`deny`, `dry-run` or `confirm`) apply to it as to a mutation, and it is sent once. Connector writes are **enabled by default**; a deployment opts out by setting `UNIFI_WRITE_EXCEPTIONS=family:connector=deny` (see [Enabling / disabling connector writes](CONFIGURATION.md#enabling--disabling-connector-writes)). When opted out, a mutation is refused before the console is touched. To preview each mutation before it runs, use [`family:connector=confirm`](CONFIGURATION.md#confirm-before-writing).
 - **Area opt-outs apply to the relay** — a relayed mutation on a `network/` route is refused before the console is touched when `family:network=deny` opts Network out, one on a `protect/` route when `family:protect=deny` opts Protect out, and one on an `innerspace/` route when `family:innerspace=deny` opts InnerSpace out, exactly as the typed write tools of those areas are; the Mobility and Carrier Fabric opt-outs are honoured the same way for any relay route of their area (both live on Site Manager cloud routes the console relay does not reach). The refusal names the entry.
 - **No 429 auto-retry on a write** — a relayed POST/PUT/PATCH/DELETE is sent once and an HTTP 429 is raised with the upstream body (the server-wide retry rule: only a read via GET is retried; a relayed GET of any state-changing route in the `fabric_connector_get` list is sent once too), because the relay cannot tell a physical action (a siren, a relay output, a Classic `cmd`) from a settings write and a retry can repeat it. The read-before / read-after GETs keep the GET retry.
 - **Read-before / write / read-after** — for PUT/PATCH/DELETE the resource is read before and after the write (`readBefore` / `readAfter`), and the no-op verdict compares only what the write requests (`_no_op_verdict` in `src/unifi_fabric/families/connector/connector.py`). A PUT/PATCH with a JSON object body is `noOp: true` when the write and both reads answered 2xx and every leaf the body names holds the same value (type-strict) before and after; unrequested siblings never count, so an unchanged requested `enabled` beside a changed `updatedAt` is still `noOp: true`. A requested leaf that differs, appears or disappears is `noOp: false`; a requested leaf absent from both reads, or a read that is not one JSON object, is `noOp: null` with `noOpReason`. A body-less write, a non-object body, or an empty object (`{}`) falls back to comparing the two whole reads, so a change only to `updatedAt` makes an empty-object PATCH `noOp: false`. A Classic `rest/device/<_id>` write reads the site's `stat/device` list narrowed to that device and compares only the fields the body writes (`noOpBasis`). A DELETE is `noOp: false`, `changed: true` only when the read-after answers 404; one still readable afterwards is `noOp: null` ("deletion not confirmed"). `noOp` is null when it cannot be told (a rejected write, a failed or non-2xx read: `readAfterError`), and `changed` is present only beside a non-null `noOp`.
@@ -1781,8 +1788,7 @@ Relay a POST (create/command) through the Fabric connector. Writes to the contro
 
 Connector writes are enabled by default; the connector flag refuses this only when
 UNIFI_WRITE_EXCEPTIONS contains family:connector=deny for a read-only
-deployment (checked before any network call). The confirm argument is accepted and
-ignored. POST targets a collection
+deployment (checked before any network call). POST targets a collection
 or command route (e.g. ``network/api/s/{site}/cmd/...``); it has no GET twin, so no
 read-before/after is performed. The upstream status/body (verbatim) and routeClass are
 returned; a 4xx/5xx other than 429 is reported, not raised (a 429 is raised, see below).
@@ -1846,9 +1852,6 @@ Args:
         Network 11.1.65 for network/integration/v1). Use the typed tool when one exists.
         Free-form JSON value: object, array, string, number, boolean or null. The caller-chosen
         route determines its shape.
-    confirm: Ignored; accepted for backward compatibility. The call executes immediately when
-        made unless the operator opted in to dry-run policy (then nothing is sent upstream and
-        a preview of the request is returned).
     scope: Optional 'device'|'site'|'global'. Cross-checked against path: 'device' rejects
         global-setting routes; 'site'/'global' reject /rest|/stat/device.
     params: Optional query-string parameters sent with the write (and with the
@@ -1865,8 +1868,7 @@ and read-after GET failures carry the same additive hint.
 Relay a PUT (full replace) through the Fabric connector. Writes to the controller.
 
 Connector writes are enabled by default; the connector flag refuses this only when
-UNIFI_WRITE_EXCEPTIONS contains family:connector=deny. The confirm
-argument is accepted and ignored. PUT has a GET
+UNIFI_WRITE_EXCEPTIONS contains family:connector=deny. PUT has a GET
 twin at the same resource path, so the resource is read BEFORE and AFTER the write and
 the result carries readBefore / readAfter / noOp (diff-based: a same-value write is
 flagged noOp=true). Use this for reversible per-device config probes (e.g. Classic REST
@@ -1952,9 +1954,6 @@ Args:
         Network 11.1.65 for network/integration/v1). Use the typed tool when one exists.
         Free-form JSON value: object, array, string, number, boolean or null. The caller-chosen
         route determines its shape.
-    confirm: Ignored; accepted for backward compatibility. The call executes immediately when
-        made unless the operator opted in to dry-run policy (then nothing is sent upstream and
-        a preview of the request is returned).
     scope: Optional 'device'|'site'|'global'. Cross-checked against path: 'device' rejects
         global-setting routes; 'site'/'global' reject /rest|/stat/device.
     params: Optional query-string parameters sent with the write (and with the
@@ -1971,8 +1970,7 @@ and read-after GET failures carry the same additive hint.
 Relay a PATCH (partial update) through the Fabric connector. Writes to the controller.
 
 Connector writes are enabled by default; the connector flag refuses this only when
-UNIFI_WRITE_EXCEPTIONS contains family:connector=deny. The confirm
-argument is accepted and ignored. PATCH has a
+UNIFI_WRITE_EXCEPTIONS contains family:connector=deny. PATCH has a
 GET twin, so read-before/write/read-after with noOp detection applies (see
 fabric_connector_put). The candidate legacy InnerSpace save route
 (``innerspace/api/shapes/{id}``) is a PATCH; probe it with a nonexistent shape ID and an
@@ -2054,9 +2052,6 @@ Args:
         Network 11.1.65 for network/integration/v1). Use the typed tool when one exists.
         Free-form JSON value: object, array, string, number, boolean or null. The caller-chosen
         route determines its shape.
-    confirm: Ignored; accepted for backward compatibility. The call executes immediately when
-        made unless the operator opted in to dry-run policy (then nothing is sent upstream and
-        a preview of the request is returned).
     scope: Optional 'device'|'site'|'global'. Cross-checked against path: 'device' rejects
         global-setting routes; 'site'/'global' reject /rest|/stat/device.
     params: Optional query-string parameters sent with the write (and with the
@@ -2073,8 +2068,7 @@ and read-after GET failures carry the same additive hint.
 Relay a DELETE through the Fabric connector. Irreversible write to the controller.
 
 Connector writes are enabled by default; the connector flag refuses this only when
-UNIFI_WRITE_EXCEPTIONS contains family:connector=deny. The confirm
-argument is accepted and ignored. DELETE has a
+UNIFI_WRITE_EXCEPTIONS contains family:connector=deny. DELETE has a
 GET twin, so the resource is read before and after; a delete is confirmed only by a 404
 read-after following a 2xx read-before (noOp false, changed true). There is no undo: confirm the
 exact resource path before calling.
@@ -2150,9 +2144,6 @@ Args:
     body: JSON body sent verbatim to the target route. Shape = that route's spec schema (e.g.
         Network 11.1.65 for network/integration/v1). Optional for DELETE. Omit to send no body; an explicit null is sent as the JSON body null.
         Free-form JSON object; the caller-chosen route determines its shape.
-    confirm: Ignored; accepted for backward compatibility. The call executes immediately when
-        made unless the operator opted in to dry-run policy (then nothing is sent upstream and
-        a preview of the request is returned).
     scope: Optional 'device'|'site'|'global'. Cross-checked against path: 'device' rejects
         global-setting routes; 'site'/'global' reject /rest|/stat/device.
     params: Optional query-string parameters sent with the write (and with the
@@ -2210,7 +2201,6 @@ Args:
     dhcp_range_start: Optional DHCP pool start IPv4.
     dhcp_range_stop: Optional DHCP pool end IPv4.
     dhcp_lease_time: Optional lease seconds (>=0; 0 = infinite).
-    confirm: Ignored. The call runs when made; there is no confirmation step.
     key_label: Optional configured API-key label (see list_configured_api_keys). Omit to use
         whichever configured key owns the object: every key is tried and the first that answers
         is used.
@@ -2794,7 +2784,7 @@ and `recommendation` (advice for a person; nothing is applied). Example call:
 | `channel_flap` | a radio that changed channel in the window, from the stored channel plans | channel plan |
 | `high_tx_retries` | a retry rate over the per-band limit, on the window average when available | `stat/device`, Wi-Fi statistics (radios) |
 | `radio_window_health` | airtime utilization or interference over the limit across the window | Wi-Fi statistics (radios) |
-| `hung_5ghz_radio` | an enabled 5 GHz radio with 0 bytes (and <0.5% utilization when present) over 24 h while 2.4 GHz on the same AP has active traffic | `stats/recent/series` (`wirelessBySiteByDevice`) |
+| `hung_5ghz_radio` | an access point with an enabled 5 GHz radio whose 5 GHz band passed 0 bytes (and <0.5% utilization when present) while its 2.4 GHz band had traffic; `window_hours` is the time the returned statistics buckets cover (null if they do not say), and the rule is not assessed when no such access point has samples on both bands | `stats/recent/series` (`wirelessBySiteByDevice`) |
 | `neighbor_co_channel` | many strong, recent, foreign networks overlapping a radio's spectrum | neighbouring APs |
 | `spectrum_scan_quality` | a spectrum scan that is old or holds values no radio can measure | spectrum scans |
 | `connection_failures` | repeated failed connects by client and stage (association, authentication, DHCP, DNS), and a low site success ratio | Wi-Fi connectivity |

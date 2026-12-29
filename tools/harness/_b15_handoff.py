@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import re
 import sys
 from collections.abc import Callable, Sequence
@@ -19,12 +18,12 @@ import httpx
 from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from .audit import StderrSink, _safe_path
-from .lane import LANE_PATTERN, current_lane
-from .read_only import decoded_path, is_write_request
-from .read_post_routes import READ_COMMANDS, read_command, read_post_route
-from .route_secrets import request_path_secrets
-from .secret_scrub import configured_secrets, contains_secret
+from unifi_fabric.audit import StderrSink, _safe_path
+from unifi_fabric.lane import LANE_PATTERN, current_lane
+from unifi_fabric.read_only import decoded_path, is_write_request
+from unifi_fabric.read_post_routes import READ_COMMANDS, read_command, read_post_route
+from unifi_fabric.route_secrets import request_path_secrets
+from unifi_fabric.secret_scrub import configured_secrets, contains_secret
 
 ENV = "UNIFI_B15_OBSERVE_HANDOFF"
 PREFIX = "B15_HANDOFF "
@@ -179,8 +178,8 @@ class ObservedClient(httpx.AsyncClient):
             _ACTIVE.reset(token)
 
 
-def client_type() -> type[httpx.AsyncClient]:
-    return ObservedClient if os.environ.get(ENV) == "1" else httpx.AsyncClient
+#: The class before any test replaced it: the client adds TCP keepalives to this one only.
+STOCK_OBSERVED_CLIENT = ObservedClient
 
 
 def note_policy_audit_loss() -> None:

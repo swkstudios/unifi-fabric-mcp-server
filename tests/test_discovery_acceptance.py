@@ -9,7 +9,6 @@ against the same recorded-shape mock transport, so any difference is the wrapper
 from __future__ import annotations
 
 import asyncio
-import base64
 import importlib
 import inspect
 import json
@@ -697,7 +696,6 @@ class _StdioSession:
             UNIFI_API_KEY="stdio-describe-test-key",
             UNIFI_TOOL_MODE=mode,
             UNIFI_FAMILY_ALLOW="all",
-            UNIFI_AUDIT_HMAC_KEY=base64.urlsafe_b64encode(bytes(range(32))).rstrip(b"=").decode(),
         )
         self.stderr_path = stderr_path
         with open(stderr_path, "wb") as stderr:
@@ -760,7 +758,7 @@ def _carries_ref(schema: Any) -> bool:
 
 
 def test_b3_stdio_describe_is_the_full_mode_tools_list_entry(tmp_path) -> None:
-    """Over the real stdio entry point, describe_tool (discovery and Code Mode) returns
+    """Over the real stdio entry point, describe_tool returns
     each tool's full-mode tools/list entry byte for byte, $ref schemas inlined as there.
     """
     session = _StdioSession("full", tmp_path / "full.stderr")
@@ -785,16 +783,6 @@ def test_b3_stdio_describe_is_the_full_mode_tools_list_entry(tmp_path) -> None:
             session.close()
 
     assert describe_all("discovery", sorted(full)) == []
-    session = _StdioSession("codemode", tmp_path / "codemode-search.stderr")
-    try:
-        reads = [
-            row["name"]
-            for row in session.call("search_tools", {"query": "", "limit": None})["result"]
-        ]
-    finally:
-        session.close()
-    assert reads and set(reads) <= full.keys()
-    assert describe_all("codemode", reads) == []
 
 
 def test_memoized_source_facts_still_resolve_live_globals(tmp_path, monkeypatch) -> None:

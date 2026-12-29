@@ -27,11 +27,11 @@ from ...client import (
     validate_spec_id,
 )
 from ...config import APIKeyConfig
-from ...matching import id_key, name_keys, same_id, with_upstream_id
+from ...matching import id_key, name_keys, require_matching_id, same_id, with_upstream_id
 from ...protect_patch_provenance import record_protect_read
 from ...read_only import mark_write_denied
 from ...redaction import note_dropped_fields
-from ...registry import Registry, _require_native_id
+from ...registry import Registry, _require_native_id, resolve_host_target
 from ...route_secrets import mask_response_body
 from ...shared_shapes._history_common import (
     epoch_warnings,
@@ -275,8 +275,7 @@ async def list_protect_events(
     smart_hint = _smart_detect_hint(smart_detect_types, types)
     start_ms = seconds_to_millis(require_epoch_seconds(start, "start"))
     end_ms = seconds_to_millis(require_epoch_seconds(end, "end"))
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     params: dict[str, Any] = {"start": start_ms, "end": end_ms}
     if types is not None:
         params["types"] = types
@@ -767,8 +766,7 @@ async def get_camera(
 ) -> dict[str, Any]:
     """Get details for a single Protect camera by ID."""
     camera_id_seg = path_segment(camera_id, "camera_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     path = _proxy(host_id, f"/cameras/{camera_id_seg}")
     record_protect_read(path)
     return _require_object(await client.get(path, key=key), f"GET {path}")
@@ -863,8 +861,7 @@ async def get_camera_snapshot(
         params["highQuality"] = "true" if high_quality else "false"
     if ts is not None:
         params["ts"] = ts
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     route = (
         _private(host_id, f"/cameras/{camera_id_seg}/recording-snapshot")
         if ts is not None
@@ -893,8 +890,7 @@ async def get_rtsps_stream(
 ) -> dict[str, Any]:
     """Get existing RTSPS stream URLs for a Protect camera."""
     camera_id_seg = path_segment(camera_id, "camera_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     path = _proxy(host_id, f"/cameras/{camera_id_seg}/rtsps-stream")
     return _route_result(
         client, "GET", path, _require_object(await client.get(path, key=key), f"GET {path}")
@@ -931,8 +927,7 @@ async def create_rtsps_stream(
     camera_id_seg = path_segment(camera_id, "camera_id")
     normalized = require_nonempty_qualities(qualities, where="body")
     _require_mutations()
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     path = _proxy(host_id, f"/cameras/{camera_id_seg}/rtsps-stream")
     response = await _post(
         client,
@@ -960,8 +955,7 @@ async def delete_rtsps_stream(
     items = [qualities] if isinstance(qualities, str) else qualities
     normalized = require_nonempty_qualities(items, where="query")
     _require_mutations()
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     path = _proxy(host_id, f"/cameras/{camera_id_seg}/rtsps-stream")
     response = await client.delete(
         path,
@@ -980,16 +974,13 @@ async def talkback_start(
     registry: Registry,
     host: str,
     camera_id: str,
-    *,
-    confirm: bool = False,
 ) -> dict[str, Any]:
     """Start a talkback audio session on a Protect camera (opens live two-way audio).
 
     429 auto-retry is disabled: a retry could open a second session."""
     camera_id_seg = path_segment(camera_id, "camera_id")
     _require_mutations()
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     # A physical action: never auto-retried on 429, since a retry can repeat it
     # (same rule as trigger_alarm_webhook and the siren/relay/arm actions).
     response = await _post(
@@ -1005,16 +996,13 @@ async def disable_mic_permanently(
     registry: Registry,
     host: str,
     camera_id: str,
-    *,
-    confirm: bool = False,
 ) -> dict[str, Any]:
     """Permanently disable the microphone on a Protect camera (irreversible).
 
     429 auto-retry is disabled (a physical action is never repeated by a retry)."""
     camera_id_seg = path_segment(camera_id, "camera_id")
     _require_mutations()
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     # A physical action: never auto-retried on 429, since a retry can repeat it
     # (same rule as trigger_alarm_webhook and the siren/relay/arm actions).
     response = await _post(
@@ -1034,8 +1022,6 @@ async def ptz_goto(
     host: str,
     camera_id: str,
     slot: int,
-    *,
-    confirm: bool = False,
 ) -> dict[str, Any]:
     """Move a PTZ camera to a preset slot (-1 = the home preset, >= 0 other presets).
 
@@ -1043,8 +1029,7 @@ async def ptz_goto(
     camera_id_seg = path_segment(camera_id, "camera_id")
     check_arguments("ptz_goto_preset", {"slot": slot})
     _require_mutations()
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     # A physical action: never auto-retried on 429, since a retry can repeat it
     # (same rule as trigger_alarm_webhook and the siren/relay/arm actions).
     response = await _post(
@@ -1059,15 +1044,12 @@ async def ptz_patrol_start(
     host: str,
     camera_id: str,
     slot: int,
-    *,
-    confirm: bool = False,
 ) -> dict[str, Any]:
     """Start a PTZ patrol on a patrol slot 0-4. 429 auto-retry is disabled (physical action)."""
     camera_id_seg = path_segment(camera_id, "camera_id")
     check_arguments("ptz_patrol_start", {"slot": slot})
     _require_mutations()
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     # A physical action: never auto-retried on 429, since a retry can repeat it
     # (same rule as trigger_alarm_webhook and the siren/relay/arm actions).
     response = await _post(
@@ -1083,14 +1065,11 @@ async def ptz_patrol_stop(
     registry: Registry,
     host: str,
     camera_id: str,
-    *,
-    confirm: bool = False,
 ) -> dict[str, Any]:
     """Stop the current PTZ patrol on a camera. 429 auto-retry is disabled (physical action)."""
     camera_id_seg = path_segment(camera_id, "camera_id")
     _require_mutations()
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     # A physical action: never auto-retried on 429, since a retry can repeat it
     # (same rule as trigger_alarm_webhook and the siren/relay/arm actions).
     response = await _post(
@@ -1110,8 +1089,7 @@ async def get_sensor(
 ) -> dict[str, Any]:
     """Get details for a single Protect sensor by ID."""
     sensor_id_seg = path_segment(sensor_id, "sensor_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     path = _proxy(host_id, f"/sensors/{sensor_id_seg}")
     record_protect_read(path)
     return _require_object(await client.get(path, key=key), f"GET {path}")
@@ -1140,8 +1118,7 @@ async def list_lights(
     host: str,
 ) -> dict[str, Any]:
     """List all lights on a Protect console."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     data = await client.get(_proxy(host_id, "/lights"), key=key)
     return _list_body(data, "lights")
 
@@ -1154,8 +1131,7 @@ async def get_light(
 ) -> dict[str, Any]:
     """Get details for a single Protect light by ID."""
     light_id_seg = path_segment(light_id, "light_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     path = _proxy(host_id, f"/lights/{light_id_seg}")
     return _require_object(await client.get(path, key=key), f"GET {path}")
 
@@ -1183,8 +1159,7 @@ async def list_chimes(
     host: str,
 ) -> dict[str, Any]:
     """List all chimes on a Protect console."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     data = await client.get(_proxy(host_id, "/chimes"), key=key)
     return _list_body(data, "chimes")
 
@@ -1197,8 +1172,7 @@ async def get_chime(
 ) -> dict[str, Any]:
     """Get details for a single Protect chime by ID."""
     chime_id_seg = path_segment(chime_id, "chime_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     path = _proxy(host_id, f"/chimes/{chime_id_seg}")
     return _require_object(await client.get(path, key=key), f"GET {path}")
 
@@ -1226,8 +1200,7 @@ async def list_viewers(
     host: str,
 ) -> dict[str, Any]:
     """List all viewers on a Protect console."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     data = await client.get(_proxy(host_id, "/viewers"), key=key)
     return _list_body(data, "viewers")
 
@@ -1240,8 +1213,7 @@ async def get_viewer(
 ) -> dict[str, Any]:
     """Get details for a single Protect viewer by ID."""
     viewer_id_seg = path_segment(viewer_id, "viewer_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     path = _proxy(host_id, f"/viewers/{viewer_id_seg}")
     return _require_object(await client.get(path, key=key), f"GET {path}")
 
@@ -1269,8 +1241,7 @@ async def list_liveviews(
     host: str,
 ) -> dict[str, Any]:
     """List all liveviews on a Protect console."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     data = await client.get(_proxy(host_id, "/liveviews"), key=key)
     return _list_body(data, "liveviews")
 
@@ -1283,8 +1254,7 @@ async def get_liveview(
 ) -> dict[str, Any]:
     """Get details for a single Protect liveview by ID."""
     liveview_id_seg = path_segment(liveview_id, "liveview_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     path = _proxy(host_id, f"/liveviews/{liveview_id_seg}")
     return _require_object(await client.get(path, key=key), f"GET {path}")
 
@@ -1318,8 +1288,7 @@ async def create_liveview(
     """Create a liveview on a Protect console."""
     _require_mutations()
     payload = _body_with_name("create_liveview", name, fields)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     response = await _post(client, _proxy(host_id, "/liveviews"), key=key, json=payload)
     return _write_result("created", response)
 
@@ -1347,8 +1316,7 @@ async def get_nvr(
     host: str,
 ) -> dict[str, Any]:
     """Get NVR details from a Protect console."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     path = _proxy(host_id, "/nvrs")
     return _require_object(await client.get(path, key=key), f"GET {path}")
 
@@ -1364,8 +1332,7 @@ async def list_protect_files(
 ) -> dict[str, Any]:
     """List Protect device asset files of a given type (Protect 7.3.74: 'animations')."""
     validate_id(file_type, "file_type")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     data = await client.get(_proxy(host_id, f"/files/{file_type}"), key=key)
     return with_context(_list_body(data, "files"), {"_file_type": file_type})
 
@@ -1432,8 +1399,7 @@ async def upload_protect_file(
             "base64-encoded (standard alphabet, padded; line breaks are allowed, a data: "
             "prefix is not)."
         ) from exc
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     # The part's Content-Type is stated explicitly, so the dry-run policy preview (field,
     # filename, content type, size) shows exactly what is sent.
     files = {"file": (filename, io.BytesIO(raw), part_type)}
@@ -1453,8 +1419,7 @@ async def trigger_alarm_webhook(
     """Trigger an alarm manager webhook by ID."""
     webhook_id_seg = path_segment(webhook_id, "webhook_id")
     _require_mutations()
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     response = await _post(
         client,
         _proxy(host_id, f"/alarm-manager/webhook/{webhook_id_seg}"),
@@ -1499,8 +1464,7 @@ async def trigger_alarm_webhook(
 # does not have. The poll-count REST-poll collectors ``collect_protect_events``
 # and ``collect_protect_device_changes`` (above) surface the same event and
 # device-change data instead. Do not add a one-shot WebSocket wrapper here — it
-# cannot connect. The per-product evidence lives in ``stream_buffers.COMPATIBILITY``,
-# which ``get_event_stream_status`` and ``read_recent_events`` report.
+# cannot connect. The per-product probe evidence is recorded in ``docs/COVERAGE.md``.
 
 PROTECT_MUTATIONS_ENV = switches.PROTECT_WRITES.env
 
@@ -1513,8 +1477,7 @@ def protect_mutations_enabled() -> bool:
     (list/get/meta) are never gated.
 
     DEFAULT ON: writes are allowed unless ``UNIFI_WRITE_EXCEPTIONS`` holds
-    ``family:protect=deny`` (every Protect mutation refused at the deployment level). A
-    ``confirm`` argument, where a tool has one, is ignored.
+    ``family:protect=deny`` (every Protect mutation refused at the deployment level).
     """
     return switches.PROTECT_WRITES.enabled()
 
@@ -1594,15 +1557,8 @@ def _write_result(status: str, response: Any) -> dict[str, Any]:
 
 
 async def _resolve(registry: Registry, host: str) -> tuple[APIKeyConfig | None, str]:
-    """Resolve the owning key ONCE and the host id, threading key through both.
-
-    Every extended-family tool routes through here so the owning Fabric API key is
-    resolved a single time and passed to ``resolve_host_id`` and each client call —
-    the multi-key routing contract the rest of the Protect module already follows.
-    """
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
-    return key, host_id
+    """Resolve the owning key and the host id together, once per tool call."""
+    return await resolve_host_target(registry, host)
 
 
 async def _list_family(
@@ -1707,6 +1663,7 @@ async def _update_item_verified(
     item_id_seg = path_segment(item_id, id_name)
     _require_mutations()
     fields = _fields_to_send(fields, family.rstrip("s"))
+    fields = require_matching_id(fields, "id", item_id, kind=family.rstrip("s"))
     key, host_id = await _resolve(registry, host)
     item_path = _proxy(host_id, f"/{family}/{item_id_seg}")
     before = _require_object(await client.get(item_path, key=key), f"GET {item_path}")
@@ -1894,6 +1851,7 @@ async def update_arm_profile(
         path_segment(arm_profile_id, "arm_profile_id")
         _require_mutations()
         fields = _fields_to_send(fields, "arm profile")
+        fields = require_matching_id(fields, "id", arm_profile_id, kind="arm profile")
         key, host_id = await _resolve(registry, host)
         before, valid_ids = await _find_arm_profile(client, host_id, arm_profile_id, key=key)
         if before is None:
@@ -1939,8 +1897,6 @@ async def delete_arm_profile(
     registry: Registry,
     host: str,
     arm_profile_id: str,
-    *,
-    confirm: bool = False,
 ) -> dict[str, Any]:
     """Delete an arm profile (``DELETE /v1/arm-profiles/{id}``). Irreversible.
 
@@ -2083,9 +2039,7 @@ async def _arm_action(
     return with_read_after_error(result, error)
 
 
-async def enable_arm(
-    client: UniFiClient, registry: Registry, host: str, *, confirm: bool = False
-) -> dict[str, Any]:
+async def enable_arm(client: UniFiClient, registry: Registry, host: str) -> dict[str, Any]:
     """Enable the arm alarm (``POST /v1/arm-profiles/enable``). Physical side effects.
 
     A DISTINCT operation from profile selection: arms the system using the currently
@@ -2103,9 +2057,7 @@ async def enable_arm(
         )
 
 
-async def disable_arm(
-    client: UniFiClient, registry: Registry, host: str, *, confirm: bool = False
-) -> dict[str, Any]:
+async def disable_arm(client: UniFiClient, registry: Registry, host: str) -> dict[str, Any]:
     """Disable the arm alarm (``POST /v1/arm-profiles/disable``). Physical side effects.
 
     Disarms the system; requires a local Alarm Manager. 429 auto-retry is disabled. The
@@ -2299,9 +2251,11 @@ async def update_external_arm_profile(
     arm_profile_id_seg = path_segment(arm_profile_id, "arm_profile_id")
     _require_mutations()
     fields = _fields_to_send(fields, "external arm profile")
+    fields = require_matching_id(fields, "id", arm_profile_id, kind="external arm profile")
     key, host_id = await _resolve(registry, host)
     path = _proxy(host_id, f"/{_EXTERNAL_ARM_PROFILES}/{arm_profile_id_seg}")
     before = _require_object(await client.get(path, key=key), f"GET {path}")
+    fields = with_upstream_id(fields, "id", before.get("id"))
     if short_circuit_no_op(
         client,
         requested_leaves_match(
@@ -2324,8 +2278,11 @@ async def update_external_arm_profile(
         return _require_object(await client.get(path, key=key), f"Read-after GET {path}")
 
     after, error = await safe_read_after(_read)
+    comparison = _readable_leaves(fields)
+    if after is not None:
+        comparison = with_upstream_id(comparison, "id", after.get("id"))
     return _updated(
-        _readable_leaves(fields),
+        comparison,
         before,
         after,
         response,
@@ -2419,7 +2376,6 @@ async def siren_play(
     host: str,
     siren_id: str,
     *,
-    confirm: bool = False,
     duration: int | None = None,
 ) -> dict[str, Any]:
     """Sound a siren (``POST /v1/sirens/{id}/play``). Physical side effects.
@@ -2448,8 +2404,6 @@ async def siren_stop(
     registry: Registry,
     host: str,
     siren_id: str,
-    *,
-    confirm: bool = False,
 ) -> dict[str, Any]:
     """Stop a sounding siren (``POST /v1/sirens/{id}/stop``). Physical side effects.
 
@@ -2468,7 +2422,6 @@ async def siren_test_sound(
     host: str,
     siren_id: str,
     *,
-    confirm: bool = False,
     volume: int | None = None,
 ) -> dict[str, Any]:
     """Test a siren's sound (``POST /v1/sirens/{id}/test-sound``). Physical side effects.
@@ -2556,7 +2509,6 @@ async def relay_activate_output(
     relay_id: str,
     output_id: int | str,
     *,
-    confirm: bool = False,
     state: str | None = None,
     pulse_duration: int | None = None,
 ) -> dict[str, Any]:
@@ -2632,7 +2584,6 @@ async def speaker_test_sound(
     host: str,
     speaker_id: str,
     *,
-    confirm: bool = False,
     volume: int | None = None,
 ) -> dict[str, Any]:
     """Test a speaker's sound (``POST /v1/speakers/{id}/test-sound``). Physical side effects.
@@ -2737,7 +2688,6 @@ async def alarm_hub_trigger_output(
     alarm_hub_id: str,
     output_id: int | str,
     *,
-    confirm: bool = False,
     enable: bool | None = None,
     delay: int | None = None,
     duration: int | None = None,
@@ -2823,8 +2773,6 @@ async def pos_ingest_transaction(
     host: str,
     camera_id: str,
     transaction: dict[str, Any],
-    *,
-    confirm: bool = False,
 ) -> dict[str, Any]:
     """Ingest a POS transaction to overlay on camera footage.
 

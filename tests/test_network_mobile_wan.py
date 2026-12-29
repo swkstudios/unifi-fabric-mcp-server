@@ -17,7 +17,8 @@ from httpx import Response
 
 from tests._tool_catalog import LazyCatalog
 from tests.conftest import MULTIKEY_HOSTS_BY_LABEL
-from unifi_fabric import refusals, route_secrets
+from tools import refusals
+from unifi_fabric import route_secrets
 from unifi_fabric.client import UniFiClient, UniFiConnectionError
 from unifi_fabric.config import Settings
 from unifi_fabric.families.network import network_mobile_wan as nmw
@@ -138,7 +139,7 @@ def test_descriptions_fit_and_name_required_args_with_examples(name):
         assert arg in props and props[arg].get("description"), (name, arg)
     for arg, spec in props.items():
         assert spec.get("description"), (name, arg)
-        if arg not in {"host", "site", "confirm"}:
+        if arg not in {"host", "site"}:
             assert "for example" in spec["description"], (name, arg)
     assert "simulat" not in tool.description.lower()
 
@@ -163,14 +164,6 @@ def test_physical_and_irreversible_writes_carry_a_consequence_line():
         "delete_wan_sla",
     ):
         assert "Consequence:" in TOOLS[name].description, name
-
-
-def test_confirm_is_accepted_on_every_write():
-    writes = set(LANE_TOOLS) - READS
-    assert "activate_lte_trial" in writes
-    for name in writes:
-        props = TOOLS[name].parameters["properties"]
-        assert "confirm" in props and props["confirm"]["default"] is False, name
 
 
 # --------------------------------------------------------------------------- Classic commands

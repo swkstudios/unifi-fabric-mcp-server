@@ -22,7 +22,8 @@ import httpx
 import pytest
 
 import unifi_fabric.client as sdk
-from unifi_fabric import _stagel, pacing, policy
+from tools.harness import _stagel
+from unifi_fabric import pacing, policy
 from unifi_fabric.client import UniFiClient, UniFiConnectionError
 from unifi_fabric.config import Settings
 
@@ -57,7 +58,7 @@ def test_sync_trace_reserves_budget_and_refuses_send_81(tmp_path: Path):
 async def test_async_trace_holds_boundary_and_deduplicates_header_response(tmp_path: Path):
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    boundary = sdk._StageLSendBoundary(state, "physical", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "physical", "GET", "/fixture")
     try:
         await boundary.trace("http11.send_request_headers.started", _request())
         assert _stagel._try_stagel_send_slot(state) > 0
@@ -78,7 +79,7 @@ async def test_async_trace_holds_boundary_and_deduplicates_header_response(tmp_p
 async def test_cancelled_async_entry_closes_late_thread_owner(tmp_path: Path):
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    boundary = sdk._StageLSendBoundary(state, "cancelled", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "cancelled", "GET", "/fixture")
     started, finished = threading.Event(), threading.Event()
     original_enter = boundary.enter
     original_worker = boundary._enter_worker
@@ -110,7 +111,7 @@ async def test_cancelled_async_entry_closes_late_thread_owner(tmp_path: Path):
 async def test_cancelled_header_write_finally_releases_boundary(tmp_path: Path):
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    boundary = sdk._StageLSendBoundary(state, "write", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "write", "GET", "/fixture")
     entered = asyncio.Event()
     blocked = asyncio.Event()
 
@@ -235,7 +236,7 @@ def test_sync_trace_refuses_repeated_header_start(tmp_path: Path, complete_first
         boundary("http11.send_request_headers.started", _request())
         if complete_first:
             boundary("http11.send_request_headers.complete", {})
-        with pytest.raises(sdk.StageLStoppedError, match="binding-failure"):
+        with pytest.raises(_stagel.StageLStoppedError, match="binding-failure"):
             boundary("http11.send_request_headers.started", _request())
     finally:
         boundary.close()
@@ -248,11 +249,11 @@ def test_sync_trace_refuses_repeated_header_start(tmp_path: Path, complete_first
 async def test_async_trace_refuses_repeated_header_start(tmp_path: Path):
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    boundary = sdk._StageLSendBoundary(state, "one-request", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "one-request", "GET", "/fixture")
     try:
         await boundary.trace("http11.send_request_headers.started", _request())
         await boundary.trace("http11.send_request_headers.complete", {})
-        with pytest.raises(sdk.StageLStoppedError, match="binding-failure"):
+        with pytest.raises(_stagel.StageLStoppedError, match="binding-failure"):
             await boundary.trace("http11.send_request_headers.started", _request())
     finally:
         boundary.close()
@@ -265,7 +266,7 @@ async def test_sdk_binding_preserves_response_identity_with_url_encoding(tmp_pat
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
     path = "/fixture/café"
-    boundary = sdk._StageLSendBoundary(state, "encoded", "GET", path)
+    boundary = _stagel._StageLSendBoundary(state, "encoded", "GET", path)
     try:
         await boundary.trace(
             "http11.send_request_headers.started",
@@ -291,7 +292,7 @@ async def test_sdk_binding_preserves_response_identity_with_url_encoding(tmp_pat
 async def test_cancelled_queued_response_is_durable(tmp_path: Path, monkeypatch, mock_handoff):
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    boundary = sdk._StageLSendBoundary(state, "cancelled-response", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "cancelled-response", "GET", "/fixture")
     if mock_handoff:
         await boundary.aenter()
     loop = asyncio.get_running_loop()
@@ -335,7 +336,7 @@ async def test_cancelled_queued_response_is_durable(tmp_path: Path, monkeypatch,
         "status": 429,
         "path": "<unmatched-route>",
     }
-    with pytest.raises(sdk.StageLStoppedError):
+    with pytest.raises(_stagel.StageLStoppedError):
         _stagel._try_stagel_send_slot(state)
 
 
@@ -368,7 +369,7 @@ async def test_async_physical_window_waits_at_exact_ceiling(tmp_path: Path, monk
         slot = 1000.0 + index * 0.8125
         assert _stagel._try_stagel_send_slot(state, now=slot) == 0
         current = slot + (0.125 if index < 80 else 0)
-        boundary = sdk._StageLSendBoundary(
+        boundary = _stagel._StageLSendBoundary(
             state, f"async-{index}", "GET", "/fixture", reserved=True
         )
         try:
@@ -409,7 +410,7 @@ def _paced_sync_process(state, connection, parent_connection, *, handoff_lag):
             assert _stagel._try_stagel_send_slot(state, now=slot) == 0
             initial_lag = 0.125 if index < 80 else 0
             current = slot + (0 if handoff_lag else initial_lag)
-            boundary = sdk._StageLSendBoundary(
+            boundary = _stagel._StageLSendBoundary(
                 state, f"process-{index}", "GET", "/fixture", reserved=True
             )
             waits.clear()
@@ -492,8 +493,8 @@ async def test_physical_window_refuses_after_bound_or_latch(tmp_path: Path, monk
         _stagel, "time", SimpleNamespace(monotonic=lambda: current, time=_stagel.time.time)
     )
     monkeypatch.setattr(sdk.asyncio, "sleep", sleep)
-    boundary = sdk._StageLSendBoundary(state, "contender", "GET", "/fixture", reserved=True)
-    error = sdk.StageLStoppedError if latched else RuntimeError
+    boundary = _stagel._StageLSendBoundary(state, "contender", "GET", "/fixture", reserved=True)
+    error = _stagel.StageLStoppedError if latched else RuntimeError
     message = "cleanup-failure" if latched else "physical send budget unavailable"
     try:
         with pytest.raises(error, match=message):
@@ -514,7 +515,7 @@ def test_failed_handoff_stops_without_inventing_physical_send(tmp_path: Path):
     try:
         boundary("http11.send_request_headers.started", _request())
         assert "actual_sends" not in json.loads(state.read_text())
-        with pytest.raises(sdk.StageLStoppedError, match="binding-failure"):
+        with pytest.raises(_stagel.StageLStoppedError, match="binding-failure"):
             boundary("http11.send_request_headers.failed", {"exception": OSError("failed")})
     finally:
         boundary.close()
@@ -526,7 +527,7 @@ def test_failed_handoff_stops_without_inventing_physical_send(tmp_path: Path):
 async def test_slow_body_fallback_does_not_recount_evicted_response(tmp_path: Path):
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    boundary = sdk._StageLSendBoundary(state, "slow-body", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "slow-body", "GET", "/fixture")
     await _stagel._stagel_durable_call(
         boundary.observe_trace_response,
         {
@@ -551,7 +552,7 @@ async def test_slow_body_fallback_does_not_recount_evicted_response(tmp_path: Pa
 async def test_mock_response_fallback_records_once_without_header_trace(tmp_path: Path):
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    boundary = sdk._StageLSendBoundary(state, "mock-body", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "mock-body", "GET", "/fixture")
     await _stagel._stagel_durable_call(boundary.record_response, 200, now=100.0)
     await _stagel._stagel_durable_call(boundary.record_response, 200, now=300.0)
     assert len(json.loads(state.read_text())["responses"]) == 1
@@ -563,8 +564,8 @@ async def test_owner_release_never_queues_behind_blocked_entrant(
 ):
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    owner = sdk._StageLSendBoundary(state, "owner", "GET", "/fixture")
-    contender = sdk._StageLSendBoundary(state, "contender", "GET", "/fixture")
+    owner = _stagel._StageLSendBoundary(state, "owner", "GET", "/fixture")
+    contender = _stagel._StageLSendBoundary(state, "contender", "GET", "/fixture")
     await owner.aenter()
     loop = asyncio.get_running_loop()
     occupied = ThreadPoolExecutor(max_workers=1)
@@ -631,7 +632,7 @@ async def test_queued_physical_response_fences_other_process(tmp_path: Path, mon
             _stagel.record_stagel_response(
                 state, "GET", 200, "/earlier", observation_id=f"r-{index}"
             )
-    boundary = sdk._StageLSendBoundary(state, "queued-answer", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "queued-answer", "GET", "/fixture")
     loop = asyncio.get_running_loop()
     occupied = ThreadPoolExecutor(max_workers=1)
     started, submitted = asyncio.Event(), asyncio.Event()
@@ -691,7 +692,7 @@ def test_response_fence_uses_original_run_identity(tmp_path: Path):
     foreign = other.read_bytes()
     os.replace(other, state)
     os.replace(str(other) + ".lock", str(state) + ".lock")
-    with pytest.raises(sdk.StageLIdentityError):
+    with pytest.raises(_stagel.StageLIdentityError):
         _stagel._stagel_response_fence(state, boundary.run_id)
     assert state.read_bytes() == foreign
 
@@ -699,12 +700,12 @@ def test_response_fence_uses_original_run_identity(tmp_path: Path):
 def test_pending_receipt_truncation_is_not_silent_within_generation(tmp_path: Path):
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    boundary = sdk._StageLSendBoundary(state, "lost-receipt", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "lost-receipt", "GET", "/fixture")
     authority = Path(str(state) + ".lock")
     original = authority.read_bytes()
     _stagel._stagel_response_fence(state, boundary.run_id, lock_identity=boundary.lock_identity)
     authority.write_bytes(original)
-    with pytest.raises(sdk.StageLProgressError, match="history rollback"):
+    with pytest.raises(_stagel.StageLProgressError, match="history rollback"):
         boundary.enter()
     boundary.close()
 
@@ -712,7 +713,7 @@ def test_pending_receipt_truncation_is_not_silent_within_generation(tmp_path: Pa
 def test_missing_authority_with_pending_receipt_cannot_admit(tmp_path: Path):
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    boundary = sdk._StageLSendBoundary(state, "pending-deleted", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "pending-deleted", "GET", "/fixture")
     _stagel._stagel_response_fence(state, boundary.run_id, lock_identity=boundary.lock_identity)
     Path(str(state) + ".lock").unlink()
     try:
@@ -725,16 +726,16 @@ def test_missing_authority_with_pending_receipt_cannot_admit(tmp_path: Path):
 def test_settlement_without_pending_receipt_fails_closed(tmp_path: Path):
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    boundary = sdk._StageLSendBoundary(state, "no-receipt", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "no-receipt", "GET", "/fixture")
     fence = (*boundary.lock_identity, boundary.run_id, "0" * 32)
-    with pytest.raises(sdk.StageLIdentityError, match="lost or already settled"):
+    with pytest.raises(_stagel.StageLIdentityError, match="lost or already settled"):
         _stagel._stagel_settle_response_fence(state, fence)
 
 
 def test_progress_witness_survives_more_than_16k_of_pending_receipts(tmp_path: Path):
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    boundary = sdk._StageLSendBoundary(state, "many", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "many", "GET", "/fixture")
     for _ in range(150):
         _stagel._stagel_response_fence(state, boundary.run_id, lock_identity=boundary.lock_identity)
     authority = Path(str(state) + ".lock")
@@ -747,14 +748,14 @@ def test_progress_witness_survives_more_than_16k_of_pending_receipts(tmp_path: P
 def test_live_boundary_refuses_same_run_authority_inode_replacement(tmp_path: Path):
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    boundary = sdk._StageLSendBoundary(state, "old-inode", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "old-inode", "GET", "/fixture")
     authority = Path(str(state) + ".lock")
     replacement = tmp_path / "new-lock"
     replacement.write_bytes(authority.read_bytes())
     replacement.chmod(0o600)
     os.replace(replacement, authority)
     try:
-        with pytest.raises(sdk.StageLIdentityError, match="lock inode changed"):
+        with pytest.raises(_stagel.StageLIdentityError, match="lock inode changed"):
             boundary.enter()
     finally:
         boundary.close()
@@ -764,7 +765,7 @@ def test_live_boundary_refuses_same_run_authority_inode_replacement(tmp_path: Pa
 def test_live_participant_refuses_clone_before_next_boundary(tmp_path: Path):
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    first = sdk._StageLSendBoundary(state, "first", "GET", "/fixture")
+    first = _stagel._StageLSendBoundary(state, "first", "GET", "/fixture")
     first.enter()
     first.finish_send()
     authority = Path(str(state) + ".lock")
@@ -772,9 +773,9 @@ def test_live_participant_refuses_clone_before_next_boundary(tmp_path: Path):
     replacement.write_bytes(authority.read_bytes())
     replacement.chmod(0o600)
     os.replace(replacement, authority)
-    with pytest.raises(sdk.StageLIdentityError, match="live participant"):
-        sdk._StageLSendBoundary(state, "next", "GET", "/fixture")
-    with pytest.raises(sdk.StageLIdentityError, match="live participant"):
+    with pytest.raises(_stagel.StageLIdentityError, match="live participant"):
+        _stagel._StageLSendBoundary(state, "next", "GET", "/fixture")
+    with pytest.raises(_stagel.StageLIdentityError, match="live participant"):
         _stagel._try_stagel_send_slot(state)
 
 
@@ -935,7 +936,7 @@ def _seeded_authority(tmp_path: Path, monkeypatch, *, rotated: bool):
     """A provisioned authority with a multi-record journal whose snapshot is already cached."""
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    boundary = sdk._StageLSendBoundary(state, "seed", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "seed", "GET", "/fixture")
     _journal_pairs(state, boundary, 12)
     journal = Path(str(state) + ".lock")
     if rotated:
@@ -955,7 +956,7 @@ def test_admission_sequence_replays_the_journal_once_then_reads_only_tails(
 ):
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    setup = sdk._StageLSendBoundary(state, "setup", "GET", "/fixture")
+    setup = _stagel._StageLSendBoundary(state, "setup", "GET", "/fixture")
     _journal_pairs(state, setup, 4)
     authority = Path(str(state) + ".lock")
     seeded = authority.read_bytes()
@@ -963,7 +964,7 @@ def test_admission_sequence_replays_the_journal_once_then_reads_only_tails(
     spy = _JournalSpy(monkeypatch)
 
     _stagel.raise_if_stagel_stopped(state, required=True)  # preflight
-    boundary = sdk._StageLSendBoundary(state, "admission", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "admission", "GET", "/fixture")
     try:
         boundary("http11.send_request_headers.started", _request())  # admission
         boundary("http11.send_request_headers.complete", {})  # handoff
@@ -1002,7 +1003,7 @@ def test_compaction_rotates_the_root_with_one_full_read_then_reads_only_tails(
 ):
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    boundary = sdk._StageLSendBoundary(state, "rotation", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "rotation", "GET", "/fixture")
     _journal_pairs(state, boundary, 12)
     held = _stagel._stagel_response_fence(
         state, boundary.run_id, lock_identity=boundary.lock_identity
@@ -1051,7 +1052,7 @@ def test_rotated_checkpoint_commitment_is_checked_by_the_first_full_read(
     state, _, journal = _seeded_authority(tmp_path, monkeypatch, rotated=True)
     _tamper_in_place(journal)
     journal_cache.clear()  # a fresh process has no snapshot to trust
-    with pytest.raises(sdk.StageLProgressError, match="witness invalid"):
+    with pytest.raises(_stagel.StageLProgressError, match="witness invalid"):
         _stagel.stagel_authority_evidence(state)
     assert not journal_cache
 
@@ -1077,7 +1078,7 @@ def test_journal_rollback_is_still_refused(
             with journal.open("ab") as stream:
                 stream.write(torn)
             expected = [(size, len(torn)), (0, size)]  # the bad tail sends it to the prefix hash
-    with pytest.raises(sdk.StageLProgressError, match="history rollback"):
+    with pytest.raises(_stagel.StageLProgressError, match="history rollback"):
         _stagel.stagel_authority_evidence(state)
     assert spy.reads() == [expected]
 
@@ -1129,7 +1130,7 @@ def test_invalid_tail_fails_closed_and_leaves_the_snapshot_intact(
 
     with journal.open("ab") as stream:
         stream.write(tail)
-    with pytest.raises(sdk.StageLProgressError, match="witness invalid"):
+    with pytest.raises(_stagel.StageLProgressError, match="witness invalid"):
         _stagel.stagel_authority_evidence(state)
     assert _only_entry() is before
     # Only the tail was read, then the cached prefix was re-verified: it was intact.
@@ -1154,7 +1155,7 @@ def test_oversized_journal_is_refused_before_any_read(
         journal_cache.clear()
     monkeypatch.setattr(_stagel, "_STAGEL_JOURNAL_MAX", journal.stat().st_size - 1)
     spy = _JournalSpy(monkeypatch)
-    with pytest.raises(sdk.StageLProgressError, match="oversized"):
+    with pytest.raises(_stagel.StageLProgressError, match="oversized"):
         _stagel.stagel_authority_evidence(state)
     assert spy.reads() == [[]]
 
@@ -1173,7 +1174,7 @@ def test_legacy_size_recovery_rereads_the_whole_file_and_keeps_the_rollback_chec
         assert spy.reads() == [[(0, size)]]
         assert spy.calls[0]["applied"] == journal.read_bytes().count(b"\n") - 1
         assert _journal_state(recovered) == _journal_state(_read_journal(state))
-        with pytest.raises(sdk.StageLProgressError, match="history rollback"):
+        with pytest.raises(_stagel.StageLProgressError, match="history rollback"):
             _stagel._stagel_authority_records(
                 fd, fd, _stagel._STAGEL_LEGACY_JOURNAL, legacy_size=size - 1
             )
@@ -1215,7 +1216,7 @@ def test_callers_cannot_alias_or_corrupt_the_cached_snapshot(tmp_path: Path, jou
         ):
             _stagel._stagel_publish_event(state, authority, mutation=event)
     _stagel.trip_stagel_event(state, "residue")
-    boundary = sdk._StageLSendBoundary(state, "alias", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "alias", "GET", "/fixture")
     _stagel._stagel_response_fence(state, boundary.run_id, lock_identity=boundary.lock_identity)
 
     first = _read_journal(state)
@@ -1331,7 +1332,7 @@ async def test_guard_refusal_before_send_is_not_counted(monkeypatch):
     async def refuse(_path, **_kwargs):
         raise ValueError("guard refused")
 
-    monkeypatch.setattr("unifi_fabric._stagel.acquire_stagel_send_slot", refuse)
+    monkeypatch.setattr("tools.harness._stagel.acquire_stagel_send_slot", refuse)
     try:
         with policy.upstream_call_scope() as count:
             with pytest.raises(ValueError, match="guard refused"):
@@ -1350,7 +1351,7 @@ async def test_cancellation_before_send_is_not_counted(monkeypatch):
         raise asyncio.CancelledError
 
     monkeypatch.setenv("UNIFI_STAGEL_SEND_STATE", "fixture")
-    monkeypatch.setattr("unifi_fabric._stagel.acquire_stagel_send_slot", cancelled)
+    monkeypatch.setattr("tools.harness._stagel.acquire_stagel_send_slot", cancelled)
     try:
         with policy.upstream_call_scope() as count:
             with pytest.raises(asyncio.CancelledError):
@@ -1399,8 +1400,7 @@ async def test_cancellation_after_handoff_is_counted(monkeypatch):
 
 @pytest.mark.usefixtures("clean_pacing")
 async def test_latched_real_stagel_guard_refuses_before_send(monkeypatch, tmp_path):
-    from unifi_fabric._stagel import provision_stagel_state, trip_stagel_event
-    from unifi_fabric.client import StageLStoppedError
+    from tools.harness._stagel import StageLStoppedError, provision_stagel_state, trip_stagel_event
 
     state = tmp_path / "authority.json"
     provision_stagel_state(state)

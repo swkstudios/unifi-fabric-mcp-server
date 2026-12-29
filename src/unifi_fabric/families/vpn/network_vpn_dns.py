@@ -78,6 +78,7 @@ from ...shared_shapes._results import (
     short_circuit_no_op,
     with_read_after_error,
 )
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...write_body import require_unmasked_fields, require_update_fields
 from ._v2_records import merge_leaves as _merge
 from ._v2_records import site_slug as _site
@@ -151,15 +152,20 @@ async def update_ipsec_settings(
     changes = _update_body(fields, "update_ipsec_settings fields")
     key, host_id, slug = await _site(registry, host, site)
     path = v2_site(host_id, slug, "/settings/ipsec")
-    with unmasked_read():  # the stored PSK is written back as stored
-        current = await client.get(path, key=key)
-    if not isinstance(current, dict):
-        raise UniFiConnectionError(
-            f"Unexpected response shape from GET {path}: expected an object, got "
-            f"{describe_shape(current)}. No write was sent."
-        )
-    body = keep_stored_secrets(client, _merge(current, changes), current, fields)
-    response = await client.post(path, key=key, json=body)
+
+    async def read() -> Any:
+        with unmasked_read():  # the stored PSK is written back as stored
+            return await client.get(path, key=key)
+
+    async with RmwGuard(client) as guard:
+        current = await guard.read(path, read)
+        if not isinstance(current, dict):
+            raise UniFiConnectionError(
+                f"Unexpected response shape from GET {path}: expected an object, got "
+                f"{describe_shape(current)}. No write was sent."
+            )
+        body = keep_stored_secrets(client, _merge(current, changes), current, fields)
+        response = await client.post(path, key=key, json=body, **guard.send)
     if is_dry_run_preview(response):
         return response
     after, error = await safe_read_after(lambda: client.get(path, key=key))
@@ -359,16 +365,25 @@ async def update_wireguard_users(
     ]
     key, host_id, slug, classic_id = await _vpn_server(client, registry, host, site, server_id)
     list_path = v2_site(host_id, slug, f"/wireguard/{classic_id}/users")
-    with unmasked_read():  # each user's stored keys are written back as stored
-        listed = await client.get(list_path, key=key)
-    current = _select_users(listed, list_path, refs, client)
-    ids = [listed_record_id(record, "users._id") for record in current]
-    removed = _UsersRemoved(listed, ids)
-    merged = [
-        keep_stored_secrets(client, _merge(record, change), record, asked)
-        for record, change, asked in zip(current, changes, users, strict=True)
-    ]
-    response = await client.put(f"{list_path}/batch", key=key, json=cast(Any, merged))
+
+    async def read() -> Any:
+        with unmasked_read():  # each user's stored keys are written back as stored
+            return await client.get(list_path, key=key)
+
+    async with RmwGuard(client) as guard:
+        listed = await guard.read(
+            list_path, read, lambda body: _select_users(body, list_path, refs, client)
+        )
+        current = _select_users(listed, list_path, refs, client)
+        ids = [listed_record_id(record, "users._id") for record in current]
+        removed = _UsersRemoved(listed, ids)
+        merged = [
+            keep_stored_secrets(client, _merge(record, change), record, asked)
+            for record, change, asked in zip(current, changes, users, strict=True)
+        ]
+        response = await client.put(
+            f"{list_path}/batch", key=key, json=cast(Any, merged), **guard.send
+        )
     if is_dry_run_preview(response):
         return response
 

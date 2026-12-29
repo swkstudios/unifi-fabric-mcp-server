@@ -1048,15 +1048,12 @@ def test_descriptions_fit_describe_every_property_and_give_examples():
             assert "for example" in flat, f"{name}.{prop} has no example"
 
 
-def test_writes_accept_confirm_and_state_their_consequence():
+def test_writes_state_their_consequence():
     tools = _registered()
     for name in WRITE_TOOLS:
-        assert "confirm" in tools[name].parameters["properties"], name
         if name != "update_protect_device_settings":
             assert "Consequence:" in tools[name].description, name
         assert "dry-run policy" in tools[name].description, name
-    for name in READ_TOOLS:
-        assert "confirm" not in tools[name].parameters["properties"], name
 
 
 def test_closed_choices_are_schema_enums():

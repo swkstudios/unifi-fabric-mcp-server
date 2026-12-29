@@ -31,7 +31,6 @@ DIRECTORY = ROOT / "src" / "unifi_fabric" / "families" / FAMILY
 STEPS = (
     ("registrar", "register", "bound", "statistics"),
     ("registrar", "register_2", "bound", "system_log"),
-    ("registrar", "register_3", "bound", "event_streams"),
 )
 
 

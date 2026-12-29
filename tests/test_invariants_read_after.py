@@ -340,6 +340,7 @@ def test_helper_compares_requested_leaves_type_strict(requested, after, expected
 def _client(dry_run: bool = False) -> SimpleNamespace:
     return SimpleNamespace(
         dry_run=dry_run,
+        mutation_version=lambda _path, _lease: 0,
         get=AsyncMock(),
         post=AsyncMock(return_value=WRITE_RESPONSE),
         put=AsyncMock(return_value=WRITE_RESPONSE),

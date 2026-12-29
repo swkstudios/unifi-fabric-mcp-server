@@ -780,11 +780,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form record object, e.g. {\"key\": \"nas.example.com\", \"value\": \"192.0.2.20\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -831,11 +826,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Fields to change, e.g. {\"value\": \"192.0.2.21\"}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -878,11 +868,6 @@
      "record_id": {
       "type": "string",
       "description": "Record _id from list_static_dns_records, e.g. \"000000000000000000000107\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1093,11 +1078,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form settings to change, e.g. {\"enabled\": true}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1252,11 +1232,6 @@
      "server_id": {
       "type": "string",
       "description": "VPN server id from list_vpn_servers or its Classic _id,\ne.g. \"000000000000000000000107\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1390,11 +1365,6 @@
       },
       "type": "array",
       "description": "Non-empty free-form array of user objects (an empty list fails before any\nrequest), e.g. [{\"name\": \"laptop-01\"}]."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1445,11 +1415,6 @@
       },
       "type": "array",
       "description": "Non-empty array of _id plus fields to change (an empty list fails before any\nrequest), e.g. [{\"_id\": \"000000000000000000000108\", \"name\": \"laptop-02\"}].\nShape: {_id:string,...}[]; the other keys of each entry are the fields to change"
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1507,11 +1472,6 @@
       },
       "type": "array",
       "description": "Non-empty list of user _ids or objects with _id (an empty list fails before\nany request), e.g. [\"000000000000000000000108\"].\nShape: (string|{_id:string,...})[]; each entry is sent as given"
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1563,11 +1523,6 @@
       ],
       "default": null,
       "description": "Optional free-form request body, e.g. {\"name\": \"guest-laptop\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1608,11 +1563,6 @@
      "invitation_id": {
       "type": "string",
       "description": "Invitation id from query_teleport_invitations,\ne.g. \"000000000000000000000107\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1674,11 +1624,6 @@
       ],
       "default": null,
       "description": "Number of invitations. Alone, window 0 (the first page_size records,\nfewer only at the end); with page_number, the size of the window. Omit to\ndrain all. Example: `100`."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1732,11 +1677,6 @@
       ],
       "default": null,
       "description": "Optional free-form request body, e.g. {\"name\": \"guest-laptop\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1815,11 +1755,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form add-site-vpn parameters, e.g. {\"site\": \"branch-1\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1865,11 +1800,6 @@
      "vpn_site": {
       "type": "string",
       "description": "The peer site sent as the body's site, e.g. \"branch-1\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1954,11 +1884,6 @@
       ],
       "default": null,
       "description": "Optional free-form extra parameters, e.g. {\"name\": \"branch-vpn\"}."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -3150,7 +3075,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"create_static_dns_record\",\"title\":\"Create Static DNS Record\",\"description\":\"Create a static DNS record (v2 POST static-dns).\\n\\nRequired: host, site and record. Request body: no published schema; record is\\nfree-form and sent verbatim, named as list_static_dns_records returns records\\n(for example key, value, record_type and enabled). An empty record fails before\\nany request. Returns the upstream body verbatim. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\\n\\nExample call (create_static_dns_record):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"record\\\": {\\\"key\\\": \\\"nas.example.com\\\",\\n     \\\"value\\\": \\\"192.0.2.20\\\", \\\"record_type\\\": \\\"A\\\", \\\"enabled\\\": true}}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"record\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Free-form record object, e.g. {\\\"key\\\": \\\"nas.example.com\\\", \\\"value\\\": \\\"192.0.2.20\\\"}.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site\",\"record\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"create_static_dns_record\",\"title\":\"Create Static DNS Record\",\"description\":\"Create a static DNS record (v2 POST static-dns).\\n\\nRequired: host, site and record. Request body: no published schema; record is\\nfree-form and sent verbatim, named as list_static_dns_records returns records\\n(for example key, value, record_type and enabled). An empty record fails before\\nany request. Returns the upstream body verbatim. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\\n\\nExample call (create_static_dns_record):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"record\\\": {\\\"key\\\": \\\"nas.example.com\\\",\\n     \\\"value\\\": \\\"192.0.2.20\\\", \\\"record_type\\\": \\\"A\\\", \\\"enabled\\\": true}}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"record\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Free-form record object, e.g. {\\\"key\\\": \\\"nas.example.com\\\", \\\"value\\\": \\\"192.0.2.20\\\"}.\"}},\"required\":[\"host\",\"site\",\"record\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -3172,11 +3097,6 @@
        "additionalProperties": true,
        "type": "object",
        "description": "Free-form record object, e.g. {\"key\": \"nas.example.com\", \"value\": \"192.0.2.20\"}."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -3205,7 +3125,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_static_dns_record\",\"title\":\"Update Static DNS Record\",\"description\":\"Update a static DNS record with v2 PUT static-dns/{_id}, read-merge-write. Required: host, site, record_id and record. Resolve record_id in list_static_dns_records first; unknown ID lists valid records without writing. record contains only fields to change (free-form, no published schema), merged leaf by leaf into the listed record; empty update fails before request. Returns verbatim upstream body, type-strict _verified for requested leaves and _readAfter or _readAfterError; a non-object body is placed under response. Dry-run sends nothing and returns a dry-run preview of method/path/params/body.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"record_id\":{\"type\":\"string\",\"description\":\"Record _id from list_static_dns_records, e.g. \\\"000000000000000000000107\\\".\"},\"record\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Fields to change, e.g. {\\\"value\\\": \\\"192.0.2.21\\\"}. Free-form object.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site\",\"record_id\",\"record\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_static_dns_record\",\"title\":\"Update Static DNS Record\",\"description\":\"Update a static DNS record with v2 PUT static-dns/{_id}, read-merge-write. Required: host, site, record_id and record. Resolve record_id in list_static_dns_records first; unknown ID lists valid records without writing. record contains only fields to change (free-form, no published schema), merged leaf by leaf into the listed record; empty update fails before request. Returns verbatim upstream body, type-strict _verified for requested leaves and _readAfter or _readAfterError; a non-object body is placed under response. Dry-run sends nothing and returns a dry-run preview of method/path/params/body.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"record_id\":{\"type\":\"string\",\"description\":\"Record _id from list_static_dns_records, e.g. \\\"000000000000000000000107\\\".\"},\"record\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Fields to change, e.g. {\\\"value\\\": \\\"192.0.2.21\\\"}. Free-form object.\"}},\"required\":[\"host\",\"site\",\"record_id\",\"record\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -3231,11 +3151,6 @@
        "additionalProperties": true,
        "type": "object",
        "description": "Fields to change, e.g. {\"value\": \"192.0.2.21\"}. Free-form object."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -3265,7 +3180,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"delete_static_dns_record\",\"title\":\"Delete Static DNS Record\",\"description\":\"Delete a static DNS record (v2 DELETE static-dns/{_id}).\\n\\nConsequence: the name stops resolving through the gateway; there is no undo.\\nRequired: host, site and record_id. record_id is resolved in\\nlist_static_dns_records first; an unknown id fails listing every record and\\nnothing is deleted. Returns {deleted, message, response} with the upstream body\\nverbatim. Dry-run (dry-run policy) returns {status: \\\"dry_run\\\", deleted: false,\\nmessage, response}, where response is the dry-run preview {status: \\\"dry_run\\\",\\ndryRun, sent: false, message, preview: {method, path, params, body}}; nothing is sent.\\n\\nExample call (delete_static_dns_record):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"record_id\\\": \\\"000000000000000000000107\\\"}\\n\\nReturns {deleted, message, response} (response verbatim).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"record_id\":{\"type\":\"string\",\"description\":\"Record _id from list_static_dns_records, e.g. \\\"000000000000000000000107\\\".\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site\",\"record_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"delete_static_dns_record\",\"title\":\"Delete Static DNS Record\",\"description\":\"Delete a static DNS record (v2 DELETE static-dns/{_id}).\\n\\nConsequence: the name stops resolving through the gateway; there is no undo.\\nRequired: host, site and record_id. record_id is resolved in\\nlist_static_dns_records first; an unknown id fails listing every record and\\nnothing is deleted. Returns {deleted, message, response} with the upstream body\\nverbatim. Dry-run (dry-run policy) returns {status: \\\"dry_run\\\", deleted: false,\\nmessage, response}, where response is the dry-run preview {status: \\\"dry_run\\\",\\ndryRun, sent: false, message, preview: {method, path, params, body}}; nothing is sent.\\n\\nExample call (delete_static_dns_record):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"record_id\\\": \\\"000000000000000000000107\\\"}\\n\\nReturns {deleted, message, response} (response verbatim).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"record_id\":{\"type\":\"string\",\"description\":\"Record _id from list_static_dns_records, e.g. \\\"000000000000000000000107\\\".\"}},\"required\":[\"host\",\"site\",\"record_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -3286,11 +3201,6 @@
       "record_id": {
        "type": "string",
        "description": "Record _id from list_static_dns_records, e.g. \"000000000000000000000107\"."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -3519,7 +3429,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_ipsec_settings\",\"title\":\"Update IPsec Settings\",\"description\":\"Update the site's IPsec settings (v2 POST settings/ipsec, read-merge-write).\\n\\nConsequence: IPsec tunnels and remote IPsec users may reconnect.\\nRequired: host, site and fields. Request body: no published schema; fields is\\nfree-form and holds only the keys to change, named as get_ipsec_settings returns\\nthem. The current settings are read, your fields laid over them leaf by leaf and\\nthe whole object POSTed. An empty update fails before any request. Returns the\\nupstream body verbatim plus _verified (type-strict leaf comparison of a\\nread-after) and _readAfter, or _readAfterError (a non-object write body is returned\\nwhole under response with those keys beside it). Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\\n\\nExample call (update_ipsec_settings):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"fields\\\": {\\\"enabled\\\": true}}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"fields\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Free-form settings to change, e.g. {\\\"enabled\\\": true}.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site\",\"fields\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_ipsec_settings\",\"title\":\"Update IPsec Settings\",\"description\":\"Update the site's IPsec settings (v2 POST settings/ipsec, read-merge-write).\\n\\nConsequence: IPsec tunnels and remote IPsec users may reconnect.\\nRequired: host, site and fields. Request body: no published schema; fields is\\nfree-form and holds only the keys to change, named as get_ipsec_settings returns\\nthem. The current settings are read, your fields laid over them leaf by leaf and\\nthe whole object POSTed. An empty update fails before any request. Returns the\\nupstream body verbatim plus _verified (type-strict leaf comparison of a\\nread-after) and _readAfter, or _readAfterError (a non-object write body is returned\\nwhole under response with those keys beside it). Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\\n\\nExample call (update_ipsec_settings):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"fields\\\": {\\\"enabled\\\": true}}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"fields\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Free-form settings to change, e.g. {\\\"enabled\\\": true}.\"}},\"required\":[\"host\",\"site\",\"fields\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -3541,11 +3451,6 @@
        "additionalProperties": true,
        "type": "object",
        "description": "Free-form settings to change, e.g. {\"enabled\": true}."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -3711,7 +3616,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"restart_vpn_server\",\"title\":\"Restart VPN Server\",\"description\":\"Restart one VPN server (v2 POST vpn/{_id}/restart, cmd restart-vpn).\\n\\nConsequence: every user connected to this VPN server is disconnected.\\nRequired: host, site and server_id. Sent once, never retried automatically.\\nserver_id is resolved among the site's VPN servers first; an unknown id fails\\nlisting every server and nothing is sent. Returns the upstream body verbatim.\\nUnder dry-run policy: status: \\\"dry_run\\\" dry-run preview.\\n\\nExample call (restart_vpn_server):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"server_id\\\": \\\"000000000000000000000107\\\"}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"server_id\":{\"type\":\"string\",\"description\":\"VPN server id from list_vpn_servers or its Classic _id,\\ne.g. \\\"000000000000000000000107\\\".\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site\",\"server_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"restart_vpn_server\",\"title\":\"Restart VPN Server\",\"description\":\"Restart one VPN server (v2 POST vpn/{_id}/restart, cmd restart-vpn).\\n\\nConsequence: every user connected to this VPN server is disconnected.\\nRequired: host, site and server_id. Sent once, never retried automatically.\\nserver_id is resolved among the site's VPN servers first; an unknown id fails\\nlisting every server and nothing is sent. Returns the upstream body verbatim.\\nUnder dry-run policy: status: \\\"dry_run\\\" dry-run preview.\\n\\nExample call (restart_vpn_server):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"server_id\\\": \\\"000000000000000000000107\\\"}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"server_id\":{\"type\":\"string\",\"description\":\"VPN server id from list_vpn_servers or its Classic _id,\\ne.g. \\\"000000000000000000000107\\\".\"}},\"required\":[\"host\",\"site\",\"server_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -3732,11 +3637,6 @@
       "server_id": {
        "type": "string",
        "description": "VPN server id from list_vpn_servers or its Classic _id,\ne.g. \"000000000000000000000107\"."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -3865,7 +3765,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"create_wireguard_users\",\"title\":\"Create Wireguard Users\",\"description\":\"Create WireGuard users on one server (v2 POST wireguard/{_id}/users/batch).\\n\\nConsequence: issues VPN credentials; each new peer can reach the network. Required: host,\\nsite, server_id and users. Request body: no published schema; users is a free-form JSON\\narray of user objects sent verbatim (the web app's batch body), named as\\nlist_wireguard_users returns users. Keys are passed through and masked only under\\nUNIFI_REDACT_SECRETS. server_id is resolved among the site's VPN servers first. Returns the\\nupstream body verbatim. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\\n\\nExample call (create_wireguard_users):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"server_id\\\": \\\"000000000000000000000107\\\",\\n     \\\"users\\\": [{\\\"name\\\": \\\"laptop-01\\\", \\\"interface_ip\\\": \\\"192.0.2.10\\\"}]}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"server_id\":{\"type\":\"string\",\"description\":\"WireGuard server id from list_vpn_servers or its Classic _id,\\ne.g. \\\"000000000000000000000107\\\".\"},\"users\":{\"items\":{\"additionalProperties\":true,\"type\":\"object\"},\"type\":\"array\",\"description\":\"Non-empty free-form array of user objects (an empty list fails before any\\nrequest), e.g. [{\\\"name\\\": \\\"laptop-01\\\"}].\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site\",\"server_id\",\"users\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"create_wireguard_users\",\"title\":\"Create Wireguard Users\",\"description\":\"Create WireGuard users on one server (v2 POST wireguard/{_id}/users/batch).\\n\\nConsequence: issues VPN credentials; each new peer can reach the network. Required: host,\\nsite, server_id and users. Request body: no published schema; users is a free-form JSON\\narray of user objects sent verbatim (the web app's batch body), named as\\nlist_wireguard_users returns users. Keys are passed through and masked only under\\nUNIFI_REDACT_SECRETS. server_id is resolved among the site's VPN servers first. Returns the\\nupstream body verbatim. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\\n\\nExample call (create_wireguard_users):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"server_id\\\": \\\"000000000000000000000107\\\",\\n     \\\"users\\\": [{\\\"name\\\": \\\"laptop-01\\\", \\\"interface_ip\\\": \\\"192.0.2.10\\\"}]}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"server_id\":{\"type\":\"string\",\"description\":\"WireGuard server id from list_vpn_servers or its Classic _id,\\ne.g. \\\"000000000000000000000107\\\".\"},\"users\":{\"items\":{\"additionalProperties\":true,\"type\":\"object\"},\"type\":\"array\",\"description\":\"Non-empty free-form array of user objects (an empty list fails before any\\nrequest), e.g. [{\\\"name\\\": \\\"laptop-01\\\"}].\"}},\"required\":[\"host\",\"site\",\"server_id\",\"users\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -3894,11 +3794,6 @@
        },
        "type": "array",
        "description": "Non-empty free-form array of user objects (an empty list fails before any\nrequest), e.g. [{\"name\": \"laptop-01\"}]."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -3928,7 +3823,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_wireguard_users\",\"title\":\"Update Wireguard Users\",\"description\":\"Update WireGuard users via v2 PUT wireguard/{_id}/users/batch. Each users item needs _id from list_wireguard_users plus changes; unknown IDs list valid choices; empty changes fail before writing. Merge leaves and send requested users as one array; preservation of other users is unproven. Consequence: keys/addresses can disconnect peers. Returns upstream body plus _verified, _readAfter, _readAfterError and optional _usersRemoved; non-object body goes under response. A prior user no longer listed in a usable read-back is in _usersRemoved; _verified is false when every requested user can be checked and the pre-list is complete. None means the requested changes could not be verified. An incomplete pre-write user list also leaves _verified as None, still checking known IDs. An unusable or failed read-back sets _verified to None with a reason in _readAfterError and names no users under _usersRemoved. Under dry-run policy nothing is sent; returns a dry-run preview with status:\\\"dry_run\\\", dryRun, sent, message, preview (method, path, params, body).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"server_id\":{\"type\":\"string\",\"description\":\"WireGuard server id from list_vpn_servers or its Classic _id,\\ne.g. \\\"000000000000000000000107\\\".\"},\"users\":{\"items\":{\"additionalProperties\":true,\"type\":\"object\"},\"type\":\"array\",\"description\":\"Non-empty array of _id plus fields to change (an empty list fails before any\\nrequest), e.g. [{\\\"_id\\\": \\\"000000000000000000000108\\\", \\\"name\\\": \\\"laptop-02\\\"}].\\nShape: {_id:string,...}[]; the other keys of each entry are the fields to change\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site\",\"server_id\",\"users\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_wireguard_users\",\"title\":\"Update Wireguard Users\",\"description\":\"Update WireGuard users via v2 PUT wireguard/{_id}/users/batch. Each users item needs _id from list_wireguard_users plus changes; unknown IDs list valid choices; empty changes fail before writing. Merge leaves and send requested users as one array; preservation of other users is unproven. Consequence: keys/addresses can disconnect peers. Returns upstream body plus _verified, _readAfter, _readAfterError and optional _usersRemoved; non-object body goes under response. A prior user no longer listed in a usable read-back is in _usersRemoved; _verified is false when every requested user can be checked and the pre-list is complete. None means the requested changes could not be verified. An incomplete pre-write user list also leaves _verified as None, still checking known IDs. An unusable or failed read-back sets _verified to None with a reason in _readAfterError and names no users under _usersRemoved. Under dry-run policy nothing is sent; returns a dry-run preview with status:\\\"dry_run\\\", dryRun, sent, message, preview (method, path, params, body).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"server_id\":{\"type\":\"string\",\"description\":\"WireGuard server id from list_vpn_servers or its Classic _id,\\ne.g. \\\"000000000000000000000107\\\".\"},\"users\":{\"items\":{\"additionalProperties\":true,\"type\":\"object\"},\"type\":\"array\",\"description\":\"Non-empty array of _id plus fields to change (an empty list fails before any\\nrequest), e.g. [{\\\"_id\\\": \\\"000000000000000000000108\\\", \\\"name\\\": \\\"laptop-02\\\"}].\\nShape: {_id:string,...}[]; the other keys of each entry are the fields to change\"}},\"required\":[\"host\",\"site\",\"server_id\",\"users\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -3957,11 +3852,6 @@
        },
        "type": "array",
        "description": "Non-empty array of _id plus fields to change (an empty list fails before any\nrequest), e.g. [{\"_id\": \"000000000000000000000108\", \"name\": \"laptop-02\"}].\nShape: {_id:string,...}[]; the other keys of each entry are the fields to change"
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -3991,7 +3881,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"delete_wireguard_users\",\"title\":\"Delete Wireguard Users\",\"description\":\"Delete WireGuard users with v2 POST wireguard/{_id}/users/batch_delete; peers lose access immediately, without undo. Required: host, site, server_id and users. users is the verbatim array of _id strings or objects carrying _id from list_wireguard_users; unknown IDs list valid users and prevent any deletion. Returns {deleted,message,response} with verbatim upstream body. Dry-run sends nothing, returns deleted: false and a dry-run preview (method/path/params/body) under response.\\n\\nConsequence: peers lose VPN access immediately; there is no undo.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", deleted: false, message, response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\\n\\nReturns {deleted, message, response} (response verbatim).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"server_id\":{\"type\":\"string\",\"description\":\"WireGuard server id from list_vpn_servers or its Classic _id,\\ne.g. \\\"000000000000000000000107\\\".\"},\"users\":{\"items\":{\"anyOf\":[{\"type\":\"string\"},{\"additionalProperties\":true,\"type\":\"object\"}]},\"type\":\"array\",\"description\":\"Non-empty list of user _ids or objects with _id (an empty list fails before\\nany request), e.g. [\\\"000000000000000000000108\\\"].\\nShape: (string|{_id:string,...})[]; each entry is sent as given\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site\",\"server_id\",\"users\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"delete_wireguard_users\",\"title\":\"Delete Wireguard Users\",\"description\":\"Delete WireGuard users with v2 POST wireguard/{_id}/users/batch_delete; peers lose access immediately, without undo. Required: host, site, server_id and users. users is the verbatim array of _id strings or objects carrying _id from list_wireguard_users; unknown IDs list valid users and prevent any deletion. Returns {deleted,message,response} with verbatim upstream body. Dry-run sends nothing, returns deleted: false and a dry-run preview (method/path/params/body) under response.\\n\\nConsequence: peers lose VPN access immediately; there is no undo.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", deleted: false, message, response: {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}}.\\n\\nReturns {deleted, message, response} (response verbatim).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"server_id\":{\"type\":\"string\",\"description\":\"WireGuard server id from list_vpn_servers or its Classic _id,\\ne.g. \\\"000000000000000000000107\\\".\"},\"users\":{\"items\":{\"anyOf\":[{\"type\":\"string\"},{\"additionalProperties\":true,\"type\":\"object\"}]},\"type\":\"array\",\"description\":\"Non-empty list of user _ids or objects with _id (an empty list fails before\\nany request), e.g. [\\\"000000000000000000000108\\\"].\\nShape: (string|{_id:string,...})[]; each entry is sent as given\"}},\"required\":[\"host\",\"site\",\"server_id\",\"users\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -4027,11 +3917,6 @@
        },
        "type": "array",
        "description": "Non-empty list of user _ids or objects with _id (an empty list fails before\nany request), e.g. [\"000000000000000000000108\"].\nShape: (string|{_id:string,...})[]; each entry is sent as given"
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -4061,7 +3946,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"create_teleport_invitation\",\"title\":\"Create Teleport Invitation\",\"description\":\"Create a Teleport invitation (v2 POST teleport/token).\\n\\nConsequence: issues a credential; whoever holds the link can join the network\\nthrough Teleport until it is used or revoked (revoke_teleport_invitation).\\nRequired: host and site. The web app sends no body; body is optional, free-form\\nand sent verbatim when given. Returns the upstream body verbatim (the token and\\ninvitation link, masked only under UNIFI_REDACT_SECRETS). Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\\n\\nExample call (create_teleport_invitation):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\"}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"body\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional free-form request body, e.g. {\\\"name\\\": \\\"guest-laptop\\\"}.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"create_teleport_invitation\",\"title\":\"Create Teleport Invitation\",\"description\":\"Create a Teleport invitation (v2 POST teleport/token).\\n\\nConsequence: issues a credential; whoever holds the link can join the network\\nthrough Teleport until it is used or revoked (revoke_teleport_invitation).\\nRequired: host and site. The web app sends no body; body is optional, free-form\\nand sent verbatim when given. Returns the upstream body verbatim (the token and\\ninvitation link, masked only under UNIFI_REDACT_SECRETS). Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\\n\\nExample call (create_teleport_invitation):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\"}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"body\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional free-form request body, e.g. {\\\"name\\\": \\\"guest-laptop\\\"}.\"}},\"required\":[\"host\",\"site\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -4091,11 +3976,6 @@
        ],
        "default": null,
        "description": "Optional free-form request body, e.g. {\"name\": \"guest-laptop\"}."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -4123,7 +4003,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"revoke_teleport_invitation\",\"title\":\"Revoke Teleport Invitation\",\"description\":\"Revoke a Teleport invitation (v2 DELETE teleport/token/{id}).\\n\\nConsequence: the invitation link stops working; there is no undo.\\nRequired: host, site and invitation_id (from query_teleport_invitations). No GET\\nroute lists invitations by id, so the id is sent as given and the controller\\njudges it. Returns {deleted, message, response} with the upstream body verbatim.\\nDry-run (dry-run policy) returns {status: \\\"dry_run\\\", deleted: false, message,\\nresponse}, where response is the dry-run preview {status: \\\"dry_run\\\", dryRun, sent: false,\\nmessage, preview: {method, path, params, body}}; nothing is sent.\\n\\nExample call (revoke_teleport_invitation):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"invitation_id\\\": \\\"000000000000000000000107\\\"}\\n\\nReturns {deleted, message, response} (response verbatim).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"invitation_id\":{\"type\":\"string\",\"description\":\"Invitation id from query_teleport_invitations,\\ne.g. \\\"000000000000000000000107\\\".\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site\",\"invitation_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"revoke_teleport_invitation\",\"title\":\"Revoke Teleport Invitation\",\"description\":\"Revoke a Teleport invitation (v2 DELETE teleport/token/{id}).\\n\\nConsequence: the invitation link stops working; there is no undo.\\nRequired: host, site and invitation_id (from query_teleport_invitations). No GET\\nroute lists invitations by id, so the id is sent as given and the controller\\njudges it. Returns {deleted, message, response} with the upstream body verbatim.\\nDry-run (dry-run policy) returns {status: \\\"dry_run\\\", deleted: false, message,\\nresponse}, where response is the dry-run preview {status: \\\"dry_run\\\", dryRun, sent: false,\\nmessage, preview: {method, path, params, body}}; nothing is sent.\\n\\nExample call (revoke_teleport_invitation):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"invitation_id\\\": \\\"000000000000000000000107\\\"}\\n\\nReturns {deleted, message, response} (response verbatim).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"invitation_id\":{\"type\":\"string\",\"description\":\"Invitation id from query_teleport_invitations,\\ne.g. \\\"000000000000000000000107\\\".\"}},\"required\":[\"host\",\"site\",\"invitation_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -4144,11 +4024,6 @@
       "invitation_id": {
        "type": "string",
        "description": "Invitation id from query_teleport_invitations,\ne.g. \"000000000000000000000107\"."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -4177,7 +4052,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"query_teleport_invitations\",\"title\":\"Query Teleport Invitations\",\"description\":\"List Teleport invitation history via POST teleport/invitation-history. Required: host and site. Returns: default drains pages 0 onward into joined data with _count/_pages; cap, repeated page or later missing data sets incomplete/incompleteReason. Empty first page stays verbatim; malformed first page gets _pages/_drainNote. page_number alone returns that page verbatim. page_size alone returns window 0, with _nextPage for same-size resume; page_number plus page_size selects that window. _pageSize reports requested, sent (each pageSize sent, in request order), effective and returned counts. No _nextPage: nothing follows the window, or the call stopped incomplete.\\n\\nWrite class: its POST is not read-POST allowlisted, so UNIFI_WRITE_POLICY=deny hides the whole tool and discovery mode runs it through call_write_tool.\\n\\nThe dry-run preview is returned without sending.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\\n\\nConsequence: none intended; this POST only reads.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"page_number\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zero-based page. With page_size, returns exactly page_size records\\nstarting at record page_number * page_size, gathered across console pages\\nwhatever the console page size; resume with _nextPage and the same page_size.\\nWithout page_size, one request returns that console page verbatim. Example: 0.\"},\"page_size\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Number of invitations. Alone, window 0 (the first page_size records,\\nfewer only at the end); with page_number, the size of the window. Omit to\\ndrain all. Example: `100`.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"query_teleport_invitations\",\"title\":\"Query Teleport Invitations\",\"description\":\"List Teleport invitation history via POST teleport/invitation-history. Required: host and site. Returns: default drains pages 0 onward into joined data with _count/_pages; cap, repeated page or later missing data sets incomplete/incompleteReason. Empty first page stays verbatim; malformed first page gets _pages/_drainNote. page_number alone returns that page verbatim. page_size alone returns window 0, with _nextPage for same-size resume; page_number plus page_size selects that window. _pageSize reports requested, sent (each pageSize sent, in request order), effective and returned counts. No _nextPage: nothing follows the window, or the call stopped incomplete.\\n\\nWrite class: its POST is not read-POST allowlisted, so UNIFI_WRITE_POLICY=deny hides the whole tool and discovery mode runs it through call_write_tool.\\n\\nThe dry-run preview is returned without sending.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\\n\\nConsequence: none intended; this POST only reads.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"page_number\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Zero-based page. With page_size, returns exactly page_size records\\nstarting at record page_number * page_size, gathered across console pages\\nwhatever the console page size; resume with _nextPage and the same page_size.\\nWithout page_size, one request returns that console page verbatim. Example: 0.\"},\"page_size\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Number of invitations. Alone, window 0 (the first page_size records,\\nfewer only at the end); with page_number, the size of the window. Omit to\\ndrain all. Example: `100`.\"}},\"required\":[\"host\",\"site\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -4218,11 +4093,6 @@
        ],
        "default": null,
        "description": "Number of invitations. Alone, window 0 (the first page_size records,\nfewer only at the end); with page_number, the size of the window. Omit to\ndrain all. Example: `100`."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -4250,7 +4120,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"remove_teleport_client\",\"title\":\"Remove Teleport Client\",\"description\":\"Remove a Teleport client (v2 DELETE teleport/client/{id}).\\n\\nConsequence: the client loses Teleport access and must be invited again.\\n\\nNo GET route lists Teleport clients by id, so the id is sent as given and the controller judges it. body is optional, free-form (shape not published) and sent verbatim when given. Dry-run (dry-run policy) returns {status: \\\"dry_run\\\", deleted: false, message, response}, response being the dry-run preview {status: \\\"dry_run\\\", dryRun, sent: false, message, preview: {method, path, params, body}}; nothing is sent.\\n\\nExample call (remove_teleport_client):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"client_id\\\": \\\"000000000000000000000107\\\"}\\n\\nReturns {deleted, message, response} (response verbatim).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"client_id\":{\"type\":\"string\",\"description\":\"Teleport client id from list_vpn_connections,\\ne.g. \\\"000000000000000000000107\\\".\"},\"body\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional free-form request body, e.g. {\\\"name\\\": \\\"guest-laptop\\\"}.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site\",\"client_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"remove_teleport_client\",\"title\":\"Remove Teleport Client\",\"description\":\"Remove a Teleport client (v2 DELETE teleport/client/{id}).\\n\\nConsequence: the client loses Teleport access and must be invited again.\\n\\nNo GET route lists Teleport clients by id, so the id is sent as given and the controller judges it. body is optional, free-form (shape not published) and sent verbatim when given. Dry-run (dry-run policy) returns {status: \\\"dry_run\\\", deleted: false, message, response}, response being the dry-run preview {status: \\\"dry_run\\\", dryRun, sent: false, message, preview: {method, path, params, body}}; nothing is sent.\\n\\nExample call (remove_teleport_client):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"client_id\\\": \\\"000000000000000000000107\\\"}\\n\\nReturns {deleted, message, response} (response verbatim).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"client_id\":{\"type\":\"string\",\"description\":\"Teleport client id from list_vpn_connections,\\ne.g. \\\"000000000000000000000107\\\".\"},\"body\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional free-form request body, e.g. {\\\"name\\\": \\\"guest-laptop\\\"}.\"}},\"required\":[\"host\",\"site\",\"client_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.v2/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -4284,11 +4154,6 @@
        ],
        "default": null,
        "description": "Optional free-form request body, e.g. {\"name\": \"guest-laptop\"}."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -4361,7 +4226,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"create_site_vpn\",\"title\":\"Create Site VPN\",\"description\":\"Create a site VPN (Classic POST cmd/sitemgr, cmd add-site-vpn).\\n\\nConsequence: builds a VPN between controller sites; routing between them changes.\\nRequired: host, site and params. Request body: no published schema and no\\ncaptured body; params is free-form and sent verbatim beside cmd. Success requires\\nmeta.rc ok; any other answer raises with the full upstream body. Returns the\\nClassic {meta, data} envelope verbatim. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\\n\\nExample call (create_site_vpn):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"params\\\": {\\\"site\\\": \\\"branch-1\\\"}}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"params\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Free-form add-site-vpn parameters, e.g. {\\\"site\\\": \\\"branch-1\\\"}.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site\",\"params\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"create_site_vpn\",\"title\":\"Create Site VPN\",\"description\":\"Create a site VPN (Classic POST cmd/sitemgr, cmd add-site-vpn).\\n\\nConsequence: builds a VPN between controller sites; routing between them changes.\\nRequired: host, site and params. Request body: no published schema and no\\ncaptured body; params is free-form and sent verbatim beside cmd. Success requires\\nmeta.rc ok; any other answer raises with the full upstream body. Returns the\\nClassic {meta, data} envelope verbatim. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\\n\\nExample call (create_site_vpn):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"params\\\": {\\\"site\\\": \\\"branch-1\\\"}}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"params\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Free-form add-site-vpn parameters, e.g. {\\\"site\\\": \\\"branch-1\\\"}.\"}},\"required\":[\"host\",\"site\",\"params\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -4383,11 +4248,6 @@
        "additionalProperties": true,
        "type": "object",
        "description": "Free-form add-site-vpn parameters, e.g. {\"site\": \"branch-1\"}."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -4416,7 +4276,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"delete_site_vpn\",\"title\":\"Delete Site VPN\",\"description\":\"Delete a site VPN (Classic POST cmd/sitemgr, cmd delete-site-vpn).\\n\\nConsequence: the VPN between the sites is torn down; there is no undo.\\n\\nSends {cmd: delete-site-vpn, name, site: vpn_site} as the web app does; the controller judges both values. Success requires meta.rc ok; any other answer raises with the full upstream body. Dry-run (dry-run policy) returns {status: \\\"dry_run\\\", deleted: false, message, response}, response being the dry-run preview {status: \\\"dry_run\\\", dryRun, sent: false, message, preview: {method, path, params, body}}; nothing is sent.\\n\\nExample call (delete_site_vpn):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"name\\\": \\\"branch-vpn\\\", \\\"vpn_site\\\": \\\"branch-1\\\"}\\n\\nReturns {deleted, message, response} (response verbatim).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"name\":{\"type\":\"string\",\"description\":\"Site VPN name, e.g. \\\"branch-vpn\\\".\"},\"vpn_site\":{\"type\":\"string\",\"description\":\"The peer site sent as the body's site, e.g. \\\"branch-1\\\".\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site\",\"name\",\"vpn_site\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"delete_site_vpn\",\"title\":\"Delete Site VPN\",\"description\":\"Delete a site VPN (Classic POST cmd/sitemgr, cmd delete-site-vpn).\\n\\nConsequence: the VPN between the sites is torn down; there is no undo.\\n\\nSends {cmd: delete-site-vpn, name, site: vpn_site} as the web app does; the controller judges both values. Success requires meta.rc ok; any other answer raises with the full upstream body. Dry-run (dry-run policy) returns {status: \\\"dry_run\\\", deleted: false, message, response}, response being the dry-run preview {status: \\\"dry_run\\\", dryRun, sent: false, message, preview: {method, path, params, body}}; nothing is sent.\\n\\nExample call (delete_site_vpn):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"name\\\": \\\"branch-vpn\\\", \\\"vpn_site\\\": \\\"branch-1\\\"}\\n\\nReturns {deleted, message, response} (response verbatim).\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"name\":{\"type\":\"string\",\"description\":\"Site VPN name, e.g. \\\"branch-vpn\\\".\"},\"vpn_site\":{\"type\":\"string\",\"description\":\"The peer site sent as the body's site, e.g. \\\"branch-1\\\".\"}},\"required\":[\"host\",\"site\",\"name\",\"vpn_site\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -4441,11 +4301,6 @@
       "vpn_site": {
        "type": "string",
        "description": "The peer site sent as the body's site, e.g. \"branch-1\"."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -4475,7 +4330,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"control_site_vpn\",\"title\":\"Control Site VPN\",\"description\":\"Enable, disable or rebuild a site VPN (Classic POST cmd/sitemgr).\\n\\nConsequence: disable and rebuild interrupt traffic between the sites.\\nRequired: host, site and action. Sends cmd enable-site-vpn, disable-site-vpn or\\nrebuild-site-vpn with name and site (vpn_site) when given (the web app's\\nenable/disable body) plus any free-form params (rebuild has no captured body).\\nSuccess requires meta.rc ok; any other answer raises with the full upstream body.\\nReturns the Classic {meta, data} envelope verbatim. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\\n\\nExample call (control_site_vpn):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"action\\\": \\\"disable\\\",\\n     \\\"name\\\": \\\"branch-vpn\\\", \\\"vpn_site\\\": \\\"branch-1\\\"}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"action\":{\"enum\":[\"enable\",\"disable\",\"rebuild\"],\"type\":\"string\",\"description\":\"One of enable, disable, rebuild, e.g. \\\"disable\\\".\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Site VPN name, e.g. \\\"branch-vpn\\\".\"},\"vpn_site\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"The peer site sent as the body's site, e.g. \\\"branch-1\\\".\"},\"params\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional free-form extra parameters, e.g. {\\\"name\\\": \\\"branch-vpn\\\"}.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site\",\"action\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"control_site_vpn\",\"title\":\"Control Site VPN\",\"description\":\"Enable, disable or rebuild a site VPN (Classic POST cmd/sitemgr).\\n\\nConsequence: disable and rebuild interrupt traffic between the sites.\\nRequired: host, site and action. Sends cmd enable-site-vpn, disable-site-vpn or\\nrebuild-site-vpn with name and site (vpn_site) when given (the web app's\\nenable/disable body) plus any free-form params (rebuild has no captured body).\\nSuccess requires meta.rc ok; any other answer raises with the full upstream body.\\nReturns the Classic {meta, data} envelope verbatim. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\\n\\nExample call (control_site_vpn):\\n    {\\\"host\\\": \\\"my-console\\\", \\\"site\\\": \\\"Default\\\", \\\"action\\\": \\\"disable\\\",\\n     \\\"name\\\": \\\"branch-vpn\\\", \\\"vpn_site\\\": \\\"branch-1\\\"}\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site name or id from list_local_sites.\"},\"action\":{\"enum\":[\"enable\",\"disable\",\"rebuild\"],\"type\":\"string\",\"description\":\"One of enable, disable, rebuild, e.g. \\\"disable\\\".\"},\"name\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Site VPN name, e.g. \\\"branch-vpn\\\".\"},\"vpn_site\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"The peer site sent as the body's site, e.g. \\\"branch-1\\\".\"},\"params\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional free-form extra parameters, e.g. {\\\"name\\\": \\\"branch-vpn\\\"}.\"}},\"required\":[\"host\",\"site\",\"action\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"network/private.classic/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -4538,11 +4393,6 @@
        ],
        "default": null,
        "description": "Optional free-form extra parameters, e.g. {\"name\": \"branch-vpn\"}."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [

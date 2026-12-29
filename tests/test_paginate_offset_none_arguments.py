@@ -11,9 +11,9 @@ from typing import Any
 
 import pytest
 
+from tools.refusals import BY_ID
 from unifi_fabric.client import UniFiClient
 from unifi_fabric.config import Settings
-from unifi_fabric.refusals import BY_ID
 
 
 def _client(calls: list[dict[str, Any]]) -> UniFiClient:

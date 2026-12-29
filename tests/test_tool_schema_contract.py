@@ -28,6 +28,7 @@ from typing import Any
 import pytest
 from griffe import Docstring, DocstringSectionKind
 
+from scripts import tool_reference
 from tests._tool_catalog import tools_by_name
 from unifi_fabric import server
 from unifi_fabric._read_only_audit import (
@@ -337,7 +338,7 @@ def test_open_world_is_false_exactly_for_the_local_tools() -> None:
     assert local == {
         name for name, sources in TOOL_API_SOURCES.items() if sources == ("server/local",)
     }
-    assert local == {"list_configured_api_keys", "get_event_stream_status"}
+    assert local == {"list_configured_api_keys"}
 
 
 def test_install_annotates_every_registered_tool_and_fails_closed() -> None:
@@ -534,8 +535,8 @@ def test_annotation_constants_are_derived_from_one_classification() -> None:
 
 
 def test_tools_reference_lists_the_advertised_annotations() -> None:
-    """docs/TOOLS.md carries each tool's four hints, current with the runtime."""
-    doc = (ROOT / "docs" / "TOOLS.md").read_text()
+    """The family pages carry each tool's four hints, current with the runtime."""
+    doc = tool_reference.load(ROOT / "docs" / "TOOLS.md").text
     sections = re.split(r"^### `([a-z0-9_]+)`$", doc, flags=re.M)
     listed = {}
     for name, body in zip(sections[1::2], sections[2::2], strict=True):
@@ -546,7 +547,7 @@ def test_tools_reference_lists_the_advertised_annotations() -> None:
             body,
             flags=re.M,
         )
-        assert match, f"docs/TOOLS.md: {name} has no annotation row"
+        assert match, f"docs/tools/: {name} has no annotation row"
         listed[name] = [value == "true" for value in match.groups()]
     tools = {t.name: t for t in _tools()}
     assert set(listed) == set(tools)

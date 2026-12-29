@@ -29,7 +29,8 @@ from tests import tool_args
 from tests import upstream_harness as uh
 from tests._tool_catalog import LazyCatalog, lazy_parametrize, tools_by_name
 from tests._tool_classes import class_axis, tool_batches
-from unifi_fabric import families, read_only, refusals, route_secrets, server
+from tools import refusals
+from unifi_fabric import families, read_only, route_secrets, server
 from unifi_fabric import read_post_routes as _read_post_routes  # noqa: E402
 from unifi_fabric.audit_vocabulary import mask_path
 from unifi_fabric.client import is_dry_run_preview
@@ -94,7 +95,6 @@ NO_UPSTREAM = {
         "reports the server's own diagnostics from local state; its opt-in live probes "
         "summarize each read as a status and count (tests/test_diagnostic_bundle.py)"
     ),
-    "get_event_stream_status": "reports the recorded stream compatibility and local listeners",
 }
 
 
@@ -109,7 +109,6 @@ DERIVED = {
     "collect_protect_incident_evidence": (
         "documented closed incident-evidence document built from the Protect event feed"
     ),
-    "read_recent_events": "documented buffer/listener state; upstream calls only resolve host/site",
     "diagnose_wifi": (
         "documented read-only Wi-Fi report composed from stat/device, stat/sta and the Wi-Fi "
         "statistics, connectivity, neighbour, WLAN, channel and spectrum reads; it returns "
@@ -183,8 +182,6 @@ PRIMARY_RESOLUTION = {
     "list_sites": "/v1/sites",
     "list_local_sites": "/integration/v1/sites",
     "list_all_sites_aggregated": "/v1/sites",
-    # Its only upstream requests resolve host and site; the result is local buffer state.
-    "read_recent_events": "/integration/v1/sites",
 }
 
 
@@ -697,18 +694,6 @@ def _derived_problems(name: str, payload: Any, up: uh.FakeUpstream) -> list[str]
             )
         if summary["findingCount"] != len(payload["findings"]):
             p.append("findingCount does not match the findings list")
-    elif name == "read_recent_events":
-        # No product stream is supported: the documented answer is the unsupported state,
-        # never an empty event list that could pass for a quiet stream. Fail closed: when any
-        # product becomes supported, assert that events[].event is verbatim against the served
-        # frames (pass-through holds for buffered events) before the state assertion is relaxed.
-        from unifi_fabric.stream_buffers import COMPATIBILITY
-
-        record = COMPATIBILITY.get(payload.get("product") or "network")
-        if payload.get("state") != "unsupported" or "events" in payload:
-            p.append(f"unsupported stream not reported as such: {str(payload)[:160]}")
-        elif record is not None and payload.get("use_instead") != list(record.fallback_tools):
-            p.append("use_instead does not name the recorded fallback tools")
     else:
         p.append("derived tool without a count check")
     return p
@@ -1060,6 +1045,10 @@ async def _round_trip(monkeypatch, read_tool: str, write_tool: str, scenario: st
     obj = _record_of(payload)
     if isinstance(obj, dict):
         obj = {**obj, "name": _RENAMED}
+    if isinstance(obj, dict) and write_tool != "update_device_tag":
+        # The fake's read record is not the one the write addresses, and a body id naming
+        # another record is refused (test_body_id_refusal.py).
+        obj = {k: v for k, v in obj.items() if k not in ("id", "_id")}
     param = _object_param(_lz_TOOLS()[write_tool])
     args = tool_args.generated_args(_lz_TOOLS()[write_tool])
     if param is not None:
@@ -2022,7 +2011,7 @@ def _changed_args(args: dict[str, Any], write: Any) -> dict[str, Any]:
     leaves = _sent_leaves(write.sent_json)
     out = dict(args)
     for pname, value in args.items():
-        if pname in {"host", "site", "key_label", "confirm"}:
+        if pname in {"host", "site", "key_label"}:
             continue
         values = _sent_leaves(value) if isinstance(value, dict | list) else [value]
         if values and all(v in leaves for v in values):
@@ -2973,7 +2962,7 @@ def _aa_extra_contracts() -> dict[str, tuple[str, str | None, str | None, str]]:
             v2 + "/energy-saving-policies/{id}",
             "policy_id",
             v2 + "/energy-saving-policies",
-            "id",
+            "_id",
         ),
         "delete_guest_portal_file": (
             classic + "/portalfile/{id}",
@@ -3007,19 +2996,19 @@ def _aa_extra_contracts() -> dict[str, tuple[str, str | None, str | None, str]]:
             v2 + "/port-automations/{id}",
             "automation_id",
             v2 + "/port-automations",
-            "id",
+            "_id",
         ),
         "delete_power_supervisor": (
             v2 + "/power-supervisors/{id}",
             "supervisor_id",
             v2 + "/power-supervisors",
-            "id",
+            "_id",
         ),
         "delete_power_supervisor_link": (
             v2 + "/power-supervisors/links/{id}",
             "link_id",
             v2 + "/power-supervisors/links",
-            "id",
+            "_id",
         ),
         "delete_proav_group": (v2 + "/proav/{kind}/group/{group_id}", None, None, "id"),
         "delete_protect_automation": (

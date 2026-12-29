@@ -87,7 +87,7 @@ async def test_reboot_console_posts_without_body_and_passes_response_through(
     result, up = await _call(
         monkeypatch,
         "reboot_unifi_os_console",
-        {"host": HOST, "confirm": True},
+        {"host": HOST},
     )
     (write,) = up.writes()
     assert write.method == "POST"

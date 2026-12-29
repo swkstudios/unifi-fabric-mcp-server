@@ -110,7 +110,7 @@ async def _update_site_to_site_tunnel(
             classic_rest(host_id, site_slug, f"/networkconf/{classic_id}"),
             key=key,
             json=addressed_body(
-                native_legacy_id(body, record), classic_id, record.get("external_id")
+                native_legacy_id(body, record), classic_id, record.get("external_id"), tunnel_id
             ),
         ),
         purpose_hint("update_site_to_site_tunnel", tunnel, _S2S),
@@ -274,7 +274,7 @@ async def _update_vpn_server(
             classic_rest(host_id, site_slug, f"/networkconf/{classic_id}"),
             key=key,
             json=addressed_body(
-                native_legacy_id(body, record), classic_id, record.get("external_id")
+                native_legacy_id(body, record), classic_id, record.get("external_id"), server_id
             ),
         ),
         purpose_hint("update_vpn_server", fields, _VPN_SERVER),

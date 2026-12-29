@@ -629,7 +629,7 @@ def test_chain_misconfiguration_fails_startup_naming_the_setting(
     assert key not in text
 
 
-def test_chain_key_equal_to_the_code_mode_key_is_refused(monkeypatch, tmp_path):
+def test_chain_key_equal_to_the_audit_hmac_key_is_refused(monkeypatch, tmp_path):
     key = key_text(os.urandom(32))
     _env(
         monkeypatch,

@@ -201,7 +201,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         workspace_id: str,
         device_id: str,
         name: str,
-        confirm: bool = False,
         key_label: str | None = None,
     ) -> dict[str, Any]:
         """Rename a UMR device (guarded write; mutates live config). PUT /v1/mobility/workspaces/{workspaceID}/devices/{deviceID} with {"name": name} (1-32 chars). Guarded, in order: family:mobility=deny refuses first (writes are on by default), read-before, no-op ("no_op" when already named this), write, read-after.
@@ -215,14 +214,13 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
             device_id: Mobility device UUID. Get it from list_mobility_devices (same workspace).
                 Mobility id — not a Network device UUID.
             name: New device name, 1-32 chars (spec UpdateDeviceNameReq.name).
-            confirm: Ignored. The call runs when made; there is no confirmation step.
             key_label: Optional configured API-key label (see list_configured_api_keys). Omit to use
                 whichever configured key owns the object: every key is tried and the first that answers
                 is used.
         """
         client, _ = deps_fn()
         return await mobility.update_mobility_device_name(
-            client, workspace_id, device_id, name, confirm=confirm, key_label=key_label
+            client, workspace_id, device_id, name, key_label=key_label
         )
 
     @mcp.tool(annotations=WRITE)
@@ -234,7 +232,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         dhcp_range_start: str | None = Field(default_factory=lambda: mobility._UNSET),
         dhcp_range_stop: str | None = Field(default_factory=lambda: mobility._UNSET),
         dhcp_lease_time: int | None = Field(default_factory=lambda: mobility._UNSET),
-        confirm: bool = False,
         key_label: str | None = None,
     ) -> dict[str, Any]:
         """Update a UMR device's LAN/DHCP settings via PUT /v1/mobility/workspaces/{workspaceID}/devices/{deviceID}/network. Requires at least one change. Sends supplied fields; full-replacement PUT may reset omitted LAN/DHCP fields. dhcp_mode is "dhcp" or "none"; IPs must be dotted-quad IPv4 without leading-zero octets; lease seconds use 0 for infinite; explicit null is forwarded; omitted fields are not. Guard: family:mobility=deny, read-before, no-op only when host_address is the sole change and already matches, write, read-after. Returns status:"no_op" with reason and device without writing, or status:"updated" with changed field from/to maps, verified field bool/null maps, device and response; response is the PUT body (null for 204), device is the read-after GET body. A failed read-after makes the whole verified map null and adds readAfterError. Dry-run reads first, sends nothing, skips read-after and returns {status: "dry_run", device, response:preview}.
@@ -252,7 +249,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
             dhcp_range_start: Optional DHCP pool start IPv4.
             dhcp_range_stop: Optional DHCP pool end IPv4.
             dhcp_lease_time: Optional lease seconds (>=0; 0 = infinite).
-            confirm: Ignored. The call runs when made; there is no confirmation step.
             key_label: Optional configured API-key label (see list_configured_api_keys). Omit to use
                 whichever configured key owns the object: every key is tried and the first that answers
                 is used.
@@ -272,7 +268,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
             dhcp_range_start=dhcp_range_start,
             dhcp_range_stop=dhcp_range_stop,
             dhcp_lease_time=dhcp_lease_time,
-            confirm=confirm,
             key_label=key_label,
         )
 
@@ -282,7 +277,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         device_id: str,
         ssid: str,
         password: str,
-        confirm: bool = False,
         key_label: str | None = None,
     ) -> dict[str, Any]:
         """Update UMR Wi-Fi SSID and WPA2-PSK password with PUT .../devices/{deviceID}/wireless. Both required: SSID 1–32 characters, password 8–63 characters. family:mobility=deny refuses before read; read-before, write and read-after follow. No no-op skip because password is not observable. Password is not echoed in result; dry-run preview contains it unless UNIFI_REDACT_SECRETS masks it. Returns status:"updated" / status:"dry_run", changed {from,to}, verified field map (null with readAfterError), device GET body and PUT response (null for 204). Dry-run sends nothing and previews method/path/params/body.
@@ -295,14 +289,13 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
                 Mobility id — not a Network device UUID.
             ssid: New SSID, 1-32 chars (spec UpdateWirelessReq.ssid).
             password: New WPA2-PSK, 8-63 chars (spec UpdateWirelessReq.password).
-            confirm: Ignored. The call runs when made; there is no confirmation step.
             key_label: Optional configured API-key label (see list_configured_api_keys). Omit to use
                 whichever configured key owns the object: every key is tried and the first that answers
                 is used.
         """
         client, _ = deps_fn()
         return await mobility.update_mobility_device_wireless(
-            client, workspace_id, device_id, ssid, password, confirm=confirm, key_label=key_label
+            client, workspace_id, device_id, ssid, password, key_label=key_label
         )
 
     return {

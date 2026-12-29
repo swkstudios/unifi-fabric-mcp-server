@@ -701,11 +701,15 @@ async def test_bq_update_setting_key_only_body_is_empty(monkeypatch):
 async def test_bq_identity_key_is_still_sent_beside_a_real_field(monkeypatch, name):
     """An identity key is no field on its own, but a read result fed back keeps it."""
     args = _required_only_args(name)
-    args[_lz_UPDATE_TOOLS()[name]] = {"_id": "6512a0b1c2d3e4f5a6b7c8d9", "name": "probe-name"}
     up = uh.FakeUpstream()
+    uh.install(monkeypatch, up)  # resolves the placeholder id to the recorded one
+    id_arg = {"update_wlan_config": "wlan_id", "update_user": "user_id"}[name]
+    own = tool_args.resolve_placeholders(name, args)[id_arg]
+    args[_lz_UPDATE_TOOLS()[name]] = {"_id": own, "name": "probe-name"}
     await _call(monkeypatch, name, up, args)
     writes = [s for s in up.served if s.method in {"PUT", "PATCH"}]
-    assert writes and writes[0].sent_json.get("_id") == "6512a0b1c2d3e4f5a6b7c8d9"
+    # sent as the record's native _id, the one the write path addresses
+    assert writes and writes[0].sent_json.get("_id") == writes[0].path.rsplit("/", 1)[1]
     assert writes[0].sent_json.get("name") == "probe-name"
 
 
@@ -1052,7 +1056,7 @@ def test_bs_covers_every_multi_key_list_tool():
 # =========================================================================== (bt) (bu)
 _SKIP_ARGS = {"confirm"}
 # Arguments never used as a conflicting field inside an object body.
-_CONFLICT_SKIP = {"host", "site", "key_label", "confirm"}
+_CONFLICT_SKIP = {"host", "site", "key_label"}
 _DATA_MARKERS = (
     uh.ARG_ID,
     uh.ARG_HEX,

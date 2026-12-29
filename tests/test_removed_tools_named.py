@@ -48,20 +48,25 @@ async def test_an_unknown_name_keeps_the_plain_unknown_tool_error(full):
 
 
 def test_the_map_is_the_migration_guide_table():
-    guide = (ROOT / "docs" / "MIGRATING-0.7.2.md").read_text()
+    from unifi_fabric.removed_tools import removal_info
+
+    guides_cache: dict[str, str] = {}
     for name in REMOVED_TOOLS:
-        assert re.search(rf"`{name}`", guide), name
+        _, guide_rel = removal_info(name)
+        guide = guides_cache.setdefault(guide_rel, (ROOT / guide_rel).read_text())
+        assert re.search(rf"`{name}`", guide), (name, guide_rel)
 
 
 @pytest.mark.parametrize("name", sorted(REMOVED_TOOLS))
 def test_the_error_names_the_release_and_a_guide_that_exists(name):
-    from unifi_fabric.removed_tools import removed_tool_error
+    from unifi_fabric.removed_tools import removal_info, removed_tool_error
 
     error = removed_tool_error(name)
     assert error is not None
     message = json.loads(str(error))["error"]["message"]
-    # The tools were removed in 0.7.2, whatever release is installed now.
-    assert "was removed in 0.7.2:" in message
+    expected_release, expected_guide = removal_info(name)
+    # Each tool keeps the release that removed it, whatever release is installed now.
+    assert f"was removed in {expected_release}:" in message
     guides = re.findall(r"docs/MIGRATING-[\w.-]+\.md", message)
-    assert guides == ["docs/MIGRATING-0.7.2.md"]
+    assert guides == [expected_guide]
     assert (ROOT / guides[0]).is_file()

@@ -237,3 +237,28 @@ def test_connector_relay_body_forwarding_is_documented():
         "fabric_connector_delete",
     ):
         assert f"`{name}`" in text
+
+
+def test_option3_breaking_table_exposes_affected_tools_and_migration_link():
+    """Option 3 Breaking Changes tables keep every affected tool backticked and link MIGRATING."""
+    sample = (
+        "> [!NOTE]\n"
+        "> **Breaking Changes & Upgrade Actions**\n"
+        ">\n"
+        "> | What Changed | Who Is Affected | What To Do |\n"
+        "> | --- | --- | --- |\n"
+        "> | Experimental Code Mode is removed. | `UNIFI_TOOL_MODE=codemode` | "
+        "Use `discovery` or `full` mode instead. "
+        "[Migration details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/"
+        "docs/MIGRATING-0.8.1.md#code-mode-removed) |\n"
+    )
+    rows = [
+        [c.strip() for c in line.lstrip("> ").strip("|").split("|")]
+        for line in sample.splitlines()
+        if line.startswith("> |") and "---" not in line and "What Changed" not in line
+    ]
+    assert len(rows) == 1
+    what, who, todo = rows[0]
+    assert "Experimental Code Mode is removed." in what
+    assert re.findall(r"`([^`]+)`", who) == ["UNIFI_TOOL_MODE=codemode"]
+    assert "MIGRATING-0.8.1.md#code-mode-removed" in todo

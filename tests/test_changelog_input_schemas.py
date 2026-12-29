@@ -34,6 +34,7 @@ from typing import Any
 
 import pytest
 
+from scripts import tool_reference
 from tests.changelog_section import current_release, previous_release, section
 from tests.test_tool_schema_contract import _strip_descriptions, _tools
 
@@ -163,7 +164,29 @@ def test_entry_states_the_recomputed_count_and_tool_list() -> None:
 DESCRIBED_IN_CHANGED = {"confirm", "ignore_device_limit", "fields"}
 
 
+def _option3_rows(section: str, *, type_filter: set[str] | None = None) -> list[str]:
+    rows: list[str] = []
+    in_table = False
+    for line in section.splitlines():
+        s = line.strip()
+        if s == "### What's New & Improved":
+            in_table = True
+            continue
+        if in_table and s.startswith(("### ", "<details>", "---", "## ")):
+            in_table = False
+            continue
+        if in_table and s.startswith("|") and not re.match(r"^\|\s*-+", s):
+            cells = [c.strip() for c in re.split(r"(?<!\\)\|", s.strip("|"))]
+            if len(cells) == 3 and [c.lower() for c in cells] != ["type", "area", "summary"]:
+                tlabel = cells[0].strip("*").strip()
+                if type_filter is None or tlabel in type_filter:
+                    rows.append(cells[2])
+    return rows
+
+
 def _added_bullets(section: str) -> list[str]:
+    if "### What's New & Improved" in section:
+        return _option3_rows(section, type_filter={"New"})
     if "\n### Added\n" not in section:
         return []
     added = section.split("\n### Added\n", 1)[1].split("\n### ", 1)[0]
@@ -191,16 +214,19 @@ LEAD_COUNT_RE = re.compile(r"^[^:]*?\((\d+) tools?\b")
 
 
 def _tools_doc_categories() -> tuple[dict[str, str], dict[str, str]]:
-    """``({category anchor: heading}, {tool: category heading})`` from docs/TOOLS.md."""
-    doc = (ROOT / "docs" / "TOOLS.md").read_text()
+    """``({category anchor: heading}, {tool: category heading})`` from docs/TOOLS.md, whose
+    category headings stay the link targets, and the family pages, which hold the tools."""
+    path = ROOT / "docs" / "TOOLS.md"
+    doc = path.read_text()
     index = doc.split("\n## Tool Categories\n", 1)[1].split("\n## ", 1)[0]
     anchors = {
         anchor: name
         for name, anchor in re.findall(r"^- \[(.+?)\]\(#([a-z0-9-]+)\) \(\d+\)$", index, re.M)
     }
+    assert set(anchors.values()) <= set(re.findall(r"^## (.+)$", doc, re.M))
     category: dict[str, str] = {}
     current = None
-    for line in doc.splitlines():
+    for line in tool_reference.load(path).text.splitlines():
         if line.startswith("## "):
             current = line[3:]
         elif match := re.match(r"^### `(\w+)`", line):
@@ -302,8 +328,8 @@ def test_every_gained_parameter_is_named_with_its_tool(release: str) -> None:
         others = [b for b in _bullets(guide) if not b.startswith(ENTRY_TITLE)]
         added = _added_bullets(section)
     else:
-        # The in-flight section names a gained parameter with its tool in any bullet.
-        others = added = _bullets(section)
+        # The in-flight section names a gained parameter in any bullet or Option 3 row.
+        others = added = _bullets(section) + _option3_rows(section)
     missing = []
     for name in common:
         gained = set(schemas_new[name].get("properties") or {}) - set(
@@ -347,7 +373,14 @@ def _subsections(section: str) -> dict[str, str]:
 
 @pytest.mark.parametrize("release", [RELEASED, IN_FLIGHT])
 def test_subsections_follow_keep_a_changelog_order(release: str) -> None:
-    names = list(_subsections(_section(release)))
+    version = _compared(release)[0]
+    body = _section(release)
+    names = list(_subsections(body))
+    if tuple(int(p) for p in version.split(".")[:3]) >= (0, 8, 1):
+        assert set(names) <= {"What's New & Improved"}, names
+        for heading, content in _subsections(body).items():
+            assert content.strip(), f"empty Option 3 heading: {heading}"
+        return
     assert set(names) <= set(KEEP_A_CHANGELOG), names
     assert names == [name for name in KEEP_A_CHANGELOG if name in names], names
 
@@ -417,14 +450,28 @@ def test_every_removed_tool_is_listed_under_removed_with_its_replacement(release
         f"({len(added)} added, {len(removed)} removed)"
     )
 
+    option3_breaking = []
+    for line in section.splitlines():
+        if (
+            line.lstrip().startswith("> |")
+            and not re.match(r"^>\s*\|\s*-+", line)
+            and "What Changed" not in line
+        ):
+            cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.lstrip("> ").strip("|"))]
+            if len(cells) == 3:
+                # Join What Changed + What To Do (omitting Who Is Affected) for replacement checks.
+                option3_breaking.append(f"{cells[0]} {cells[2]}")
+    removed_pool = (
+        option3_breaking
+        if option3_breaking or "What's New & Improved" in subsections
+        else _bullets(subsections.get("Removed", ""))
+    )
     if not removed:
-        assert "Removed" not in subsections or not any(
-            REMOVED_TITLE.match(b) for b in _bullets(subsections["Removed"])
-        )
+        assert not any(REMOVED_TITLE.match(b) for b in removed_pool)
         return
-    assert "Removed" in subsections, f"removed tools but no Removed section: {removed}"
+    assert removed_pool, f"removed tools but no Removed/Breaking entries: {removed}"
     entries: dict[str, list[str]] = {}
-    for bullet in _bullets(subsections["Removed"]):
+    for bullet in removed_pool:
         if match := REMOVED_TITLE.match(bullet):
             entries.setdefault(match.group(1), []).append(bullet)
     assert set(entries) == removed, {

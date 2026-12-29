@@ -25,7 +25,8 @@ from fastmcp import FastMCP
 
 from tests._family_steps import register_module
 from tests.conftest import MULTIKEY_HOSTS_BY_LABEL
-from unifi_fabric import refusals, route_secrets, server
+from tools import refusals
+from unifi_fabric import route_secrets, server
 from unifi_fabric._read_only_audit import classify_tool_verbs
 from unifi_fabric.client import ClassicApiError, RateLimitError, UniFiClient, _key_fingerprint
 from unifi_fabric.config import APIKeyConfig, Settings
@@ -747,23 +748,7 @@ def test_descriptions_fit_describe_every_property_and_state_consequences():
         if name in WRITE_TOOLS:
             assert "Consequence:" in " ".join(description.split()), name
             assert "dry-run preview" in " ".join(description.split()), name
-            assert "confirm" in props and "simulat" not in description, name
-
-
-async def test_confirm_is_accepted_and_ignored():
-    up = Upstream({("POST", DEVMGR): OK})
-    c = client(up)
-    mcp = FastMCP("n03-confirm")
-    network_registrar.register_17(mcp, lambda: (c, registry()))
-    try:
-        for confirm in (True, False):
-            await mcp.call_tool(
-                "run_device_self_test",
-                {"host": HOST, "site": SITE, "device": SWITCH_MAC, "confirm": confirm},
-            )
-    finally:
-        await c.close()
-    assert len(up.writes()) == 2
+            assert "simulat" not in description, name
 
 
 # ------------------------------------------------------------------ secret registry

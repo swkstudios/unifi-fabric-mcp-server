@@ -545,6 +545,7 @@ def test_provenance_and_extraction_share_one_public_document_set(tmp_path):
         "docs/TOP.md",
         "docs/guides/NESTED.md",
         "docs/TOOLS.md",
+        "docs/tools/network.md",
         "plugins/codex/README.md",
         "plugins/internal/README.md",
         "docs/notes.txt",
@@ -559,6 +560,7 @@ def test_provenance_and_extraction_share_one_public_document_set(tmp_path):
             "docs/TOOLS.md",
             "docs/TOP.md",
             "docs/guides/NESTED.md",
+            "docs/tools/network.md",
             "plugins/codex/README.md",
             "plugins/internal/README.md",
         )
@@ -566,9 +568,67 @@ def test_provenance_and_extraction_share_one_public_document_set(tmp_path):
     assert extraction.public_documents(tmp_path) == sorted(expected)
     # Provenance covers the complete set; only link/image checks exclude generated tools.
     assert provenance.public_docs(tmp_path) == sorted(expected)
-    generated = tmp_path / "docs/TOOLS.md"
+    generated = {tmp_path / "docs/TOOLS.md", tmp_path / "docs/tools/network.md"}
     assert provenance.public_reference_docs(tmp_path) == [
-        p for p in sorted(expected) if p != generated
+        p for p in sorted(expected) if p not in generated
     ]
     assert links.public_reference_docs is provenance.public_reference_docs
     assert images.public_reference_docs is provenance.public_reference_docs
+
+
+def test_pure_helper_test_does_not_import_server_or_registrars(tmp_path):
+    """Topic 10: running a pure helper test must not import unifi_fabric.server or registrars."""
+    import os
+    import subprocess
+
+    plugin = tmp_path / "pure_import_probe.py"
+    plugin.write_text(
+        "import sys\n"
+        "def _bad():\n"
+        "    return sorted(\n"
+        "        m for m in sys.modules\n"
+        "        if m == 'unifi_fabric.server'\n"
+        "        or (m.startswith('unifi_fabric.families.') and m.endswith('.registrar'))\n"
+        "    )\n"
+        "def pytest_runtest_teardown(item):\n"
+        "    bad = _bad()\n"
+        "    assert not bad, f'imported during test: {bad}'\n"
+        "def pytest_sessionfinish(session):\n"
+        "    bad = _bad()\n"
+        "    if bad:\n"
+        "        raise AssertionError(f'imported during session: {bad}')\n",
+        encoding="utf-8",
+    )
+    root = Path(__file__).resolve().parents[1]
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k != "PYTEST_ADDOPTS"
+        and not k.endswith("_COLLECT_DIR")
+        and not k.startswith(("COVERAGE_", "COV_CORE_"))
+    }
+    prev_py = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = f"{tmp_path}{os.pathsep}{prev_py}" if prev_py else str(tmp_path)
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "tests/test_markdown_blocks.py",
+            "-k",
+            "test_both_gates_use_the_shared_scanner",
+            "-p",
+            "pure_import_probe",
+            "-p",
+            "no:xdist",
+            "-p",
+            "no:cacheprovider",
+            "-q",
+        ],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr

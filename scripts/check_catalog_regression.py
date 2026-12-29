@@ -45,7 +45,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-sys.path.insert(0, str(SRC))
+sys.path[:0] = [str(ROOT), str(SRC)]
 from mcp_navigation import (  # noqa: E402
     decode,
     domain_catalog,
@@ -53,7 +53,7 @@ from mcp_navigation import (  # noqa: E402
     require_catalog_parity,
 )
 
-from unifi_fabric._catalog_audit import (  # noqa: E402  (path set above)
+from tools._catalog_audit import (  # noqa: E402  (path set above)
     DEFAULT_GATEWAY_SLUG,
     base_tool_name,
     diff_catalog,

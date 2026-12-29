@@ -2,8 +2,7 @@
 
 A tool is read-only when its ``readOnlyHint`` annotation is true (the annotation is derived
 from the code, never hand-listed); every other tool is a write. Each count a public
-document states — "N read-only tools", "the N write tools", the number of write tools
-that take the ignored ``confirm`` argument — must
+document states — "N read-only tools", "the N write tools" — must
 equal the number computed from the catalog the server registers, so a count can never
 drift from the code again.
 """
@@ -46,7 +45,6 @@ PUBLIC_DOCS = (
 
 _READ_ONLY = re.compile(r"\b(\d[\d,]*) read-only tools\b")
 _WRITE = re.compile(r"\bthe (\d[\d,]*) write tools\b")
-_CONFIRM = re.compile(r"\b(\d[\d,]*) write and action tools\b")
 
 
 def _text(path: Path) -> str:
@@ -62,9 +60,6 @@ def _counts() -> dict[str, int]:
     return {
         "read_only": sum(1 for t in catalog if is_read(t)),
         "write": len(writes),
-        "confirm": sum(
-            1 for t in writes if "confirm" in ((t.parameters or {}).get("properties") or {})
-        ),
     }
 
 
@@ -86,9 +81,8 @@ def test_every_public_doc_exists():
     [
         (_READ_ONLY, "read_only"),
         (_WRITE, "write"),
-        (_CONFIRM, "confirm"),
     ],
-    ids=["read-only", "write", "confirm"],
+    ids=["read-only", "write"],
 )
 def test_stated_counts_are_the_catalog_counts(pattern: re.Pattern[str], key: str):
     expected = _counts()[key]

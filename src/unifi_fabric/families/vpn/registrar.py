@@ -384,9 +384,7 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         return await handlers.list_static_dns_records(*deps(), host, site)
 
     @mcp.tool(name="create_static_dns_record", annotations=WRITE)
-    async def _create_static_dns_record(
-        host: str, site: str, record: StaticDnsRecord, confirm: bool = False
-    ) -> Any:
+    async def _create_static_dns_record(host: str, site: str, record: StaticDnsRecord) -> Any:
         """Create a static DNS record (v2 POST static-dns).
 
         Required: host, site and record. Request body: no published schema; record is
@@ -404,13 +402,12 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id (list_hosts), e.g. "my-console".
             site: Network site name or UUID, e.g. "Default".
             record: Free-form record object, e.g. {"key": "nas.example.com", "value": "192.0.2.20"}.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         return await handlers.create_static_dns_record(*deps(), host, site, record)
 
     @mcp.tool(name="update_static_dns_record", annotations=WRITE)
     async def _update_static_dns_record(
-        host: str, site: str, record_id: str, record: StaticDnsRecord, confirm: bool = False
+        host: str, site: str, record_id: str, record: StaticDnsRecord
     ) -> Any:
         """Update a static DNS record with v2 PUT static-dns/{_id}, read-merge-write. Required: host, site, record_id and record. Resolve record_id in list_static_dns_records first; unknown ID lists valid records without writing. record contains only fields to change (free-form, no published schema), merged leaf by leaf into the listed record; empty update fails before request. Returns verbatim upstream body, type-strict _verified for requested leaves and _readAfter or _readAfterError; a non-object body is placed under response. Dry-run sends nothing and returns a dry-run preview of method/path/params/body.
 
@@ -421,14 +418,11 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or UUID, e.g. "Default".
             record_id: Record _id from list_static_dns_records, e.g. "000000000000000000000107".
             record: Fields to change, e.g. {"value": "192.0.2.21"}. Free-form object.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         return await handlers.update_static_dns_record(*deps(), host, site, record_id, record)
 
     @mcp.tool(name="delete_static_dns_record", annotations=WRITE)
-    async def _delete_static_dns_record(
-        host: str, site: str, record_id: str, confirm: bool = False
-    ) -> Any:
+    async def _delete_static_dns_record(host: str, site: str, record_id: str) -> Any:
         """Delete a static DNS record (v2 DELETE static-dns/{_id}).
 
         Consequence: the name stops resolving through the gateway; there is no undo.
@@ -446,7 +440,6 @@ def register_2(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id (list_hosts), e.g. "my-console".
             site: Network site name or UUID, e.g. "Default".
             record_id: Record _id from list_static_dns_records, e.g. "000000000000000000000107".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         return await handlers.delete_static_dns_record(*deps(), host, site, record_id)
 
@@ -531,9 +524,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         return await network_vpn_dns.get_ipsec_settings(*deps(), host, site)
 
     @mcp.tool(name="update_ipsec_settings", annotations=WRITE)
-    async def _update_ipsec_settings(
-        host: str, site: str, fields: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def _update_ipsec_settings(host: str, site: str, fields: dict[str, Any]) -> Any:
         """Update the site's IPsec settings (v2 POST settings/ipsec, read-merge-write).
 
         Consequence: IPsec tunnels and remote IPsec users may reconnect.
@@ -554,7 +545,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id (list_hosts), e.g. "my-console".
             site: Network site name or UUID, e.g. "Default".
             fields: Free-form settings to change, e.g. {"enabled": true}.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         return await network_vpn_dns.update_ipsec_settings(*deps(), host, site, fields)
 
@@ -614,9 +604,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         return await network_vpn_dns.get_openvpn_client_config(*deps(), host, site, server_id)
 
     @mcp.tool(name="restart_vpn_server", annotations=WRITE)
-    async def _restart_vpn_server(
-        host: str, site: str, server_id: str, confirm: bool = False
-    ) -> Any:
+    async def _restart_vpn_server(host: str, site: str, server_id: str) -> Any:
         """Restart one VPN server (v2 POST vpn/{_id}/restart, cmd restart-vpn).
 
         Consequence: every user connected to this VPN server is disconnected.
@@ -634,7 +622,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or UUID, e.g. "Default".
             server_id: VPN server id from list_vpn_servers or its Classic _id,
                 e.g. "000000000000000000000107".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         return await network_vpn_dns.restart_vpn_server(*deps(), host, site, server_id)
 
@@ -680,7 +667,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         server_id: str,
         users: list[dict[str, Any]],
-        confirm: bool = False,
     ) -> Any:
         """Create WireGuard users on one server (v2 POST wireguard/{_id}/users/batch).
 
@@ -704,7 +690,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 e.g. "000000000000000000000107".
             users: Non-empty free-form array of user objects (an empty list fails before any
                 request), e.g. [{"name": "laptop-01"}].
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         return await network_vpn_dns.create_wireguard_users(*deps(), host, site, server_id, users)
 
@@ -714,7 +699,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         server_id: str,
         users: list[dict[str, Any]],
-        confirm: bool = False,
     ) -> Any:
         """Update WireGuard users via v2 PUT wireguard/{_id}/users/batch. Each users item needs _id from list_wireguard_users plus changes; unknown IDs list valid choices; empty changes fail before writing. Merge leaves and send requested users as one array; preservation of other users is unproven. Consequence: keys/addresses can disconnect peers. Returns upstream body plus _verified, _readAfter, _readAfterError and optional _usersRemoved; non-object body goes under response. A prior user no longer listed in a usable read-back is in _usersRemoved; _verified is false when every requested user can be checked and the pre-list is complete. None means the requested changes could not be verified. An incomplete pre-write user list also leaves _verified as None, still checking known IDs. An unusable or failed read-back sets _verified to None with a reason in _readAfterError and names no users under _usersRemoved. Under dry-run policy nothing is sent; returns a dry-run preview with status:"dry_run", dryRun, sent, message, preview (method, path, params, body).
 
@@ -726,7 +710,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             users: Non-empty array of _id plus fields to change (an empty list fails before any
                 request), e.g. [{"_id": "000000000000000000000108", "name": "laptop-02"}].
                 Shape: {_id:string,...}[]; the other keys of each entry are the fields to change
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         return await network_vpn_dns.update_wireguard_users(*deps(), host, site, server_id, users)
 
@@ -736,7 +719,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         server_id: str,
         users: list[str | dict[str, Any]],
-        confirm: bool = False,
     ) -> Any:
         """Delete WireGuard users with v2 POST wireguard/{_id}/users/batch_delete; peers lose access immediately, without undo. Required: host, site, server_id and users. users is the verbatim array of _id strings or objects carrying _id from list_wireguard_users; unknown IDs list valid users and prevent any deletion. Returns {deleted,message,response} with verbatim upstream body. Dry-run sends nothing, returns deleted: false and a dry-run preview (method/path/params/body) under response.
 
@@ -752,7 +734,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             users: Non-empty list of user _ids or objects with _id (an empty list fails before
                 any request), e.g. ["000000000000000000000108"].
                 Shape: (string|{_id:string,...})[]; each entry is sent as given
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         return await network_vpn_dns.delete_wireguard_users(
             *deps(), host, site, server_id, list(users)
@@ -760,7 +741,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(name="create_teleport_invitation", annotations=WRITE)
     async def _create_teleport_invitation(
-        host: str, site: str, body: dict[str, Any] | None = None, confirm: bool = False
+        host: str, site: str, body: dict[str, Any] | None = None
     ) -> Any:
         """Create a Teleport invitation (v2 POST teleport/token).
 
@@ -779,14 +760,11 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id (list_hosts), e.g. "my-console".
             site: Network site name or UUID, e.g. "Default".
             body: Optional free-form request body, e.g. {"name": "guest-laptop"}.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         return await network_vpn_dns.create_teleport_invitation(*deps(), host, site, body)
 
     @mcp.tool(name="revoke_teleport_invitation", annotations=WRITE)
-    async def _revoke_teleport_invitation(
-        host: str, site: str, invitation_id: str, confirm: bool = False
-    ) -> Any:
+    async def _revoke_teleport_invitation(host: str, site: str, invitation_id: str) -> Any:
         """Revoke a Teleport invitation (v2 DELETE teleport/token/{id}).
 
         Consequence: the invitation link stops working; there is no undo.
@@ -805,7 +783,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or UUID, e.g. "Default".
             invitation_id: Invitation id from query_teleport_invitations,
                 e.g. "000000000000000000000107".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         return await network_vpn_dns.revoke_teleport_invitation(*deps(), host, site, invitation_id)
 
@@ -815,7 +792,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         page_number: int | None = None,
         page_size: int | None = None,
-        confirm: bool = False,
     ) -> Any:
         """List Teleport invitation history via POST teleport/invitation-history. Required: host and site. Returns: default drains pages 0 onward into joined data with _count/_pages; cap, repeated page or later missing data sets incomplete/incompleteReason. Empty first page stays verbatim; malformed first page gets _pages/_drainNote. page_number alone returns that page verbatim. page_size alone returns window 0, with _nextPage for same-size resume; page_number plus page_size selects that window. _pageSize reports requested, sent (each pageSize sent, in request order), effective and returned counts. No _nextPage: nothing follows the window, or the call stopped incomplete.
 
@@ -837,7 +813,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             page_size: Number of invitations. Alone, window 0 (the first page_size records,
                 fewer only at the end); with page_number, the size of the window. Omit to
                 drain all. Example: `100`.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         return await network_vpn_dns.query_teleport_invitations(
             *deps(), host, site, page_number, page_size
@@ -849,7 +824,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         site: str,
         client_id: str,
         body: dict[str, Any] | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Remove a Teleport client (v2 DELETE teleport/client/{id}).
 
@@ -866,7 +840,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             client_id: Teleport client id from list_vpn_connections,
                 e.g. "000000000000000000000107".
             body: Optional free-form request body, e.g. {"name": "guest-laptop"}.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         return await network_vpn_dns.remove_teleport_client(*deps(), host, site, client_id, body)
 
@@ -888,9 +861,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         return await network_vpn_dns.list_magic_site_vpn(*deps(), host, site)
 
     @mcp.tool(name="create_site_vpn", annotations=WRITE)
-    async def _create_site_vpn(
-        host: str, site: str, params: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def _create_site_vpn(host: str, site: str, params: dict[str, Any]) -> Any:
         """Create a site VPN (Classic POST cmd/sitemgr, cmd add-site-vpn).
 
         Consequence: builds a VPN between controller sites; routing between them changes.
@@ -908,14 +879,11 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id (list_hosts), e.g. "my-console".
             site: Network site name or UUID, e.g. "Default".
             params: Free-form add-site-vpn parameters, e.g. {"site": "branch-1"}.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         return await network_vpn_dns.create_site_vpn(*deps(), host, site, params)
 
     @mcp.tool(name="delete_site_vpn", annotations=WRITE)
-    async def _delete_site_vpn(
-        host: str, site: str, name: str, vpn_site: str, confirm: bool = False
-    ) -> Any:
+    async def _delete_site_vpn(host: str, site: str, name: str, vpn_site: str) -> Any:
         """Delete a site VPN (Classic POST cmd/sitemgr, cmd delete-site-vpn).
 
         Consequence: the VPN between the sites is torn down; there is no undo.
@@ -930,7 +898,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site: Network site name or UUID, e.g. "Default".
             name: Site VPN name, e.g. "branch-vpn".
             vpn_site: The peer site sent as the body's site, e.g. "branch-1".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         return await network_vpn_dns.delete_site_vpn(*deps(), host, site, name, vpn_site)
 
@@ -942,7 +909,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         name: str | None = None,
         vpn_site: str | None = None,
         params: dict[str, Any] | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Enable, disable or rebuild a site VPN (Classic POST cmd/sitemgr).
 
@@ -966,7 +932,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             name: Site VPN name, e.g. "branch-vpn".
             vpn_site: The peer site sent as the body's site, e.g. "branch-1".
             params: Optional free-form extra parameters, e.g. {"name": "branch-vpn"}.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         return await network_vpn_dns.control_site_vpn(
             *deps(), host, site, action, name, vpn_site, params

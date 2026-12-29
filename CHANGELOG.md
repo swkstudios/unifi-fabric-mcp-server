@@ -7,6 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-29
+
+Highlights: 837 tools (0 added, 2 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/TOOLS.md).
+
+Removed experimental Code Mode and its sandbox runtime dependency. Optional confirm write policy previews each change before it runs. Removed dead WebSocket event-stream stubs in favour of working polling tools.
+
+> [!NOTE]
+> **Breaking Changes & Upgrade Actions**
+>
+> | What Changed | Who Is Affected | What To Do |
+> | --- | --- | --- |
+> | Experimental read-only Code Mode and the `pydantic-monty` dependency are removed. | `UNIFI_TOOL_MODE=codemode` | Use `discovery` or `full` mode instead. [Migration details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/MIGRATING-0.8.1.md#code-mode-removed) |
+> | 212 write tools no longer declare `confirm`, and a write sent with `confirm=false` is refused instead of run. | every write tool | Review upgrade steps. [Migration details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/MIGRATING-0.8.1.md#the-confirm-argument) |
+> | **Breaking (tool removed): `get_event_stream_status`.** Removed from the `statistics` family. | `get_event_stream_status` | Use `list_network_events` or `collect_protect_events`. [Migration details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/MIGRATING-0.8.1.md#dead-websocket-event-stream-stubs-removed) |
+> | **Breaking (tool removed): `read_recent_events`.** Removed from the `statistics` family. | `read_recent_events` | Use `list_network_events` or `collect_protect_events`. [Migration details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/MIGRATING-0.8.1.md#dead-websocket-event-stream-stubs-removed) |
+
+### What's New & Improved
+
+| Type | Area | Summary |
+| --- | --- | --- |
+| **Changed** | Site Manager | `list_all_clients` in the `site_manager` family fetches per-console site lists concurrently within `UNIFI_MAX_CONCURRENCY`, alongside faster call-graph builds and balanced CI sharding. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/CONFIGURATION.md#unifi-api-settings) |
+| **Changed** | Packaging | Exclude standalone development and catalog-audit modules from Python wheels, sdists, and container images. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/CATALOG.md#mode-sizes) |
+| **Changed** | Packaging | Wheels, source distributions and container images are smaller because internal test-harness modules no longer ship with the server. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/CATALOG.md#mode-sizes) |
+| **Docs** | Documentation | Docker HTTP examples bind 127.0.0.1 with bearer auth; the README now explains official-only tools and opt-in redaction. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/CONFIGURATION.md#override-transport-via-docker) |
+| **Changed** | Configuration | **Schemas:** `carrier` family, `mobility` family, `connector` family and `innerspace` family write tools drop the unused `confirm` argument. [Migration details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/MIGRATING-0.8.1.md#the-confirm-argument) |
+| **Changed** | Network | **Schemas:** `network` family, `vpn` family and `firewall` family write tools drop the unused `confirm` argument. [Migration details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/MIGRATING-0.8.1.md#the-confirm-argument) |
+| **Changed** | Network | **Schemas:** `devices` family, `clients` family and `protect` family write tools drop the unused `confirm` argument. [Migration details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/MIGRATING-0.8.1.md#the-confirm-argument) |
+| **Changed** | Configuration | **Writes:** `UNIFI_WRITE_POLICY=confirm` previews every write and runs it only when the call is repeated with `confirm=true`. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/CONFIGURATION.md#confirm-before-writing) |
+| **Changed** | HTTP transport | **HTTP requests:** the request pipeline is now split into focused stages with dedicated unit tests; tool behavior is unchanged. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/RETRY.md#fabric-connector-limits-http-408-429-502) |
+| **Docs** | Documentation | The tools reference is now an index, with the full entry of each tool on one page per tool family. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/TOOLS.md#tools-by-family) |
+| **Fixed** | Network | **Pagination:** list drains now report repeated pages, inconsistent site page boundaries and link cycles instead of looking complete. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/PAGINATION.md#pagination-behavior) |
+| **Fixed** | Credentials and audit | **Audit:** the remote sink no longer repeats recovery records or loses drop counts during an outage, and sends buffered records at shutdown. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/CONFIGURATION.md#remote-audit-sink-unifi_audit_sinkremote) |
+| **Fixed** | Network | **Multi-key consoles:** `network`, `clients`, `hotspot` and `site_manager` family calls now try the next key that sees the console after an upstream HTTP 403. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/CONFIGURATION.md#multi-key-msp-setup) |
+| **Fixed** | Protect | **Multi-step writes:** `protect` family and `innerspace` family updates now read, write and verify on the console and key they first resolved. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/CONFIGURATION.md#multi-key-msp-setup) |
+| **Fixed** | Network | **Host routing:** `devices` family, `connector` family and `statistics` family calls now take a console's key and id from one host list. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/CONFIGURATION.md#multi-key-msp-setup) |
+| **Fixed** | Site Manager | **Host and site lists:** a slow `site_manager` family list no longer replaces a newer cached list or undoes a cache reset. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/CONFIGURATION.md#multi-key-msp-setup) |
+| **Fixed** | Network | **Record ids:** `network` family lookups now match the primary `_id` before `id` across all records, and refuse an ambiguous id before writing. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/TOOL-USAGE.md#pre-network-11-ids) |
+| **Fixed** | HTTP transport | **Writes:** `network` family, `vpn` family and `devices` family updates that write a whole record back refuse, unsent, to undo a concurrent edit through this server. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/RETRY.md#connector-pacing) |
+| **Fixed** | HTTP transport | **Writes:** `protect` family, `innerspace` family and `connector` family whole-record updates have the same protection against undoing a concurrent edit. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/RETRY.md#connector-pacing) |
+| **Fixed** | Discovery | `list_tool_families` counts only the tools the request's policy headers leave callable, as `search_tools` does. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/CONFIGURATION.md#request-policy-headers) |
+| **Fixed** | HTTP transport | **Background tasks:** retention drops the result that finished first, and a cancelled task keeps its slot until its cleanup ends. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/CONFIGURATION.md#background-tasks-unifi_background_tasks) |
+| **Fixed** | Discovery | **Startup loading:** a broken stderr no longer hangs a family's first call, and `describe_tool` returns the loaded definition under other package versions. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/CONFIGURATION.md#startup-loading-unifi_preload) |
+| **Fixed** | Network | **Writes:** `network` family, `vpn` family and `hotspot` family updates now refuse a body id naming a different object. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/TOOL-USAGE.md#ids-inside-update-bodies) |
+| **Fixed** | Protect | **Writes:** `protect` family, `innerspace` family and `devices` family updates now refuse conflicting body ids before writing. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/TOOL-USAGE.md#ids-inside-update-bodies) |
+| **Fixed** | Network | **Sites:** The `site_manager` family now counts failed and incomplete sites separately when consoles share a site id. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/TOOL-USAGE.md#important-notes) |
+| **Fixed** | Diagnostics | **Wi-Fi diagnosis:** `hung_5ghz_radio` checks dual-5 GHz access points, reports the observed window, and says when nothing was assessable. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/TOOL-USAGE.md#diagnose_wifi) |
+| **Fixed** | Packaging | Building a wheel or source archive without the runtime generated files now fails and names the missing files. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/AI-CHANGES.md#generated-files-sources-outputs-and-checks) |
+| **Fixed** | HTTP transport | **HTTP client:** upstream connections now enable OS-level TCP keepalives to detect silent half-open peers without imposing request timeouts. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/RETRY.md#configuration) |
+| **Fixed** | HTTP transport | **Writes:** a write with an unknown outcome is logged and no longer blocks later guarded writes to that console until restart. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/RETRY.md#connector-pacing) |
+| **Fixed** | WiFi | **Access points:** `get_device_radios` and `diagnose_wifi` now tell two radios on the same band apart by interface name. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/tools/devices.md#get_device_radios) |
+| **Fixed** | Switching | **Switch ports:** applying a port profile with `update_switch_port_overrides` to a customized port no longer reports a false `setting_preference` mismatch. [Details](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.1/docs/tools/devices.md#update_switch_port_overrides) |
+| **Security** | Packaging | **Security:** the Claude Desktop bundle packer now resolves a patched certificate-handling dependency, fixing GHSA-8vcw-c7rf-mfwq. |
+
+---
+
 ## [0.8.0] - 2026-12-27
 
 Highlights: 839 tools (1 added, 0 removed); the full list is in the [tool catalog](https://github.com/swkstudios/unifi-fabric-mcp-server/blob/v0.8.0/docs/TOOLS.md).

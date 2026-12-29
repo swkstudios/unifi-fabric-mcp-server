@@ -24,8 +24,7 @@ LAN/DHCP endpoint is a documented partial update; device-name and wireless send 
 full documented body. Every write result has the same shape: ``changed`` maps each
 sent field to ``{"from": ..., "to": ...}``, ``verified`` maps each field observable in
 the device detail to a bool, ``device`` is the read-after detail, and ``response`` is the
-upstream PUT body verbatim. Every write accepts an optional ``confirm`` argument, which
-is ignored.
+upstream PUT body verbatim.
 """
 
 from __future__ import annotations
@@ -544,7 +543,6 @@ async def update_mobility_device_name(
     device_id: str,
     name: str,
     *,
-    confirm: bool = False,
     key_label: str | None = None,
 ) -> dict[str, Any]:
     """Rename a UMR device (PUT .../devices/{deviceID}). Guarded write.
@@ -597,7 +595,6 @@ async def update_mobility_device_network(
     dhcp_range_start: str | None = _UNSET,
     dhcp_range_stop: str | None = _UNSET,
     dhcp_lease_time: int | None = _UNSET,
-    confirm: bool = False,
     key_label: str | None = None,
 ) -> dict[str, Any]:
     """Update a UMR device's LAN / DHCP settings (PUT .../devices/{deviceID}/network).
@@ -708,7 +705,6 @@ async def update_mobility_device_wireless(
     ssid: str,
     password: str,
     *,
-    confirm: bool = False,
     key_label: str | None = None,
 ) -> dict[str, Any]:
     """Update a UMR device's WiFi SSID + password (PUT .../devices/{deviceID}/wireless).

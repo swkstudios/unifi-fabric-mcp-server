@@ -43,6 +43,7 @@ from ...client import (
 )
 from ...config import APIKeyConfig
 from ...macs import colon_mac, is_mac
+from ...matching import require_record_ids
 from ...redaction import drop_and_note_masked_fields
 from ...registry import Registry
 from ...selector_args import check_selector
@@ -51,6 +52,7 @@ from ...shared_shapes._classic_objects import resolve_site_slug, v2_site
 from ...shared_shapes._keys import with_context
 from ...shared_shapes._payload import upstream_hint
 from ...shared_shapes._results import deletion_result, requested_leaves_verdict, safe_read_after
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...write_body import require_unmasked_fields, require_update_fields
 from .network_routing_topology import _listed_record
 from .schemas import (  # the family's shapes (family-owned layout)
@@ -233,6 +235,7 @@ async def update_proav_group(
     _choice(kind, "kind", PROAV_KINDS)
     validate_id(group_id, "group_id")
     body = require_update_fields(drop_and_note_masked_fields(group), "update_proav_group group")
+    body = require_record_ids(body, {}, group_id, kind="ProAV group")
     key, host_id, slug = await _site(registry, host, site)
     return await client.put(
         v2_site(host_id, slug, f"/proav/{kind}/group/{group_id}"), key=key, json=body
@@ -386,11 +389,12 @@ async def update_digital_twin_layout(
     )
     key, host_id, slug = await _site(registry, host, site)
     path = v2_site(host_id, slug, _LAYOUT)
-    current = await client.get(path, key=key)
-    # No layout object yet (null, empty or a non-object body): nothing to preserve, so the
-    # requested layout is the whole body.
-    body = _merge(current, changes) if isinstance(current, dict) else changes
-    response = await client.put(path, key=key, json=body)
+    async with RmwGuard(client) as guard:
+        current = await guard.read(path, lambda: client.get(path, key=key))
+        # No layout object yet (null, empty or a non-object body): nothing to preserve, so the
+        # requested layout is the whole body.
+        body = _merge(current, changes) if isinstance(current, dict) else changes
+        response = await client.put(path, key=key, json=body, **guard.send)
     if is_dry_run_preview(response):
         return response
     after, error = await safe_read_after(lambda: client.get(path, key=key))

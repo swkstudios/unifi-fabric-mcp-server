@@ -266,21 +266,19 @@ def _access_points(
             offline.append(device)  # disconnected, upgrading, adopting: not assessed
             continue
         online.append(device)
-        names = {r.get("radio"): r.get("name") for r in _records(device.get("radio_table"))}
+        table = _records(device.get("radio_table"))
         for stat in stats:
             if not isinstance(stat, dict) or not isinstance(stat.get("radio"), str):
                 malformed += 1
                 continue
             if stat.get("state") not in (None, "RUN"):
                 continue  # a radio that is not running is not on the air
-            rows.append(
-                {
-                    "ap": device,
-                    "band": stat["radio"],
-                    "stat": stat,
-                    "name": names.get(stat["radio"]),
-                }
-            )
+            # The radio's interface name; the band finds it only when one radio has that band.
+            name = stat.get("name")
+            if not name or name not in [r.get("name") for r in table]:
+                same_band = [r.get("name") for r in table if r.get("radio") == stat["radio"]]
+                name = same_band[0] if len(same_band) == 1 else name
+            rows.append({"ap": device, "band": stat["radio"], "stat": stat, "name": name})
     if malformed:
         skipped.append(
             {
@@ -595,16 +593,18 @@ def _radio_window_health(ctx: _Context) -> list[dict[str, Any]]:
     return findings
 
 
+def _entry_disabled(entry: dict[str, Any]) -> bool:
+    power_mode = entry.get("tx_power_mode")
+    return entry.get("enabled") is False or (
+        isinstance(power_mode, str) and power_mode.lower() == "disabled"
+    )
+
+
 def _radio_disabled(device: dict[str, Any], band: str) -> bool:
-    """True when radio_table or vap_table marks ``band`` disabled on ``device``."""
-    for entry in _records(device.get("radio_table")):
-        if entry.get("radio") != band:
-            continue
-        if entry.get("enabled") is False:
-            return True
-        power_mode = entry.get("tx_power_mode")
-        if isinstance(power_mode, str) and power_mode.lower() == "disabled":
-            return True
+    """True when radio_table or vap_table marks every ``band`` radio of ``device`` disabled."""
+    entries = [e for e in _records(device.get("radio_table")) if e.get("radio") == band]
+    if entries and all(_entry_disabled(e) for e in entries):
+        return True
     vaps = [v for v in _records(device.get("vap_table")) if v.get("radio") == band]
     return bool(vaps) and all(v.get("up") is False for v in vaps)
 
@@ -612,7 +612,8 @@ def _radio_disabled(device: dict[str, Any], band: str) -> bool:
 def _wireless_band_totals(
     wireless_stats: list[dict[str, Any]],
 ) -> dict[tuple[str, str], dict[str, Any]]:
-    """Aggregate 24h rx/tx bytes and mean avgTotalCuPct per (device_mac, radioBand)."""
+    """Aggregate rx/tx bytes, mean avgTotalCuPct and the observed time of the traffic samples
+    (``spans``: bucket timestamp to duration in ms) per (device_mac, radioBand)."""
     agg: dict[tuple[str, str], dict[str, Any]] = {}
     for entry in _records(wireless_stats):
         mac = _mac(entry.get("deviceMac"))
@@ -636,9 +637,13 @@ def _wireless_band_totals(
                         "traffic_samples": 0,
                         "cu_sum": 0.0,
                         "cu_samples": 0,
+                        "spans": {},
                     },
                 )
                 if rx is not None or tx is not None:
+                    slot["spans"][_number(bucket.get("timestamp"))] = _number(
+                        bucket.get("duration")
+                    )
                     slot["rx_bytes"] += rx or 0.0
                     slot["tx_bytes"] += tx or 0.0
                     slot["traffic_samples"] += 1
@@ -652,19 +657,26 @@ def _hung_5ghz_radio(ctx: _Context) -> list[dict[str, Any]]:
     if not _need(ctx, "hung_5ghz_radio", "stats/recent/series", ctx.inputs.wireless_stats):
         return []
     totals = _wireless_band_totals(ctx.inputs.wireless_stats or [])
-    findings = []
-    seen_macs: set[str] = set()
+    enabled: dict[str, dict[str, Any]] = {}  # AP MAC to its first enabled 5 GHz radio
     for row in ctx.radios:
         if row["band"] != "na" or _radio_disabled(row["ap"], "na"):
             continue
+        disabled = {
+            e.get("name")
+            for e in _records(row["ap"].get("radio_table"))
+            if e.get("name") and _entry_disabled(e)
+        }
         mac = _mac(row["ap"].get("mac"))
-        if not mac or mac in seen_macs:
-            continue
-        seen_macs.add(mac)
+        if mac and row["stat"].get("name") not in disabled:
+            enabled.setdefault(mac, row)
+    findings = []
+    evaluated = 0
+    for mac, row in enabled.items():
         na = totals.get((mac, "na"))
         ng = totals.get((mac, "ng"))
         if not na or not ng or na["traffic_samples"] == 0 or ng["traffic_samples"] == 0:
             continue
+        evaluated += 1
         na_total = na["rx_bytes"] + na["tx_bytes"]
         ng_total = ng["rx_bytes"] + ng["tx_bytes"]
         if na_total != 0 or ng_total <= 0:
@@ -672,13 +684,20 @@ def _hung_5ghz_radio(ctx: _Context) -> list[dict[str, Any]]:
         na_cu_avg = (na["cu_sum"] / na["cu_samples"]) if na["cu_samples"] > 0 else None
         if na_cu_avg is not None and na_cu_avg >= 0.5:
             continue
+        spans = na["spans"]
+        hours = (
+            round(sum(spans.values()) / 3_600_000, 2)
+            if None not in spans and None not in spans.values()
+            else None
+        )
+        observed = f"the observed {hours} hours" if hours else "the returned statistics buckets"
         findings.append(
             _finding(
                 "hung_5ghz_radio",
                 "warning",
                 {**_ap_ref(row["ap"]), "type": "radio", "band": "na"},
                 {
-                    "window_hours": 24,
+                    "window_hours": hours,
                     "radio_5ghz_rx_bytes": round(na["rx_bytes"], 2),
                     "radio_5ghz_tx_bytes": round(na["tx_bytes"], 2),
                     "radio_5ghz_avg_total_cu_pct": (
@@ -688,11 +707,20 @@ def _hung_5ghz_radio(ctx: _Context) -> list[dict[str, Any]]:
                     "radio_24ghz_tx_bytes": round(ng["tx_bytes"], 2),
                     "channel_now": row["stat"].get("channel"),
                 },
-                "The 5 GHz radio is enabled but passed 0 bytes over the last 24 hours while "
+                f"The 5 GHz radio is enabled but passed 0 bytes over {observed} while "
                 "2.4 GHz on this access point carried active traffic. The 5 GHz radio may be "
                 "hung; verify SSID band assignments and consider restarting or reprovisioning "
                 "the access point.",
             )
+        )
+    if ctx.radios and not evaluated:  # no running radio at all is reported for every rule
+        ctx.skipped.append(
+            {
+                "rule": "hung_5ghz_radio",
+                "reason": "not assessed: no access point with usable 2.4 and 5 GHz traffic samples"
+                if enabled
+                else "not assessed: no access point with an enabled 5 GHz radio",
+            }
         )
     return findings
 

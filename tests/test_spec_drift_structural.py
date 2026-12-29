@@ -10,7 +10,7 @@ from types import ModuleType
 import pytest
 
 from tests import test_spec_drift_review as review
-from unifi_fabric._spec_drift import (
+from tools._spec_drift import (
     SpecDriftReport,
     _canonical_raw,
     build_service_spec,
@@ -407,7 +407,7 @@ def test_nested_explicit_draft_dialect_overrides_openapi30_nullable(location):
 
 @pytest.mark.parametrize("guarantee", ["whole-document-inventory", "unexplained-raw-diff"])
 def test_structural_guarantee_source_mutant_is_killed_and_reverted(guarantee, monkeypatch):
-    source = Path(__file__).resolve().parents[1] / "src/unifi_fabric/_spec_drift.py"
+    source = Path(__file__).resolve().parents[1] / "tools/_spec_drift.py"
     original = source.read_text()
     old = review._document({"type": "string"})
     if guarantee == "whole-document-inventory":

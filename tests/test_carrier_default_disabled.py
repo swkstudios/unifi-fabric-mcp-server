@@ -2,7 +2,7 @@
 
 Covers every acceptance criterion:
 - Default settings exclude all 11 Carrier Fabric tools (4 reads, 7 writes) from discovery,
-  full-mode listings, Code Mode, and direct/dispatcher execution (``tool_not_exposed``).
+  full-mode listings, and direct/dispatcher execution (``tool_not_exposed``).
 - Explicit opt-in (``UNIFI_FAMILY_ALLOW=default,carrier``, ``UNIFI_FAMILY_ALLOW=all``, or an
   explicit allowlist naming ``carrier``) restores all 11 Carrier tools.
 - Existing exclusions (``UNIFI_EXCLUDE``) and write policies (``UNIFI_WRITE_POLICY``,
@@ -15,7 +15,6 @@ Covers every acceptance criterion:
 
 from __future__ import annotations
 
-import base64
 import json
 import sys
 from pathlib import Path
@@ -113,9 +112,7 @@ def test_family_allow_grammar_for_default_and_all() -> None:
 # --------------------------------------------------------------------------- default excluded
 
 
-async def test_default_excludes_carrier_from_full_discovery_codemode_and_execution(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_default_excludes_carrier_from_full_discovery_and_execution() -> None:
     # Full mode: all 11 carrier tools absent, Mobility and all 11 other default families present.
     async with baseline._session("full", {}) as client:  # noqa: SLF001
         listed = {t.name for t in await client.list_tools()}
@@ -174,22 +171,6 @@ async def test_default_excludes_carrier_from_full_discovery_codemode_and_executi
                 {"name": "create_carrier_subscriber", "arguments": {"subscriber_number": "sub-1"}},
             )
         assert _refusal_code(disp_write_err.value) == "tool_not_exposed"
-
-    # Code Mode: carrier absent from search_tools and describe_tool.
-    hmac_key = base64.urlsafe_b64encode(b"a" * 32).rstrip(b"=").decode("ascii")
-    monkeypatch.setenv("UNIFI_AUDIT_HMAC_KEY", hmac_key)
-    async with baseline._session(  # noqa: SLF001
-        "codemode", {"UNIFI_AUDIT_HMAC_KEY": hmac_key}
-    ) as client:
-        with pytest.raises(ToolError, match="No enabled tools match"):
-            await client.call_tool("search_tools", {"query": "carrier", "limit": None})
-        cm_all = await client.call_tool("search_tools", {"query": "", "limit": None})
-        cm_names = {row["name"] for row in cm_all.structured_content["result"]}
-        assert not (cm_names & CARRIER_TOOLS)
-
-        with pytest.raises(ToolError) as cm_desc_err:
-            await client.call_tool("describe_tool", {"name": "list_carrier_subscribers"})
-        assert _refusal_code(cm_desc_err.value) == "tool_not_exposed"
 
 
 # --------------------------------------------------------------------------- explicit opt-in

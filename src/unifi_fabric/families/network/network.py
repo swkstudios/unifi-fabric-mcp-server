@@ -13,7 +13,7 @@ from ...client import (
     validate_id,
 )
 from ...config import APIKeyConfig
-from ...registry import Registry, _assert_uuid
+from ...registry import Registry, _assert_uuid, resolve_host_target
 from ...shared_shapes._classic_objects import (
     addressed_body,
     classic_rest,
@@ -100,8 +100,7 @@ async def get_network_application_info(
     host: str,
 ) -> dict[str, Any]:
     """Get the UniFi Network application version reported by a console."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     return await client.get(_proxy(host_id, "/info"), key=key)
 
 
@@ -123,8 +122,8 @@ async def list_local_sites(
     than truncating silently.
     """
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
+    started_at = registry.snapshot_token()
     collected = await collect_offset(
         client,
         _proxy(host_id, "/sites"),
@@ -134,7 +133,7 @@ async def list_local_sites(
         limit=limit,
     )
     if offset is None and limit is None and filter is None and not collected["incomplete"]:
-        await registry.set_sites(host_id, collected["items"], key=key)
+        await registry.set_sites(host_id, collected["items"], key=key, started_at=started_at)
     return offset_list_result(collected)
 
 
@@ -163,8 +162,7 @@ async def list_networks(
     flagged ``incomplete`` rather than truncating silently.
     """
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await _offset_list(
@@ -197,8 +195,7 @@ async def create_network(
     renamed.
     """
     require_fields("create_network", network, {"management"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.post(_proxy(host_id, f"/sites/{site_id}/networks"), key=key, json=network)
@@ -213,8 +210,7 @@ async def get_network(
 ) -> dict[str, Any]:
     """Get a single network by ID."""
     validate_id(network_id, "network_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.get(_proxy(host_id, f"/sites/{site_id}/networks/{network_id}"), key=key)
@@ -245,8 +241,7 @@ async def update_network(
     """
     validate_id(network_id, "network_id")
     network = integration_update_body("update_network", network)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.put(
@@ -267,8 +262,7 @@ async def delete_network(
 ) -> Any:
     """Delete a network/VLAN; the spec's optional ``force`` query is sent only when given."""
     validate_id(network_id, "network_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.delete(
@@ -290,8 +284,7 @@ async def list_integration_device_tags(
 ) -> dict[str, Any]:
     """Return all device tags defined within a site for WiFi Broadcast assignments."""
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await _offset_list(
@@ -326,8 +319,7 @@ async def list_wifi_broadcasts(
     error for a malformed expression.
     """
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await _offset_list(
@@ -356,8 +348,7 @@ async def create_wifi_broadcast(
     ``broadcastingFrequenciesGHz`` on a ``STANDARD`` SSID) and are not validated here.
     """
     require_fields("create_wifi_broadcast", broadcast, {"type"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     try:
@@ -381,8 +372,7 @@ async def get_wifi_broadcast(
 ) -> dict[str, Any]:
     """Get a single WiFi broadcast by ID."""
     validate_id(broadcast_id, "broadcast_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.get(
@@ -407,8 +397,7 @@ async def update_wifi_broadcast(
     """
     validate_id(broadcast_id, "broadcast_id")
     broadcast = integration_update_body("update_wifi_broadcast", broadcast)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     try:
@@ -434,8 +423,7 @@ async def delete_wifi_broadcast(
 ) -> Any:
     """Delete a WiFi broadcast SSID; the spec's optional ``force`` query is sent only when given."""
     validate_id(broadcast_id, "broadcast_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.delete(
@@ -478,8 +466,7 @@ async def list_wan_interfaces(
     an array without ``_health``. A ``limit`` alone gathers that many records across pages.
     """
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     collected = await collect_offset(
@@ -520,6 +507,7 @@ async def update_wan_interface(
     wan_id: str,
     wan: dict[str, Any],
     /,
+    **send: Any,
 ) -> Any:
     """Update a WAN interface (Integration id or Classic ``_id``) via Classic networkconf.
 
@@ -549,8 +537,9 @@ async def update_wan_interface(
             classic_rest(host_id, site_slug, f"/networkconf/{classic_id}"),
             key=key,
             json=addressed_body(
-                native_legacy_id(body, record), classic_id, record.get("external_id")
+                native_legacy_id(body, record), classic_id, record.get("external_id"), wan_id
             ),
+            **send,
         ),
         purpose_hint("update_wan_interface", wan, "wan"),
     )
@@ -570,8 +559,7 @@ async def get_network_references(
     NAT_RULE, SD_WAN, WAN.
     """
     validate_id(network_id, "network_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.get(
@@ -594,8 +582,7 @@ async def _list_switching_resources(
     filter: str | None,
 ) -> dict[str, Any]:
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await _offset_list(
@@ -618,8 +605,7 @@ async def _get_switching_resource(
     field_name: str,
 ) -> dict[str, Any]:
     validate_id(resource_id, field_name)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.get(
