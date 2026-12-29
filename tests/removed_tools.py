@@ -30,7 +30,7 @@ _NAME = re.compile(r"`([a-z][a-z0-9_]+)`")
 #: Documents that record release history, where a removed tool is named on purpose.
 _HISTORY = re.compile(
     r"^(?:CHANGELOG\.md|changelog\.d/.+|docs/MIGRATING-[\w.-]+\.md|docs/COVERAGE\.md"
-    r"|docs/[^/]+/.+)$"
+    r"|docs/(?!tools/)[^/]+/.+)$"
 )
 
 
@@ -38,8 +38,8 @@ def is_history_surface(rel: str) -> bool:
     """Whether the repository-relative path ``rel`` records release history.
 
     The changelog and its fragments, the migration guides, the coverage notes and the private
-    private notes under a ``docs/`` subfolder may name a removed tool; every other document is a
-    current one.
+    notes under a ``docs/`` subfolder may name a removed tool; every other document, the
+    generated ``docs/tools/`` pages included, is a current one.
     """
     return _HISTORY.match(rel.replace("\\", "/")) is not None
 

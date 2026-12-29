@@ -14,6 +14,7 @@ from ...client import (
     upstream_error_text,
 )
 from ...config import APIKeyConfig
+from ...confirm_compat import preview_reason
 from ...redaction import drop_and_note_masked_fields
 from ...shared_shapes._keys import with_context
 from ...shared_shapes._results import leaf_equal
@@ -46,6 +47,7 @@ async def update_device_config(
     key: APIKeyConfig | None,
     dry_run: bool = False,
     before_send: Callable[[], Awaitable[None]] | None = None,
+    baseline_version: int | None = None,
     on_put: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     """PUT once, or skip an identical PUT; both paths require a new successful read.
@@ -65,7 +67,8 @@ async def update_device_config(
         body = strip_additive_keys(body)
         require_unmasked_fields(body, "PUT body")
         body = drop_and_note_masked_fields(body)
-        client._audit_write("PUT", path, "dry_run", None, body=body)
+        reason = preview_reason(dry_run=dry_run)
+        client._audit_write("PUT", path, "dry_run", None, reason=reason, body=body)
         configs = client._key_configs()
         preview_key = key or (configs[0] if configs else None)
         return {
@@ -85,9 +88,15 @@ async def update_device_config(
             response = await client.put(path, key=key, json=body)
         else:
             try:
-                response = await client.put(path, key=key, json=body, before_send=before_send)
+                response = await client.put(
+                    path,
+                    key=key,
+                    json=body,
+                    before_send=before_send,
+                    baseline_version=baseline_version,
+                )
             except UniFiConnectionError as exc:
-                if exc.request_sent is False:
+                if exc.request_sent is False and baseline_version is None:
                     raise WriteNotSentError(str(exc)) from exc
                 raise
         if is_dry_run_preview(response):

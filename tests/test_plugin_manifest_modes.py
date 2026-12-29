@@ -1,12 +1,4 @@
-"""Client plugin and bundle manifests offer only modes they can start.
-
-Code Mode (``UNIFI_TOOL_MODE=codemode``) refuses to start without ``UNIFI_AUDIT_HMAC_KEY``
-(``Settings._code_mode_requires_audit_hmac_key``), so a surface that offers it must be able
-to pass that key. A surface either forwards the variable itself (the Claude Desktop bundle
-through a sensitive option, Codex through ``env_vars``) or inherits the environment of the
-process that starts the client (Claude Code plugin, Antigravity); an inheriting surface must
-say so wherever it offers Code Mode.
-"""
+"""Client plugin and bundle manifests offer only valid modes and valid startup defaults."""
 
 from __future__ import annotations
 
@@ -104,29 +96,13 @@ def _forwarded(surface: str) -> set[str]:
     return set()
 
 
-# --- CD-M1: every offer of codemode can supply the HMAC key ----------------------------------
-
-
 @pytest.mark.parametrize("surface", sorted(SURFACES))
-def test_every_offer_of_codemode_names_the_hmac_key_requirement(surface: str) -> None:
+def test_no_surface_offers_removed_codemode(surface: str) -> None:
     for path in SURFACES[surface]:
         for unit in _units(path):
-            if "codemode" in unit:
-                assert HMAC in unit, (
-                    f"{path.relative_to(ROOT)} offers codemode without saying it needs {HMAC}: "
-                    f"{unit[:120]!r}"
-                )
-
-
-@pytest.mark.parametrize("surface", sorted(SURFACES))
-def test_a_surface_that_offers_codemode_can_pass_the_hmac_key(surface: str) -> None:
-    offers = any("codemode" in unit for path in SURFACES[surface] for unit in _units(path))
-    if not offers:
-        pytest.skip(f"{surface} does not offer codemode")
-    if surface in INHERITS_ENVIRONMENT:
-        assert HMAC not in _forwarded(surface)  # inherited, never mapped from a stored option
-        return
-    assert HMAC in _forwarded(surface), f"{surface} offers codemode but forwards no {HMAC}"
+            assert "codemode" not in unit.lower(), (
+                f"{path.relative_to(ROOT)} still mentions removed codemode: {unit[:120]!r}"
+            )
 
 
 def test_codex_forwards_the_hmac_key_from_the_environment() -> None:
@@ -142,7 +118,7 @@ def test_desktop_hmac_option_is_a_sensitive_optional_blank_by_default() -> None:
     assert option["required"] is False
     # A blank option resolves to the empty string (the bundle tool applies a default of "").
     assert option["default"] == ""
-    assert HMAC in option["description"] and "codemode" in option["description"]
+    assert HMAC in option["description"] and "UNIFI_AUDIT_HMAC_IDENTIFIERS" in option["description"]
 
 
 # --- no literal placeholder can reach the server ----------------------------------------------
@@ -193,7 +169,7 @@ def _apply(monkeypatch: pytest.MonkeyPatch, env: dict[str, str]) -> None:
 
 
 @pytest.mark.parametrize("tool_mode", ["discovery", "full"])
-def test_desktop_blank_hmac_option_starts_every_mode_but_codemode(
+def test_desktop_blank_hmac_option_starts_every_mode(
     monkeypatch: pytest.MonkeyPatch, tool_mode: str
 ) -> None:
     options, env = _options_and_env("claude-desktop")
@@ -209,31 +185,19 @@ def test_desktop_blank_hmac_option_starts_every_mode_but_codemode(
     policy.operator_policy(resolved, None)
 
 
-def test_desktop_codemode_with_blank_key_fails_naming_the_setting(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    options, env = _options_and_env("claude-desktop")
-    resolved = _resolve_with_defaults(
-        env, options, unifi_api_key="test-key-not-real", tool_mode="codemode"
-    )
-    _apply(monkeypatch, resolved)
-    with pytest.raises(ValidationError, match=HMAC):
-        Settings()
-
-
-def test_desktop_codemode_with_a_key_starts(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_desktop_with_hmac_key_starts(monkeypatch: pytest.MonkeyPatch) -> None:
     options, env = _options_and_env("claude-desktop")
     key = _hmac_key()
     resolved = _resolve_with_defaults(
         env,
         options,
         unifi_api_key="test-key-not-real",
-        tool_mode="codemode",
+        tool_mode="discovery",
         audit_hmac_key=key,
     )
     _apply(monkeypatch, resolved)
     settings = Settings()
-    assert settings.tool_mode == "codemode"
+    assert settings.tool_mode == "discovery"
     assert settings.audit_hmac_key is not None
     assert settings.audit_hmac_key_bytes() is not None
 

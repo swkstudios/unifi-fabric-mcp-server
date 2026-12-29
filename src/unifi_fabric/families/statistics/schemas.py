@@ -7,13 +7,6 @@ from __future__ import annotations
 
 from typing import Literal
 
-Product = Literal["network", "protect"]
-
-_PUSH_NOTE = (
-    "Reading a buffer never subscribes the MCP client to notifications; this server sends "
-    "no MCP push notifications for events."
-)
-
 _MODERN_STATS_BASE = "/v1/connector/consoles/{host_id}/proxy/network/v2/api/stats"
 
 # /stat/report path is "{interval}.{scope}", e.g. "hourly.ap". Every interval and scope

@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from unifi_fabric._catalog_audit import (
+from tools._catalog_audit import (
     base_tool_name,
     catalog_base_names,
     diff_catalog,

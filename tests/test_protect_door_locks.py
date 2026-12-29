@@ -478,7 +478,7 @@ def test_the_descriptions_state_the_route_the_id_check_and_the_7x_scope():
 
 
 def test_the_module_raises_the_unknown_lock_refusal_from_its_registered_site():
-    from unifi_fabric.refusals import REFUSALS
+    from tools.refusals import REFUSALS
 
     entry = next(r for r in REFUSALS if r.id == "protect-lock-lookup")
     assert entry.sites == ("families/protect/protect_door_locks.py:_require_known_lock",)

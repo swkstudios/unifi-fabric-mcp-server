@@ -7,6 +7,7 @@ from ..matching import id_key, usable_native_id
 
 COLLECTION_TOTAL_KEYS = ("total", "totalCount", "total_count", "total_element_count")
 CONNECTED_CONTROLS = ("offset", "nextOffset", "_nextOffset", "hasMore", "has_more")
+CURSOR_CONTROLS = ("nextToken", "hasMore", "has_more")
 CONNECTED_DRAIN_COMPLETE = "_drainComplete"
 CONNECTED_DRAIN_NEXT_OFFSET = "_drainNextOffset"
 
@@ -15,6 +16,26 @@ def is_connected_client_path(path: str) -> bool:
     return (
         re.fullmatch(
             r"/v1/connector/consoles/[^/]+/proxy/network/integration/v1/sites/[^/]+/clients",
+            path,
+        )
+        is not None
+    )
+
+
+def is_proxy_sites_path(path: str) -> bool:
+    return (
+        re.fullmatch(
+            r"/v1/connector/consoles/[^/]+/proxy/network/integration/v1/sites",
+            path,
+        )
+        is not None
+    )
+
+
+def is_network_integration_path(path: str) -> bool:
+    return (
+        re.fullmatch(
+            r"/v1/connector/consoles/[^/]+/proxy/network/integration/v1/.+",
             path,
         )
         is not None
@@ -44,6 +65,22 @@ def require_distinct_connected_ids(rows: list[Any], seen: set[str]) -> None:
             raise ValueError("connected-client pages repeat a native record identity")
         identities.add(identity)
     seen.update(identities)
+
+
+def distinct_site_ids_error(rows: list[Any], seen: set[str]) -> str | None:
+    identities: set[str] = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            return f"site page has an invalid row shape: {type(row).__name__}"
+        native_id = row.get("id") if row.get("id") is not None else row.get("_id")
+        if not usable_native_id(native_id):
+            return "site page has a row without a non-empty string id"
+        identity = id_key(native_id)
+        if identity in seen or identity in identities:
+            return "site pages repeat a site identity"
+        identities.add(identity)
+    seen.update(identities)
+    return None
 
 
 PARTIAL_COLLECTION_KEYS = (
@@ -96,20 +133,102 @@ def partial_collection_marker(response: Any, *, ignored: tuple[str, ...] = ()) -
     )
 
 
-def connected_page_total(response: Any, previous: int | None, count: int) -> int | None:
-    if previous is not None and previous < count:
-        raise ValueError("connected-client page has an invalid total")
-    totals = set() if previous is None else {previous}
+def _page_total_checked(
+    response: Any,
+    previous: int | None,
+    count: int,
+    *,
+    label: str,
+    stable_total: bool = True,
+) -> tuple[int | None, str | None]:
+    if stable_total and previous is not None and previous < count:
+        return None, f"{label} has an invalid total"
+    totals: set[int] = set() if (previous is None or not stable_total) else {previous}
     for holder in collection_metadata(response):
         for key in COLLECTION_TOTAL_KEYS:
             if (value := holder.get(key)) is None:
                 continue
             if type(value) is not int or value < count:
-                raise ValueError(f"connected-client page has an invalid total ({key})")
+                return None, f"{label} has an invalid total ({key})"
             totals.add(value)
     if len(totals) > 1:
-        raise ValueError("connected-client page has contradictory or incomplete evidence")
-    return next(iter(totals), None)
+        return None, f"{label} has contradictory or incomplete evidence"
+    if totals:
+        return next(iter(totals)), None
+    if previous is not None and previous < count:
+        return None, f"{label} has an invalid total"
+    return previous, None
+
+
+def connected_page_total(response: Any, previous: int | None, count: int) -> int | None:
+    total, error = _page_total_checked(response, previous, count, label="connected-client page")
+    if error is not None:
+        raise ValueError(error)
+    return total
+
+
+def offset_page_boundary(
+    response: Any,
+    previous_total: int | None,
+    offset: int,
+    count: int,
+    *,
+    expected_rows: bool = False,
+    label: str = "offset page",
+    stable_total: bool = True,
+) -> tuple[int | None, bool | None, str | None]:
+    contradiction = f"{label} has contradictory or incomplete evidence"
+    end = offset + count
+    if stable_total:
+        if expected_rows and count == 0:
+            return None, None, f"{label} is empty after an affirmative continuation"
+        min_total = end
+    else:
+        min_total = 0 if count == 0 else end
+    total, error = _page_total_checked(
+        response, previous_total, min_total, label=label, stable_total=stable_total
+    )
+    if error is not None:
+        return None, None, error
+    if expected_rows and count == 0 and (total is None or total > offset):
+        return None, None, f"{label} is empty after an affirmative continuation"
+    more: set[bool] = set()
+    for holder in collection_metadata(response):
+        if "offset" in holder and (type(holder["offset"]) is not int or holder["offset"] != offset):
+            return None, None, contradiction
+        if "count" in holder and (type(holder["count"]) is not int or holder["count"] != count):
+            return None, None, contradiction
+        for key in ("hasMore", "has_more"):
+            if key in holder:
+                if type(holder[key]) is not bool:
+                    return None, None, contradiction
+                more.add(holder[key])
+        for key in ("nextOffset", "_nextOffset"):
+            if key in holder:
+                value = holder[key]
+                if value is not None and (type(value) is not int or value != end):
+                    return None, None, contradiction
+                more.add(value is not None)
+        links = holder.get("links")
+        if (
+            holder.get("err", False) is not False
+            or holder.get("isError", False) is not False
+            or holder.get("error")
+            or isinstance(links, dict)
+            and links.get("next") not in (None, "")
+        ):
+            return None, None, contradiction
+    if (
+        partial_collection_marker(response, ignored=CONNECTED_CONTROLS)
+        or len(more) > 1
+        or True in more
+        and (count == 0 or total == end)
+        or False in more
+        and total is not None
+        and (total != end if (stable_total or count > 0) else total > end)
+    ):
+        return None, None, contradiction
+    return total, next(iter(more), None), None
 
 
 def connected_page_boundary(
@@ -120,28 +239,42 @@ def connected_page_boundary(
     *,
     expected_rows: bool = False,
 ) -> tuple[int | None, bool | None]:
-    contradiction = "connected-client page has contradictory or incomplete evidence"
-    if expected_rows and count == 0:
-        raise ValueError("connected-client page is empty after an affirmative continuation")
-    end = offset + count
-    total = connected_page_total(response, previous_total, end)
+    total, more, error = offset_page_boundary(
+        response,
+        previous_total,
+        offset,
+        count,
+        expected_rows=expected_rows,
+        label="connected-client page",
+    )
+    if error is not None:
+        raise ValueError(error)
+    return total, more
+
+
+def cursor_page_boundary(
+    response: Any,
+    previous_total: int | None,
+    gathered: int,
+    count: int,
+    *,
+    has_next: bool,
+    resumed: bool = False,
+    label: str = "cursor page",
+) -> tuple[int | None, str | None]:
+    contradiction = f"{label} has contradictory or incomplete evidence"
+    total, error = _page_total_checked(response, previous_total, gathered, label=label)
+    if error is not None:
+        return None, error
     more: set[bool] = set()
     for holder in collection_metadata(response):
-        if "offset" in holder and (type(holder["offset"]) is not int or holder["offset"] != offset):
-            raise ValueError(contradiction)
         if "count" in holder and (type(holder["count"]) is not int or holder["count"] != count):
-            raise ValueError(contradiction)
+            return None, contradiction
         for key in ("hasMore", "has_more"):
             if key in holder:
                 if type(holder[key]) is not bool:
-                    raise ValueError(contradiction)
+                    return None, contradiction
                 more.add(holder[key])
-        for key in ("nextOffset", "_nextOffset"):
-            if key in holder:
-                value = holder[key]
-                if value is not None and (type(value) is not int or value != end):
-                    raise ValueError(contradiction)
-                more.add(value is not None)
         links = holder.get("links")
         if (
             holder.get("err", False) is not False
@@ -150,18 +283,17 @@ def connected_page_boundary(
             or isinstance(links, dict)
             and links.get("next") not in (None, "")
         ):
-            raise ValueError(contradiction)
+            return None, contradiction
     if (
-        partial_collection_marker(response, ignored=CONNECTED_CONTROLS)
+        partial_collection_marker(response, ignored=CURSOR_CONTROLS)
         or len(more) > 1
-        or True in more
-        and (count == 0 or total == end)
-        or False in more
-        and total is not None
-        and total != end
+        or (True in more and not has_next)
+        or (False in more and has_next)
     ):
-        raise ValueError(contradiction)
-    return total, next(iter(more), None)
+        return None, contradiction
+    if not has_next and not resumed and total is not None and total > gathered:
+        return total, f"{label} declared total {total} but supplied only {gathered} records"
+    return total, None
 
 
 def collection_totals_match(response: Any, count: int, *, nullable: bool = False) -> bool:

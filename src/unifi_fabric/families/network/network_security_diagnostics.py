@@ -28,7 +28,7 @@ from ...client import (
 )
 from ...config import APIKeyConfig
 from ...macs import record_mac
-from ...matching import same_id
+from ...matching import find_by_id, require_record_ids
 from ...read_only import ReadOnlyModeError, guard_action
 from ...redaction import drop_masked_fields, note_dropped_fields
 from ...registry import Registry
@@ -48,6 +48,7 @@ from ...shared_shapes._results import (
     short_circuit_no_op,
     with_read_after_error,
 )
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...switches import READ_ONLY_ENV
 from ...write_body import IDENTITY_FIELDS, require_unmasked_fields, require_update_fields
 from .network_services_proxy import _setting_state
@@ -156,14 +157,6 @@ def _ids(record: dict[str, Any]) -> list[str]:
     return out
 
 
-def _find(records: list[dict[str, Any]], wanted: str) -> dict[str, Any] | None:
-    """The record whose ``_id`` or ``id`` names ``wanted`` (a hex id in any case)."""
-    for record in records:
-        if any(same_id(wanted, value) for value in _ids(record)):
-            return record
-    return None
-
-
 def _fields(body: dict[str, Any], what: str, *, identity: frozenset[str]) -> dict[str, Any]:
     """The body to send: refused when it carries no field (before any request).
 
@@ -189,7 +182,7 @@ async def _require_record(
     """
     body = await _get_list(client, path, key)
     records = _records(body, path)
-    record = _find(records, wanted)
+    record = find_by_id(records, wanted, *_ID_FIELDS)
     if record is not None:
         return record, _ids(record)[0]
     valid = "; ".join(
@@ -356,12 +349,25 @@ async def update_ssl_inspection_profile(
     _write_gate(client, "update_ssl_inspection_profile")
     key, host_id, slug = await _site(registry, host, site)
     list_path = v2_site(host_id, slug, _PROFILES)
-    current, target = await _require_record(
-        client, list_path, profile_id, key, "SSL inspection profile", "list_ssl_inspection_profiles"
-    )
-    response = await client.put(
-        f"{list_path}/{path_segment(target, 'id')}", key=key, json=_merge(current, wanted)
-    )
+    async with RmwGuard(client) as guard:
+        current, target = await guard.read(
+            f"{list_path}/{profile_id}",
+            lambda: _require_record(
+                client,
+                list_path,
+                profile_id,
+                key,
+                "SSL inspection profile",
+                "list_ssl_inspection_profiles",
+            ),
+        )
+        require_record_ids(changes, current, profile_id, target, kind="SSL inspection profile")
+        response = await client.put(
+            f"{list_path}/{path_segment(target, 'id')}",
+            key=key,
+            json=_merge(current, wanted),
+            **guard.send,
+        )
     if is_dry_run_preview(response):
         return response
 
@@ -369,7 +375,7 @@ async def update_ssl_inspection_profile(
 
     async def read_after() -> dict[str, Any] | None:
         body = await _get_list(client, list_path, key)
-        found = _find(_records(body, list_path), target)
+        found = find_by_id(_records(body, list_path), target, *_ID_FIELDS)
         reason = _stopped_short(body)
         if found is None and reason is not None:
             short.append(reason)
@@ -430,14 +436,15 @@ async def _update_setting(
     _write_gate(client, tool)
     key, host_id, slug = await _site(registry, host, site)
     path = v2_site(host_id, slug, suffix)
-    before = await client.get(path, key=key)
-    current = _setting_record(before)
-    if current is None:
-        raise UniFiConnectionError(
-            f"GET {path} answered {describe_shape(before)}, not one setting object (an "
-            "object, or an array holding exactly one object); no write was sent"
-        )
-    response = await client.put(path, key=key, json=_merge(current, wanted))
+    async with RmwGuard(client) as guard:
+        before = await guard.read(path, lambda: client.get(path, key=key))
+        current = _setting_record(before)
+        if current is None:
+            raise UniFiConnectionError(
+                f"GET {path} answered {describe_shape(before)}, not one setting object (an "
+                "object, or an array holding exactly one object); no write was sent"
+            )
+        response = await client.put(path, key=key, json=_merge(current, wanted), **guard.send)
     if is_dry_run_preview(response):
         return response
 
@@ -659,34 +666,37 @@ async def create_ips_suppression(
     _write_gate(client, "create_ips_suppression")
     key, host_id, slug = await _site(registry, host, site)
     url = classic_rest(host_id, slug, _IPS_SETTING)
-    before, state = await _read_ips(client, url, key)
-    stored = state.get("suppression")
-    current = {} if stored is None else stored
-    # The PUT replaces the whole suppression object: never overwrite one of an unknown shape.
-    if not isinstance(current, dict) or not isinstance(current.get("alerts") or [], list):
-        raise UniFiConnectionError(
-            f"Unexpected suppression setting in GET {url}: expected an object with an "
-            f"'alerts' array, got {describe_shape(stored)}. No write was sent."
+    async with RmwGuard(client) as guard:
+        before, state = await guard.read(
+            url, lambda: _read_ips(client, url, key), lambda read: read[1].get("suppression")
         )
-    updated: dict[str, Any] = copy.deepcopy(current)
-    alerts = updated["alerts"] = updated.get("alerts") or []
-    entry = next((a for a in alerts if _is_entry(a, sid, group)), None)
-    if item is None:  # a global suppression replaces any scoped entry of the signature
-        if entry is None:
-            alerts.append({"gid": group, "id": sid, "type": "all"})
-        elif entry.get("type") != "all":
-            entry["type"] = "all"
-            entry.pop("tracking", None)
-    elif entry is None:
-        alerts.append({"gid": group, "id": sid, "type": "track", "tracking": [item]})
-    elif entry.get("type") != "all" and not any(
-        _same_item(t, item) for t in entry.get("tracking") or []
-    ):
-        entry["type"] = "track"
-        entry["tracking"] = [*(entry.get("tracking") or []), item]
-    if short_circuit_no_op(client, _has_suppression(state, sid, group, item)):
-        return with_context(before, {"_note": "no change needed", "_verified": True})
-    response = await client.put(url, key=key, json={"suppression": updated})
+        stored = state.get("suppression")
+        current = {} if stored is None else stored
+        # The PUT replaces the whole suppression object: never overwrite one of an unknown shape.
+        if not isinstance(current, dict) or not isinstance(current.get("alerts") or [], list):
+            raise UniFiConnectionError(
+                f"Unexpected suppression setting in GET {url}: expected an object with an "
+                f"'alerts' array, got {describe_shape(stored)}. No write was sent."
+            )
+        updated: dict[str, Any] = copy.deepcopy(current)
+        alerts = updated["alerts"] = updated.get("alerts") or []
+        entry = next((a for a in alerts if _is_entry(a, sid, group)), None)
+        if item is None:  # a global suppression replaces any scoped entry of the signature
+            if entry is None:
+                alerts.append({"gid": group, "id": sid, "type": "all"})
+            elif entry.get("type") != "all":
+                entry["type"] = "all"
+                entry.pop("tracking", None)
+        elif entry is None:
+            alerts.append({"gid": group, "id": sid, "type": "track", "tracking": [item]})
+        elif entry.get("type") != "all" and not any(
+            _same_item(t, item) for t in entry.get("tracking") or []
+        ):
+            entry["type"] = "track"
+            entry["tracking"] = [*(entry.get("tracking") or []), item]
+        if short_circuit_no_op(client, _has_suppression(state, sid, group, item)):
+            return with_context(before, {"_note": "no change needed", "_verified": True})
+        response = await client.put(url, key=key, json={"suppression": updated}, **guard.send)
     if is_dry_run_preview(response):
         return response
 
@@ -717,33 +727,36 @@ async def delete_ips_suppression(
     _write_gate(client, "delete_ips_suppression")
     key, host_id, slug = await _site(registry, host, site)
     url = classic_rest(host_id, slug, _IPS_SETTING)
-    _before, state = await _read_ips(client, url, key)
-    updated: dict[str, Any] = copy.deepcopy(state.get("suppression") or {})
-    alerts = _ips_alerts({"suppression": updated})  # every stored entry is written back
-    entry = next((a for a in alerts if _is_entry(a, sid, group)), None)
-    what = f"signature {group}:{sid}" + (f" for {item['value']}" if item else " (global)")
-    stored_items = (entry or {}).get("tracking") or []
-    if entry is None or (item is None and entry.get("type") != "all"):
-        found = (
-            f"only a scoped suppression exists; pass ip_or_cidr to remove one of its "
-            f"{len(stored_items)} tracking item(s)"
-            if entry is not None
-            else "no such suppression exists"
+    async with RmwGuard(client) as guard:
+        _before, state = await guard.read(
+            url, lambda: _read_ips(client, url, key), lambda read: read[1].get("suppression")
         )
-        raise ValueError(f"IPS suppression for {what} not found: {found}. No write was sent.")
-    if item is not None:
-        remaining = [t for t in stored_items if not _same_item(t, item)]
-        if entry.get("type") == "all" or len(remaining) == len(stored_items):
-            raise ValueError(f"IPS suppression for {what} not found. No write was sent.")
-        if remaining:
-            entry["tracking"] = remaining
-            kept = alerts
+        updated: dict[str, Any] = copy.deepcopy(state.get("suppression") or {})
+        alerts = _ips_alerts({"suppression": updated})  # every stored entry is written back
+        entry = next((a for a in alerts if _is_entry(a, sid, group)), None)
+        what = f"signature {group}:{sid}" + (f" for {item['value']}" if item else " (global)")
+        stored_items = (entry or {}).get("tracking") or []
+        if entry is None or (item is None and entry.get("type") != "all"):
+            found = (
+                f"only a scoped suppression exists; pass ip_or_cidr to remove one of its "
+                f"{len(stored_items)} tracking item(s)"
+                if entry is not None
+                else "no such suppression exists"
+            )
+            raise ValueError(f"IPS suppression for {what} not found: {found}. No write was sent.")
+        if item is not None:
+            remaining = [t for t in stored_items if not _same_item(t, item)]
+            if entry.get("type") == "all" or len(remaining) == len(stored_items):
+                raise ValueError(f"IPS suppression for {what} not found. No write was sent.")
+            if remaining:
+                entry["tracking"] = remaining
+                kept = alerts
+            else:
+                kept = [a for a in alerts if a is not entry]
         else:
             kept = [a for a in alerts if a is not entry]
-    else:
-        kept = [a for a in alerts if a is not entry]
-    updated["alerts"] = kept
-    response = await client.put(url, key=key, json={"suppression": updated})
+        updated["alerts"] = kept
+        response = await client.put(url, key=key, json={"suppression": updated}, **guard.send)
     if is_dry_run_preview(response):
         return deletion_result(f"IPS suppression for {what} deleted", response)
 

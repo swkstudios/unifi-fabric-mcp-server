@@ -174,14 +174,10 @@ def test_depends_on_block_is_generated(monkeypatch, tmp_path) -> None:
     assert formula.read_text() == FORMULA.read_text()
 
 
-def test_install_works_around_superenv_breaking_aws_lc_sys() -> None:
-    # Found by `brew install --build-from-source` on macOS 26: superenv strips the -O0
-    # that aws-lc-sys needs for its CPU jitter RNG, so pydantic-monty-client failed to build.
+def test_install_has_no_pydantic_monty_or_aws_lc_sys_workaround() -> None:
     text = FORMULA.read_text()
-    assert 'ENV["AWS_LC_SYS_NO_JITTER_ENTROPY"] = "1"' in text
-    assert text.index("AWS_LC_SYS_NO_JITTER_ENTROPY") < text.index(
-        "virtualenv_install_with_resources"
-    )
+    assert "AWS_LC_SYS_NO_JITTER_ENTROPY" not in text
+    assert "pydantic-monty" not in text
 
 
 def test_formula_header_is_true_in_the_published_tap() -> None:

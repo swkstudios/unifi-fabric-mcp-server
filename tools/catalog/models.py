@@ -1,11 +1,11 @@
-"""Typed catalog metadata: :class:`ToolSpec`, :class:`FamilySpec` and :class:`CallPolicy`.
+"""Typed catalog metadata: :class:`RuntimeToolSpec`, :class:`FamilySpec` and :class:`CallPolicy`.
 
 These are the records of the catalog inventory (:mod:`unifi_fabric.catalog.inventory`).
 They sit alongside the current registration and change nothing at runtime: the server
 still registers every tool through the family ``register`` functions that ``server.py``
 calls, and no runtime module reads these records.
 
-A :class:`ToolSpec` declares one public tool: its name, family, title, description, input
+A :class:`RuntimeToolSpec` declares one public tool: its name, family, title, description, input
 and output schema (as ``tools/list`` emits them), annotations, handler target, the
 registration step that registers it, and its call-sensitive :class:`CallPolicy`. A
 :class:`FamilySpec` declares one family: its stable identifier, its tools, the other
@@ -48,7 +48,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from . import META_FAMILY, _freeze, _thaw
+from unifi_fabric.catalog import META_FAMILY, _freeze, _thaw
 
 Access = Literal["read", "write", "by_argument"]
 ACCESS_VALUES: tuple[str, ...] = ("read", "write", "by_argument")
@@ -64,7 +64,7 @@ ConfirmArgument = Literal["absent", "ignored"]
 TaskMode = Literal["forbidden", "optional", "required"]
 TASK_MODES: tuple[str, ...] = ("forbidden", "optional", "required")
 
-#: The ``tools/list`` fields every :meth:`ToolSpec.listed` entry carries, in order, and the
+#: The ``tools/list`` fields every :meth:`RuntimeToolSpec.listed` entry carries, in order, and the
 #: two it carries where the tool has them. Together, every field ``tools/list`` emits.
 LISTED_KEYS: tuple[str, ...] = ("name", "description", "inputSchema", "outputSchema", "annotations")
 LISTED_OPTIONAL_KEYS: tuple[str, ...] = ("title", "_meta")
@@ -82,7 +82,7 @@ INVENTORY_REASONS: tuple[str, ...] = (
 )
 
 #: Resolves a public tool name to its spec (None for an unknown name).
-Resolver = Callable[[str], "ToolSpec | None"]
+Resolver = Callable[[str], "RuntimeToolSpec | None"]
 
 
 class InventoryError(ValueError):
@@ -146,7 +146,7 @@ class CallPolicy:
         if self.access != "by_argument":
             return self.access == "write"
         if self.rule == "state_changing_get_route":
-            from ..read_only import is_write_request
+            from unifi_fabric.read_only import is_write_request
 
             path = arguments.get(self.decided_by[0])
             return isinstance(path, str) and is_write_request("GET", path)
@@ -175,7 +175,7 @@ class CallPolicy:
 
 
 @dataclass(frozen=True, slots=True)
-class ToolSpec:
+class RuntimeToolSpec:
     """One public tool, as the catalog inventory declares it (immutable).
 
     ``input_schema``, ``output_schema`` (None where the tool declares none), ``title``,
@@ -216,7 +216,7 @@ class ToolSpec:
         loader: str,
         policy: CallPolicy,
         task_mode: TaskMode = "forbidden",
-    ) -> ToolSpec:
+    ) -> RuntimeToolSpec:
         """A spec whose mappings are frozen copies of the given ones."""
         return cls(
             name=name,
@@ -305,10 +305,10 @@ class Inventory:
     sorted order, then ``meta``.
     """
 
-    tools: tuple[ToolSpec, ...]
+    tools: tuple[RuntimeToolSpec, ...]
     families: tuple[FamilySpec, ...] = field(default_factory=tuple)
 
-    def by_name(self) -> dict[str, ToolSpec]:
+    def by_name(self) -> dict[str, RuntimeToolSpec]:
         """Specs keyed by public tool name (the last one wins for a duplicate name)."""
         return {spec.name: spec for spec in self.tools}
 

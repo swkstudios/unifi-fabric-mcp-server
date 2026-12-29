@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ALLOWLIST = Path("docs/no-timeouts-allowlist.json")
 SCAN_ROOTS = (
     "src/",
+    "tools/",
     "tests/",
     "scripts/",
     "docs/",
@@ -28,9 +29,7 @@ TOML_GATE = Path("scripts/doc_links.toml")
 #: ``addopts``) from here.
 PYPROJECT = Path("pyproject.toml")
 DOCKERFILE = Path("Dockerfile")
-#: Sandbox-runtime duration settings (pydantic-monty ResourceLimits/OSPolicy keys and pool
-#: arguments). Any non-None value is a duration cap; Code Mode's one interpreter-CPU entry is
-#: the reviewed exception in docs/no-timeouts-allowlist.json.
+#: Sandbox-runtime duration settings. Any non-None value is a duration cap.
 SANDBOX_DURATION_KEYS = frozenset(
     {
         "max_feed_duration_secs",
@@ -46,11 +45,6 @@ SANDBOX_DURATION_KEYWORDS = frozenset(
         "feed_duration_limit_grace",
         "turn_duration_limit_grace",
     }
-)
-CODE_MODE_PATH = "src/unifi_fabric/code_mode.py"
-CODE_MODE_CPU_PATTERN = '"max_feed_duration_secs": CPU_SECONDS_LIMIT,'
-CODE_MODE_CPU_CITATION = (
-    "https://github.com/pydantic/monty/blob/1.4.0/packages/pydantic-monty/README.md#resource-limits"
 )
 #: Calls whose arguments set an elapsed-time cap: asyncio/anyio/trio scopes, SIGALRM timers
 #: and socket timeouts. None sets no cap. Zero only disables alarms/timers or makes
@@ -1127,10 +1121,6 @@ def check_allowlist(root: Path) -> list[str]:
 
     private_verdict = "public-platform-healthcheck"
     public_verdict = "public-platform-healthcheck"
-    # Code Mode interpreter-CPU exception (30 s of sandbox execution time only; waits on
-    # UniFi are never capped). One entry, one line of src/unifi_fabric/code_mode.py.
-    private_cpu_verdict = "public-code-mode-interpreter-cpu"
-    public_cpu_verdict = "public-code-mode-interpreter-cpu"
     healthcheck = (
         expected_pattern,
         "platform-mandated-maximum",
@@ -1148,12 +1138,13 @@ def check_allowlist(root: Path) -> list[str]:
             {"console-mutation-pre-handoff-capacity"},
             "2026-11-23",
         ),
-        CODE_MODE_PATH: (
-            CODE_MODE_CPU_PATTERN,
-            "sandbox-interpreter-cpu",
-            CODE_MODE_CPU_CITATION,
-            {private_cpu_verdict, public_cpu_verdict},
-            "2026-11-03",
+        # The one bound on closing the remote audit sink: its final flush, then the abort.
+        "src/unifi_fabric/audit_remote.py": (
+            "thread.join(SHUTDOWN_GRACE_SECONDS",
+            "audit-shutdown-grace",
+            "docs/CONFIGURATION.md#remote-audit-sink-unifi_audit_sinkremote",
+            {"audit-sink-final-flush-grace"},
+            "2026-12-27",
         ),
     }
     seen: set[str] = set()

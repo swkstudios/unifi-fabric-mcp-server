@@ -7,7 +7,15 @@ from pathlib import Path
 from tests.workflow_yaml import load_workflow
 
 ROOT = Path(__file__).resolve().parents[1]
-PYTHON_DIRS = ("src/", "tests/", "scripts/", ".github/scripts/", "tools/", ".github/codeql/")
+PYTHON_DIRS = (
+    "src/",
+    "tests/",
+    "scripts/",
+    ".github/scripts/",
+    "tools/",
+    ".github/codeql/",
+    "hatch_build.py",
+)
 
 
 def test_ci_lint_and_format_cover_every_python_tree():

@@ -38,11 +38,12 @@ import importlib
 import inspect
 import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from .contracts import META_FAMILY_ID, Dependencies, RequestContext
+from unifi_fabric.catalog import HandlerRef, ToolSpec
+from unifi_fabric.contracts import META_FAMILY_ID, Dependencies, RequestContext
 
 __all__ = [
     "ADAPTER_PACKAGE",
@@ -108,53 +109,6 @@ class CatalogError(RuntimeError):
 def adapter_module_for(family_id: str) -> str:
     """The generated adapter module for ``family_id`` (``meta`` uses ``adapters.meta``)."""
     return f"{ADAPTER_PACKAGE}.{family_id}"
-
-
-@dataclass(frozen=True, slots=True)
-class HandlerRef:
-    """A ``"<module>:<symbol>"`` reference to a generated adapter."""
-
-    module: str
-    symbol: str
-
-    @classmethod
-    def parse(cls, text: str) -> HandlerRef:
-        module, sep, symbol = text.partition(":")
-        if not sep or not module or not symbol or ":" in symbol:
-            raise ValueError(f"HandlerRef must be '<module>:<symbol>', got {text!r}")
-        return cls(module=module, symbol=symbol)
-
-    def __str__(self) -> str:
-        return f"{self.module}:{self.symbol}"
-
-
-@dataclass(frozen=True, slots=True)
-class ToolSpec:
-    """One catalog row. ``id`` is ``<family>.<name>``; ``name`` is the public name."""
-
-    id: str
-    name: str
-    family: str
-    family_id: str
-    api_source_id: str
-    api_status: str
-    read_only: bool
-    description: str
-    input_schema: Mapping[str, Any]
-    output_schema: Mapping[str, Any] | None
-    version: str
-    fixtures: tuple[str, ...]
-    handler: str
-    annotations: Mapping[str, Any] = field(default_factory=dict)
-
-    @property
-    def key(self) -> tuple[str, str]:
-        """The (family, name) catalog key."""
-        return (self.family_id, self.name)
-
-    @property
-    def handler_ref(self) -> HandlerRef:
-        return HandlerRef.parse(self.handler)
 
 
 @dataclass(frozen=True, slots=True)

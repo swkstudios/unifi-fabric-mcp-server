@@ -5,14 +5,14 @@ This folder is an OpenAI Codex plugin. It runs the open-source UniFi Fabric MCP 
 ## What it runs
 
 <!-- BEGIN GENERATED: install-pins-1 -->
-`uvx --from unifi-fabric-mcp-server==0.8.0 unifi-fabric-mcp` over stdio. It needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.12 or later for you.
+`uvx --from unifi-fabric-mcp-server==0.8.1 unifi-fabric-mcp` over stdio. It needs [uv](https://docs.astral.sh/uv/), which fetches Python 3.12 or later for you.
 <!-- END GENERATED -->
 
 ## Where the key comes from
 
 The plugin stores no key. It forwards `UNIFI_API_KEY` (and the optional `UNIFI_WRITE_POLICY`, `UNIFI_TOOL_MODE`, `UNIFI_AUDIT_HMAC_KEY`, `UNIFI_EXCLUDE` and `UNIFI_FAMILY_ALLOW`) from the environment of the process that starts Codex, using Codex's `env_vars` setting. Export the key in the shell before you start `codex`:
 
-<!-- doc-provenance: source=file:plugins/codex/.mcp.json@sha256:8d508ac687db1a445950d2aed77665ce42d2e1814a1fdd4adbbf89b07e4416b1 citation=file:plugins/codex/.mcp.json@sha256:8d508ac687db1a445950d2aed77665ce42d2e1814a1fdd4adbbf89b07e4416b1 -->
+<!-- doc-provenance: source=file:plugins/codex/.mcp.json@sha256:8213830af0c52d339ae9d0e5e0ee2175e0081cdf968b14671147468f9fceda0d citation=file:plugins/codex/.mcp.json@sha256:8213830af0c52d339ae9d0e5e0ee2175e0081cdf968b14671147468f9fceda0d -->
 <!-- install-case: codex-readme-1 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
@@ -21,13 +21,13 @@ export UNIFI_TOOL_MODE=full   # optional: advertise every tool instead of discov
 codex
 ```
 
-Writes are on by default; `UNIFI_WRITE_POLICY=deny` hides every write and action tool and refuses any call to one before anything is sent to UniFi. Discovery mode is the default (five meta-tools: `search_tools`, `describe_tool`, `call_read_tool`, `call_write_tool`, `list_tool_families`); `UNIFI_TOOL_MODE=full` advertises every tool instead, and `UNIFI_TOOL_MODE=codemode` the experimental, read-only [Code Mode](../../docs/CONFIGURATION.md#code-mode-experimental), which does not start without `UNIFI_AUDIT_HMAC_KEY`: a per-installation key, canonical unpadded base64url of exactly 32 bytes, exported the same way (for example `export UNIFI_AUDIT_HMAC_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"`, a different key for each installation). A ChatGPT desktop app started from the Dock or Finder does not see variables exported in a terminal; for the desktop app use the [`config.toml` setup in the CLIENT-SETUP guide](../../docs/CLIENT-SETUP.md#use-with-openai-codex) instead.
+Writes are on by default; `UNIFI_WRITE_POLICY=deny` hides every write and action tool and refuses any call to one before anything is sent to UniFi. Discovery mode is the default (five meta-tools: `search_tools`, `describe_tool`, `call_read_tool`, `call_write_tool`, `list_tool_families`); `UNIFI_TOOL_MODE=full` advertises every tool instead. `UNIFI_AUDIT_HMAC_KEY` (canonical unpadded base64url of exactly 32 bytes, optional unless `UNIFI_AUDIT_HMAC_IDENTIFIERS=true`) is forwarded from the environment the same way. A ChatGPT desktop app started from the Dock or Finder does not see variables exported in a terminal; for the desktop app use the [`config.toml` setup in the CLIENT-SETUP guide](../../docs/CLIENT-SETUP.md#use-with-openai-codex) instead.
 
 Carrier Fabric (`carrier`) is disabled by default; export `UNIFI_FAMILY_ALLOW=default,carrier` (or `all`) in the shell before you start `codex` to opt in. Some tools depend on console-internal paths that Ubiquiti can restrict without notice. For a published-API-only profile, export `UNIFI_EXCLUDE=unofficial,source:relay` in the shell before you start `codex`; the plugin forwards both.
 
 ## Install
 
-<!-- doc-provenance: source=file:plugins/codex/.mcp.json@sha256:8d508ac687db1a445950d2aed77665ce42d2e1814a1fdd4adbbf89b07e4416b1 citation=file:plugins/codex/.mcp.json@sha256:8d508ac687db1a445950d2aed77665ce42d2e1814a1fdd4adbbf89b07e4416b1 -->
+<!-- doc-provenance: source=file:plugins/codex/.mcp.json@sha256:8213830af0c52d339ae9d0e5e0ee2175e0081cdf968b14671147468f9fceda0d citation=file:plugins/codex/.mcp.json@sha256:8213830af0c52d339ae9d0e5e0ee2175e0081cdf968b14671147468f9fceda0d -->
 <!-- install-case: codex-readme-2 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 codex plugin marketplace add swkstudios/unifi-fabric-mcp-server

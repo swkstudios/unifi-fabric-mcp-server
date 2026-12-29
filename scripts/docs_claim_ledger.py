@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, Literal, TypedDict, get_args, get_origin
 from urllib.parse import unquote, urlsplit
 
+import tool_reference
 from prepare_release import published_version as effective_published_version
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -148,9 +149,7 @@ class Source:
             "version"
         ]
         self.published: str = effective_published_version(root) or self.version
-        self.tools_doc = set(
-            re.findall(r"^### `([a-z][a-z0-9_]*)`\s*$", (root / "docs/TOOLS.md").read_text(), re.M)
-        )
+        self.tools_doc = tool_reference.tool_names(root / "docs/TOOLS.md")
         self.literals: list[tuple[str, str, int]] = []
         self.identifiers: set[str] = set()
         for src in sorted((root / "src").rglob("*.py")):

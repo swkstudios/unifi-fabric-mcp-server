@@ -43,9 +43,9 @@ from ...client import (
     validate_selector,
 )
 from ...config import APIKeyConfig
-from ...matching import same_id, with_upstream_id
+from ...matching import require_matching_id, same_id, with_upstream_id
 from ...read_only import guard_action
-from ...registry import Registry
+from ...registry import Registry, pin_host
 from ...shared_shapes._history_common import (
     epoch_warnings,
     require_epoch_seconds,
@@ -239,9 +239,10 @@ async def _update_recognition_group(
 ) -> Any:
     validate_id(type, "type")
     validate_id(group_id, "group_id")
-    fields = _body(changes, "changes")
+    fields = require_matching_id(_body(changes, "changes"), "id", group_id, kind="group")
     _require_mutations()
     guard_action("PATCH")
+    registry = pin_host(registry, host)
     key, hid = await _resolve(registry, host)
     before = await _find_group(client, registry, host, type, group_id)
     target = before["id"]
@@ -275,6 +276,7 @@ async def _delete_recognition_group(
     validate_id(group_id, "group_id")
     _require_mutations()
     guard_action("DELETE")
+    registry = pin_host(registry, host)
     key, hid = await _resolve(registry, host)
     target = (await _find_group(client, registry, host, type, group_id))["id"]
     response = await client.delete(_private(hid, f"/recognition/{type}/groups/{target}"), key=key)
@@ -389,6 +391,7 @@ async def _set_recognition_group_image(
     files = _upload_files(filename, file_content_base64, content_type, form_field)
     _require_mutations()
     guard_action("POST")
+    registry = pin_host(registry, host)
     key, hid = await _resolve(registry, host)
     target = (await _find_group(client, registry, host, type, group_id))["id"]
     return await _post_files(

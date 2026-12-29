@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from unifi_fabric import refusals
+from tools import refusals
 from unifi_fabric.families.statistics import system_log
 
 

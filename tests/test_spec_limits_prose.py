@@ -29,7 +29,7 @@ from tests import test_cross_tool_invariants as cti
 from tests import test_spec_conformance as sc
 from tests import tool_args
 from tests import upstream_harness as uh
-from unifi_fabric import refusals
+from tools import refusals
 from unifi_fabric.families.carrier import carrier_fabric
 
 TOOLS = cti.TOOLS

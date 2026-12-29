@@ -2,7 +2,7 @@
 
 Every boolean environment switch is parsed here by :func:`parse_bool`, whether it is
 read once at startup (:class:`unifi_fabric.config.Settings`) or at call time
-(:func:`env_flag`). The write decisions (a global ``deny`` or ``dry-run`` in
+(:func:`env_flag`). The write decisions (the global mode in
 ``UNIFI_WRITE_POLICY``, and the ``family:<id>`` and ``tool:<name>`` exceptions of
 ``UNIFI_WRITE_EXCEPTIONS``) are read at call time through
 :func:`unifi_fabric.policy.current`, so a deployment or a test can change them without
@@ -22,7 +22,12 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .contracts import EffectivePolicy
 
 #: The spellings a boolean switch accepts (case-insensitive), as listed in its error.
 TRUE_VALUES = ("1", "true", "yes", "on", "t", "y")
@@ -116,7 +121,7 @@ def deny_token(family: str) -> str:
     return f"family:{family}=deny"
 
 
-def _policy():  # type: ignore[no-untyped-def]
+def _policy() -> EffectivePolicy:
     from . import policy
 
     return policy.current()
@@ -221,42 +226,44 @@ def governing_families(tool: str, family: str | None) -> tuple[str, ...]:
     return tuple(found)
 
 
-def dry_run_active(*, tool: str | None = None, path: str | None = None) -> bool:
-    """True when a write now gets the dry-run preview instead of being sent.
+def effective_mode(
+    policy: EffectivePolicy, tool: str | None, areas: Iterable[str] = (), *, deny: bool = True
+) -> str:
+    """The strictest of the global mode and every exception of ``policy`` reaching a write.
 
-    ``UNIFI_WRITE_POLICY=dry-run`` covers every write. Otherwise a ``dry-run`` exception
-    reaching the calling tool (``tool:<name>`` or any family of
-    :func:`governing_families`, so exactly the writes the same entry set to ``deny``
-    refuses) or the area owning the decoded ``path`` applies. A deny decision is made
-    earlier (tool middleware and the request guards), so it always wins.
+    An exception reaches it through ``tool:<name>``, any family of
+    :func:`governing_families`, or one of ``areas`` (the families its route belongs to).
+    ``deny=False`` leaves ``deny`` exceptions out: see :func:`preview_mode`.
     """
-    from . import policy
+    from .policy import strictest
 
-    current = policy.current()
-    if current.write_policy == "dry-run":
-        return True
-    if not any(value == "dry-run" for _target, value in current.write_exceptions):
-        return False
+    entries = [(t, v) for t, v in policy.write_exceptions if deny or v != "deny"]
+    if not entries:
+        return policy.write_policy
+    families = set(areas)
+    if tool is not None:
+        from .families import build_family_index
+
+        families.update(governing_families(tool, build_family_index().get(tool)))
+    targets = {f"tool:{tool}", *(f"family:{family}" for family in families)}
+    return strictest(policy.write_policy, *(v for t, v in entries if t in targets))
+
+
+def preview_mode(*, tool: str | None = None, path: str | None = None) -> str:
+    """The :func:`effective_mode` now of a write by the calling tool to the decoded ``path``,
+    without ``deny`` exceptions: the request guards refuse those first, and a write one of
+    them let through must still be previewed under a global ``dry-run``, never sent."""
     if tool is None:
         from .audit import current_tool
 
         tool = current_tool()
-    if tool is not None:
-        from .families import build_family_index
+    areas = [s.family for s in AREA_WRITE_SWITCHES if path is not None and s.owns_route(path)]
+    return effective_mode(_policy(), tool, areas, deny=False)
 
-        family = build_family_index().get(tool) or ""
-        if policy.write_mode(current, tool_name=tool, family=family) == "dry-run":
-            return True
-        if any(
-            policy.family_exception(current, governing) == "dry-run"
-            for governing in governing_families(tool, family)
-        ):
-            return True
-    if path is not None:
-        for switch in AREA_WRITE_SWITCHES:
-            if (
-                switch.owns_route(path)
-                and policy.family_exception(current, switch.family) == "dry-run"
-            ):
-                return True
-    return False
+
+def dry_run_active(*, tool: str | None = None, path: str | None = None) -> bool:
+    """True when a write now gets the dry-run preview instead of being sent: its
+    :func:`preview_mode` is ``dry-run``, or ``confirm`` and the call is not confirmed."""
+    from .confirm_compat import previews
+
+    return previews(preview_mode(tool=tool, path=path), note=False)

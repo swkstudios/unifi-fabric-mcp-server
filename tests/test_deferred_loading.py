@@ -482,8 +482,8 @@ def test_write_names_uses_snapshot_verbs_for_stubs() -> None:
 
 def test_runtime_view_and_catalog_build_load_every_step() -> None:
     """The build-time readers of ``fn`` load every deferred step first."""
-    from unifi_fabric import catalog_build
-    from unifi_fabric.catalog import inventory
+    from tools import catalog_build
+    from tools.catalog import inventory
 
     assert "load_all" in inspect.getsource(inventory.runtime_view)
     assert "load_all" in inspect.getsource(catalog_build)

@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import inspect
-import logging
 import math
 import re
 from collections import Counter
 from collections.abc import Callable, Sequence
-from contextvars import ContextVar
 from typing import Any
 
 from fastmcp import FastMCP
@@ -20,14 +18,13 @@ from fastmcp.tools import Tool, ToolResult
 from fastmcp.utilities.types import NotSet
 from mcp.types import ListToolsRequest, TextContent
 
-from . import code_mode, output_schemas
+from . import output_schemas
 from .argument_errors import argument_validation_error, format_argument_error
 from .catalog import deferred
 from .families import build_family_index, build_module_index
 from .list_results import to_structured_list_result
 from .read_only import read_only_message
 from .read_only_tools import (
-    TOOL_NOT_EXPOSED,
     WRITE_DENIED,
     hidden_area_write_refusal,
     is_write_tool_call,
@@ -43,12 +40,8 @@ META_TOOLS = frozenset(
 )
 DISPATCH_TOOLS = frozenset({"call_read_tool", "call_write_tool"})
 #: UNIFI_TOOL_MODE values and the startup error naming them.
-TOOL_MODES = ("discovery", "full", "codemode")
-TOOL_MODE_ERROR = "UNIFI_TOOL_MODE must be one of discovery, full, codemode"
-#: Set while the Code Mode read broker dispatches a script's call_tool, so that call (and
-#: only that call) may reach a registered tool that Code Mode does not list.
-_BROKER_CALL: ContextVar[bool] = ContextVar("unifi_code_mode_broker_call", default=False)
-logger = logging.getLogger(__name__)
+TOOL_MODES = ("discovery", "full")
+TOOL_MODE_ERROR = "UNIFI_TOOL_MODE must be one of discovery, full"
 # Search vocabulary of each product sub-area: the BM25 "area" field of a tool. It adds
 # domain words without turning a camera search into an unrelated network search. Names and
 # parameter descriptions still dominate ties. A sub-area is keyed by the tools module
@@ -295,30 +288,15 @@ class DiscoveryMiddleware(Middleware):
     registered tool, with secret scrubbing also outside the envelope validation.
     """
 
-    def __init__(
-        self, app: FastMCP, listed: frozenset[str] = META_TOOLS, *, code_mode: bool = False
-    ) -> None:
+    def __init__(self, app: FastMCP, listed: frozenset[str] = META_TOOLS) -> None:
         self.app = app
         self.listed = listed
-        self.code_mode = code_mode
 
     async def on_list_tools(self, context: MiddlewareContext, call_next: CallNext) -> list[Tool]:
         return [tool for tool in await call_next(context) if tool.name in self.listed]
 
     async def on_call_tool(self, context: MiddlewareContext, call_next: CallNext) -> Any:
         name = context.message.name
-        if self.code_mode:
-            # Code Mode exposes exactly its three tools. Every other registered tool is
-            # reachable only as a script's call_tool through the read broker.
-            if name not in self.listed and not _BROKER_CALL.get():
-                raise refusal(
-                    name,
-                    TOOL_NOT_EXPOSED,
-                    f"{name!r} is not exposed in Code Mode (UNIFI_TOOL_MODE=codemode): only "
-                    "search_tools, describe_tool and execute are callable. Call read tools "
-                    "with call_tool inside an execute script. No request was sent.",
-                )
-            return await call_next(context)
         if name in DISPATCH_TOOLS:
             envelope = await self.app.get_tool(name)
             if envelope is None:
@@ -359,7 +337,8 @@ async def listed_entry(app: FastMCP, tool: Tool) -> dict[str, Any]:
     the framework's ``$ref`` dereferencing (``FastMCP(dereference_schemas=True)``, on by
     default). Every schema the meta-tools hand out goes through the app's own
     dereferencing middleware here, so it is the full-mode entry and never carries
-    ``$ref``/``$defs`` that full mode inlines. The other list middleware only filters.
+    ``$ref``/``$defs`` that full mode inlines; the request policy adds ``confirm`` where the
+    write policy asks for it. The other list middleware only filters.
     """
 
     def given(tools: Sequence[Tool]) -> CallNext[ListToolsRequest, Sequence[Tool]]:
@@ -368,10 +347,12 @@ async def listed_entry(app: FastMCP, tool: Tool) -> dict[str, Any]:
 
         return call_next
 
+    from .request_policy import RequestPolicyMiddleware
+
     listed: Sequence[Tool] = [tool]
     list_context = MiddlewareContext(message=ListToolsRequest(), method="tools/list")
     for middleware in app.middleware:
-        if isinstance(middleware, DereferenceRefsMiddleware):
+        if isinstance(middleware, DereferenceRefsMiddleware | RequestPolicyMiddleware):
             listed = list(await middleware.on_list_tools(list_context, given(listed)))
     (entry,) = listed
     return entry.to_mcp_tool().model_dump(by_alias=True, exclude_none=True)
@@ -385,13 +366,8 @@ async def apply_tool_mode(
     hidden_write_names: set[str] | None = None,
     hidden_area_writes: dict[str, str] | None = None,
     audit: Callable[[str, str], None] | None = None,
-    audit_hmac_key: bytes | None = None,
 ) -> Callable[[], None]:
     """Apply mode after family selection; return lifecycle cleanup.
-
-    ``codemode`` (experimental, read-only) lists only search_tools and describe_tool over
-    the read tools plus ``execute(code)``, whose scripts read through the same broker as
-    ``call_read_tool`` (:mod:`unifi_fabric.code_mode`); it never dispatches a write.
 
     ``hidden_write_names`` (``UNIFI_WRITE_POLICY=deny``) and ``hidden_area_writes`` (per-area write
     opt-outs, name -> variable) were removed before this runs, so search, describe and the
@@ -402,10 +378,7 @@ async def apply_tool_mode(
     """
     if mode not in TOOL_MODES:
         raise ValueError(TOOL_MODE_ERROR)
-    codemode = mode == "codemode"
-    if codemode and (audit_hmac_key is None or len(audit_hmac_key) != 32):
-        raise ValueError("UNIFI_AUDIT_HMAC_KEY must provide 32 decoded bytes in Code Mode")
-    listed = code_mode.CODE_MODE_TOOLS if codemode else META_TOOLS
+    listed = META_TOOLS
     catalog = {tool.name: tool for tool in await app.list_tools(run_middleware=False)}
     if listed & catalog.keys():
         raise ValueError("Discovery meta-tool names collide with registered tools")
@@ -415,24 +388,8 @@ async def apply_tool_mode(
     # A stub's write classification is its snapshot's (generated from the real audit and
     # re-checked when its step loads); a loaded tool's is the real audit (public #41).
     write_names = deferred.write_names(list(catalog.values()))
-    # Code Mode searches and describes read tools only; the mixed GET relay stays (its
-    # state-changing routes are refused per call by the broker).
-    searchable = (
-        {
-            name: tool
-            for name, tool in catalog.items()
-            if name == "fabric_connector_get"
-            or (name not in write_names and not is_write_tool_call(tool, name, {}))
-        }
-        if codemode
-        else catalog
-    )
-    index: SearchIndex | None = SearchIndex(searchable, families)
-    if codemode:
-        logger.warning("UNIFI_TOOL_MODE=codemode: %s", code_mode.EXPERIMENTAL_NOTICE)
-    # The advertised counts are of the tools this mode can reach: every enabled tool in
-    # discovery mode, the searchable read tools in Code Mode.
-    counts = Counter(families.get(name, "other") for name in searchable)
+    index: SearchIndex | None = SearchIndex(catalog, families)
+    counts = Counter(families.get(name, "other") for name in catalog)
     family_catalog = "; ".join(f"{slug}: {count}" for slug, count in sorted(counts.items()))
 
     area_hidden = dict(hidden_area_writes or {})
@@ -498,16 +455,10 @@ async def apply_tool_mode(
         Args:
             name: Exact enabled tool name from search_tools, for example "list_devices".
         """
-        return await listed_entry(app, require_tool(name))
+        return await listed_entry(app, await deferred.current_tool(app, require_tool(name)))
 
-    async def dispatch_read(
-        name: str, arguments: dict[str, Any], *, script: bool = False
-    ) -> ToolResult:
-        """The one read broker: call_read_tool's body and every Code Mode call_tool.
-
-        ``script`` (a Code Mode call) refuses every write, whatever the write switches,
-        dry-run or read-only mode say, and is the only path to an unlisted tool there.
-        """
+    async def dispatch_read(name: str, arguments: dict[str, Any]) -> ToolResult:
+        """Dispatch a read tool through its registered middleware and guards."""
         if audit is not None:
             # A hidden write is refused by require_tool (read-only mode first, then a per-area
             # opt-out); the call is audited with that switch, like a direct one.
@@ -519,15 +470,6 @@ async def apply_tool_mode(
         if (name in write_names and name != "fabric_connector_get") or is_write_tool_call(
             tool, name, arguments
         ):
-            if script:
-                if audit is not None:
-                    audit(name, READ_ONLY_ENV if read_only else "UNIFI_TOOL_MODE")
-                raise refusal(
-                    name,
-                    WRITE_DENIED,
-                    f"{name!r} writes (or this call uses a state-changing route); Code Mode "
-                    "is read-only and never dispatches a write. No request was sent.",
-                )
             if read_only:
                 # call_write_tool is not listed in read-only mode: name the switch that
                 # refuses the call instead of a dispatcher the caller cannot see.
@@ -564,13 +506,7 @@ async def apply_tool_mode(
                 f"Use call_write_tool(name={name!r}, arguments=...) instead; "
                 "the target's write permissions, dry-run and read-only policy still apply."
             )
-        if not script:
-            return await app.call_tool(name, arguments)
-        token = _BROKER_CALL.set(True)
-        try:
-            return await app.call_tool(name, arguments)
-        finally:
-            _BROKER_CALL.reset(token)
+        return await app.call_tool(name, arguments)
 
     async def call_read_tool(name: str, arguments: dict[str, Any]) -> ToolResult:
         """Execute a read tool with its original validation, guards, audit and result format.
@@ -604,96 +540,10 @@ async def apply_tool_mode(
 
     async def list_tool_families() -> list[dict[str, Any]]:
         """List enabled families and counts; use their slugs as search_tools family filters."""
-        return [{"family": slug, "tools": count} for slug, count in sorted(counts.items())]
-
-    async def broker(name: str, arguments: dict[str, Any]) -> ToolResult:
-        return await dispatch_read(name, arguments, script=True)
-
-    async def code_search_tools(
-        query: str, family: str | None = None, limit: int | None = 10
-    ) -> ToolResult:
-        """Find enabled read tools by intent, ranked over names, descriptions and parameter schemas.
-
-        Code Mode is read-only: only read tools are searched. Default returns ten matches;
-        choose any positive limit, or null for every match. more_available is true when
-        the limit cut the list (total_matched gives the full count). Empty query browses
-        tools. Use describe_tool for the exact schema, then call the tool inside an execute
-        script.
-
-        Args:
-            query: Natural language intent, for example "camera recordings";
-                empty browses all read tools.
-            family: Optional exact family slug, for example "protect".
-            limit: Number of results (default 10); any positive integer or null for every match.
-        """
-        if index is None:
-            raise ToolError("Discovery lifecycle has ended")
-        if limit is not None and limit < 1:
-            index.search(query, family, None, set(), limit)
-            raise AssertionError("limit < 1 is refused by SearchIndex.search")
         from .request_policy import visible_to_request
 
-        found = [
-            item
-            for item in index.search(query, family, None, set(), None)
-            if visible_to_request(item["name"])
-        ]
-        return search_result(found, limit)
-
-    async def code_describe_tool(name: str) -> dict[str, Any]:
-        """Return the complete schema of an enabled read tool, as call_tool inside execute takes it.
-
-        Args:
-            name: Exact read tool name from search_tools, for example "list_hosts".
-        """
-        tool = require_tool(name)
-        if name != "fabric_connector_get" and (
-            name in write_names or is_write_tool_call(tool, name, {})
-        ):
-            raise refusal(
-                name,
-                WRITE_DENIED,
-                f"{name!r} is a write tool; Code Mode is read-only and does not describe or "
-                "call writes. No request was sent.",
-            )
-        return await listed_entry(app, tool)
-
-    async def execute(code: str) -> str:
-        """Run a Python script that reads UniFi data through read tools; returns its output.
-
-        Experimental: no compatibility promise for this schema or the output shape.
-        Inside the script, `result = await call_tool(name, arguments)` calls one read tool
-        (names and schemas from search_tools/describe_tool) and returns
-        {"ok": true, "result": ...} or {"ok": false, "error": {"code", "message"}}.
-        Writes are always refused. The output is everything the script prints followed
-        by its final expression (strings verbatim, other values as JSON). No imports of
-        network, file or environment access exist in the sandbox.
-        Limits: code 32,768 UTF-8 bytes; 32 tool calls (refusals count); each response
-        262,144 bytes and 2,097,152 bytes in total (larger pages: use continuation);
-        memory 64 MiB; recursion 64; 30 s of interpreter time (waits on UniFi are not
-        counted); output 65,536 bytes, longer output ends with "...[truncated]"; one
-        script at a time per server (code_mode_busy otherwise).
-
-        Args:
-            code: Python source, for example
-                'hosts = await call_tool("list_hosts", {})\\nhosts["result"]'.
-        """
-        from .header_credentials import current_request_id
-
-        try:
-            return await code_mode.run_script(
-                code,
-                dispatch=broker,
-                known=searchable.__contains__,
-                request_id=current_request_id(),
-                audit=code_mode.log_run,
-                audit_hmac_key=audit_hmac_key,
-            )
-        except code_mode.CodeModeError as exc:
-            if exc.code in {code_mode.INVALID_SOURCE, code_mode.BUSY}:
-                # Pre-dispatch refusals: their policy.refusal record, zero upstream calls.
-                raise refusal(code_mode.EXECUTE_TOOL, exc.code, exc.message) from None
-            raise exc.tool_error() from None
+        visible = Counter(families.get(n, "other") for n in catalog if visible_to_request(n))
+        return [{"family": slug, "tools": count} for slug, count in sorted(visible.items())]
 
     original_instructions = app.instructions
     dispatch_guidance = (
@@ -709,17 +559,13 @@ async def apply_tool_mode(
         + family_catalog
         + ". list_tool_families lists the families again."
     )
-    functions: list[Callable[..., Any]] = (
-        []
-        if codemode
-        else [
-            search_tools,
-            describe_tool,
-            call_read_tool,
-            call_write_tool,
-            list_tool_families,
-        ]
-    )
+    functions: list[Callable[..., Any]] = [
+        search_tools,
+        describe_tool,
+        call_read_tool,
+        call_write_tool,
+        list_tool_families,
+    ]
     for fn in functions:
         description = inspect.cleandoc(fn.__doc__ or "").split("\n\nArgs:", 1)[0]
         if read_only:
@@ -741,36 +587,7 @@ async def apply_tool_mode(
                 output_schema=output_schemas.SELF_BUILT.get(fn.__name__, NotSet),
             )
         )
-    if codemode:
-        app.instructions = (
-            (original_instructions or "")
-            + "\nsearch_tools=enabled reads;describe_tool=exact schemas;"
-            "execute(code)=Python: await call_tool(name,arguments). Enabled families: "
-            + family_catalog.replace("; ", ";").replace(": ", ":")
-            + ". "
-            + code_mode.EXPERIMENTAL_NOTICE
-        )
-        for fn, tool_name in (
-            (code_search_tools, "search_tools"),
-            (code_describe_tool, "describe_tool"),
-            (execute, code_mode.EXECUTE_TOOL),
-        ):
-            description = inspect.cleandoc(fn.__doc__ or "").split("\n\nArgs:", 1)[0]
-            if fn is code_search_tools:
-                description += "\nEnabled families (tool counts): " + family_catalog + "."
-            app.add_tool(
-                Tool.from_function(
-                    fn,
-                    name=tool_name,
-                    description=description,
-                    # All three are reads; execute reaches UniFi through its scripts.
-                    annotations=for_tool(writes=False, open_world=fn is execute),
-                    # execute returns its output once, as text: no structuredContent copy,
-                    # so the 65,536-byte output limit bounds the whole response.
-                    output_schema=(None if fn is execute else output_schemas.SELF_BUILT[tool_name]),
-                )
-            )
-    middleware = DiscoveryMiddleware(app, listed, code_mode=codemode)
+    middleware = DiscoveryMiddleware(app, listed)
     position = next(
         (
             i + 1
@@ -789,7 +606,6 @@ async def apply_tool_mode(
         index = None
         catalog.clear()
         write_names.clear()
-        counts.clear()
         if middleware in app.middleware:
             app.middleware.remove(middleware)
         for name in listed:

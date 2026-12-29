@@ -20,7 +20,7 @@ from ...client import (
 from ...macs import is_mac
 from ...read_post_routes import post_read
 from ...refusal_audit import credential_values
-from ...registry import Registry
+from ...registry import Registry, resolve_host_target
 from ...secret_scrub import request_secret_scope
 from ...shared_shapes._classic_objects import checked_classic_response
 from ...shared_shapes._keys import with_context
@@ -39,8 +39,7 @@ async def _read_command(
     client: UniFiClient, registry: Registry, host: str, site: str, route: str, command: str
 ) -> Any:
     """Send one Classic read command (``read_post_routes.READ_COMMANDS``), body verbatim."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     slug = await registry.resolve_site_slug(site, host_id, key=key)
     url = _command_url(host_id, slug, route)
     response = await post_read(client, url, key=key, json={"cmd": command})
@@ -60,8 +59,7 @@ async def _command(
 ) -> Any:
     if device_id is not None:
         _validate_device_ref(device_id)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     slug = await registry.resolve_site_slug(site, host_id, key=key)
     if device_id is not None:
         site_id = await registry.resolve_site_id(site, host_id, key=key)

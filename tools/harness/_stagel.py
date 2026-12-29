@@ -1,10 +1,9 @@
 """Stage L send boundary for live write acceptance: the shared per-console send ceiling,
 the stop latch, the mutation journal and the guarded-write admission records.
 
-Private to :mod:`unifi_fabric.client`, which reaches it through one hook,
-:func:`send_state_path`: with no Stage L send-state file named, none of this runs.
-Moved verbatim out of ``client.py``; the logger keeps the client's name so the log lines
-are unchanged.
+Never shipped: :mod:`unifi_fabric.client` reaches it through :mod:`unifi_fabric._harness_hook`
+only while ``UNIFI_STAGEL_SEND_STATE`` names a send-state file. The logger keeps the client's
+name, so the log lines are the server's own.
 """
 
 from __future__ import annotations
@@ -28,15 +27,19 @@ from dataclasses import field as dataclass_field
 from typing import Any, Final
 from urllib.parse import urlsplit
 
-from . import pacing
-from .lane import current_lane
+from unifi_fabric import pacing
+from unifi_fabric._harness_hook import send_state_path
+from unifi_fabric._mutation_guard import (
+    _definite_mutation_response,
+    _MutationPending,
+    _require_mutation_reconciliation,
+    _SendAdmissionChanged,
+    _SendStoppedError,
+    _WriteEvidenceChanged,
+)
+from unifi_fabric.lane import current_lane
 
 _logger = logging.getLogger("unifi_fabric.client")
-
-
-def send_state_path() -> str | None:
-    """The Stage L send-state file this process sends under, or None outside Stage L."""
-    return os.environ.get(_STAGEL_SEND_STATE_ENV)
 
 
 def _stage_l_route_template(method: str, path: str) -> str:
@@ -201,7 +204,7 @@ def _stagel_private_file(path: str | os.PathLike[str], *, create: bool) -> tuple
     return fd, created
 
 
-class StageLStoppedError(RuntimeError):
+class StageLStoppedError(_SendStoppedError):
     """The first hard-stop answer is latched until the operator archives the state."""
 
     def __init__(self, stop: dict[str, Any]) -> None:
@@ -1715,49 +1718,12 @@ def record_stagel_response(
     return result
 
 
-class WriteNotSentError(ValueError):
-    """A guarded write was refused before handing off any request bytes."""
-
-    def __init__(self, message: str, *, reason: str = "authority") -> None:
-        super().__init__(message)
-        self.reason = reason
-
-
-def _require_mutation_reconciliation(unreconciled):
-    if unreconciled:
-        raise WriteNotSentError(
-            "Earlier console mutation requires reconciliation; no request sent",
-            reason="mutation-unreconciled",
-        )
-
-
-class _WriteEvidenceChanged(Exception):
-    """The guarded write must repeat its validation before it can be sent."""
-
-
-class _MutationPending(Exception):
-    """An overlapping mutation can still change the evidence."""
-
-
 def _mutation_console_identity(console: str) -> str:
     # A lookup key, not a credential digest: the Stage L mutation journal files each record
     # under the SHA-256 of the console id (see pacing.normalize_console_id), and a restarted
     # process must derive the same key to find it. The digest therefore stays deterministic
     # and unsalted; changing it would orphan every existing journal record.
     return hashlib.sha256(pacing.normalize_console_id(console).encode()).hexdigest()[:32]
-
-
-class _SendAdmissionChanged(Exception):
-    """Capacity changed before handoff. Release the slot before waiting again.
-
-    ``authority_retry`` marks a busy or response-pending Stage L authority. Its wait is
-    real time spent on an OS lock held by another sender, never a pacing-clock wait.
-    """
-
-    def __init__(self, message: str, *, wait: float, authority_retry: bool = False) -> None:
-        super().__init__(message)
-        self.wait = wait
-        self.authority_retry = authority_retry
 
 
 class StageLSendNotReady(RuntimeError):
@@ -2308,15 +2274,3 @@ async def acquire_stagel_send_slot(
             continue
         await _sleep(wait)
         waited += wait
-
-
-#: Gateway statuses after which a sent write may or may not have been applied. 408 is the
-#: Fabric connector terminating a proxied request that it had already forwarded (the Site
-#: Manager ``/v1/connector/consoles/{id}/*path`` routes document 408 for a request that
-#: does not finish within the connector's per-request limit): the console may have applied
-#: the change, so a 408 on a write is outcome unknown, like a gateway status.
-UNKNOWN_OUTCOME_STATUSES = frozenset({408, 502, 503, 504})
-
-
-def _definite_mutation_response(status: int) -> bool:
-    return status != 202 and status not in UNKNOWN_OUTCOME_STATUSES

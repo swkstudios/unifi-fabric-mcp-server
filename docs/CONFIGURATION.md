@@ -62,10 +62,10 @@ The generated [settings reference](#settings-reference-generated) below lists ev
 | `UNIFI_REQUEST_TIMEOUT_SECONDS` | No | unset | Removed; nonempty legacy values fail startup with a migration error. Delete the setting before upgrading. Connector mutations follow the [pre-handoff guard](RETRY.md#connector-pacing). Lifecycle cancellation remains available throughout HTTP requests. |
 | `UNIFI_PAGINATE_MAX_PAGES` | No | unset (unlimited) | Hard cap on pages drained per call (1 or more). By default list tools drain all pages automatically; set this to limit drain depth. `query_traffic_flows` and `export_traffic_flows` are exempt: they drain every page the console reports even with this set, so bound them with `body.pageSize` ([Partial results when a page cap is set](PAGINATION.md#partial-results-when-a-page-cap-is-set)). When the cap is hit the response includes `"incomplete": true` and `"incompleteReason"`, plus the resume marker for that paging style (`_continuation`, or `_nextOffset`, `_nextCursor` or `_nextPage`) when one applies, so the caller can continue from where the drain stopped. A stalled cursor is flagged the same way, without a resume marker. |
 | `UNIFI_LOG_LEVEL` | No | `INFO` | Logging verbosity. Accepts standard Python levels: `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` (case-insensitive); any other value fails startup listing them. Logs go to stderr only. Request/response bodies are not logged, with one exception: while the [audit log](#audit-log) writes records, a failed write logs the first 2,048 characters of the upstream error body at `WARNING`, tagged `ref=<id>`, with configured secrets and the call's credential values scrubbed and credential fields masked. |
-| `UNIFI_WRITE_POLICY` | No | unset (`allow`) | **Global write policy:** `allow` (the default), `dry-run` or `deny`, case-sensitive. `deny` is read-only mode: annotated write/action tools (the mixed `fabric_connector_get` relay stays visible for ordinary reads) are hidden from `tools/list` and discovery search, descriptions and family counts at startup, and refused with `write_denied` if called by name before any upstream call; read tools are unaffected, except that a `fabric_connector_get` call to a known state-changing GET route (see `fabric_connector_get` for all four registered action GETs) is a write and is refused too. `dry-run` makes every write return a labelled preview instead of sending anything ([Dry-run preview](#dry-run-behavior)). Discovery retains its read meta-tools and hides `call_write_tool` under `deny`. A blank or other value fails startup naming the setting. See [Read-only mode](#read-only-mode). |
-| `UNIFI_WRITE_EXCEPTIONS` | No | unset (none) | **Per-family and per-tool write exceptions:** one semicolon-separated list of `<target>=deny` or `<target>=dry-run`, the target `family:<family-id>` or `tool:<tool-name>`, for example `family:protect=deny;tool:fabric_connector_post=dry-run`. Each write gets the strictest of `UNIFI_WRITE_POLICY` and every matching entry (`allow` < `dry-run` < `deny`); there is no `allow` entry. A `deny` entry for one of the six areas (network, protect, mobility, carrier, innerspace, connector) hides the write tools it covers from `tools/list` and discovery at startup and refuses them if called by name; any other `family:<id>=deny` and every `tool:<name>=deny` entry keeps the tools listed and refuses them (`write_denied`) when called. `family:network=deny` keeps the reach of the Network area: the write tools of the `network`, `firewall`, `devices`, `clients`, `vpn`, `hotspot` and `statistics` families and every write request to a Network console route, the connector relay included. Every other `family:<id>=deny` covers its own family (Protect, InnerSpace, Mobility and Carrier Fabric also cover every write request to their console or cloud routes); `family:connector=deny` covers the connector relay and the typed tools listed under [Write switches](#write-switches). A `family:<id>=dry-run` entry reaches exactly the writes the same entry set to `deny` refuses, and previews them instead. A blank, malformed, duplicate or unknown target fails startup naming the setting. |
+| `UNIFI_WRITE_POLICY` | No | unset (`allow`) | **Global write policy:** `allow` (the default), `confirm`, `dry-run` or `deny`, case-sensitive. `deny` is read-only mode: annotated write/action tools (the mixed `fabric_connector_get` relay stays visible for ordinary reads) are hidden from `tools/list` and discovery search, descriptions and family counts at startup, and refused with `write_denied` if called by name before any upstream call; read tools are unaffected, except that a `fabric_connector_get` call to a known state-changing GET route (see `fabric_connector_get` for all four registered action GETs) is a write and is refused too. `dry-run` makes every write return a labelled preview instead of sending anything ([Dry-run preview](#dry-run-behavior)). `confirm` returns that preview first and sends the write when the call is repeated with `confirm=true` ([Confirm before writing](#confirm-before-writing)). Discovery retains its read meta-tools and hides `call_write_tool` under `deny`. A blank or other value fails startup naming the setting. See [Read-only mode](#read-only-mode). |
+| `UNIFI_WRITE_EXCEPTIONS` | No | unset (none) | **Per-family and per-tool write exceptions:** one semicolon-separated list of `<target>=deny`, `<target>=dry-run` or `<target>=confirm`, the target `family:<family-id>` or `tool:<tool-name>`, for example `family:protect=deny;tool:fabric_connector_post=dry-run`. Each write gets the strictest of `UNIFI_WRITE_POLICY` and every matching entry (`allow` < `confirm` < `dry-run` < `deny`); there is no `allow` entry. A `deny` entry for one of the six areas (network, protect, mobility, carrier, innerspace, connector) hides the write tools it covers from `tools/list` and discovery at startup and refuses them if called by name; any other `family:<id>=deny` and every `tool:<name>=deny` entry keeps the tools listed and refuses them (`write_denied`) when called. `family:network=deny` keeps the reach of the Network area: the write tools of the `network`, `firewall`, `devices`, `clients`, `vpn`, `hotspot` and `statistics` families and every write request to a Network console route, the connector relay included. Every other `family:<id>=deny` covers its own family (Protect, InnerSpace, Mobility and Carrier Fabric also cover every write request to their console or cloud routes); `family:connector=deny` covers the connector relay and the typed tools listed under [Write switches](#write-switches). A `family:<id>=dry-run` entry reaches exactly the writes the same entry set to `deny` refuses, and previews them instead; a `confirm` entry reaches the same writes. A blank, malformed, duplicate or unknown target fails startup naming the setting. |
 | `UNIFI_REDACT_SECRETS` | No | `false` | **Opt-in credential redaction, OFF by default.** Unset/`0` -> the server is a faithful pass-through and returns upstream responses verbatim, except that the server's own configured secrets are always replaced by `***` (see above). Set to `1`/`true`/`yes`/`on` to mask documented credential fields in **every** tool response (applied server-wide at one shared point: WLAN/WiFi broadcast PSKs, Dynamic DNS and account passwords, RADIUS secrets, SSH passwords, VPN pre-shared keys, API tokens, private keys, and the generic connector GET relay). Fields are matched by three documented, anchored rules: an explicit list of exact key names, string values under keys ending in `_api_key`, `_private_key`, `_secret`, `_token`, `_password` or `_passphrase` (such as `google_maps_api_key`), and string values under the controller's hidden `x_` credential fields (such as `x_authkey`, `x_stripe_api_key`). See [Credential redaction](#credential-redaction). **Operator note:** with the opt-in on, credential reads return `***REDACTED***` and masked values in write bodies are dropped (not written), so writes need fresh values to change or set a credential. |
-| `UNIFI_TOOL_MODE` | No | `discovery` (default) | `full` advertises every selected tool; `discovery` advertises five meta-tools by default (four with `UNIFI_WRITE_POLICY=deny`) (`search_tools`, `describe_tool`, `call_read_tool`, `call_write_tool`, `list_tool_families`) that reach every selected tool; `codemode` (experimental, read-only) advertises `search_tools`, `describe_tool` and `execute`. Empty or whitespace means the default; other values fail startup naming the variable and the modes. |
+| `UNIFI_TOOL_MODE` | No | `discovery` (default) | `full` advertises every selected tool; `discovery` advertises five meta-tools by default (four with `UNIFI_WRITE_POLICY=deny`) (`search_tools`, `describe_tool`, `call_read_tool`, `call_write_tool`, `list_tool_families`) that reach every selected tool. Empty or whitespace means the default; other values fail startup naming the variable and the modes. |
 | `UNIFI_PRELOAD` | No | `none` (default; the container image sets `all`) | When each tool family's tools load. `none` loads a family on its first call, `all` loads every exposed family at startup, and `family:<id>[,<id>...]` loads those families at startup. Startup time and memory only: `tools/list`, `describe_tool` and every schema are the same for every value. Empty means `none`; other values fail startup. See [Startup loading](#startup-loading-unifi_preload). |
 | `UNIFI_FAMILY_ALLOW` | No | unset (all families except carrier) | Product family IDs to advertise, comma-separated, lower case and case-sensitive: `carrier`, `clients`, `connector`, `devices`, `firewall`, `hotspot`, `innerspace`, `mobility`, `network`, `protect`, `site_manager`, `statistics`, `vpn`, plus `default` (every family except `carrier`) and standalone `all` (every family, `carrier` included). Unset exposes the 12 default families and excludes `carrier`; set `UNIFI_FAMILY_ALLOW=default,carrier` or `UNIFI_FAMILY_ALLOW=all` to opt in to Carrier Fabric. Every other domain tool is de-registered at startup; the discovery meta-tools are never removed. An unknown ID, `meta`, `all` combined with another entry, a blank value or a repeated or empty entry fails startup naming the setting. Shrinks `tools/list` for clients that cap or pay per tool. See [Tool-family allowlist](#tool-families). |
 | `UNIFI_EXCLUDE` | No | unset (nothing excluded) | One comma-separated list of exclusions, applied after `UNIFI_FAMILY_ALLOW`: `family:<id>`, `tool:<name>`, `module:<module>` (a sub-area module; a module can span families: `module:network_services_proxy` covers `network`, `vpn`, `devices` and `firewall` tools and `module:network_dpi_policy` covers `network` and `firewall` tools, so excluding one can remove tools of an allowed family; see [Fork profiles](#fork-profiles)), `source:<selector>` (the API-source selectors below, case-sensitive) and `unofficial` (every tool whose primary API source is private). Every covered tool is de-registered at startup. No entry removes a discovery meta-tool or `list_configured_api_keys`: `tool:` naming one fails startup. A blank, unknown or repeated entry fails startup naming the setting. See [Exclusions and API-source selection](#api-source-selection). |
@@ -91,7 +91,7 @@ The generated [settings reference](#settings-reference-generated) below lists ev
 | `UNIFI_AUDIT_CHAIN` | No | `false` | Opt-in tamper evidence for the JSON audit file: a keyed HMAC-SHA256 hash chain over every record, checked offline with `unifi-fabric-audit-verify`. Needs `UNIFI_AUDIT_LOG_FORMAT=json`, the file sink (`UNIFI_AUDIT_LOG`) and `UNIFI_AUDIT_CHAIN_KEY`; otherwise startup fails naming the setting. Off, the audit stream is byte-identical to earlier releases. Tamper-evident, not tamper-proof: see [Tamper evidence](#tamper-evidence-unifi_audit_chain). |
 | `UNIFI_AUDIT_CHAIN_KEY` | With `UNIFI_AUDIT_CHAIN` | unset | Operator-provisioned audit hash-chain key: canonical unpadded base64url for exactly 32 bytes, different from `UNIFI_AUDIT_HMAC_KEY` (startup refuses the same key, naming both settings). Every replica writing one audit file needs the same key. Keep it in the deployment's secret store; the server never generates, persists or logs it and scrubs it like every configured secret. Set while `UNIFI_AUDIT_CHAIN` is off it has no effect beyond a startup warning. |
 | `UNIFI_AUDIT_CHAIN_KEY_FILE` | No | unset | Absolute path of a file holding `UNIFI_AUDIT_CHAIN_KEY`, read once at startup (trailing line breaks removed; independent of `UNIFI_KEY_MODE`). Mutually exclusive with `UNIFI_AUDIT_CHAIN_KEY`. |
-| `UNIFI_AUDIT_HMAC_KEY` | Code Mode or `UNIFI_AUDIT_HMAC_IDENTIFIERS` | unset | Operator-provisioned per-installation key used to correlate Code Mode argument sets and (with `UNIFI_AUDIT_HMAC_IDENTIFIERS=true`) audit identifiers without recording them: canonical unpadded base64url for exactly 32 bytes. Required when `UNIFI_TOOL_MODE=codemode` or `UNIFI_AUDIT_HMAC_IDENTIFIERS=true`; every replica in one installation needs the same key. Keep it in the deployment's secret store, use a distinct key per installation, and rotate it to end correlation. The server never generates or persists this key. |
+| `UNIFI_AUDIT_HMAC_KEY` | When `UNIFI_AUDIT_HMAC_IDENTIFIERS=true` | unset | Operator-provisioned per-installation key used with `UNIFI_AUDIT_HMAC_IDENTIFIERS=true` to correlate audit identifiers without recording them: canonical unpadded base64url for exactly 32 bytes. Required when `UNIFI_AUDIT_HMAC_IDENTIFIERS=true`; every replica in one installation needs the same key. Keep it in the deployment's secret store, use a distinct key per installation, and rotate it to end correlation. The server never generates or persists this key. |
 | `UNIFI_AUDIT_HMAC_KEY_FILE` | No | unset | Absolute path of a file holding `UNIFI_AUDIT_HMAC_KEY`, read once at startup (trailing line breaks removed; independent of `UNIFI_KEY_MODE`). Mutually exclusive with `UNIFI_AUDIT_HMAC_KEY`. |
 | `FASTMCP_HOST` | No | `127.0.0.1` from source, `0.0.0.0` in the image | Address the HTTP transports bind to. A non-loopback address with `MCP_AUTH_MODE=none` prints a startup warning ([AUTH-TLS.md](AUTH-TLS.md#startup-warnings)). An unauthenticated loopback bind requires a loopback `Host` unless allowlisted; authenticated servers accept proxy hosts by default ([Host and Origin validation](AUTH-TLS.md#host-and-origin-validation)). |
 | `FASTMCP_PORT` | No | `8000` from source, `3000` in the image | Port the HTTP transports listen on. |
@@ -145,16 +145,16 @@ Every setting read at startup, written from `unifi_fabric.config.Settings`; the 
 | `UNIFI_AUDIT_REMOTE_BUFFER_MAX_RECORDS` | `10000` | integer, 1 or more | Most unacknowledged remote audit records held in memory. |
 | `UNIFI_AUDIT_REMOTE_BUFFER_MAX_BYTES` | `16777216` | integer, 1 or more | Most unacknowledged remote audit bytes held in memory. |
 | `UNIFI_AUDIT_HMAC_IDENTIFIERS` | `false` | boolean | Pseudonymised identifiers in audit records. |
-| `UNIFI_AUDIT_HMAC_KEY` | unset | text | Per-installation audit HMAC key (Code Mode argument audit and pseudonymised audit identifiers). |
+| `UNIFI_AUDIT_HMAC_KEY` | unset | text | Per-installation audit HMAC key for pseudonymised audit identifiers. |
 | `UNIFI_AUDIT_HMAC_KEY_FILE` | unset | text | Absolute path of a file holding the audit HMAC key (UNIFI_AUDIT_HMAC_KEY_FILE), read once at startup; trailing line breaks are removed. |
 | `UNIFI_AUDIT_CHAIN` | `false` | boolean | Opt-in tamper evidence for the JSON audit file. |
 | `UNIFI_AUDIT_CHAIN_KEY` | unset | text | Audit hash-chain key. |
 | `UNIFI_AUDIT_CHAIN_KEY_FILE` | unset | text | Absolute path of a file holding the audit hash-chain key (UNIFI_AUDIT_CHAIN_KEY_FILE), read once at startup; trailing line breaks are removed. |
-| `UNIFI_TOOL_MODE` | `discovery` | `full` or `discovery` or `codemode` | Tool catalog mode (UNIFI_TOOL_MODE): full advertises every selected tool; discovery advertises compact search, describe and registered-dispatch meta-tools; codemode (experimental, read-only, opt-in) advertises search_tools, describe_tool and execute, which runs a sandboxed Python script over the read tools. |
+| `UNIFI_TOOL_MODE` | `discovery` | `full` or `discovery` | Tool catalog mode (UNIFI_TOOL_MODE): full advertises every selected tool; discovery advertises compact search, describe and registered-dispatch meta-tools. |
 | `UNIFI_PRELOAD` | `none` | text | Tool families loaded at startup (UNIFI_PRELOAD): none (default) loads each family's tools on their first call; all loads every exposed family at startup; family:<id>[,<id>...] loads those families. |
 | `UNIFI_BACKGROUND_TASKS` | `off` | `off` or `on` | MCP background tasks (UNIFI_BACKGROUND_TASKS): off (default) or on. |
-| `UNIFI_WRITE_POLICY` | unset | text | Global write policy (UNIFI_WRITE_POLICY): allow (default), dry-run or deny. |
-| `UNIFI_WRITE_EXCEPTIONS` | unset | text | Per-family and per-tool write exceptions (UNIFI_WRITE_EXCEPTIONS): one semicolon list of <target>=deny or <target>=dry-run, the target family:<family-id> or tool:<public-name>, e.g. family:protect=deny;tool:fabric_connector_post=dry-run. |
+| `UNIFI_WRITE_POLICY` | unset | text | Global write policy (UNIFI_WRITE_POLICY): allow (default), confirm, dry-run or deny. |
+| `UNIFI_WRITE_EXCEPTIONS` | unset | text | Per-family and per-tool write exceptions (UNIFI_WRITE_EXCEPTIONS): one semicolon list of <target>=deny, <target>=dry-run or <target>=confirm, the target family:<family-id> or tool:<public-name>, e.g. family:protect=deny;tool:fabric_connector_post=dry-run. |
 | `UNIFI_FAMILY_ALLOW` | unset | text | Tool-family allowlist (UNIFI_FAMILY_ALLOW): a comma set of family IDs (unifi_fabric.families.ALL_FAMILIES), default (every family except carrier), or standalone all (every family, carrier included). |
 | `UNIFI_EXCLUDE` | unset | text | Exclusions (UNIFI_EXCLUDE): one comma list of family:<id>, tool:<name>, module:<module> (a sub-area module, unifi_fabric.catalog.membership.modules(); a module can span families: network_services_proxy holds network, vpn, devices and firewall tools, network_dpi_policy network and firewall tools), source:<selector> (unifi_fabric.api_sources.valid_selectors(), case-sensitive) and unofficial (every tool whose primary API source is private). |
 <!-- END GENERATED -->
@@ -180,7 +180,7 @@ setting. Counts in this release (written by `scripts/gen_catalog_figures.py`):
 | `network` | 364 | 203 | Networks, Wi-Fi, switching, routing, DNS, DHCP, RADIUS, port profiles and settings |
 | `protect` | 238 | 148 | Protect cameras, NVRs, sensors, events, PTZ, recognition and search |
 | `site_manager` | 21 | 0 | Site Manager hosts, sites, fleet summaries and cross-site health |
-| `statistics` | 19 | 0 | Statistics, history, events and system logs (the ISP metrics tools, `get_isp_metrics` and `query_isp_metrics`, are in `site_manager`) |
+| `statistics` | 17 | 0 | Statistics, history, events and system logs (the ISP metrics tools, `get_isp_metrics` and `query_isp_metrics`, are in `site_manager`) |
 | `vpn` | 44 | 28 | VPN servers, clients and site-to-site tunnels, RADIUS profiles |
 
 ### Opting in to Carrier Fabric
@@ -188,7 +188,7 @@ setting. Counts in this release (written by `scripts/gen_catalog_figures.py`):
 The `carrier` family (eleven tools: 4 reads, 7 writes) is disabled by default so deployments without
 Carrier Fabric access do not advertise or execute it. With default settings (`UNIFI_FAMILY_ALLOW`
 unset), `carrier` tools are excluded from discovery (`list_tool_families`, `search_tools`,
-`describe_tool`), full-mode `tools/list`, Code Mode and tool execution (refused with
+`describe_tool`), full-mode `tools/list` and tool execution (refused with
 `tool_not_exposed` before any upstream request). `mobility` and every other family stay enabled
 by default.
 
@@ -266,12 +266,12 @@ Set `UNIFI_WRITE_POLICY=deny` to hide write and action tools and refuse calls be
 
 For example, with Claude Code:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be citation=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be -->
 <!-- install-case: docs-configuration-12 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-1 -->
 ```bash
 export UNIFI_API_KEY="your-api-key-here"
-claude mcp add unifi-fabric -e 'UNIFI_API_KEY=${UNIFI_API_KEY}' -e UNIFI_WRITE_POLICY=deny -- uvx --from unifi-fabric-mcp-server==0.8.0 unifi-fabric-mcp
+claude mcp add unifi-fabric -e 'UNIFI_API_KEY=${UNIFI_API_KEY}' -e UNIFI_WRITE_POLICY=deny -- uvx --from unifi-fabric-mcp-server==0.8.1 unifi-fabric-mcp
 ```
 <!-- END GENERATED -->
 
@@ -288,7 +288,7 @@ The command stores only a reference: Claude Code reads `UNIFI_API_KEY` from its 
    - **Other local (stdio) clients:** add `UNIFI_WRITE_POLICY=deny` to the server's `env` block in the client configuration, or pass `-e UNIFI_WRITE_POLICY=deny` to `claude mcp add` or `--env UNIFI_WRITE_POLICY=deny` to `codex mcp add`. Antigravity reads it from the shell that starts the client; Codex does so only when the variable is listed in the server's `env_vars` (as in the [Codex setup](CLIENT-SETUP.md#use-with-openai-codex)).
    - **Docker Compose:** set it in the service's `environment:` block, then recreate the container (if a sidecar shares this server's network namespace, restart the **whole compose group together**, as for the connector-write entries in [Write switches](#write-switches)), as in this service fragment:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be citation=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be -->
 ```yaml
 services:
   unifi-fabric-mcp:
@@ -300,9 +300,9 @@ services:
 
 When enabled, write/action tools are hidden from `tools/list` and from discovery search, descriptions and family counts at startup; a client that calls a hidden write by name still receives the audited read-only refusal. This includes the discovery `call_write_tool` dispatcher; the read discovery meta-tools stay available. Filters compose in order: the family allowlist (`UNIFI_FAMILY_ALLOW`), the exclusions (`UNIFI_EXCLUDE`), read-only selection, then the per-area `deny` entries of `UNIFI_WRITE_EXCEPTIONS`, using the tools' derived annotations. Every write/action tool across all areas — Network create/update/delete, device and client actions, Protect, the generic connector relay, Carrier Fabric, Mobility, port-profiles, and vouchers — is refused **before any upstream call**, and the refusal (`write_denied`) names the setting, says where to change it, and points back to this section. Read tools are unaffected, including the allowlisted read-POST queries (the Network v2 traffic-flows query, the nine Network v2 system-log queries, Classic `stat/session` and `stat/report`, and the ISP-metrics query; the full list is under [Dry-run behavior](#dry-run-behavior)) and the four Classic read commands (`cmd/firmware` with `list-available` or `list-cached`, `cmd/backup` with `list-backups`, `cmd/devmgr` with `speedtest-status`). A `fabric_connector_get` call to a known state-changing GET route (see `fabric_connector_get` for all four registered action GETs) is a write and is refused.
 
-The policy combines with `UNIFI_WRITE_EXCEPTIONS` (per-family entries such as `family:network=deny` and per-tool entries such as `tool:fabric_connector_post=dry-run`): a write gets the strictest of the policy and every matching entry, in the order `allow` < `dry-run` < `deny`. So a write is refused if **either** the policy is `deny` **or** a matching entry is `deny`, and a refusal wins over a dry-run: a refused write returns the refusal, never a dry-run preview. Only the six area entries (`family:network=deny`, `family:protect=deny`, `family:mobility=deny`, `family:carrier=deny`, `family:innerspace=deny` and `family:connector=deny`) also hide the write tools they cover; any other `family:<id>=deny` and every `tool:<name>=deny` entry keeps the tools listed and refuses them when called.
+The policy combines with `UNIFI_WRITE_EXCEPTIONS` (per-family entries such as `family:network=deny` and per-tool entries such as `tool:fabric_connector_post=dry-run`): a write gets the strictest of the policy and every matching entry, in the order `allow` < `confirm` < `dry-run` < `deny`. So a write is refused if **either** the policy is `deny` **or** a matching entry is `deny`, and a refusal wins over a dry-run: a refused write returns the refusal, never a dry-run preview. Only the six area entries (`family:network=deny`, `family:protect=deny`, `family:mobility=deny`, `family:carrier=deny`, `family:innerspace=deny` and `family:connector=deny`) also hide the write tools they cover; any other `family:<id>=deny` and every `tool:<name>=deny` entry keeps the tools listed and refuses them when called.
 
-Accepted values (lower case): unset or `allow` → **read + write on**; `dry-run` → **every write previewed**; `deny` → **read-only**. A blank or any other value stops the server from starting, naming the setting.
+Accepted values (lower case): unset or `allow` → **read + write on**; `confirm` → **every write previewed until confirmed**; `dry-run` → **every write previewed**; `deny` → **read-only**. A blank or any other value stops the server from starting, naming the setting.
 
 ## Write switches
 
@@ -322,14 +322,14 @@ Each is one entry of `UNIFI_WRITE_EXCEPTIONS` (unset by default: every write all
 
 The [Enabling / disabling connector writes](#enabling--disabling-connector-writes) summary below lists how many tools each entry hides.
 
-Every per-area opt-out is one entry of `UNIFI_WRITE_EXCEPTIONS`, a semicolon-separated list of `<target>=deny` or `<target>=dry-run`. Read and write are enabled by default: with `UNIFI_WRITE_EXCEPTIONS` unset, every area writes.
+Every per-area opt-out is one entry of `UNIFI_WRITE_EXCEPTIONS`, a semicolon-separated list of `<target>=deny`, `<target>=dry-run` or `<target>=confirm`. Read and write are enabled by default: with `UNIFI_WRITE_EXCEPTIONS` unset, every area writes.
 
 1. **Default — writes ENABLED.** With no entry, `fabric_connector_post/put/patch/delete` and every area's write tools are enabled. No action is needed to have write capability.
 2. **To deny one area (deliberate read-only deployment of that area)** — add its entry, for example `family:connector=deny`, in the environment of the process that starts the server. The server reads it from its environment, so for a Compose deployment that is the **service's `environment:` block of the docker-compose file that deploys this server**; for a local install it is the client's server `env` block or a shell `export` before the client starts. It is not set in the application source. Compose example: under `services:` → `unifi-fabric-mcp:` → `environment:` add `UNIFI_WRITE_EXCEPTIONS: "family:connector=deny"`; several entries share one value, for example `"family:connector=deny;family:protect=deny"`.
 
    Then recreate the container (e.g. `docker compose up -d`). If this server is deployed alongside a sidecar that shares its network namespace (e.g. a `ghostunnel` proxy using `network_mode: "service:..."` or a shared pod), restart the **whole compose group together**, not the app container alone — restarting only the app can leave the sidecar bound to a stale namespace.
 3. **To re-enable** — remove the entry (or the whole variable), then recreate the container with the same restart rule. `dry-run` in place of `deny` previews the area's writes instead of refusing them.
-4. **`confirm` is accepted and ignored.** The mutating relay tools still accept a `confirm` argument so existing callers do not break, but it gates nothing. The mutation runs whether or not `confirm` is passed, provided `UNIFI_WRITE_POLICY` and every matching `UNIFI_WRITE_EXCEPTIONS` entry (the connector entry and the entry of the target route's area) allow it.
+4. **To approve each write** — use `confirm` in place of `deny`, for example `family:connector=confirm`. See [Confirm before writing](#confirm-before-writing).
 
 Values are case-sensitive; a blank value, an unknown family or tool, a duplicate target or an `allow` entry fails startup naming the setting. With one of the six area `deny` entries, the write tools it governs are hidden from `tools/list` and discovery at startup (any other `family:<id>=deny` and every `tool:<name>=deny` entry keeps its tools listed); a mutating call by name is refused (`write_denied`) before the console is touched and audited, and the refusal message names the entry and points to [Enabling / disabling connector writes](#enabling--disabling-connector-writes) on this page.
 
@@ -352,20 +352,20 @@ they always agree.
 
 ### Enabling / disabling connector writes
 
-Connector writes and each area's writes are enabled by default. To make one area read-only, add its entry to `UNIFI_WRITE_EXCEPTIONS` (one semicolon-separated list, for example `family:network=deny;family:protect=deny`) in the server's environment: the service's `environment:` block of the docker-compose file that deploys this server (then recreate the container, restarting the whole compose group if a sidecar shares its network namespace), or for a local install the client's server `env` block or a shell `export` before the client starts (Codex forwards only the variables listed in the server’s `env_vars`; the Codex plugin forwards `UNIFI_API_KEY`, `UNIFI_WRITE_POLICY`, `UNIFI_TOOL_MODE`, `UNIFI_AUDIT_HMAC_KEY`, `UNIFI_EXCLUDE` and `UNIFI_FAMILY_ALLOW`). At startup an opted-out area's write tools are hidden from `tools/list` and from discovery search, descriptions and family counts, so a client sees only tools it can call. A client that calls a hidden write by name still gets the refusal, which names the entry, and the refusal is audited. `confirm` is accepted and ignored. What each entry governs (including a `fabric_connector_get` of a state-changing route), the grammar and an example are in [Write switches](#write-switches) above.
+Connector writes and each area's writes are enabled by default. To make one area read-only, add its entry to `UNIFI_WRITE_EXCEPTIONS` (one semicolon-separated list, for example `family:network=deny;family:protect=deny`) in the server's environment: the service's `environment:` block of the docker-compose file that deploys this server (then recreate the container, restarting the whole compose group if a sidecar shares its network namespace), or for a local install the client's server `env` block or a shell `export` before the client starts (Codex forwards only the variables listed in the server’s `env_vars`; the Codex plugin forwards `UNIFI_API_KEY`, `UNIFI_WRITE_POLICY`, `UNIFI_TOOL_MODE`, `UNIFI_AUDIT_HMAC_KEY`, `UNIFI_EXCLUDE` and `UNIFI_FAMILY_ALLOW`). At startup an opted-out area's write tools are hidden from `tools/list` and from discovery search, descriptions and family counts, so a client sees only tools it can call. A client that calls a hidden write by name still gets the refusal, which names the entry, and the refusal is audited. What each entry governs (including a `fabric_connector_get` of a state-changing route), the grammar and an example are in [Write switches](#write-switches) above.
 
 The six area entries hide the write tools they cover: `family:network=deny` keeps the reach of the Network area and covers `network`, `firewall`, `devices`, `clients`, `vpn`, `hotspot` and `statistics` plus every write to a Network console route (the relay included); `family:protect=deny`, `family:mobility=deny`, `family:carrier=deny` and `family:innerspace=deny` each cover their own family and routes; and `family:connector=deny` covers the relay's write tools and the typed tools it also governs (listed under **Scope of `family:connector=deny`** above). Any other `family:<id>=deny` (for example `family:vpn=deny`) and every `tool:<name>=deny` entry keeps its tools listed and refuses them when called. Full-catalog (`UNIFI_FAMILY_ALLOW=all`) tool counts in this release are the same in full mode and in discovery search:
 
 | Setting | Write tools hidden | Tools listed |
 |---|---:|---:|
-| none (default) | 0 | 839 |
-| `UNIFI_WRITE_EXCEPTIONS=family:network=deny` | 297 | 542 |
-| `UNIFI_WRITE_EXCEPTIONS=family:protect=deny` | 148 | 691 |
-| `UNIFI_WRITE_EXCEPTIONS=family:mobility=deny` | 3 | 836 |
-| `UNIFI_WRITE_EXCEPTIONS=family:carrier=deny` | 7 | 832 |
-| `UNIFI_WRITE_EXCEPTIONS=family:innerspace=deny` | 18 | 821 |
-| `UNIFI_WRITE_EXCEPTIONS=family:connector=deny` | 23 | 816 |
-| `UNIFI_WRITE_POLICY=deny` | 477 | 362 |
+| none (default) | 0 | 837 |
+| `UNIFI_WRITE_EXCEPTIONS=family:network=deny` | 297 | 540 |
+| `UNIFI_WRITE_EXCEPTIONS=family:protect=deny` | 148 | 689 |
+| `UNIFI_WRITE_EXCEPTIONS=family:mobility=deny` | 3 | 834 |
+| `UNIFI_WRITE_EXCEPTIONS=family:carrier=deny` | 7 | 830 |
+| `UNIFI_WRITE_EXCEPTIONS=family:innerspace=deny` | 18 | 819 |
+| `UNIFI_WRITE_EXCEPTIONS=family:connector=deny` | 23 | 814 |
+| `UNIFI_WRITE_POLICY=deny` | 477 | 360 |
 
 These counts cover the full catalog (including `carrier` when opted in). Under `UNIFI_WRITE_POLICY=deny`, 477 of the 478 write-annotated tools are hidden. The one left, `fabric_connector_get`, stays listed because most of its calls are reads; it is refused per call for its state-changing routes (see `fabric_connector_get` for all four registered action GETs).
 
@@ -389,7 +389,7 @@ fails with an error naming `UNIFI_REDACT_SECRETS`.
 Operators who prefer secrets masked can opt in by setting `UNIFI_REDACT_SECRETS` to
 a truthy value (`1`/`true`/`yes`/`on`/`t`/`y`, case-insensitive) in the environment of the process that starts the server (the client's server `env` block, a shell export, or a Compose service's `environment:` block):
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be citation=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be -->
 <!-- install-case: docs-configuration-1 mode=non-executable reason=deployment-or-client-interaction -->
 ```yaml
 services:
@@ -463,7 +463,7 @@ and nothing is truncated.
 
 Error text decodes nested JSON and Python string representations up to six layers before applying the same credential predicate. Single-level JSON and Python representations preserve identifiers and reasons. Ambiguous or unresolved credential spans fail closed through the end of the message, so nested or malformed errors may lose following diagnostics; masking never raises a parser error. The fallback scans the final rendering, including all parsed containers, at every escape-decoded level until a fixed point, up to 128 decoding iterations. A credential word must be followed by a key-value separator (after an optional closing quote and whitespace); prose and tool names remain intact. If decoding still changes the text at that bound, it withholds the whole message. Masking takes time linear in the length of the error: a text that would need more than 64 scan steps per character (one built to defeat the scans, such as thousands of nested invalid containers) is withheld whole instead of being returned partly masked.
 
-In ordinary tool responses, the listed credential fields become `***REDACTED***` and all other fields stay unchanged. Registered route-secret fields (including an echoed request field) use that same token. This is strictly opt-in for structured data: successful writes, GET results and dry-run previews (including a read-before snapshot) remain verbatim when it is off. Logs and audit lines always scrub the registered route-secret values and credential arguments of the call, whatever the setting. Errors and hints, and the result of a failed or partial write or other non-2xx upstream response (its body, read-before/read-after snapshots, reasons and post-write error), mask them only when it is on; when it is off they carry them verbatim. The placement snapshot is a projection, not a whole upstream body, so it is the one exception: with `UNIFI_REDACT_SECRETS` on, it also leaves out URLs, IP and MAC addresses and strings containing credential markers, counting them under `_withheld` (with redaction off, `_withheld` is never present). See [Placement snapshots](TOOLS.md#get_unifi_placement_snapshot).
+In ordinary tool responses, the listed credential fields become `***REDACTED***` and all other fields stay unchanged. Registered route-secret fields (including an echoed request field) use that same token. This is strictly opt-in for structured data: successful writes, GET results and dry-run previews (including a read-before snapshot) remain verbatim when it is off. Logs and audit lines always scrub the registered route-secret values and credential arguments of the call, whatever the setting. Errors and hints, and the result of a failed or partial write or other non-2xx upstream response (its body, read-before/read-after snapshots, reasons and post-write error), mask them only when it is on; when it is off they carry them verbatim. The placement snapshot is a projection, not a whole upstream body, so it is the one exception: with `UNIFI_REDACT_SECRETS` on, it also leaves out URLs, IP and MAC addresses and strings containing credential markers, counting them under `_withheld` (with redaction off, `_withheld` is never present). See [Placement snapshots](tools/innerspace.md#get_unifi_placement_snapshot).
 
 A response whose whole body is the credential (the OpenVPN client configuration, a device support file download, a controller backup file fetched through the relay) is replaced whole by `***REDACTED***` when the opt-in is on, in any encoding: a text body, and any body that is not UTF-8 text, including one a tool would return as base64. With the opt-in off these bodies pass through unchanged.
 
@@ -540,25 +540,26 @@ for the policy and browser-origin settings.
 
 To use a different transport, override the environment variable at runtime:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be citation=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be -->
 <!-- install-case: docs-configuration-2 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-2 -->
 ```bash
-# SSE transport (UNIFI_API_KEY exported; -e with no value passes it from your shell)
-docker run -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=sse -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.0
+# SSE transport with bearer auth (UNIFI_API_KEY and MCP_BEARER_TOKEN exported; -e with no value passes each from your shell)
+docker run -e UNIFI_API_KEY -e MCP_AUTH_MODE=bearer -e MCP_BEARER_TOKEN -e FASTMCP_TRANSPORT=sse -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.1
 ```
 <!-- END GENERATED -->
 
 MCP clients connect to the `/sse` endpoint — note the path differs from the streamable-http default (`/mcp`):
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be citation=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be -->
 <!-- install-case: docs-configuration-3 mode=non-executable reason=deployment-or-client-interaction -->
 ```json
 {
   "mcpServers": {
     "unifi-fabric": {
       "type": "sse",
-      "url": "http://localhost:3000/sse"
+      "url": "http://localhost:3000/sse",
+      "headers": { "Authorization": "Bearer ${MCP_BEARER_TOKEN}" }
     }
   }
 }
@@ -566,28 +567,28 @@ MCP clients connect to the `/sse` endpoint — note the path differs from the st
 
 **Verify SSE is up:**
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be citation=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be -->
 <!-- install-case: docs-configuration-4 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
-curl --include --no-buffer --silent --show-error http://localhost:3000/sse
+curl --include --no-buffer --silent --show-error --header "Authorization: Bearer ${MCP_BEARER_TOKEN}" http://localhost:3000/sse
 ```
 
 An `HTTP 200` response header and the initial SSE endpoint event confirm the server is listening.
 The stream continues delivering events until the connection closes or you stop it with Ctrl-C
 after inspecting the response.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be citation=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be -->
 <!-- install-case: docs-configuration-5 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-3 -->
 ```bash
 # Stdio transport (UNIFI_API_KEY exported; -e with no value passes it from your shell)
-docker run --no-healthcheck --rm -i -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=stdio ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.0
+docker run --no-healthcheck --rm -i -e UNIFI_API_KEY -e FASTMCP_TRANSPORT=stdio ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.1
 ```
 <!-- END GENERATED -->
 
 With stdio transport the MCP client must **spawn** the container as a subprocess (the same as [Track A](CLIENT-SETUP.md#track-a--local-stdio)), not connect over HTTP. Pass `--rm -i` so the container receives stdin and is removed on exit. The corresponding client config uses `command`/`args`, not `type`/`url`. The key sits in `env`, which the client hands to `docker`, and `-e UNIFI_API_KEY` with no value passes it on, so it is never part of the command line:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be citation=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be -->
 <!-- install-case: docs-configuration-6 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-4 -->
 ```json
@@ -598,7 +599,7 @@ With stdio transport the MCP client must **spawn** the container as a subprocess
       "args": ["run", "--no-healthcheck", "--rm", "-i",
                "-e", "UNIFI_API_KEY",
                "-e", "FASTMCP_TRANSPORT=stdio",
-               "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.0"],
+               "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.1"],
       "env": { "UNIFI_API_KEY": "your-api-key-here" }
     }
   }
@@ -610,31 +611,33 @@ With stdio transport the MCP client must **spawn** the container as a subprocess
 
 ### Override Transport in Docker Compose
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be citation=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be -->
 <!-- install-case: docs-configuration-7 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-5 -->
 ```yaml
 services:
   unifi-fabric-mcp:
-    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.0
+    image: ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.1
     environment:
       UNIFI_API_KEY: your-api-key-here
+      MCP_AUTH_MODE: bearer  # remove the two MCP_ lines when using stdio
+      MCP_BEARER_TOKEN: ${MCP_BEARER_TOKEN}  # read from the host environment, not stored here
       FASTMCP_TRANSPORT: sse  # or stdio
     ports:
-      - "3000:3000"  # remove this entry when using stdio
+      - "127.0.0.1:3000:3000"  # remove this entry when using stdio
 ```
 <!-- END GENERATED -->
 
-**Note:** The server exposes port 3000 for `streamable-http` and `sse` transports. If using `stdio`, no port is exposed; the server communicates exclusively via stdin/stdout. When switching to `stdio`, remove the `ports:` mapping and disable the built-in TCP healthcheck (which will fail permanently when nothing binds port 3000) by adding:
+**Note:** The server exposes port 3000 for `streamable-http` and `sse` transports. If using `stdio`, no port is exposed; the server communicates exclusively via stdin/stdout. When switching to `stdio`, remove the `ports:` mapping and the two `MCP_` bearer lines (a bearer token fails at startup on stdio), and disable the built-in TCP healthcheck (which will fail permanently when nothing binds port 3000) by adding:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be citation=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be -->
 <!-- install-case: docs-configuration-8 mode=non-executable reason=deployment-or-client-interaction -->
 ```yaml
     healthcheck:
       disable: true
 ```
 
-With `stdio`, remove `ports:`, disable the healthcheck, and configure your MCP client to spawn `docker compose -f /absolute/path/to/compose.yml run --rm --no-deps -T unifi-fabric-mcp`. Detached `docker compose up` does not provide the client's stdin/stdout connection: the server exits with code 0 when nothing is attached.
+With `stdio`, remove `ports:`, the two `MCP_` bearer lines, disable the healthcheck, and configure your MCP client to spawn `docker compose -f /absolute/path/to/compose.yml run --rm --no-deps -T unifi-fabric-mcp`. Detached `docker compose up` does not provide the client's stdin/stdout connection: the server exits with code 0 when nothing is attached.
 
 ### Stateless HTTP (`FASTMCP_STATELESS_HTTP`)
 
@@ -647,12 +650,12 @@ MCP protocol 2026-07-28 are stateless by design and work the same either way.
 
 To restore per-client sessions, override the variable:
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be citation=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be -->
 <!-- install-case: docs-configuration-9 mode=non-executable reason=deployment-or-client-interaction -->
 <!-- BEGIN GENERATED: install-pins-6 -->
 ```bash
-# UNIFI_API_KEY exported; -e with no value passes it from your shell
-docker run -e UNIFI_API_KEY -e FASTMCP_STATELESS_HTTP=false -p 3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.0
+# UNIFI_API_KEY and MCP_BEARER_TOKEN exported; -e with no value passes each from your shell
+docker run -e UNIFI_API_KEY -e MCP_AUTH_MODE=bearer -e MCP_BEARER_TOKEN -e FASTMCP_STATELESS_HTTP=false -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.1
 ```
 <!-- END GENERATED -->
 
@@ -662,7 +665,7 @@ applies (sessions on) unless you set the variable yourself.
 
 ## Single key setup
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be citation=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be -->
 <!-- install-case: docs-configuration-10 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 export UNIFI_API_KEY="your-api-key-here"
@@ -670,7 +673,7 @@ export UNIFI_API_KEY="your-api-key-here"
 
 ## Multi-key MSP setup
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be citation=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be -->
 <!-- install-case: docs-configuration-11 mode=non-executable reason=deployment-or-client-interaction -->
 ```bash
 export UNIFI_API_KEYS='[{"key": "key-a", "label": "org-east", "is_org_key": true}, {"key": "key-b", "label": "org-west"}]'
@@ -687,6 +690,8 @@ Organization keys (`is_org_key: true`) cover all sites under the org. Personal k
 > in an env file.
 
 > **Per-host key routing:** Per-host operations (any tool that accepts a `host` parameter) resolve the API key that owns the target console and send the request on that key, so a console owned by any configured key in `UNIFI_API_KEYS` is reachable, not only one owned by the first key. The multi-key tools aggregate across every key unless a `key_label` argument names one: `list_hosts`, `list_sites`, `list_all_devices`, `list_all_clients`, `get_fleet_summary`, `search_device_fleet`, `list_devices` without `host`, `list_mobility_workspaces`, `list_carrier_subscribers`, `list_carrier_service_plans` and `list_sdwan_configs`; records are tagged `_keyLabel`, a console visible to several keys is counted once (under the first key in configuration order), and a key that fails is reported under `errors` while the others still answer; `list_all_sites_aggregated` and `search_across_sites` always iterate all keys and have no `key_label`; `list_configured_api_keys` returns the valid `key_label` values (see [MIGRATING-0.7.md](MIGRATING-0.7.md#change-057)). Single-key deployments are unaffected: with one configured key there is nothing to disambiguate and every request rides that key exactly as before. `list_mobility_admins`, `list_mobility_devices` and `list_mobility_clients` take a workspace (and a device) and do not aggregate: they send the request on every covered key and return the answer of the first key, in configuration order, that succeeds, with no `_keyLabel`; a `key_label` argument limits them to one key. (The fleet-wide Site Manager query endpoints that take a list of `{hostId, siteId}` rather than a single `host` — e.g. `query_isp_metrics` — are scoped by the request body, not by per-host key routing.)
+
+> **When a key is refused:** if several keys see a console and it answers HTTP 403 to one of them, the same request is sent on the next key that sees it, and the key that works is used first for that console and application (reads and writes separately) until the caches are invalidated. Only an HTTP 403 from the UniFi API moves to the next key. A write refused by this server (`UNIFI_WRITE_POLICY`, `UNIFI_WRITE_EXCEPTIONS` or read-only mode) is never retried, and any other error is reported as it is. If every key is refused, the error names each one.
 
 
 ## Key files and helper commands
@@ -800,11 +805,41 @@ the port-profile writes (`update_port_profile`, `allow_network_on_port_profile`,
 `exclude_network_on_port_profile`) return the bare preview with none of their additive
 keys and no follow-up read.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be citation=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be -->
 ```yaml
     environment:
       UNIFI_WRITE_POLICY: "dry-run"   # preview every write, never execute them
 ```
+
+### Confirm before writing
+
+`UNIFI_WRITE_POLICY=confirm` makes every write tool, the connector relay included, take two
+calls. A `confirm` entry in `UNIFI_WRITE_EXCEPTIONS` (for example `family:protect=confirm`)
+does the same for the writes it matches.
+
+1. The first call returns the [dry-run preview](#dry-run-behavior) and sends no write. The
+   result adds `_confirmation` (`status: "confirmation_required"` and a message) and a final
+   text block with the same message: show the operator what would change.
+2. The same call with `confirm=true` runs the write and returns its normal result.
+
+Read tools are unaffected. `tools/list` and `describe_tool` list an optional `confirm` argument
+on the write tools a `confirm` mode reaches, and on no other; in discovery mode it works on
+`call_write_tool` or inside its `arguments`. Only `true` confirms: any other value counts as
+`false`. A call with a tool's own `dry_run=true` is a plain dry run. The [audit log](#audit-log) records a preview as `dry_run` with
+reason `confirm_preview`, and `UNIFI_REDACT_SECRETS` masks a preview as it does any other.
+
+The server keeps no state between the two calls. It cannot check that a person saw the preview
+or that the second call matches the first, and an AI client can send `confirm=true` on its own.
+For a hard limit use `deny`, and set approval permissions in the MCP client.
+
+What `confirm` does under each mode:
+
+| Write mode | omitted | `confirm=true` | `confirm=false` |
+|---|---|---|---|
+| `allow` | write runs | write runs | refused, nothing is sent |
+| `confirm` | preview | write runs | preview |
+| `dry-run` | preview | preview | preview |
+| `deny` | refused | refused | refused |
 
 
 ### API-source selection
@@ -836,7 +871,7 @@ Under `unofficial` the 5 generic relays (`fabric_connector_*`) stay: their API s
 To keep only the tools that call published Ubiquiti APIs, exclude both the unofficial tools
 and the generic relays with `UNIFI_EXCLUDE=unofficial,source:relay`.
 
-In full mode 198 tools remain and 641 are excluded, and 114 tools remain and 725 are excluded
+In full mode 196 tools remain and 641 are excluded, and 112 tools remain and 725 are excluded
 under `UNIFI_WRITE_POLICY=deny`. Every tool left calls an official API source, except
 `list_configured_api_keys` (source `server/local`) and the discovery meta-tools, which make
 no upstream request and reach only the tools that remain.
@@ -907,7 +942,7 @@ for itself with three request headers that take the same values as the settings:
 
 | Header | Values | Combined with the setting |
 |---|---|---|
-| `X-UniFi-Write-Policy` | as `UNIFI_WRITE_POLICY`: `allow`, `dry-run` or `deny` | The stricter policy applies (`allow` < `dry-run` < `deny`) |
+| `X-UniFi-Write-Policy` | as `UNIFI_WRITE_POLICY`: `allow`, `confirm`, `dry-run` or `deny` | The stricter policy applies (`allow` < `confirm` < `dry-run` < `deny`) |
 | `X-UniFi-Family-Allow` | as `UNIFI_FAMILY_ALLOW` (including `default` and standalone `all`) | The two family sets intersect (never enables `carrier` unless the operator opted in) |
 | `X-UniFi-Exclude` | as `UNIFI_EXCLUDE`, `module:` entries, `source:` selectors and `unofficial` included | The two exclusion lists unite |
 
@@ -917,10 +952,10 @@ ignored. A blank, malformed or repeated policy header, or one the setting would 
 to a tool the effective policy does not expose is refused with `tool_not_exposed`, and a write it
 denies with `write_denied`, both before any console call. Under an effective `dry-run` a write
 returns its dry-run preview and sends no change. `X-UniFi-Family-Allow` and `X-UniFi-Exclude`
-narrow what `tools/list` and `search_tools` list: they list only the tools those two headers leave
-callable. `X-UniFi-Write-Policy: deny` does not hide any tool: the write tools stay listed and
-each is refused with `write_denied` when called (only the startup setting `UNIFI_WRITE_POLICY=deny`
-hides them). A bad policy header on `tools/list` is a JSON-RPC error. `initialize`
+narrow what `tools/list` and `search_tools` list and what `list_tool_families` counts: only the
+tools those two headers leave callable. `X-UniFi-Write-Policy: deny` does not hide any tool: the
+write tools stay listed and each is refused with `write_denied` when called (only the startup
+setting `UNIFI_WRITE_POLICY=deny` hides them). A bad policy header on `tools/list` is a JSON-RPC error. `initialize`
 and `ping` do not read these headers.
 
 The client chooses these headers, so they are a safeguard a client applies to itself, not an
@@ -939,16 +974,6 @@ domain tool individually, for example for per-tool allow-lists ([migration notes
 (four with `UNIFI_WRITE_POLICY=deny`) under its own prefix, for example `<prefix>-search-tools`, and the `name` argument inside each wrapper stays the raw tool name, such as `list_hosts`.
 The discovery route through a gateway is: `list_tool_families`, then `search_tools` with a plain-language query, then `describe_tool` for the chosen tool's input schema, then
 `call_read_tool` (or `call_write_tool`) with that `name` and its `arguments`.
-
-### Code Mode (experimental)
-
-Code Mode is an opt-in, read-only experimental feature. It may change without a deprecation cycle. There is no compatibility promise for execute()'s schema or output shape until graduation.
-
-`UNIFI_TOOL_MODE=codemode` advertises three tools: `search_tools` and `describe_tool` over the enabled read tools, and `execute(code)`. It also requires `UNIFI_AUDIT_HMAC_KEY`, an operator-provisioned, per-installation 32-byte key encoded as canonical unpadded base64url. Give every replica in one installation the same secret-store value; a different installation needs a different key, and rotation intentionally ends correlation across the rotation. The server does not generate or persist the key, and it fails startup naming only the setting when the value is missing or malformed.
-
-`execute` runs a Python script in a pydantic-monty sandbox worker; inside it, `await call_tool(name, arguments)` calls one read tool through the same exposure, read-only, per-area opt-out and write-route checks as `call_read_tool`, and returns `{"ok": true, "result": ...}` or `{"ok": false, "error": {"code", "message"}}`. A write is always refused, whatever the write switches or dry-run say; any other tool called directly is refused with `tool_not_exposed`. The sandbox has no credentials, environment, network, filesystem or process access. The server logs the experimental notice at startup in this mode.
-
-Limits, all byte limits in UTF-8 bytes: script source 32,768 bytes (`code_mode_invalid_source`); 32 attempted tool calls per script, refusals included (the 33rd ends the script with `code_mode_limit_exceeded`); each tool response 262,144 bytes and all responses together 2,097,152 bytes (`code_mode_limit_exceeded` naming the call, no partial answer; use a tool's continuation for large pages); interpreter memory 64 MiB, recursion depth 64 and 30 seconds of interpreter execution time (waits on the console are not counted and never capped); output 65,536 bytes, where longer output is cut on a character boundary and ends with `...[truncated]`; one script at a time per server process (`code_mode_busy`). Response limits count the tool's own response (its result, or its error object) serialized as compact UTF-8 JSON; the `{"ok": ...}` envelope is not counted. Text that is not valid UTF-8 (an unpaired surrogate) in a tool response is refused with `code_mode_invalid_text` naming the call; inside the sandbox the interpreter itself turns an unpaired surrogate into U+FFFD, so script output is always valid UTF-8 (the host check on the output stays as a backstop). A `fabric_connector_get` route is refused only when it is a known state-changing route, the same rule `call_read_tool` applies. Each run writes one log record with the script's SHA-256 digest, the tools it called, one installation-key HMAC per attempted argument object and its outcome. Raw arguments, the script text, results and HMAC key are never recorded; invalid or over-budget arguments use a fixed `invalid` marker.
 
 ## Startup loading (UNIFI_PRELOAD)
 
@@ -1027,8 +1052,9 @@ with its headers, tokens and keys, is released as soon as the task finishes or i
 cancelled. A finished task and its result can be read for 30 minutes after it finishes; a
 running task is never ended by time, only by finishing or `tasks/cancel`. A restarted
 server, or a second server process behind a load balancer, does not know the task. At most
-16 tasks run at once; a further call runs synchronously. At most 32 finished tasks are kept
-per caller and 256 in all; past 256, the caller holding the most loses its oldest first.
+16 tasks run at once, counting a cancelled one until its cleanup ends; a further call runs
+synchronously. At most 32 finished tasks are kept per caller and 256 in all; past 256, the caller
+holding the most loses the one that finished first.
 
 Only callers in the same scope as the task's creator can read or cancel it. What separates
 callers depends on the authentication mode:
@@ -1076,7 +1102,7 @@ Every record carries `schema_version` `1`; the fields of each event (rendered fr
 The policy records `policy.startup`, `policy.refusal` share the stream. An `audit` record's `outcome` is one of `success`, `no_response`, `rate_limited`, `classic_rc_error`, `upstream_error_body`, `error`, `dry_run`, `refused`, or `http_<status>` for a non-2xx upstream status; a `call` record's is `ok`, `error`. `UNIFI_AUDIT_LOG_FORMAT`: `text`, `json`; `UNIFI_AUDIT_SINK`: `none`, `stderr`, `file`, `remote`; `UNIFI_AUDIT_LEVEL`: `off`, `normal`, `debug`; `UNIFI_AUDIT_LOG_MODE`: `0600`, `0640`.
 <!-- END GENERATED -->
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be citation=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be -->
 ```yaml
     environment:
       UNIFI_AUDIT_LOG: "/var/log/unifi-fabric/audit.log"
@@ -1149,7 +1175,7 @@ Every value in an audit record comes from a fixed list or a validated shape, so 
 
 - `path` keeps its shape. A segment stays only when it is a route word the server knows, a validated identifier (an ObjectId, a UUID, a MAC, a small number or an IPv4 address), or the site or console in its own position. Every other segment is written as `***`, on every route, so a credential in a path segment does not depend on the route having been listed. A route whose identifier-shaped segment is itself a credential (a UUID share token) is listed in the server and scrubbed by value first; an identifier-shaped value on a route not listed there is written as is.
 - `route_template` names the route of a known tool as `family.resource.verb`, for example `firewall.policies.create`. A tool the server does not know gets no template.
-- `reason` is a fixed code: a setting or gate name (`UNIFI_WRITE_POLICY`, `family:<id>=deny`, `tool:<name>=deny`), a refusal code (`empty_update`, `missing_api_key_header`, `unsafe_path`, `masked_body`), or `other`. The text of an `other` reason is not in the record; it goes to the server log.
+- `reason` is a fixed code: a setting or gate name (`UNIFI_WRITE_POLICY`, `family:<id>=deny`, `tool:<name>=deny`), a refusal code (`empty_update`, `missing_api_key_header`, `unsafe_path`, `masked_body`), `confirm_preview`, or `other`. The text of an `other` reason is not in the record; it goes to the server log.
 - `ref` is the request id, the same on every record of one call. The server log line carrying the matching detail (an `other` reason, or an upstream write error) is tagged `ref=<id>`.
 - `auth_mode`, `mtls_subject`, and `mtls_fingerprint` are optional transport attribution fields on `audit`, `call`, and `error` records. When an HTTP request runs with bearer, OAuth, or mTLS enabled, `auth_mode` records the active mode (`bearer`, `oauth`, `mtls`, `bearer+mtls`, or `oauth+mtls`); when a verified mTLS client certificate is present, `mtls_subject` carries its Subject DN and `mtls_fingerprint` carries its RFC 8705 `x5t#S256` thumbprint. Raw certificates and keys are never recorded. Non-HTTP (`stdio`) and unauthenticated HTTP records omit these fields. Rejected mTLS peer identities use the closed `reason` code `mtls_identity_rejected`.
 
@@ -1159,13 +1185,13 @@ Every value in an audit record comes from a fixed list or a validated shape, so 
 
 **TLS by default, and it fails closed.** The connection offers TLS 1.3 only (a collector that cannot negotiate it is unreachable and the batch is dropped after its attempts) and always verifies the collector certificate chain and host name. To trust a private CA, set `UNIFI_AUDIT_REMOTE_CA_FILE`; that bundle then replaces the platform trust store. For mutual TLS, set `UNIFI_AUDIT_REMOTE_CERT_FILE` and `UNIFI_AUDIT_REMOTE_KEY_FILE`. A handshake or verification failure fails that attempt: the batch is retried and then dropped. It is never sent unverified or over plain HTTP. `HTTPS_PROXY` and the other proxy variables are not honoured: the server connects to the collector directly. Keep the client key file readable by the server user only (mode `0400` or `0600`); an encrypted key is a failed attempt, never a password prompt. A plain `http://` collector needs `UNIFI_AUDIT_REMOTE_PLAINTEXT=true`. That choice is the operator's: records then travel unencrypted and unauthenticated, and no warning is printed.
 
-**Delivery.** Transport and TLS errors, `408`, `429` and `5xx` are retried up to `UNIFI_AUDIT_REMOTE_MAX_ATTEMPTS` times with a doubling wait (1, 2, 4 and 8 seconds by default; `Retry-After` is ignored). Any other status drops the batch. Delivery is at-least-once: a collector should deduplicate on stream id plus batch id. One batch is in flight at a time, in order. A collector that never answers, or stalls the TLS handshake, holds up delivery. The server sets no timer on it: it counts instead, and once a full batch of records (`UNIFI_AUDIT_REMOTE_BATCH_MAX_RECORDS`) is waiting behind the batch in flight, the sink counts as failing and the notice below appears, long before the buffer fills.
+**Delivery.** Transport and TLS errors, `408`, `429` and `5xx` are retried up to `UNIFI_AUDIT_REMOTE_MAX_ATTEMPTS` times with a doubling wait (1, 2, 4 and 8 seconds by default; `Retry-After` is ignored). Any other status drops the batch. Delivery is at-least-once: a collector should deduplicate on stream id plus batch id. One batch is in flight at a time, in order. A collector that never answers, or stalls the TLS handshake, holds up delivery. While running, the server sets no timer on it: it counts instead, and once a full batch of records (`UNIFI_AUDIT_REMOTE_BATCH_MAX_RECORDS`) is waiting behind the batch in flight, the sink counts as failing and the notice below appears, long before the buffer fills.
 
-**Bounded memory, fail open.** Records wait in memory up to `UNIFI_AUDIT_REMOTE_BUFFER_MAX_RECORDS` records or `UNIFI_AUDIT_REMOTE_BUFFER_MAX_BYTES` bytes. When the buffer is full, the arriving record is dropped (drop-newest). A tool call never waits for the collector. Every drop is counted in an `audit_remote_dropped` record (`reason`: `buffer_full`, `record_too_large`, `unserializable`, `attempts_exhausted` or `rejected`, plus `dropped_count`). From the first failed attempt or drop until the next acknowledgment, every tool response carries the `audit_unavailable` notice; the first acknowledgment afterwards writes an `audit_remote_recovered` record. Records still buffered when the server stops are lost from the collector copy (the count is logged at shutdown): there is no disk spool. With `UNIFI_AUDIT_LOG` set they are already in the local file; without it, add a file or a log shipper when every record must survive a restart. A record that cannot be serialized as strict UTF-8 JSON (for example a lone surrogate in a caller-supplied field) is not shipped: only an `audit_remote_dropped` count with reason `unserializable` reaches the collector, and the local file keeps the record.
+**Bounded memory, fail open.** Records wait in memory up to `UNIFI_AUDIT_REMOTE_BUFFER_MAX_RECORDS` records or `UNIFI_AUDIT_REMOTE_BUFFER_MAX_BYTES` bytes. When the buffer is full, the arriving record is dropped (drop-newest). A tool call never waits for the collector. Every drop is counted in an `audit_remote_dropped` record (`reason`: `buffer_full`, `record_too_large`, `unserializable`, `attempts_exhausted` or `rejected`, plus `dropped_count`). From the first failed attempt or drop until the next acknowledgment, every tool response carries the `audit_unavailable` notice; the first acknowledgment afterwards writes an `audit_remote_recovered` record. When the server stops, it sends what is still buffered once, without retries, and gives up at the first failure or after about two seconds. Records left undelivered are lost from the collector copy (the count is logged once): there is no disk spool. With `UNIFI_AUDIT_LOG` set they are already in the local file; without it, add a file or a log shipper when every record must survive a restart. A record that cannot be serialized as strict UTF-8 JSON (for example a lone surrogate in a caller-supplied field) is not shipped: only an `audit_remote_dropped` count with reason `unserializable` reaches the collector, and the local file keeps the record.
 
 **What never leaves.** Errors, log lines and records name the collector only as `scheme://host:port` (the startup record's `remote_endpoint`). They never include the URL path, the TLS file paths or contents, request bodies or collector responses. A configuration error names the setting, never its value.
 
-<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd citation=file:src/unifi_fabric/config.py@sha256:bbc098d28c41c5290e8ac130fd67ee1236c211a66e48ce3853b243834254b6dd -->
+<!-- doc-provenance: source=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be citation=file:src/unifi_fabric/config.py@sha256:33c1dedd5d9701a66bbfc30c3b1d07c6ead5ebbbf66d86884b057467ce49c5be -->
 ```yaml
     environment:
       UNIFI_AUDIT_SINK: "remote"
@@ -1183,4 +1209,4 @@ Every value in an audit record comes from a fixed list or a validated shape, so 
 - **User identifiers** are replaced as the value of a user-named field (`user`, `user_id`, `username`, `admin_id`, `email` and similar) and as the path segment after `user`, `users`, `admin` or `admins` when it contains a digit or `@`.
 - Free-text fields (`reason`, `message`) are covered for MAC shapes only. A user identifier in prose has no reliable shape.
 
-The key is operator-provisioned, like Code Mode's: the server never generates, stores or logs it, and the token construction is domain-separated, so a token never equals a Code Mode argument HMAC.
+The key is operator-provisioned: the server never generates, stores or logs it, and the token construction is domain-separated.

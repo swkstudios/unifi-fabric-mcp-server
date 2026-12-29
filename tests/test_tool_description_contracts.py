@@ -195,7 +195,7 @@ def test_list_guests_text_states_the_write_class_without_process_wording(tools) 
 def test_dw_g6_13_shared_drives_description() -> None:
     root = Path(__file__).resolve().parents[1]
     source = (root / "src/unifi_fabric/families/protect/registrar.py").read_text()
-    doc = (root / "docs/TOOLS.md").read_text()
+    doc = (root / "docs/tools/protect.md").read_text()
     description = "List only shared drives offered by a connected UniFi Video server or NAS."
     assert description in source
     assert description in doc
@@ -301,7 +301,7 @@ async def test_fingerprint_override_replaces_a_caller_supplied_mac(monkeypatch):
     class Client:
         body = None
 
-        async def put(self, path, key=None, json=None):
+        async def put(self, path, key=None, json=None, **_guard: Any):
             self.body = json
             return {"ok": True}
 

@@ -958,15 +958,6 @@ def test_write_descriptions_state_consequence_and_dry_run_preview():
         assert "irreversible" in tools[name].description, name
 
 
-def test_write_tools_accept_and_ignore_confirm():
-    tools = _registered()
-    for name in WRITE_TOOLS:
-        assert "confirm" in tools[name].parameters["properties"], name
-        assert "confirm" not in tools[name].parameters.get("required", []), name
-    for name in READ_TOOLS:
-        assert "confirm" not in tools[name].parameters["properties"], name
-
-
 def test_free_form_bodies_are_documented_as_free_form():
     tools = _registered()
     for name in ("configure_camera_wifi", "update_edge_recording_settings"):

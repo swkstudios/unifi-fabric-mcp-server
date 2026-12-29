@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from tests.tool_reference_tree import write_tool_reference
 from unifi_fabric import server, transport_security
 from unifi_fabric.audit import build_audit_sink
 from unifi_fabric.client import UniFiClient
@@ -480,7 +481,7 @@ def test_future_record_does_not_verify_unpublished_install_claim(tmp_path, monke
     (tmp_path / "src").mkdir()
     (tmp_path / "scripts").mkdir()
     (tmp_path / "docs").mkdir()
-    (tmp_path / "docs/TOOLS.md").write_text("# Tools\n")
+    write_tool_reference(tmp_path / "docs", {"network": {"list_things": "read"}})
     (tmp_path / "pyproject.toml").write_text('[project]\nversion = "0.7.4"\n')
     (tmp_path / "scripts/published-version.txt").write_text("0.7.3\n")
     (tmp_path / "CHANGELOG.md").write_text("## [0.7.3]\n\n## [0.7.2] - 2026-10-01\n")

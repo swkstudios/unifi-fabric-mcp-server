@@ -80,20 +80,23 @@ def assign(units: Iterable[str], weights: Mapping[str, float], n: int) -> dict[s
 def assign_files(anchor_ids: Iterable[str], weights: Mapping[str, float], n: int) -> dict[str, int]:
     """Assign each distinct test file in ``anchor_ids`` to shard ``1..n``.
 
-    Each file carries the sum of any heavy-unit weights whose node ID starts with
-    ``<file>::``; weighted files are placed longest-first via :func:`assign`, and the
-    rest go by deterministic hash of the file path. Keeping every test of a file on
+    Each file carries the sum of any heavy-unit weights whose node ID is in ``anchor_ids``
+    and starts with ``<file>::``; weighted files are placed longest-first via :func:`assign`,
+    and the rest go by deterministic hash of the file path. Keeping every test of a file on
     one shard avoids re-importing all test modules in every shard job.
     """
     if n < 1:
         raise ValueError("shard count must be at least 1")
-    counts: Counter[str] = Counter(
-        nodeid.split("::", 1)[0] for nodeid in anchor_ids if "::" in nodeid
-    )
+    anchor_set: set[str] = set()
+    counts: Counter[str] = Counter()
+    for nodeid in anchor_ids:
+        anchor_set.add(nodeid)
+        if "::" in nodeid:
+            counts[nodeid.split("::", 1)[0]] += 1
     files = sorted(counts)
     file_weights: dict[str, float] = {f: float(counts[f]) for f in files}
     for unit, seconds in weights.items():
-        if "::" in unit:
+        if unit in anchor_set and "::" in unit:
             path = unit.split("::", 1)[0]
             if path in file_weights:
                 file_weights[path] += float(seconds)

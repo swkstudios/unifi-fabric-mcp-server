@@ -358,7 +358,6 @@ REPR_ALLOWLIST = {
     ("shared_shapes/_incident_document.py", "source.source_id"),  # Server-defined source constant.
     ("shared_shapes/_incident_document.py", "bounds['start']"),  # Integer already range-checked.
     ("shared_shapes/_incident_document.py", "bounds['end']"),  # Integer already range-checked.
-    ("_catalog_audit.py", "item"),  # Local catalog snapshot, not an upstream response.
     ("families/network/network_controller_admin.py", "body.get('cmd')"),  # Caller command selector.
     (
         "shared_shapes/_site_config_shared.py",
@@ -427,10 +426,6 @@ NON_UPSTREAM_MODULES = {
     "argument_errors.py",  # Pydantic validation of the caller's arguments.
     "spec_limits.py",  # Caller's arguments against the published spec limits.
     "write_body.py",  # Caller's write bodies.
-    "_spec_drift.py",  # Published OpenAPI documents.
-    "_catalog_audit.py",  # The server's own tool catalog.
-    "catalog/inventory.py",  # The server's own registered tools and catalog inventory.
-    "catalog/models.py",  # The catalog inventory's own policy records.
 }
 UPSTREAM_NAMES = {
     "item",

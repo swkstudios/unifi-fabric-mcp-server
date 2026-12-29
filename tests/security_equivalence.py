@@ -40,9 +40,9 @@ HINTS = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
 
 def capture() -> dict[str, Any]:
     """The security facts of every registered tool, by name, in registration order."""
+    from tools.catalog.inventory import inventory_from, runtime_view
     from unifi_fabric import families
     from unifi_fabric.catalog import META_FAMILY
-    from unifi_fabric.catalog.inventory import inventory_from, runtime_view
     from unifi_fabric.redaction import _WRAPPED_FLAG
 
     view = asyncio.run(runtime_view())

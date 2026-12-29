@@ -9,7 +9,6 @@ physical-action tool, and the firewall / tool-family / ordering / Mobility guida
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 import re
 import subprocess
@@ -19,13 +18,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastmcp import Client, FastMCP
-from fastmcp.tools import ToolResult
-from mcp.types import TextContent
+from fastmcp import FastMCP
 
-from unifi_fabric import code_mode, server
+from unifi_fabric import server
 from unifi_fabric._read_only_audit import classify_tool_verbs, is_destructive
-from unifi_fabric.code_mode import MAX_RESULT_BYTES, CodeModeError, run_script
 from unifi_fabric.discovery import apply_tool_mode
 from unifi_fabric.tool_annotations import for_tool
 from unifi_fabric.tool_titles import ACRONYMS, acronym_title
@@ -134,7 +130,7 @@ def test_tool_usage_explains_annotation_semantics() -> None:
 
 
 # ---- Folded from tests/test_r073_beta09_served_surface.py: Regressions for the served surface:
-#   instructions, cache hint, Code Mode, titles, startup.
+#   instructions, cache hint, discovery counts, titles, startup.
 #
 # Each test pins one behaviour a client or an operator sees:
 #
@@ -142,13 +138,12 @@ def test_tool_usage_explains_annotation_semantics() -> None:
 #   generic relay does with an upstream 4xx/5xx, and point at documentation an installed
 #   package can reach;
 # * ``tools/list`` is filtered per request, so its cache hint is private;
-# * Code Mode advertises counts of the tools it can reach, serves a clean ``execute``
+# * Discovery mode advertises counts of every enabled tool it can reach.
 #   description with a described ``code`` parameter, and names the real reason a value or
 #   an argument object is not strict JSON;
 # * tool titles spell networking acronyms as UniFi does;
 # * a malformed transport setting is reported before any tool family is loaded.
 ROOT = Path(__file__).resolve().parents[1]
-AUDIT_KEY = bytes(range(32))
 DOCS_URL = "https://github.com/swkstudios/unifi-fabric-mcp-server/blob/main/docs/"
 
 
@@ -185,7 +180,7 @@ def test_instructions_say_the_generic_relay_returns_upstream_errors_as_results()
 def test_instructions_point_at_documentation_an_installed_package_can_reach() -> None:
     """The wheel ships no ``docs/`` directory, so a repository-relative path leads nowhere."""
     text = server.INSTRUCTIONS
-    assert re.findall(r"(?<![\w/.-])docs/[\w.-]+\.md", text) == []
+    assert re.findall(r"(?<![\w/.-])docs/[\w./-]+\.md", text) == []
     assert DOCS_URL + "TOOLS.md" in text
     assert DOCS_URL + "TOOL-USAGE.md" in text
     assert len(text) <= 2048
@@ -214,7 +209,7 @@ def test_list_cache_hints_are_private(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-# --------------------------------------------------------------------------- Code Mode
+# --------------------------------------------------------------------------- discovery counts
 
 
 def _synthetic_app() -> FastMCP:
@@ -238,26 +233,6 @@ def _synthetic_app() -> FastMCP:
     return app
 
 
-async def test_codemode_family_counts_cover_only_the_tools_it_can_reach() -> None:
-    """Code Mode searches, describes and calls read tools only; a count that includes
-    writes advertises tools no script can use."""
-    app = _synthetic_app()
-    restore = await apply_tool_mode(app, "codemode", audit_hmac_key=AUDIT_KEY)
-    try:
-        async with Client(app) as client:
-            tools = {tool.name: tool for tool in await client.list_tools()}
-            found = (
-                await client.call_tool("search_tools", {"query": "", "limit": None})
-            ).structured_content["result"]
-        assert [row["name"] for row in found] == ["list_things"]
-        assert "Enabled families: other:1." in app.instructions
-        assert tools["search_tools"].description.endswith(
-            "Enabled families (tool counts): other: 1."
-        )
-    finally:
-        restore()
-
-
 async def test_discovery_family_counts_still_cover_every_enabled_tool() -> None:
     app = _synthetic_app()
     restore = await apply_tool_mode(app, "discovery")
@@ -265,113 +240,6 @@ async def test_discovery_family_counts_still_cover_every_enabled_tool() -> None:
         assert "Enabled families (counts): other: 3." in app.instructions
     finally:
         restore()
-
-
-async def test_codemode_tools_are_served_clean_with_described_parameters() -> None:
-    app = _synthetic_app()
-    restore = await apply_tool_mode(app, "codemode", audit_hmac_key=AUDIT_KEY)
-    try:
-        async with Client(app) as client:
-            tools = {tool.name: tool for tool in await client.list_tools()}
-    finally:
-        restore()
-    assert set(tools) == {"search_tools", "describe_tool", "execute"}
-    for name, tool in tools.items():
-        description = tool.description or ""
-        assert "Args:" not in description, name
-        assert not re.search(r"^[ \t]+\S", description, flags=re.MULTILINE), name
-        properties = _input_schema(tool)["properties"]
-        assert properties, name
-        for parameter, schema in properties.items():
-            assert schema.get("description", "").strip(), f"{name}.{parameter}"
-    code = _input_schema(tools["execute"])["properties"]["code"]["description"]
-    assert "call_tool" in code and "list_hosts" in code
-
-
-def _input_schema(tool: Any) -> dict[str, Any]:
-    schema: dict[str, Any] = tool.model_dump(by_alias=True, exclude_none=True)["inputSchema"]
-    return schema
-
-
-class _Broker:
-    def __init__(self) -> None:
-        self.calls: list[tuple[str, dict[str, Any]]] = []
-
-    async def __call__(self, name: str, arguments: dict[str, Any]) -> ToolResult:
-        self.calls.append((name, arguments))
-        value = {"data": []}
-        return ToolResult(
-            content=[TextContent(type="text", text=json.dumps(value))],
-            structured_content=value,
-        )
-
-
-async def _run(script: str, broker: _Broker) -> str:
-    assert not code_mode.SLOT.busy
-    try:
-        return await run_script(
-            script, dispatch=broker, audit=lambda _record: None, audit_hmac_key=AUDIT_KEY
-        )
-    finally:
-        assert not code_mode.SLOT.busy
-
-
-async def test_big_integer_final_value_is_reported_as_an_integer_limit() -> None:
-    digits = sys.get_int_max_str_digits()
-    with pytest.raises(CodeModeError) as caught:
-        await _run("10 ** 5000", _Broker())
-    message = caught.value.message
-    assert "NaN or Infinity" not in message
-    assert f"an integer of more than {digits} digits" in message
-
-
-async def test_nan_final_value_is_still_reported_as_nan_or_infinity() -> None:
-    with pytest.raises(CodeModeError) as caught:
-        await _run("float('nan')", _Broker())
-    assert "NaN or Infinity" in caught.value.message
-
-
-@pytest.mark.parametrize(
-    ("argument", "reason"),
-    [
-        ("10 ** 5000", "an integer of more than {digits} digits"),
-        ("float('nan')", "NaN or Infinity"),
-        ("float('inf')", "NaN or Infinity"),
-    ],
-)
-async def test_non_json_argument_is_refused_with_its_real_reason(
-    argument: str, reason: str
-) -> None:
-    broker = _Broker()
-    out = await _run(
-        f"(await call_tool('list_hosts', {{'n': {argument}}}))['error']",
-        broker,
-    )
-    error = json.loads(out)
-    assert error["code"] == "invalid_arguments"
-    assert reason.format(digits=sys.get_int_max_str_digits()) in error["message"]
-    assert "bytes" not in error["message"]
-    assert error["message"].endswith("no request was sent.")
-    assert broker.calls == []
-
-
-async def test_oversized_argument_is_still_refused_by_size() -> None:
-    broker = _Broker()
-    out = await _run(
-        f"(await call_tool('list_hosts', {{'n': 'a' * {MAX_RESULT_BYTES + 1}}}))['error']",
-        broker,
-    )
-    error = json.loads(out)
-    assert error["code"] == "invalid_arguments"
-    assert f"more than {MAX_RESULT_BYTES} bytes" in error["message"]
-    assert broker.calls == []
-
-
-def test_argument_size_helper_keeps_its_two_argument_contract() -> None:
-    size = code_mode._strict_argument_json_size  # noqa: SLF001
-    assert size({"n": 1}, MAX_RESULT_BYTES) == len('{"n":1}')
-    assert size({"n": 10**5000}, MAX_RESULT_BYTES) is None
-    assert size({"n": float("nan")}, MAX_RESULT_BYTES) is None
 
 
 # --------------------------------------------------------------------------- titles

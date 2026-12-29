@@ -769,11 +769,6 @@
       },
       "type": "array",
       "description": "Non-empty list of capture objects (an empty list fails before any\nrequest), e.g. [{\"title\": \"Lobby\", \"files\": {\"topView\":\n\"top.png\", \"3d.gltf\": \"scan.gltf\"}, \"devices\": [{\"id\": \"dev-1\",\n\"sku\": \"U7-Pro\"}]}].\nShape: {title?:string,files?:{topView?:string,'3d.gltf'?:string},\ndevices?:{id:string,sku:string}[]}[]; keys the server reads: none, each capture is\nsent as given"
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -813,11 +808,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Plan fields, e.g. {\"type\": \"image\", \"url\": \"/assets/plan.png\",\n\"title\": \"Ground floor\", \"siteId\": \"default\"}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -854,11 +844,6 @@
      "plan_id": {
       "type": "string",
       "description": "Plan id (UUID) from get_innerspace_project plans[].id, e.g.\n\"3fa85f64-5717-4562-b3fc-2c963f66afa6\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -899,11 +884,6 @@
       },
       "type": "array",
       "description": "Non-empty list of plan objects with ordering (an empty list fails before\nany request), e.g. [{\"id\":\n\"3fa85f64-5717-4562-b3fc-2c963f66afa6\", \"ordering\": 0}].\nShape: {id:string,ordering:integer}[]; keys the server reads: none, the array is\nsent as given"
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -945,11 +925,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Map fields to send, e.g. {\"rotation\": 90}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -992,11 +967,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Plan fields to change, e.g. {\"title\": \"First floor\"}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1035,11 +1005,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Project fields to send, e.g. {\"title\": \"Main office\"}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1096,11 +1061,6 @@
       ],
       "default": null,
       "description": "Optional part media type, e.g. \"image/png\"; omitted lets the\nHTTP library pick it from the file name."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1140,11 +1100,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Wall type fields, e.g. {\"id\": \"drywall\", \"attenuation\": 3}. Free-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1182,11 +1137,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Type fields, e.g. {\"id\": \"cabinet\", \"attenuation\": 6}.\nFree-form object."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1236,11 +1186,6 @@
       ],
       "default": null,
       "description": "Optional free-form request body, e.g. {\"shapes\": []}; additive keys and\nmasked credential fields are removed before sending."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1277,11 +1222,6 @@
      "site_id": {
       "type": "string",
       "description": "UniFi site id (siteId query), e.g. \"default\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1322,11 +1262,6 @@
      "site_id": {
       "type": "string",
       "description": "UniFi site id (siteId query), e.g. \"default\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1389,11 +1324,6 @@
       ],
       "default": null,
       "description": "Optional socketId query of the editor session, e.g. \"abc123\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1430,11 +1360,6 @@
      "directory": {
       "type": "string",
       "description": "Backup directory on the console (dir), e.g. \"/data/backup\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1471,11 +1396,6 @@
      "directory": {
       "type": "string",
       "description": "Backup directory on the console (dir), e.g. \"/data/backup\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1512,11 +1432,6 @@
      "directory": {
       "type": "string",
       "description": "Output directory on the console (dir), e.g. \"/data/support\"."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -1549,11 +1464,6 @@
      "host": {
       "type": "string",
       "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -2446,7 +2356,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"import_innerspace_captures\",\"title\":\"Import InnerSpace Captures\",\"description\":\"Import scan captures as a new InnerSpace project (POST .../api/project/import).\\n\\nConsequence: a new project is created on the console under site_id; existing\\nprojects are not changed.\\n\\nSends {title, siteId, captures}. Each capture is free-form and is sent as given;\\ncaptures carry files (topView, 3d.gltf), a title and devices [{id, sku}].\\nReturns the upstream body verbatim. Write: sent once, never retried.\\nUNIFI_WRITE_POLICY=deny refuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"title\":{\"type\":\"string\",\"description\":\"Project title, e.g. \\\"Main office\\\".\"},\"site_id\":{\"type\":\"string\",\"description\":\"UniFi site id the project belongs to, e.g. \\\"default\\\".\"},\"captures\":{\"items\":{\"additionalProperties\":true,\"type\":\"object\"},\"type\":\"array\",\"description\":\"Non-empty list of capture objects (an empty list fails before any\\nrequest), e.g. [{\\\"title\\\": \\\"Lobby\\\", \\\"files\\\": {\\\"topView\\\":\\n\\\"top.png\\\", \\\"3d.gltf\\\": \\\"scan.gltf\\\"}, \\\"devices\\\": [{\\\"id\\\": \\\"dev-1\\\",\\n\\\"sku\\\": \\\"U7-Pro\\\"}]}].\\nShape: {title?:string,files?:{topView?:string,'3d.gltf'?:string},\\ndevices?:{id:string,sku:string}[]}[]; keys the server reads: none, each capture is\\nsent as given\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"title\",\"site_id\",\"captures\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"import_innerspace_captures\",\"title\":\"Import InnerSpace Captures\",\"description\":\"Import scan captures as a new InnerSpace project (POST .../api/project/import).\\n\\nConsequence: a new project is created on the console under site_id; existing\\nprojects are not changed.\\n\\nSends {title, siteId, captures}. Each capture is free-form and is sent as given;\\ncaptures carry files (topView, 3d.gltf), a title and devices [{id, sku}].\\nReturns the upstream body verbatim. Write: sent once, never retried.\\nUNIFI_WRITE_POLICY=deny refuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"title\":{\"type\":\"string\",\"description\":\"Project title, e.g. \\\"Main office\\\".\"},\"site_id\":{\"type\":\"string\",\"description\":\"UniFi site id the project belongs to, e.g. \\\"default\\\".\"},\"captures\":{\"items\":{\"additionalProperties\":true,\"type\":\"object\"},\"type\":\"array\",\"description\":\"Non-empty list of capture objects (an empty list fails before any\\nrequest), e.g. [{\\\"title\\\": \\\"Lobby\\\", \\\"files\\\": {\\\"topView\\\":\\n\\\"top.png\\\", \\\"3d.gltf\\\": \\\"scan.gltf\\\"}, \\\"devices\\\": [{\\\"id\\\": \\\"dev-1\\\",\\n\\\"sku\\\": \\\"U7-Pro\\\"}]}].\\nShape: {title?:string,files?:{topView?:string,'3d.gltf'?:string},\\ndevices?:{id:string,sku:string}[]}[]; keys the server reads: none, each capture is\\nsent as given\"}},\"required\":[\"host\",\"title\",\"site_id\",\"captures\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -2475,11 +2385,6 @@
        },
        "type": "array",
        "description": "Non-empty list of capture objects (an empty list fails before any\nrequest), e.g. [{\"title\": \"Lobby\", \"files\": {\"topView\":\n\"top.png\", \"3d.gltf\": \"scan.gltf\"}, \"devices\": [{\"id\": \"dev-1\",\n\"sku\": \"U7-Pro\"}]}].\nShape: {title?:string,files?:{topView?:string,'3d.gltf'?:string},\ndevices?:{id:string,sku:string}[]}[]; keys the server reads: none, each capture is\nsent as given"
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -2509,7 +2414,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"create_innerspace_plan\",\"title\":\"Create InnerSpace Plan\",\"description\":\"Create an InnerSpace floor plan (POST /proxy/innerspace/api/project/plan).\\n\\nThe plan object is free-form and sent as given; the web app sends type, url,\\ntitle and siteId. Returns the upstream body verbatim ({data: plan}). An empty\\nplan fails before any request. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny\\nrefuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"plan\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Plan fields, e.g. {\\\"type\\\": \\\"image\\\", \\\"url\\\": \\\"/assets/plan.png\\\",\\n\\\"title\\\": \\\"Ground floor\\\", \\\"siteId\\\": \\\"default\\\"}. Free-form object.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"plan\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"create_innerspace_plan\",\"title\":\"Create InnerSpace Plan\",\"description\":\"Create an InnerSpace floor plan (POST /proxy/innerspace/api/project/plan).\\n\\nThe plan object is free-form and sent as given; the web app sends type, url,\\ntitle and siteId. Returns the upstream body verbatim ({data: plan}). An empty\\nplan fails before any request. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny\\nrefuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"plan\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Plan fields, e.g. {\\\"type\\\": \\\"image\\\", \\\"url\\\": \\\"/assets/plan.png\\\",\\n\\\"title\\\": \\\"Ground floor\\\", \\\"siteId\\\": \\\"default\\\"}. Free-form object.\"}},\"required\":[\"host\",\"plan\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -2527,11 +2432,6 @@
        "additionalProperties": true,
        "type": "object",
        "description": "Plan fields, e.g. {\"type\": \"image\", \"url\": \"/assets/plan.png\",\n\"title\": \"Ground floor\", \"siteId\": \"default\"}. Free-form object."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -2559,7 +2459,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"delete_innerspace_plan\",\"title\":\"Delete InnerSpace Plan\",\"description\":\"Delete an InnerSpace floor plan (DELETE .../api/project/plan/{planId}).\\n\\nConsequence: the plan and its shapes are removed; there is no undo.\\nReturns {deleted, message, response} (response verbatim). The upstream body is {data: {plans, shapes}}. A plan_id that is not a UUID fails\\nbefore any request. The id is resolved in the collection list first; an unknown id lists the\\nvalid ids and sends no write. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny\\nrefuses it\\nbefore any request. dry-run policy returns {status: \\\"dry_run\\\", deleted: false, message,\\nresponse} where response is the dry-run preview {status: \\\"dry_run\\\", dryRun, sent: false,\\nmessage,\\npreview: {method, path, params, body}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"plan_id\":{\"type\":\"string\",\"description\":\"Plan id (UUID) from get_innerspace_project plans[].id, e.g.\\n\\\"3fa85f64-5717-4562-b3fc-2c963f66afa6\\\".\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"plan_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"delete_innerspace_plan\",\"title\":\"Delete InnerSpace Plan\",\"description\":\"Delete an InnerSpace floor plan (DELETE .../api/project/plan/{planId}).\\n\\nConsequence: the plan and its shapes are removed; there is no undo.\\nReturns {deleted, message, response} (response verbatim). The upstream body is {data: {plans, shapes}}. A plan_id that is not a UUID fails\\nbefore any request. The id is resolved in the collection list first; an unknown id lists the\\nvalid ids and sends no write. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny\\nrefuses it\\nbefore any request. dry-run policy returns {status: \\\"dry_run\\\", deleted: false, message,\\nresponse} where response is the dry-run preview {status: \\\"dry_run\\\", dryRun, sent: false,\\nmessage,\\npreview: {method, path, params, body}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"plan_id\":{\"type\":\"string\",\"description\":\"Plan id (UUID) from get_innerspace_project plans[].id, e.g.\\n\\\"3fa85f64-5717-4562-b3fc-2c963f66afa6\\\".\"}},\"required\":[\"host\",\"plan_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -2576,11 +2476,6 @@
       "plan_id": {
        "type": "string",
        "description": "Plan id (UUID) from get_innerspace_project plans[].id, e.g.\n\"3fa85f64-5717-4562-b3fc-2c963f66afa6\"."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -2608,7 +2503,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"reorder_innerspace_plans\",\"title\":\"Reorder InnerSpace Plans\",\"description\":\"Reorder InnerSpace floor plans (PATCH /proxy/innerspace/api/project/plan/order).\\n\\nSends the array of plan objects as given; each carries its\\nnew ordering. Returns the upstream body verbatim. Write: sent once, never retried.\\nUNIFI_WRITE_POLICY=deny refuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"plans\":{\"items\":{\"additionalProperties\":true,\"type\":\"object\"},\"type\":\"array\",\"description\":\"Non-empty list of plan objects with ordering (an empty list fails before\\nany request), e.g. [{\\\"id\\\":\\n\\\"3fa85f64-5717-4562-b3fc-2c963f66afa6\\\", \\\"ordering\\\": 0}].\\nShape: {id:string,ordering:integer}[]; keys the server reads: none, the array is\\nsent as given\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"plans\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"reorder_innerspace_plans\",\"title\":\"Reorder InnerSpace Plans\",\"description\":\"Reorder InnerSpace floor plans (PATCH /proxy/innerspace/api/project/plan/order).\\n\\nSends the array of plan objects as given; each carries its\\nnew ordering. Returns the upstream body verbatim. Write: sent once, never retried.\\nUNIFI_WRITE_POLICY=deny refuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"plans\":{\"items\":{\"additionalProperties\":true,\"type\":\"object\"},\"type\":\"array\",\"description\":\"Non-empty list of plan objects with ordering (an empty list fails before\\nany request), e.g. [{\\\"id\\\":\\n\\\"3fa85f64-5717-4562-b3fc-2c963f66afa6\\\", \\\"ordering\\\": 0}].\\nShape: {id:string,ordering:integer}[]; keys the server reads: none, the array is\\nsent as given\"}},\"required\":[\"host\",\"plans\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -2629,11 +2524,6 @@
        },
        "type": "array",
        "description": "Non-empty list of plan objects with ordering (an empty list fails before\nany request), e.g. [{\"id\":\n\"3fa85f64-5717-4562-b3fc-2c963f66afa6\", \"ordering\": 0}].\nShape: {id:string,ordering:integer}[]; keys the server reads: none, the array is\nsent as given"
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -2661,7 +2551,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_innerspace_plan_map\",\"title\":\"Update InnerSpace Plan Map\",\"description\":\"Update a floor plan's map (PATCH .../api/project/plan/{planId}/map).\\n\\nThe fields are free-form and sent as given. An empty update or a plan_id that is\\nnot a UUID fails before any request. The id is resolved in the collection list\\nfirst; an unknown id lists the valid ids and sends no write. Returns the upstream\\nbody verbatim. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny refuses it before\\nany request.\\nUnder dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"plan_id\":{\"type\":\"string\",\"description\":\"Plan id (UUID) from get_innerspace_project plans[].id, e.g.\\n\\\"3fa85f64-5717-4562-b3fc-2c963f66afa6\\\".\"},\"fields\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Map fields to send, e.g. {\\\"rotation\\\": 90}. Free-form object.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"plan_id\",\"fields\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_innerspace_plan_map\",\"title\":\"Update InnerSpace Plan Map\",\"description\":\"Update a floor plan's map (PATCH .../api/project/plan/{planId}/map).\\n\\nThe fields are free-form and sent as given. An empty update or a plan_id that is\\nnot a UUID fails before any request. The id is resolved in the collection list\\nfirst; an unknown id lists the valid ids and sends no write. Returns the upstream\\nbody verbatim. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny refuses it before\\nany request.\\nUnder dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"plan_id\":{\"type\":\"string\",\"description\":\"Plan id (UUID) from get_innerspace_project plans[].id, e.g.\\n\\\"3fa85f64-5717-4562-b3fc-2c963f66afa6\\\".\"},\"fields\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Map fields to send, e.g. {\\\"rotation\\\": 90}. Free-form object.\"}},\"required\":[\"host\",\"plan_id\",\"fields\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -2683,11 +2573,6 @@
        "additionalProperties": true,
        "type": "object",
        "description": "Map fields to send, e.g. {\"rotation\": 90}. Free-form object."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -2716,7 +2601,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_innerspace_plan\",\"title\":\"Update InnerSpace Plan\",\"description\":\"Update an InnerSpace floor plan (PATCH .../api/project/plan/{planId}). Reads current plan, merges fields recursively, writes the whole plan and reads back; documented integration route first, legacy route fallback. plan_id must be UUID and exist; empty fields fail before a request. A matching update skips writing and returns _noOp:true, _verified:true. Returns PATCH body verbatim (non-object under response) plus type-strict _verified; failed read-after gives _verified:null and _readAfterError. Redaction-mask values are not sent when UNIFI_REDACT_SECRETS is enabled and appear under _redactedFieldsNotSent. UNIFI_WRITE_POLICY=deny refuses before request; dry-run sends nothing and previews method/path/params/body. Sent once, never retried.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"plan_id\":{\"type\":\"string\",\"description\":\"Plan id (UUID), e.g. \\\"3fa85f64-5717-4562-b3fc-2c963f66afa6\\\".\"},\"fields\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Plan fields to change, e.g. {\\\"title\\\": \\\"First floor\\\"}. Free-form object.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"plan_id\",\"fields\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_innerspace_plan\",\"title\":\"Update InnerSpace Plan\",\"description\":\"Update an InnerSpace floor plan (PATCH .../api/project/plan/{planId}). Reads current plan, merges fields recursively, writes the whole plan and reads back; documented integration route first, legacy route fallback. plan_id must be UUID and exist; empty fields fail before a request. A matching update skips writing and returns _noOp:true, _verified:true. Returns PATCH body verbatim (non-object under response) plus type-strict _verified; failed read-after gives _verified:null and _readAfterError. Redaction-mask values are not sent when UNIFI_REDACT_SECRETS is enabled and appear under _redactedFieldsNotSent. UNIFI_WRITE_POLICY=deny refuses before request; dry-run sends nothing and previews method/path/params/body. Sent once, never retried.\\n\\nUnder dry-run policy nothing is sent; returns {status: \\\"dry_run\\\", dryRun: true, sent: false, message, preview: {method, path, params, body}}.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"plan_id\":{\"type\":\"string\",\"description\":\"Plan id (UUID), e.g. \\\"3fa85f64-5717-4562-b3fc-2c963f66afa6\\\".\"},\"fields\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Plan fields to change, e.g. {\\\"title\\\": \\\"First floor\\\"}. Free-form object.\"}},\"required\":[\"host\",\"plan_id\",\"fields\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -2738,11 +2623,6 @@
        "additionalProperties": true,
        "type": "object",
        "description": "Plan fields to change, e.g. {\"title\": \"First floor\"}. Free-form object."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -2771,7 +2651,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_innerspace_project\",\"title\":\"Update InnerSpace Project\",\"description\":\"Update the InnerSpace project document (PATCH /proxy/innerspace/api/project).\\n\\nThe fields are free-form and sent as given. An empty update fails before any\\nrequest. Returns the upstream body verbatim; it is not read back, and an earlier\\nlive test saw this route answer HTTP 200 without persisting the change, so confirm\\nwith get_innerspace_project. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny\\nrefuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"fields\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Project fields to send, e.g. {\\\"title\\\": \\\"Main office\\\"}. Free-form object.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"fields\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_innerspace_project\",\"title\":\"Update InnerSpace Project\",\"description\":\"Update the InnerSpace project document (PATCH /proxy/innerspace/api/project).\\n\\nThe fields are free-form and sent as given. An empty update fails before any\\nrequest. Returns the upstream body verbatim; it is not read back, and an earlier\\nlive test saw this route answer HTTP 200 without persisting the change, so confirm\\nwith get_innerspace_project. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny\\nrefuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"fields\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Project fields to send, e.g. {\\\"title\\\": \\\"Main office\\\"}. Free-form object.\"}},\"required\":[\"host\",\"fields\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -2789,11 +2669,6 @@
        "additionalProperties": true,
        "type": "object",
        "description": "Project fields to send, e.g. {\"title\": \"Main office\"}. Free-form object."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -2821,7 +2696,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"upload_innerspace_plan_asset\",\"title\":\"Upload InnerSpace Plan Asset\",\"description\":\"Upload a floor-plan asset (multipart POST .../api/project/plan/upload).\\n\\nConsequence: the file is stored on the console in assets_dir for InnerSpace plans to\\nuse.\\n\\nSends the decoded file as the files part and assets_dir as the assetsDir field.\\nNo size limit. Content that is not base64 fails before any request. Returns the\\nupstream body verbatim. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny refuses\\nit before any request. dry-run policy returns a dry-run preview {status: \\\"dry_run\\\", dryRun,\\nsent: false, message, preview: {method, path, params, body, multipart}} plus _form.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"filename\":{\"type\":\"string\",\"description\":\"File name sent with the part, e.g. \\\"ground-floor.png\\\".\"},\"content_base64\":{\"type\":\"string\",\"description\":\"File bytes, base64-encoded, e.g. \\\"iVBORw0KGgo=\\\".\"},\"assets_dir\":{\"type\":\"string\",\"description\":\"Target assets directory (assetsDir), e.g. \\\"plans\\\".\"},\"content_type\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional part media type, e.g. \\\"image/png\\\"; omitted lets the\\nHTTP library pick it from the file name.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"filename\",\"content_base64\",\"assets_dir\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"upload_innerspace_plan_asset\",\"title\":\"Upload InnerSpace Plan Asset\",\"description\":\"Upload a floor-plan asset (multipart POST .../api/project/plan/upload).\\n\\nConsequence: the file is stored on the console in assets_dir for InnerSpace plans to\\nuse.\\n\\nSends the decoded file as the files part and assets_dir as the assetsDir field.\\nNo size limit. Content that is not base64 fails before any request. Returns the\\nupstream body verbatim. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny refuses\\nit before any request. dry-run policy returns a dry-run preview {status: \\\"dry_run\\\", dryRun,\\nsent: false, message, preview: {method, path, params, body, multipart}} plus _form.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"filename\":{\"type\":\"string\",\"description\":\"File name sent with the part, e.g. \\\"ground-floor.png\\\".\"},\"content_base64\":{\"type\":\"string\",\"description\":\"File bytes, base64-encoded, e.g. \\\"iVBORw0KGgo=\\\".\"},\"assets_dir\":{\"type\":\"string\",\"description\":\"Target assets directory (assetsDir), e.g. \\\"plans\\\".\"},\"content_type\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional part media type, e.g. \\\"image/png\\\"; omitted lets the\\nHTTP library pick it from the file name.\"}},\"required\":[\"host\",\"filename\",\"content_base64\",\"assets_dir\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -2858,11 +2733,6 @@
        ],
        "default": null,
        "description": "Optional part media type, e.g. \"image/png\"; omitted lets the\nHTTP library pick it from the file name."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -2892,7 +2762,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_innerspace_wall_type\",\"title\":\"Update InnerSpace Wall Type\",\"description\":\"Create or update an InnerSpace wall type (POST .../api/project/wall-type).\\n\\nConsequence: the wall type is stored on the console, and its attenuation applies\\nwherever plans use that wall type.\\n\\nThe wall type is free-form and sent as given. An empty body fails before any\\nrequest. Returns the upstream body verbatim. Write: sent once, never retried.\\nUNIFI_WRITE_POLICY=deny refuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"wall_type\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Wall type fields, e.g. {\\\"id\\\": \\\"drywall\\\", \\\"attenuation\\\": 3}. Free-form object.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"wall_type\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_innerspace_wall_type\",\"title\":\"Update InnerSpace Wall Type\",\"description\":\"Create or update an InnerSpace wall type (POST .../api/project/wall-type).\\n\\nConsequence: the wall type is stored on the console, and its attenuation applies\\nwherever plans use that wall type.\\n\\nThe wall type is free-form and sent as given. An empty body fails before any\\nrequest. Returns the upstream body verbatim. Write: sent once, never retried.\\nUNIFI_WRITE_POLICY=deny refuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"wall_type\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Wall type fields, e.g. {\\\"id\\\": \\\"drywall\\\", \\\"attenuation\\\": 3}. Free-form object.\"}},\"required\":[\"host\",\"wall_type\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -2910,11 +2780,6 @@
        "additionalProperties": true,
        "type": "object",
        "description": "Wall type fields, e.g. {\"id\": \"drywall\", \"attenuation\": 3}. Free-form object."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -2942,7 +2807,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"update_innerspace_attenuation_type\",\"title\":\"Update InnerSpace Attenuation Type\",\"description\":\"Create or update an attenuation object type (POST .../attenuation-object-type).\\n\\nConsequence: the type is stored on the console, and its attenuation applies wherever\\nplans use that object type.\\n\\nRoute: /proxy/innerspace/api/project/attenuation-object-type. The type is\\nfree-form and sent as given. An empty body fails before any request. Returns the\\nupstream body verbatim. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny refuses\\nit before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"attenuation_type\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Type fields, e.g. {\\\"id\\\": \\\"cabinet\\\", \\\"attenuation\\\": 6}.\\nFree-form object.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"attenuation_type\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"update_innerspace_attenuation_type\",\"title\":\"Update InnerSpace Attenuation Type\",\"description\":\"Create or update an attenuation object type (POST .../attenuation-object-type).\\n\\nConsequence: the type is stored on the console, and its attenuation applies wherever\\nplans use that object type.\\n\\nRoute: /proxy/innerspace/api/project/attenuation-object-type. The type is\\nfree-form and sent as given. An empty body fails before any request. Returns the\\nupstream body verbatim. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny refuses\\nit before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"attenuation_type\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Type fields, e.g. {\\\"id\\\": \\\"cabinet\\\", \\\"attenuation\\\": 6}.\\nFree-form object.\"}},\"required\":[\"host\",\"attenuation_type\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -2960,11 +2825,6 @@
        "additionalProperties": true,
        "type": "object",
        "description": "Type fields, e.g. {\"id\": \"cabinet\", \"attenuation\": 6}.\nFree-form object."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -2992,7 +2852,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"import_innerspace_dc_shapes\",\"title\":\"Import InnerSpace Dc Shapes\",\"description\":\"Import design-center shapes into InnerSpace (POST .../api/import/dc-shapes).\\n\\nConsequence: the imported shapes become plans under site_id (data.planIds); failed\\nmaps are listed in mapFailures and can be retried with retry_innerspace_plan_maps.\\n\\nSends siteId as a query parameter and the optional free-form body after removing\\nadditive underscore-prefixed keys and masked credential fields.\\nReturns the upstream body verbatim ({data: {planIds, mapFailures}}). Write: sent\\nonce, never retried. UNIFI_WRITE_POLICY=deny refuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site_id\":{\"type\":\"string\",\"description\":\"UniFi site id (siteId query), e.g. \\\"default\\\".\"},\"body\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional free-form request body, e.g. {\\\"shapes\\\": []}; additive keys and\\nmasked credential fields are removed before sending.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"import_innerspace_dc_shapes\",\"title\":\"Import InnerSpace Dc Shapes\",\"description\":\"Import design-center shapes into InnerSpace (POST .../api/import/dc-shapes).\\n\\nConsequence: the imported shapes become plans under site_id (data.planIds); failed\\nmaps are listed in mapFailures and can be retried with retry_innerspace_plan_maps.\\n\\nSends siteId as a query parameter and the optional free-form body after removing\\nadditive underscore-prefixed keys and masked credential fields.\\nReturns the upstream body verbatim ({data: {planIds, mapFailures}}). Write: sent\\nonce, never retried. UNIFI_WRITE_POLICY=deny refuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site_id\":{\"type\":\"string\",\"description\":\"UniFi site id (siteId query), e.g. \\\"default\\\".\"},\"body\":{\"anyOf\":[{\"additionalProperties\":true,\"type\":\"object\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional free-form request body, e.g. {\\\"shapes\\\": []}; additive keys and\\nmasked credential fields are removed before sending.\"}},\"required\":[\"host\",\"site_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -3022,11 +2882,6 @@
        ],
        "default": null,
        "description": "Optional free-form request body, e.g. {\"shapes\": []}; additive keys and\nmasked credential fields are removed before sending."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -3054,7 +2909,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"retry_innerspace_plan_maps\",\"title\":\"Retry InnerSpace Plan Maps\",\"description\":\"Retry failed InnerSpace plan map imports (POST .../api/import/retry-maps).\\n\\nConsequence: the console re-runs the failed map imports of site_id, which may add\\nthe plans they produce.\\n\\nSends siteId as a query parameter and no body. Returns the upstream body\\nverbatim. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny refuses it before any\\nrequest. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site_id\":{\"type\":\"string\",\"description\":\"UniFi site id (siteId query), e.g. \\\"default\\\".\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"retry_innerspace_plan_maps\",\"title\":\"Retry InnerSpace Plan Maps\",\"description\":\"Retry failed InnerSpace plan map imports (POST .../api/import/retry-maps).\\n\\nConsequence: the console re-runs the failed map imports of site_id, which may add\\nthe plans they produce.\\n\\nSends siteId as a query parameter and no body. Returns the upstream body\\nverbatim. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny refuses it before any\\nrequest. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site_id\":{\"type\":\"string\",\"description\":\"UniFi site id (siteId query), e.g. \\\"default\\\".\"}},\"required\":[\"host\",\"site_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -3071,11 +2926,6 @@
       "site_id": {
        "type": "string",
        "description": "UniFi site id (siteId query), e.g. \"default\"."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -3103,7 +2953,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"import_innerspace_shared_project\",\"title\":\"Import InnerSpace Shared Project\",\"description\":\"Import a shared InnerSpace project (POST .../api/import/projects/{token}).\\n\\nConsequence: a copy of the shared project is added to the console under site_id;\\nexisting projects are not changed.\\n\\nThe share token is a UUID path segment (checked before any request, never echoed\\nin that refusal) and siteId a query parameter. Returns the upstream body verbatim.\\nWrite: sent once, never retried. UNIFI_WRITE_POLICY=deny refuses it before any request.\\nUnder dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"token\":{\"type\":\"string\",\"description\":\"Share token (UUID), e.g. \\\"3fa85f64-5717-4562-b3fc-2c963f66afa6\\\".\"},\"site_id\":{\"type\":\"string\",\"description\":\"UniFi site id (siteId query), e.g. \\\"default\\\".\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"token\",\"site_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"import_innerspace_shared_project\",\"title\":\"Import InnerSpace Shared Project\",\"description\":\"Import a shared InnerSpace project (POST .../api/import/projects/{token}).\\n\\nConsequence: a copy of the shared project is added to the console under site_id;\\nexisting projects are not changed.\\n\\nThe share token is a UUID path segment (checked before any request, never echoed\\nin that refusal) and siteId a query parameter. Returns the upstream body verbatim.\\nWrite: sent once, never retried. UNIFI_WRITE_POLICY=deny refuses it before any request.\\nUnder dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"token\":{\"type\":\"string\",\"description\":\"Share token (UUID), e.g. \\\"3fa85f64-5717-4562-b3fc-2c963f66afa6\\\".\"},\"site_id\":{\"type\":\"string\",\"description\":\"UniFi site id (siteId query), e.g. \\\"default\\\".\"}},\"required\":[\"host\",\"token\",\"site_id\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -3124,11 +2974,6 @@
       "site_id": {
        "type": "string",
        "description": "UniFi site id (siteId query), e.g. \"default\"."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -3157,7 +3002,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"transform_innerspace_shapes\",\"title\":\"Transform InnerSpace Shapes\",\"description\":\"Move, rotate or otherwise change InnerSpace shapes (POST .../api/shape/change).\\n\\nConsequence: the shapes change in the stored project at once; there is no undo\\nthrough this tool.\\n\\nThe transform data is free-form and sent as the body, with mode added when\\ngiven; socket_id is sent as the socketId query. An empty transform fails before\\nany request. Returns the upstream body verbatim. Write: sent once, never retried.\\nUNIFI_WRITE_POLICY=deny refuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"transform\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Transform data, e.g. {\\\"ids\\\": [\\\"shape-1\\\"], \\\"translate\\\": {\\\"x\\\": 1,\\n\\\"y\\\": 0}}. Free-form object.\"},\"mode\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional mode added to the body (a 'mode' key also in transform fails before\\nany request), e.g. \\\"3D\\\".\"},\"socket_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional socketId query of the editor session, e.g. \\\"abc123\\\".\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"transform\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"transform_innerspace_shapes\",\"title\":\"Transform InnerSpace Shapes\",\"description\":\"Move, rotate or otherwise change InnerSpace shapes (POST .../api/shape/change).\\n\\nConsequence: the shapes change in the stored project at once; there is no undo\\nthrough this tool.\\n\\nThe transform data is free-form and sent as the body, with mode added when\\ngiven; socket_id is sent as the socketId query. An empty transform fails before\\nany request. Returns the upstream body verbatim. Write: sent once, never retried.\\nUNIFI_WRITE_POLICY=deny refuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"transform\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Transform data, e.g. {\\\"ids\\\": [\\\"shape-1\\\"], \\\"translate\\\": {\\\"x\\\": 1,\\n\\\"y\\\": 0}}. Free-form object.\"},\"mode\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional mode added to the body (a 'mode' key also in transform fails before\\nany request), e.g. \\\"3D\\\".\"},\"socket_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"default\":null,\"description\":\"Optional socketId query of the editor session, e.g. \\\"abc123\\\".\"}},\"required\":[\"host\",\"transform\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -3199,11 +3044,6 @@
        ],
        "default": null,
        "description": "Optional socketId query of the editor session, e.g. \"abc123\"."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -3231,7 +3071,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"export_innerspace_backup\",\"title\":\"Export InnerSpace Backup\",\"description\":\"Export an InnerSpace backup on the console (POST .../api/ucore/backup/export).\\n\\nConsequence: the export is written as a file to directory on the console, using\\nits storage; InnerSpace data is unchanged.\\n\\nSends {dir}. The route may need a console session rather than an API key; an\\nupstream 401/403 is raised with its full reason. Returns the upstream body\\nverbatim. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny refuses it before any\\nrequest. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"directory\":{\"type\":\"string\",\"description\":\"Backup directory on the console (dir), e.g. \\\"/data/backup\\\".\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"directory\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"export_innerspace_backup\",\"title\":\"Export InnerSpace Backup\",\"description\":\"Export an InnerSpace backup on the console (POST .../api/ucore/backup/export).\\n\\nConsequence: the export is written as a file to directory on the console, using\\nits storage; InnerSpace data is unchanged.\\n\\nSends {dir}. The route may need a console session rather than an API key; an\\nupstream 401/403 is raised with its full reason. Returns the upstream body\\nverbatim. Write: sent once, never retried. UNIFI_WRITE_POLICY=deny refuses it before any\\nrequest. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"directory\":{\"type\":\"string\",\"description\":\"Backup directory on the console (dir), e.g. \\\"/data/backup\\\".\"}},\"required\":[\"host\",\"directory\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -3248,11 +3088,6 @@
       "directory": {
        "type": "string",
        "description": "Backup directory on the console (dir), e.g. \"/data/backup\"."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -3280,7 +3115,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"import_innerspace_backup\",\"title\":\"Import InnerSpace Backup\",\"description\":\"Restore an InnerSpace backup on the console (POST .../api/ucore/backup/import).\\n\\nConsequence: the InnerSpace data is replaced by the backup. Sends {dir}. The route\\nmay need a console session rather than an API key; an upstream 401/403 is raised\\nwith its full reason. Returns the upstream body verbatim. Write: sent once, never\\nretried. UNIFI_WRITE_POLICY=deny refuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"directory\":{\"type\":\"string\",\"description\":\"Backup directory on the console (dir), e.g. \\\"/data/backup\\\".\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"directory\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"import_innerspace_backup\",\"title\":\"Import InnerSpace Backup\",\"description\":\"Restore an InnerSpace backup on the console (POST .../api/ucore/backup/import).\\n\\nConsequence: the InnerSpace data is replaced by the backup. Sends {dir}. The route\\nmay need a console session rather than an API key; an upstream 401/403 is raised\\nwith its full reason. Returns the upstream body verbatim. Write: sent once, never\\nretried. UNIFI_WRITE_POLICY=deny refuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"directory\":{\"type\":\"string\",\"description\":\"Backup directory on the console (dir), e.g. \\\"/data/backup\\\".\"}},\"required\":[\"host\",\"directory\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -3297,11 +3132,6 @@
       "directory": {
        "type": "string",
        "description": "Backup directory on the console (dir), e.g. \"/data/backup\"."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -3329,7 +3159,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"create_innerspace_support_dump\",\"title\":\"Create InnerSpace Support Dump\",\"description\":\"Write an InnerSpace support dump on the console (POST .../api/ucore/support-dump).\\n\\nSends {dir}. Returns the upstream body verbatim. Write: sent once, never retried.\\nUNIFI_WRITE_POLICY=deny refuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"directory\":{\"type\":\"string\",\"description\":\"Output directory on the console (dir), e.g. \\\"/data/support\\\".\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"directory\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"create_innerspace_support_dump\",\"title\":\"Create InnerSpace Support Dump\",\"description\":\"Write an InnerSpace support dump on the console (POST .../api/ucore/support-dump).\\n\\nSends {dir}. Returns the upstream body verbatim. Write: sent once, never retried.\\nUNIFI_WRITE_POLICY=deny refuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"directory\":{\"type\":\"string\",\"description\":\"Output directory on the console (dir), e.g. \\\"/data/support\\\".\"}},\"required\":[\"host\",\"directory\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -3346,11 +3176,6 @@
       "directory": {
        "type": "string",
        "description": "Output directory on the console (dir), e.g. \"/data/support\"."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -3378,7 +3203,7 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"clean_innerspace_storage\",\"title\":\"Clean InnerSpace Storage\",\"description\":\"Clean InnerSpace storage on the console (POST .../api/ucore/storage/clean).\\n\\nConsequence: the application removes stored files it no longer references. Sends\\nno body. Returns the upstream body verbatim. Write: sent once, never retried.\\nUNIFI_WRITE_POLICY=deny refuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"clean_innerspace_storage\",\"title\":\"Clean InnerSpace Storage\",\"description\":\"Clean InnerSpace storage on the console (POST .../api/ucore/storage/clean).\\n\\nConsequence: the application removes stored files it no longer references. Sends\\nno body. Returns the upstream body verbatim. Write: sent once, never retried.\\nUNIFI_WRITE_POLICY=deny refuses it before any request. Under dry-run policy: status: \\\"dry_run\\\" dry-run preview.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"}},\"required\":[\"host\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"innerspace/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
@@ -3391,11 +3216,6 @@
       "host": {
        "type": "string",
        "description": "Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id)."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [
@@ -3500,8 +3320,7 @@
     "host": "hostname-0001",
     "plan": {
      "name": "probe-renamed"
-    },
-    "confirm": true
+    }
    },
    "env": {
     "UNIFI_WRITE_POLICY": "dry-run"
@@ -3579,8 +3398,7 @@
     "host": "hostname-0001",
     "plan": {
      "name": "probe-renamed"
-    },
-    "confirm": true
+    }
    },
    "env": {
     "UNIFI_WRITE_POLICY": "deny"

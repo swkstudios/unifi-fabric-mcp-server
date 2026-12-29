@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..client import UniFiClient, UniFiConnectionError, describe_shape
-from ..registry import Registry
+from ..registry import Registry, resolve_host_target
 from ..shared_shapes._keys import with_context
 
 PROTECT_PROXY_BASE = "/v1/connector/consoles/{host_id}/proxy/protect/integration/v1"
@@ -63,8 +63,7 @@ async def list_cameras(
     params have no effect on the response. The array is the complete camera set, so
     the single fetch below returns everything and needs no drain.
     """
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     data = await client.get(_proxy(host_id, "/cameras"), key=key)
     return _list_body(data, "cameras")
 
@@ -75,7 +74,6 @@ async def list_sensors(
     host: str,
 ) -> dict[str, Any]:
     """List all sensors on a Protect console."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     data = await client.get(_proxy(host_id, "/sensors"), key=key)
     return _list_body(data, "sensors")

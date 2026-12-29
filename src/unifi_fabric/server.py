@@ -33,13 +33,13 @@ from fastmcp.tools import ToolResult
 from mcp.types import TextContent
 
 from . import (
+    _harness_hook,
     background_tasks,
     policy,
     protect_resources,
     relay_policy,
     request_policy,
     route_secrets,
-    stream_buffers,
     switches,
 )
 from .argument_errors import ArgumentErrorMiddleware
@@ -55,7 +55,6 @@ from .client import (
 from .config import MCPTransportSettings, Settings, known_setting_names
 from .confirm_compat import ConfirmIgnoredMiddleware
 from .contracts import EffectivePolicy
-from .discovery import _BROKER_CALL as _code_mode_broker
 from .discovery import apply_tool_mode
 from .entrypoint import _version
 from .header_credentials import (
@@ -168,7 +167,7 @@ async def lifespan(app: FastMCP) -> AsyncIterator[None]:
     global _client, _registry
     effective_policy = await startup_policy(app)
     settings = get_settings()
-    app.instructions = deployment_instructions(settings)
+    app.instructions = deployment_instructions()
     logging.basicConfig(
         level=settings.log_level.upper(),
         stream=sys.stderr,
@@ -235,7 +234,6 @@ async def lifespan(app: FastMCP) -> AsyncIterator[None]:
             hidden_write_names=hidden_writes,
             hidden_area_writes=hidden_area_writes,
             audit=_audit_refusal,
-            audit_hmac_key=settings.audit_hmac_key_bytes(),
         )
         # Discovery adds its own annotated dispatcher; hide that write as well.
         hidden_writes.update(await apply_read_only_tool_filter(app, switches.is_read_only()))
@@ -267,8 +265,6 @@ async def lifespan(app: FastMCP) -> AsyncIterator[None]:
             # The chain head at clean shutdown narrows the unanchored tail (best effort).
             _client.audit_stream.log_head("shutdown")
         try:
-            # Event-stream listeners (none exist while no product stream is supported).
-            await stream_buffers.MANAGER.close_all()
             await _client.close()
         except BaseException as exc:
             close_error = exc
@@ -314,11 +310,16 @@ https://github.com/swkstudios/unifi-fabric-mcp-server/blob/main/docs/TOOLS.md;
 https://github.com/swkstudios/unifi-fabric-mcp-server/blob/main/docs/TOOL-USAGE.md."""
 
 
-def deployment_instructions(settings: Settings) -> str:
+def deployment_instructions() -> str:
     """Initialize advertises the active, validated mode without exposing credentials."""
-    return INSTRUCTIONS + (
-        f"\nCurrent deployment: UNIFI_WRITE_POLICY={policy.current().write_policy}."
-    )
+    mode = policy.current().write_policy
+    text = f"{INSTRUCTIONS}\nCurrent deployment: UNIFI_WRITE_POLICY={mode}."
+    if mode == "confirm":
+        text += (
+            " A write first returns a preview and changes nothing; once the operator approves "
+            "it, repeat the call with confirm=true."
+        )
+    return text
 
 
 def build_auth(s: MCPTransportSettings) -> AuthProvider | None:
@@ -623,11 +624,12 @@ class FabricMCP(FastMCP):
 
     def http_app(self, *args: Any, **kwargs: Any) -> Any:  # type: ignore[override]
         transport = _transport_settings()
-        from ._b15_handoff import ENV as B15_ENV
-        from ._b15_handoff import AuditCloseBarrier
-
-        b15 = os.environ.get(B15_ENV) == "1" and transport.auth_mode == "bearer"
-        if b15:
+        observer = (
+            _harness_hook.handoff_observer()
+            if _harness_hook.observing_handoff() and transport.auth_mode == "bearer"
+            else None
+        )
+        if observer is not None:
             kwargs.update(stateless_http=True, json_response=True)
         app = super().http_app(*args, **http_app_options(transport, kwargs))
         if transport.auth_mode == "oauth" and transport.oauth_write_scope:
@@ -699,13 +701,15 @@ class FabricMCP(FastMCP):
         from .access_log import AccessLogMiddleware
 
         asgi_app: Any = app
-        if b15:
+        if observer is not None:
 
             def audit_available() -> bool:
                 stream = _client.audit_stream if _client is not None else None
                 return bool(stream and stream.enabled and not stream.unavailable)
 
-            asgi_app = AuditCloseBarrier(asgi_app, transport.bearer_tokens, audit_available)
+            asgi_app = observer.AuditCloseBarrier(
+                asgi_app, transport.bearer_tokens, audit_available
+            )
 
         resolved_transport = args[4] if len(args) >= 5 else kwargs.get("transport", "http")
         if resolved_transport == "sse":
@@ -1057,7 +1061,7 @@ def _redaction_scope_enabled() -> bool:
 
 
 mcp.add_middleware(RedactionScopeMiddleware(_redaction_scope_enabled))
-# Strip legacy arguments before discovery dispatch validates its outer envelope.
+# Strip confirm before discovery dispatch validates its outer envelope.
 mcp.add_middleware(ConfirmIgnoredMiddleware())
 # The scrubber wraps every tool error inside the redaction setting scope.
 mcp.add_middleware(SecretScrubMiddleware())
@@ -1136,11 +1140,9 @@ mcp.add_middleware(request_policy.RequestPolicyMiddleware(_request_policy))
 # Protect MCP resources (resources/list, resources/templates/list, resources/read). Each
 # read re-enters its backing read tool through call_tool, so every tool control above and
 # below applies to it; the listing hides a resource whose backing tool is not exposed.
-# In Code Mode a resource read goes through the read broker, as a script read does.
 protect_resources.register(
     mcp,
     evaluator=_request_policy,
-    broker=lambda: _code_mode_broker.set(True),
 )
 mcp.add_middleware(relay_policy.RelayBodyPresenceMiddleware())
 
@@ -1200,7 +1202,7 @@ mcp.add_middleware(ArgumentValueMiddleware(mcp))
 mcp.add_middleware(SpecLimitMiddleware())
 
 # Header-credential lease: innermost, so credential_cache_saturated is the last
-# pre-dispatch check (the policy, request-policy and Code Mode refusals are added above this line).
+# pre-dispatch check (the policy and request-policy refusals are added above this line).
 mcp.add_middleware(
     CredentialLeaseMiddleware(
         lambda: _client._credential_cache if _client is not None else None  # noqa: SLF001

@@ -34,7 +34,8 @@ from tests import test_refusal_policy as policy
 from tests import tool_args
 from tests import upstream_harness as uh
 from tests._tool_classes import tool_batches
-from unifi_fabric import read_only_tools, refusals
+from tools import refusals
+from unifi_fabric import read_only_tools
 from unifi_fabric.redaction import REDACTION_MASK, is_credential_field
 from unifi_fabric.refusal_audit import upstream_caused
 from unifi_fabric.spec_limits import argument_problems
@@ -77,8 +78,6 @@ def _perturbations(name: str) -> list[tuple[str, dict[str, Any]]]:
     for req in schema.get("required", []):
         cases.append((f"missing {req}", {k: v for k, v in base.items() if k != req}))
     for param, spec in props.items():
-        if param == "confirm":
-            continue
         types = _types(spec)
         values: list[Any] = []
         if "string" in types:
@@ -132,7 +131,7 @@ def _expected_invalid(name: str, args: dict[str, Any]) -> bool:
     if argument_problems(name, args):
         return True
     for param, spec in schema.get("properties", {}).items():
-        if param not in args or param == "confirm":
+        if param not in args:
             continue
         value = args[param]
         types = _types(spec)

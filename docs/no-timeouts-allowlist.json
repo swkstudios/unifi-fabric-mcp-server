@@ -16,19 +16,19 @@
     "added": "2026-10-23"
   },
   {
-    "path": "src/unifi_fabric/code_mode.py",
-    "pattern": "\"max_feed_duration_secs\": CPU_SECONDS_LIMIT,",
-    "class": "sandbox-interpreter-cpu",
-    "citation": "https://github.com/pydantic/monty/blob/1.4.0/packages/pydantic-monty/README.md#resource-limits",
-    "verdict": "public-code-mode-interpreter-cpu",
-    "added": "2026-11-03"
-  },
-  {
     "path": "src/unifi_fabric/client.py",
     "pattern": "GUARD_CAPACITY_SECONDS",
     "class": "console-pre-handoff-capacity",
     "citation": "docs/RETRY.md#connector-pacing",
     "verdict": "console-mutation-pre-handoff-capacity",
     "added": "2026-11-23"
+  },
+  {
+    "path": "src/unifi_fabric/audit_remote.py",
+    "pattern": "thread.join(SHUTDOWN_GRACE_SECONDS",
+    "class": "audit-shutdown-grace",
+    "citation": "docs/CONFIGURATION.md#remote-audit-sink-unifi_audit_sinkremote",
+    "verdict": "audit-sink-final-flush-grace",
+    "added": "2026-12-27"
   }
 ]

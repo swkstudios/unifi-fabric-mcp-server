@@ -274,7 +274,7 @@ class TestPtzIntegration:
         if not camera_id:
             pytest.fail("No PTZ-capable cameras found on Protect console")
 
-        result = await ptz_goto(client, registry, _TEST_HOST, camera_id, 0, confirm=True)
+        result = await ptz_goto(client, registry, _TEST_HOST, camera_id, 0)
         assert isinstance(result, dict), "ptz_goto must return a dict"
 
 
@@ -305,5 +305,5 @@ class TestTalkbackStartIntegration:
         if not camera_id:
             pytest.fail("No talkback-capable cameras found on Protect console")
 
-        result = await talkback_start(client, registry, _TEST_HOST, camera_id, confirm=True)
+        result = await talkback_start(client, registry, _TEST_HOST, camera_id)
         assert isinstance(result, dict), "talkback_start must return a dict"

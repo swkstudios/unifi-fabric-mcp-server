@@ -340,15 +340,18 @@ def test_a_family_that_drops_a_file_is_reported():
 
 
 # ------------------------------------------------------------------- the public-tree docs pin
-def _doc_tree(tmp_path: Path, body: str = "# T\n\n## Sec\n\ntext\n") -> tuple[Path, Path]:
+def _doc_tree(
+    tmp_path: Path, monkeypatch, body: str = "# T\n\n## Sec\n\ntext\n", name: str = "A.md"
+) -> tuple[Path, Path]:
     """A tiny tree with one doc and a docs.json that pins it (the file and one section)."""
+    monkeypatch.setattr(dump, "PINNED_DOCS", (f"docs/{name}",))
     root = tmp_path / "tree"
     (root / "docs").mkdir(parents=True)
-    (root / "docs" / "A.md").write_text(body, encoding="utf-8")
+    (root / "docs" / name).write_text(body, encoding="utf-8")
     directory = root / "baseline"
     directory.mkdir()
     pinned = {
-        "docs/A.md": {
+        f"docs/{name}": {
             "sha256": dump._sha(body.encode()),
             "sections": {"sec": dump._sha(b"## Sec\n\ntext")},
             "cited_by": ["a1"],
@@ -358,13 +361,13 @@ def _doc_tree(tmp_path: Path, body: str = "# T\n\n## Sec\n\ntext\n") -> tuple[Pa
     return root, directory
 
 
-def test_docs_drift_is_empty_for_the_docs_it_pins(tmp_path):
-    root, directory = _doc_tree(tmp_path)
+def test_docs_drift_is_empty_for_the_docs_it_pins(tmp_path, monkeypatch):
+    root, directory = _doc_tree(tmp_path, monkeypatch)
     assert dump.docs_drift(directory, root) == []
 
 
-def test_docs_drift_names_a_changed_doc_and_a_missing_one(tmp_path):
-    root, directory = _doc_tree(tmp_path)
+def test_docs_drift_names_a_changed_doc_and_a_missing_one(tmp_path, monkeypatch):
+    root, directory = _doc_tree(tmp_path, monkeypatch)
     (root / "docs" / "A.md").write_text("# T\n\n## Sec\n\nchanged\n", encoding="utf-8")
     problems = dump.docs_drift(directory, root)
     assert any("docs/A.md.sha256" in p for p in problems), problems
@@ -375,8 +378,8 @@ def test_docs_drift_names_a_changed_doc_and_a_missing_one(tmp_path):
     ]
 
 
-def test_rehash_docs_pins_the_rewritten_doc_and_keeps_what_else_it_lists(tmp_path):
-    root, directory = _doc_tree(tmp_path)
+def test_rehash_docs_pins_the_rewritten_doc_and_keeps_what_else_it_lists(tmp_path, monkeypatch):
+    root, directory = _doc_tree(tmp_path, monkeypatch)
     before = json.loads((directory / dump.DOCS_FILE).read_text(encoding="utf-8"))
     rewritten = "# T\n\n## Sec\n\ntext in the public form\n"
     (root / "docs" / "A.md").write_text(rewritten, encoding="utf-8")
@@ -390,8 +393,8 @@ def test_rehash_docs_pins_the_rewritten_doc_and_keeps_what_else_it_lists(tmp_pat
     assert set(after["docs/A.md"]["sections"]) == {"sec"}
 
 
-def test_rehash_docs_fails_closed_and_writes_nothing(tmp_path):
-    root, directory = _doc_tree(tmp_path)
+def test_rehash_docs_fails_closed_and_writes_nothing(tmp_path, monkeypatch):
+    root, directory = _doc_tree(tmp_path, monkeypatch)
     pinned = (directory / dump.DOCS_FILE).read_text(encoding="utf-8")
     # a pinned section the rewrite removed
     (root / "docs" / "A.md").write_text("# T\n\nno sections now\n", encoding="utf-8")
@@ -406,6 +409,31 @@ def test_rehash_docs_fails_closed_and_writes_nothing(tmp_path):
     assert (directory / dump.DOCS_FILE).read_text(encoding="utf-8") == pinned
 
 
+def test_an_expected_doc_that_docs_json_omits_fails_the_check_and_the_rehash(tmp_path, monkeypatch):
+    root, directory = _doc_tree(tmp_path, monkeypatch)
+    monkeypatch.setattr(dump, "PINNED_DOCS", ("docs/A.md", "docs/tools/vpn.md"))
+    pinned = (directory / dump.DOCS_FILE).read_text(encoding="utf-8")
+    problem = ["docs/tools/vpn.md: not pinned in docs.json"]
+    assert dump.docs_drift(directory, root) == problem
+    assert dump.rehash_docs(directory, root) == problem
+    assert (directory / dump.DOCS_FILE).read_text(encoding="utf-8") == pinned
+
+
+def test_the_baseline_pins_the_index_every_family_page_and_the_operator_pages():
+    pages = [f"docs/tools/{family}.md" for family in ALL_FAMILIES]
+    operator = ["docs/CATALOG.md", "docs/TOOL-USAGE.md", "docs/CONFIGURATION.md"]
+    assert list(dump.PINNED_DOCS) == ["docs/TOOLS.md", *pages, *operator]
+    assert len(dump.PINNED_DOCS) == 17
+    recorded = json.loads((dump.BASELINE_DIR / dump.DOCS_FILE).read_text(encoding="utf-8"))
+    assert set(dump.PINNED_DOCS) <= set(recorded)
+
+
+def test_a_description_may_cite_a_section_of_a_family_page():
+    cited = dump._DOC_REF.findall("See docs/tools/vpn.md#create-vpn and docs/TOOLS.md, README.md.")
+    assert cited == [("docs/tools/vpn.md", "create-vpn"), ("docs/TOOLS.md", ""), ("README.md", "")]
+    assert dump._DOC_REF.findall("docs/other/NOTES.md, https://x.test/docs/tools/vpn.md") == []
+
+
 def test_check_docs_passes_on_the_committed_baseline():
     """The private tree's own docs.json is true: the transform's pre-check starts clean."""
     assert dump.docs_drift() == []
@@ -417,6 +445,99 @@ def test_check_docs_passes_on_the_committed_baseline():
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+# --------------------------------------------------------- the block pin of the operator guide
+_GUIDE = "docs/CONFIGURATION.md"
+#: A preamble, a ``###`` line that starts no block, a repeated comment, CRLF, no final newline.
+_GUIDE_BLOCKS = (
+    "# Title\n\n",
+    "<!-- proof -->\n",
+    "## Sec\n\ntext\n\n### Sub\n\nmore\n\n",
+    "<!-- proof -->\n",
+    "## Two\r\n\r\ntext <!-- inline --> ## here",
+)
+
+
+def _guide_tree(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
+    """``_doc_tree`` of the operator guide, re-pinned from its whole-file (stale) form."""
+    body = "".join(_GUIDE_BLOCKS)
+    root, directory = _doc_tree(tmp_path, monkeypatch, body, name="CONFIGURATION.md")
+    assert any(f"{_GUIDE}.sha256: removed" in p for p in dump.docs_drift(directory, root))
+    assert dump.rehash_docs(directory, root) == []
+    return root, directory
+
+
+@pytest.mark.parametrize(
+    "tamper",
+    [
+        lambda text, pins: (text, pins[1:]),
+        lambda text, pins: (text, [*pins, pins[-1]]),
+        lambda text, pins: (text, [pins[0], pins[2], pins[1], *pins[3:]]),
+        lambda text, pins: (text, [pin["sha256"] for pin in pins]),
+        lambda text, pins: (text, []),
+        lambda text, pins: (text.replace("## Two", "## 2"), pins),
+        lambda text, pins: (text.replace("\r\n", "\n"), pins),
+    ],
+    ids=["omitted", "duplicated", "reordered", "malformed", "empty", "renamed", "modified"],
+)
+def test_the_guide_block_pin_is_exact_and_a_wrong_one_is_reported(tmp_path, monkeypatch, tamper):
+    root, directory = _guide_tree(tmp_path, monkeypatch)
+    pins = directory / dump.DOCS_FILE
+    recorded = json.loads(pins.read_text(encoding="utf-8"))
+    blocks = recorded[_GUIDE]["blocks"]
+    assert blocks == [{"sha256": dump._sha(b.encode())} for b in _GUIDE_BLOCKS]
+    assert dump.docs_drift(directory, root) == []
+    text, recorded[_GUIDE]["blocks"] = tamper((root / _GUIDE).read_bytes().decode(), blocks)
+    (root / _GUIDE).write_bytes(text.encode())
+    pins.write_text(dump.dumps_docs(recorded), encoding="utf-8")
+    written = pins.read_bytes()
+    problems = dump.docs_drift(directory, root)
+    assert problems and all(f"{_GUIDE}.blocks" in p for p in problems), problems
+    assert pins.read_bytes() == written
+
+
+def test_guide_block_pins_merge_independent_edits_and_collide_on_one_block(tmp_path, monkeypatch):
+    root, directory = _guide_tree(tmp_path, monkeypatch)
+    for name in ("GIT_AUTHOR", "GIT_COMMITTER"):
+        monkeypatch.setenv(f"{name}_NAME", "ci")
+        monkeypatch.setenv(f"{name}_EMAIL", "ci@example.invalid")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+
+    def git(*args: str, expected: int = 0) -> str:
+        done = subprocess.run(  # noqa: S603 -- fixed git argv, no shell
+            ["git", *args],  # noqa: S607 -- git from PATH, as in CI
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == expected, (
+            f"git {' '.join(args)} exited {done.returncode}, expected {expected}:\n"
+            + done.stdout
+            + done.stderr
+        )
+        return done.stdout.strip()
+
+    git("init", "-q", "-b", "base")
+    git("add", "-A")
+    git("commit", "-q", "-m", "base")
+    # ``left`` and ``right`` edit neighbouring blocks; ``clash`` edits the block ``left`` does.
+    for branch, old, new in (
+        ("left", "### Sub", "### Subsection"),
+        ("right", "proof", "proof 2"),
+        ("clash", "more", "less"),
+    ):
+        git("checkout", "-q", "-b", branch, "base")
+        body = (root / _GUIDE).read_bytes()
+        (root / _GUIDE).write_bytes(body.replace(old.encode(), new.encode(), 1))
+        assert dump.rehash_docs(directory, root) == []
+        git("commit", "-q", "-a", "-m", branch)
+
+    clash = git("merge-tree", "--write-tree", "--name-only", "left", "clash", expected=1)
+    assert f"baseline/{dump.DOCS_FILE}" in clash.splitlines()
+    git("read-tree", "--reset", "-u", git("merge-tree", "--write-tree", "left", "right"))
+    assert dump.docs_drift(directory, root) == []
 
 
 def test_docs_serializer_separates_section_names_and_digests(tmp_path):

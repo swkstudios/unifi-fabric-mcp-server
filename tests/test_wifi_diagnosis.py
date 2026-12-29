@@ -364,6 +364,30 @@ def test_high_tx_retries_uses_the_window_average_per_band():
     assert finding["evidence"]["basis"] == "current snapshot"
 
 
+def test_dual_5ghz_radios_are_matched_to_their_own_window_by_interface_name():
+    ap = _ap(
+        AP1,
+        "ap-dual-5g",
+        [
+            _radio("ng", "wifi0", 1, 20, 14),
+            _radio("na", "wifi1", 36, 80, 17),
+            _radio("na", "wifi2", 149, 80, 17),
+        ],
+    )
+    for stat, entry in zip(ap["radio_table_stats"], ap["radio_table"], strict=True):
+        stat["name"] = entry["name"]
+    window = [
+        {"device_mac": AP1, "radio_name": name, "tx_retries_percentage": pct}
+        for name, pct in (("wifi0", 1), ("wifi1", 90), ("wifi2", 2))
+    ]
+    [finding] = by_rule(run(devices=[ap], radio_window=window), "high_tx_retries")
+    assert finding["evidence"]["channel"] == 36
+    # Without interface names nothing says which 5 GHz radio a window row belongs to.
+    for stat in ap["radio_table_stats"]:
+        stat.pop("name", None)
+    assert by_rule(run(devices=[ap], radio_window=window), "high_tx_retries") == []
+
+
 # --- new rules, on the recorded shapes --------------------------------------------------
 
 
@@ -1341,6 +1365,58 @@ def test_hung_5ghz_radio_disabled_radio_not_flagged():
         )
         == []
     )
+
+
+@pytest.mark.parametrize(
+    "radios,stats",
+    [
+        ([_radio("ng", "wifi0", 1, 20, 14)], _wireless_series(AP1)),  # no 5 GHz radio
+        (
+            [_radio("ng", "wifi0", 1, 20, 14), _radio("na", "wifi1", 36, 80, 17, state="DISABLED")],
+            _wireless_series(AP1),
+        ),
+        ([_radio("ng", "wifi0", 1, 20, 14), _radio("na", "wifi1", 36, 80, 17)], []),
+    ],
+    ids=["no-5ghz", "5ghz-disabled", "no-samples"],
+)
+def test_hung_5ghz_radio_with_nothing_to_examine_is_not_assessed(radios, stats):
+    report = run(devices=[_ap(AP1, "ap-one", radios)], wireless_stats=stats)
+    _accounted(report)
+    assert "hung_5ghz_radio" in report["notAssessed"]
+
+
+def test_hung_5ghz_radio_dual_5ghz_with_one_radio_disabled_is_still_checked():
+    ap = _ap(
+        AP1,
+        "ap-dual-5g",
+        [
+            _radio("ng", "wifi0", 1, 20, 14),
+            _radio("na", "wifi1", 36, 80, 17),
+            _radio("na", "wifi2", 149, 80, 17),
+        ],
+    )
+    for row, entry in zip(ap["radio_table_stats"], ap["radio_table"], strict=True):
+        row["name"] = entry["name"]
+    ap["radio_table"][1]["enabled"] = False
+    report = run(devices=[ap], wireless_stats=_wireless_series(AP1))
+    [finding] = by_rule(report, "hung_5ghz_radio")
+    assert finding["evidence"]["channel_now"] == 149
+
+
+def test_hung_5ghz_radio_reports_the_observed_window_not_the_requested_one():
+    stats = _wireless_series(AP1)
+    first = stats[0]["series"][0]
+    stats[0]["series"].append({**first, "timestamp": first["timestamp"] + 300000})
+    [finding] = by_rule(run(wireless_stats=stats), "hung_5ghz_radio")
+    assert finding["evidence"]["window_hours"] == 0.17  # two 5-minute buckets
+    assert "observed 0.17 hours" in finding["recommendation"]
+    assert "24 hours" not in finding["recommendation"]
+
+    for bucket in stats[0]["series"]:
+        del bucket["duration"]
+    [finding] = by_rule(run(wireless_stats=stats), "hung_5ghz_radio")
+    assert finding["evidence"]["window_hours"] is None
+    assert "returned statistics buckets" in finding["recommendation"]
 
 
 def test_hung_5ghz_radio_deduplicates_dual_5ghz_ap():

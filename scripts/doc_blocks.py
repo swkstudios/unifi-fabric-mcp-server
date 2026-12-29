@@ -18,7 +18,7 @@ Both generators read this table:
 * ``scripts/gen_catalog_figures.py`` owns the blocks that need the running server's catalog
   (tool counts) or the docs/COVERAGE.md live-evidence marker;
 * ``scripts/gen_reference_blocks.py`` owns the blocks rendered from the code
-  (``unifi_fabric.config``, ``families``, ``switches``, ``code_mode``, ``audit``).
+  (``unifi_fabric.config``, ``families``, ``switches``, ``audit``).
 
 Every registered block is required. A block that is missing, duplicated, unregistered, out of
 order, or whose markers are unpaired or crossed fails both generators, in write and
@@ -169,14 +169,12 @@ BLOCKS: tuple[Block, ...] = (
         CATALOG,
         "registered tool count and the docs/COVERAGE.md live-evidence marker",
     ),
-    Block("code-mode", "AGENTS.md", REFERENCE, "code_mode.CODE_MODE_TOOLS, EXPERIMENTAL_NOTICE"),
     Block(
         "install-pins-1",
         "llms.txt",
         CATALOG,
         "prepare_release.published_version and install templates",
     ),
-    Block("code-mode", "llms.txt", REFERENCE, "code_mode.CODE_MODE_TOOLS, EXPERIMENTAL_NOTICE"),
     Block("settings-reference", "docs/CONFIGURATION.md", REFERENCE, "config.Settings"),
     Block(
         "install-pins-1",

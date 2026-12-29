@@ -23,8 +23,8 @@ import pytest
 
 from tests import tool_args
 from tests import upstream_harness as uh
+from tools.catalog.models import RuntimeToolSpec
 from unifi_fabric import background_tasks
-from unifi_fabric.catalog.models import ToolSpec
 
 TASKS = "io.modelcontextprotocol/tasks"
 LEGACY = "2025-06-18"
@@ -213,7 +213,7 @@ def test_only_the_three_long_reads_are_optional() -> None:
         "collect_network_incident_evidence",
         "collect_protect_incident_evidence",
     }
-    assert ToolSpec.__dataclass_fields__["task_mode"].default == "forbidden"
+    assert RuntimeToolSpec.__dataclass_fields__["task_mode"].default == "forbidden"
     assert background_tasks.task_mode("list_devices") == "forbidden"
     assert {background_tasks.task_mode(n) for n in background_tasks.TASK_OPTIONAL_TOOLS} == {
         "optional"
@@ -895,6 +895,78 @@ def test_one_caller_cannot_flush_another_callers_results() -> None:
     assert all(t.runner is None for t in finished)
 
 
+def test_retention_drops_the_task_that_finished_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A slow task that finishes last outlives results that finished before it, per caller
+    and for the process, although it was created first."""
+
+    def finished(store: Any) -> Any:
+        task = store.create("scope")
+        store.finish(task, "completed", result={"content": []})
+        return task
+
+    store = background_tasks.TaskStore()
+    slow = store.create("scope")
+    quick = [finished(store) for _ in range(background_tasks.MAX_RETAINED_PER_SCOPE)]
+    store.finish(slow, "completed", result={"content": []})
+    assert store.get("scope", slow.task_id).status == "completed"
+    assert quick[0].task_id not in store._tasks
+    # A second report of an outcome (a cancelled call's own) does not renew its place.
+    store.finish(quick[1], "cancelled")
+    finished(store)
+    assert quick[1].task_id not in store._tasks
+    assert quick[2].task_id in store._tasks and slow.task_id in store._tasks
+
+    monkeypatch.setattr(background_tasks, "MAX_RETAINED_TASKS", 2)
+    store = background_tasks.TaskStore()
+    slow = store.create("scope")
+    _first, second = finished(store), finished(store)
+    store.finish(slow, "completed", result={"content": []})
+    assert list(store._tasks) == [second.task_id, slow.task_id]
+
+
+def test_a_cancelled_call_holds_its_slot_until_its_cleanup_ends(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(background_tasks, "MAX_WORKING_TASKS", 1)
+    monkeypatch.setattr(background_tasks, "_opted_in", lambda context: True)
+    context: Any = SimpleNamespace(message=SimpleNamespace(name="search_across_sites"))
+
+    async def run() -> None:
+        store = background_tasks.TaskStore()
+        extension: Any = background_tasks.BackgroundTasksExtension(store)
+        monkeypatch.setattr(extension, "_task", lambda _ctx, task_id: store._tasks[task_id])
+        started, cleaning, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+        async def call(_context: Any) -> Any:
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cleaning.set()
+                await release.wait()
+
+        middleware = background_tasks.BackgroundTaskMiddleware(store)
+        handle = await middleware.on_call_tool(context, call)
+        runner = store._tasks[handle.task_id].runner
+        await started.wait()
+        await extension._cancel(None, SimpleNamespace(task_id=handle.task_id))
+        assert store._tasks[handle.task_id].status == "cancelled"
+        await cleaning.wait()
+        assert store.working() == 1
+        assert store.create("other") is None
+        # Another server's store has its own slots.
+        assert background_tasks.TaskStore().create("other") is not None
+        release.set()
+        await asyncio.wait([runner])
+        await _SLEEP(0)
+        assert store.working() == 0
+        assert store.create("other") is not None
+
+    asyncio.run(run())
+
+
 # --------------------------------------------------------------------------- discovery (F2)
 
 
@@ -937,7 +1009,7 @@ def test_a_cancelled_call_is_held_until_its_cleanup_ends() -> None:
         store = background_tasks.TaskStore()
         task = store.create("scope")
         assert task is not None
-        background_tasks._spawn(task, call(), "unifi-task:test")
+        background_tasks._spawn(store, task, call(), "unifi-task:test")
         await _SLEEP(0)
         runner = weakref.ref(task.runner)
         # what tasks/cancel does: cancel, then the record drops its reference

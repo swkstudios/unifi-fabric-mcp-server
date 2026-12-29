@@ -282,8 +282,8 @@ async def failure(preload: str = "none") -> dict[str, Any]:
     events = capture_events(ctrl)
     secret = "sk-test-0123456789abcdefABCDEF0123456789"  # noqa: S105  # gitleaks:allow
     host = "console-7.internal.example.test"
-    # (1) import error: the event_streams step's module cannot be imported.
-    poisoned_import = ctrl.steps[step_of("get_event_stream_status")]
+    # (1) import error: the statistics step's module cannot be imported.
+    poisoned_import = ctrl.steps[step_of("get_system_info")]
     sys.modules[poisoned_import.entry.module_path] = None  # type: ignore[assignment]
     # (2) register raising after registering every tool on staging.
     import importlib
@@ -303,7 +303,7 @@ async def failure(preload: str = "none") -> dict[str, Any]:
     with contextlib.redirect_stderr(stderr):
         listed_before, _ = await dtb.capture_tools()
         async with session() as client:
-            failed_import = await call(client, "get_event_stream_status", {})
+            failed_import = await call(client, "get_system_info", read_args("get_system_info"))
             failed_register = await call(
                 client, "list_hotspot_operators", read_args("list_hotspot_operators")
             )

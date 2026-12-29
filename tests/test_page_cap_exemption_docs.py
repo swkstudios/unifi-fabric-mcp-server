@@ -9,10 +9,14 @@ every drain.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
+import respx
 
+from tests._pagination_docs import SITE, example
+from tests._pagination_docs import pagination_tools as pagination_tools
 from unifi_fabric.config import Settings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,3 +58,18 @@ def test_page_cap_description_names_the_exempt_tools(surface: str) -> None:
     missing = [tool for tool in EXEMPT if tool not in text]
     assert not missing, f"{surface} describes the page cap without naming {missing}"
     assert "defense-in-depth backstop" not in text, f"{surface} still calls the cap a backstop"
+
+
+@respx.mock
+async def test_capped_network_response(pagination_tools):
+    shown = example("Partial results when a page cap is set", "json", __file__)
+    route = respx.get(f"{SITE}/networks").respond(
+        200, json={"data": [{"id": "a"}], "totalCount": 2}
+    )
+    result = await pagination_tools.call_tool("list_networks", {"host": "HQ", "site": "Default"})
+    assert route.call_count == 1
+    assert result.structured_content["incomplete"] is True
+    assert result.structured_content["incompleteReason"] == "page cap of 1 reached"
+    assert result.structured_content["data"] == [{"id": "a"}]
+    assert result.structured_content["totalCount"] == 2
+    assert shown == json.dumps(result.structured_content, indent=2, sort_keys=True) + "\n"

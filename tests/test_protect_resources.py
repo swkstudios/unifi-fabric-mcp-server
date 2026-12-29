@@ -459,15 +459,6 @@ async def test_excluded_protect_family_hides_and_refuses_the_resources(monkeypat
     assert upstream.protect_requests() == []
 
 
-async def test_resources_work_in_code_mode(monkeypatch, upstream):
-    hmac_key = base64.urlsafe_b64encode(bytes(range(32))).decode().rstrip("=")
-    monkeypatch.setenv("UNIFI_AUDIT_HMAC_KEY", hmac_key)
-    _env_key(monkeypatch, tool_mode="codemode", audit_hmac_key=hmac_key)
-    async with Client(server.mcp) as client:
-        body = _json(await client.read_resource(f"unifi-protect://hosts/{HOST}/events/recent"))
-    assert body["coverage"]["event_count"] == 5
-
-
 def test_resource_reads_are_never_cached_or_shared(monkeypatch):
     """The server-wide list cache hint (UNIFI_MCP_CACHE_TTL) never applies to a resource
     read: events and snapshots are time-sensitive, so a read is never reused at all."""

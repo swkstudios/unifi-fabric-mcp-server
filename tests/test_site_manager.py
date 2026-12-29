@@ -896,6 +896,31 @@ class TestSearchAcrossSitesReporting:
         assert set(result["errors"][0]) == {"key", "siteId", "scope", "reason"}
 
     @pytest.mark.asyncio
+    async def test_consoles_sharing_a_site_uuid_are_counted_apart(self, client, registry):
+        registry.get_ea_sites = AsyncMock(
+            return_value=[
+                {"hostId": h, "siteId": s, "siteName": s, "meta": {"name": "default"}}
+                for h, s in (("host-h1", "s1"), ("host-h2", "s2"))
+            ]
+        )
+        registry.resolve_key_for_host = AsyncMock(return_value=None)
+        registry.get_sites = AsyncMock(
+            return_value=[{"id": _UUID_SITE, "description": "x", "internalReference": "default"}]
+        )
+
+        async def get(path, **kwargs):
+            if "host-h1" in path:
+                raise UniFiConnectionError("HTTP 500 boom")
+            # offset ignored upstream: the drain stops short, so the site is incomplete
+            return {"data": [{"name": "z"}], "totalCount": 5}
+
+        client.get = AsyncMock(side_effect=get)
+        result = await search_across_sites(client, registry, "z")
+        assert result["_sitesFailed"] == 1
+        assert result["_sitesIncomplete"] == 1
+        assert result["_sitesSucceeded"] == 0
+
+    @pytest.mark.asyncio
     async def test_multi_key_searches_every_keys_sites(self):
         from unifi_fabric.config import APIKeyConfig
 

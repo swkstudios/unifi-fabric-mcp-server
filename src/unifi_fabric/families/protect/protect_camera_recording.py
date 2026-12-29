@@ -42,6 +42,7 @@ from ...client import (
     validate_selector,
 )
 from ...config import APIKeyConfig
+from ...matching import require_matching_id
 from ...read_only import guard_action
 from ...registry import Registry
 from ...shared_shapes._history_common import (
@@ -443,6 +444,7 @@ async def update_edge_recording_settings(
     camera_seg = path_segment(camera_id, "camera_id")
     _write_guards("PATCH")
     body = _fields_to_send(dict(settings), "edge recording")
+    body = require_matching_id(body, "id", camera_id, kind="camera")
     key, host_id = await _resolve(registry, host)
     path = _edge_path(host_id, camera_seg, "recording-settings")
     response = await client.patch(path, key=key, json=body)

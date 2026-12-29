@@ -9,7 +9,7 @@ The live figures below are historical: recorded on build `b5c901fd0277` on 2026-
 
 Every registered tool runs in CI against a simulated upstream. The completed 2026-11-14 live acceptance record on build `b5c901fd0277` records 442 unique passing tools against the console out of 815 registered tools, including 205 passing write tools and 237 passing read tools. Each tool is counted once. These are the accepted final PASS dispositions, after review; empty, partial, skipped, unsupported, expected-refusal, hermetic-only and not-probed results are not counted as passes. Cleanup completed with no outstanding ledger entries and a complete synthetic scan and estate comparison.
 
-Among this release's 839 tools, the stored-backup producer has not been live-verified. The live record belongs to an earlier tested 815-tool build; it is not a claim that every tool passed at the current head. The test console was a single UniFi Dream Machine Pro Max with Network 11.1.47 (early access) and Protect 7.3.74, with one site. It was not a multi-site or multi-organization estate.
+Among this release's 837 tools, the stored-backup producer has not been live-verified. The live record belongs to an earlier tested 815-tool build; it is not a claim that every tool passed at the current head. The test console was a single UniFi Dream Machine Pro Max with Network 11.1.47 (early access) and Protect 7.3.74, with one site. It was not a multi-site or multi-organization estate.
 
 The run retained partial or skipped results for unavailable inputs and unsupported console features, including external arm-profile routes requiring Protect 7.4.96. The stored-backup rows were excluded. Passing the acceptance gate does not turn those dispositions into live coverage. Private routes have no published specification; published routes are checked against pinned specifications in [LAST_AUDITED.md](../LAST_AUDITED.md).
 
@@ -33,7 +33,7 @@ The following limitations describe the earlier 2026-11-10 run and are retained a
 - **`update_digital_twin_layout` passed with a console behavior to know:** the write was accepted, and the console dropped a layout element that referenced a device no longer on the site. The dropped element could not be restored through the API.
 - **`create_recognition_object_group` is not proven live.** The objects group list answered HTTP 400, so there was no group to borrow or create against; no objects write was sent.
 
-212 write and action tools accept an optional `confirm` argument for compatibility. It is accepted and ignored; it does not authorize a write. Set approval permissions in the MCP client.
+No tool declares a `confirm` argument by default. `UNIFI_WRITE_POLICY=confirm` previews every write tool's call until it is repeated with `confirm=true` ([Confirm before writing](CONFIGURATION.md#confirm-before-writing)). The server cannot tell who approved the write, so also set approval permissions in the MCP client.
 
 ## Compatibility
 
@@ -70,7 +70,9 @@ The live acceptance report distinguishes passing, failed, infrastructure, config
 
 **IPS suppressions:** `list_ips_suppressions`, `create_ips_suppression` and `delete_ips_suppression` ship with hermetic coverage only (simulated-only). They read and write the `suppression` block of the classic `/rest/setting/ips` document and are exercised in CI against a simulated upstream but not run against a console: no recorded console answer covers them yet, so they are unverified live and are not counted in the acceptance passes.
 
-**Client AP lock, device IP, outdoor mode, device LED and Teleport settings:** `get_teleport_settings`, `set_ap_outdoor_mode`, `set_client_fixed_ap`, `set_device_led`, `update_device_ip_settings` and `update_teleport_settings` ship with hermetic coverage only (simulated-only). They are exercised in CI against a simulated upstream but have not been run against a console, so they are unverified live and are not counted in the acceptance passes.
+**Client AP lock, device IP, outdoor mode and Teleport settings:** `get_teleport_settings`, `set_ap_outdoor_mode`, `set_client_fixed_ap`, `update_device_ip_settings` and `update_teleport_settings` ship with hermetic coverage only (simulated-only). They are exercised in CI against a simulated upstream but have not been run against a console, so they are unverified live and are not counted in the acceptance passes.
+
+**Device LED:** `set_device_led` had a live LED brightness round trip, with the original value restored, in v0.8.0. Setting an RGB colour and a full live acceptance run are still pending. <!-- docs-currency: historical: the release that ran the live round trip -->
 
 **Hotspot guests:** `list_hotspot_guests`, `get_hotspot_guest`, `end_hotspot_guest_access`, `end_hotspot_guests_access`, `issue_hotspot_guest_password` and `revoke_hotspot_guest_password` ship with hermetic coverage only (simulated-only). They use the Network Integration API routes `/v1/sites/{siteId}/hotspot/guests`, `/v1/sites/{siteId}/hotspot/guests/{guestId}` and its `personal-wifi-password` subroute, checked against the pinned Network 11.1.65 specification but not run against a console: no recorded console answer covers them yet.
 
@@ -319,7 +321,7 @@ Network and Protect publish live events only over WebSocket, and this server rea
 
 A WebSocket handshake to a plain REST route (`protect/integration/v1/meta/info`) answered 200 with the REST body, so the connector drops the upgrade rather than refusing these paths. No direct local-network transport is assumed.
 
-`get_event_stream_status` reports this compatibility, the evidence and the state of every listener, and `read_recent_events` reads one console's (and Network site's) recent-event buffer. Both read the server's own state; `read_recent_events` first resolves its console (and Network site), so an unknown one fails with the valid choices. For an unsupported product they open no stream, report state `unsupported` with no `events` list and name the history and polling tools. For Network, those are `list_network_events`, `get_system_log` and `list_ips_events`; for Protect, `list_protect_events`, `collect_protect_events` and `collect_protect_device_changes`. On a product whose stream is supported, the buffer holds 1,000 events per console and site, evicts the oldest first, keeps nothing by age, and reports evicted events (`missed`) and disconnected periods (`gaps`). Reading a buffer never subscribes the MCP client to notifications; the server sends no MCP push notifications for events.
+The dead WebSocket event-stream stubs (`get_event_stream_status` and `read_recent_events`) have been removed; calling either returns a coded `tool_removed` error pointing to the working history and polling tools. Use `list_network_events`, `get_system_log` and `list_ips_events` for Network, and `list_protect_events`, `collect_protect_events` and `collect_protect_device_changes` for Protect. Protect camera snapshots (`get_camera_snapshot`) and RTSPS stream tools (`get_rtsps_stream`, `create_rtsps_stream`, `delete_rtsps_stream`) remain available.
 
 ### UniFi OS per-application memory
 

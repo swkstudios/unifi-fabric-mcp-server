@@ -12,7 +12,9 @@ from pathlib import Path
 import pytest
 from fastmcp import Client, FastMCP
 
-from unifi_fabric import _call_graph, server
+from scripts import tool_reference
+from tools import _call_graph
+from unifi_fabric import server
 from unifi_fabric._read_only_audit import _called_package_functions
 from unifi_fabric.api_sources import APPS as API_SOURCE_APPS
 from unifi_fabric.discovery import apply_tool_mode
@@ -216,9 +218,10 @@ async def test_list_tool_families_reports_the_thirteen():
 
 
 def test_public_surfaces_name_only_the_thirteen_families():
-    tools_doc = (ROOT / "docs" / "TOOLS.md").read_text()
-    assert set(re.findall(r"^\*\*Family:\*\* `([a-z_]+)`$", tools_doc, re.M)) == set(ALL_FAMILIES)
-    assert set(re.findall(r"^- `([a-z_]+)` \(\d+\): ", tools_doc, re.M)) >= set(ALL_FAMILIES)
+    pages = tool_reference.load(ROOT / "docs" / "TOOLS.md").pages
+    assert set(pages) == set(ALL_FAMILIES)
+    for family, page in pages.items():
+        assert set(re.findall(r"^\*\*Family:\*\* `([a-z_]+)`$", page, re.M)) == {family}
     readme = (ROOT / "README.md").read_text()
     catalog = (ROOT / "docs" / "CATALOG.md").read_text()
     allow_rows = re.findall(r"^\| `([a-z_, ]+)` \| \d+ \| ~\d+ KB \|$", catalog, re.M)
@@ -229,6 +232,7 @@ def test_public_surfaces_name_only_the_thirteen_families():
     surfaces = [
         ROOT / "README.md",
         *sorted((ROOT / "docs").glob("*.md")),
+        *sorted((ROOT / "docs" / "tools").glob("*.md")),
         *sorted((ROOT / "skills").rglob("*.md")),
         *sorted((ROOT / "plugins").rglob("*.md")),
         *sorted((ROOT / "plugins").rglob("*.json")),

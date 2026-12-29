@@ -733,8 +733,6 @@
  "list_ips_events",
  "get_scoped_system_log",
  "collect_network_incident_evidence",
- "get_event_stream_status",
- "read_recent_events",
  "list_vpn_clients",
  "create_vpn_client",
  "update_vpn_client",

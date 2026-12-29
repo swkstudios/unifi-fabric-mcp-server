@@ -43,7 +43,8 @@ from tests import upstream_harness as uh
 from tests._tool_catalog import LazyCatalog, lazy_parametrize
 from tests._tool_classes import tool_batches
 from tests.spec_limits_gen import LOGICAL_PAGINATION_COUNT_ARGS, accept_value
-from unifi_fabric import refusals, server
+from tools import refusals
+from unifi_fabric import server
 from unifi_fabric.families.protect import protect
 from unifi_fabric.generated_api_facts._spec_limits_table import SPEC_LIMITS
 
@@ -56,7 +57,6 @@ TOOLS = LazyCatalog()
 NO_UPSTREAM = {
     "list_configured_api_keys": "reports the server's own key configuration",
     "get_server_diagnostic_bundle": "local diagnostics; no request unless a probe is asked for",
-    "get_event_stream_status": "reports the recorded stream compatibility and local listeners",
 }
 
 
@@ -547,20 +547,6 @@ NON_REFUSAL_RAISES: dict[str, str] = {
         "closed incident-evidence schema invariant on the server's own output document; "
         "the collectors build it from validated arguments, never from caller input"
     ),
-    "stream_buffers.py:EventBuffer.__init__": (
-        "programming invariant: the buffer capacity is a server constant, never a tool argument"
-    ),
-    "stream_buffers.py:StreamListener.__init__": (
-        "programming invariant: the reconnect delays are a server constant"
-    ),
-    "stream_buffers.py:StreamManager.attach": (
-        "programming invariant: the tools report an unsupported product before attaching, "
-        "so no tool call reaches this refusal"
-    ),
-    "families/statistics/event_streams.py:read_recent_event_buffer": (
-        "programming invariant: the server registry exists whenever a supported product "
-        "needs host resolution (inside the server lifespan)"
-    ),
     "families/statistics/statistics.py:_list_speedtest_results": (
         "re-raises an observed upstream archive.speedtest error; only a 403 host-not-found "
         "response gets host-id guidance appended, with status and request_sent preserved"
@@ -624,6 +610,10 @@ NON_REFUSAL_RAISES: dict[str, str] = {
         "configuration (UNIFI_AUDIT_REMOTE_URL shape and plaintext opt-in, named without "
         "the value); startup, never a tool call"
     ),
+    "audit_remote.py:RemoteSender._open_socket": (
+        "shutdown abort of the audit sender's own connection: handled as a transport error "
+        "on the worker thread; never reaches a tool call"
+    ),
     "audit.py:FileSink.write": "audit sink fault: converted to SinkWriteError and handled "
     "fail-open inside AuditStream._write; never reaches a tool call",
     "audit.py:StderrSink.write": "audit sink fault: converted to SinkWriteError and handled "
@@ -634,6 +624,10 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "profiles.py:selection_profile": "configuration (family allowlist / exclusion list)",
     "catalog/__init__.py:Catalog.from_dict": "catalog generation/validation (startup:catalog), "
     "never a tool call",
+    "catalog/__init__.py:load_catalog": (
+        "build/test-time catalog loader missing-file error (catalog.json is excluded from "
+        "installed wheels), never a tool call"
+    ),
     "catalog/loaders.py:load.add": (
         "the loader map binds a server name to two objects; import-time registration, "
         "never a tool call"
@@ -642,24 +636,12 @@ NON_REFUSAL_RAISES: dict[str, str] = {
         "the registration differs from the explicit inventory; import-time registration "
         "refuses startup, never a tool call"
     ),
+    "catalog/__init__.py:HandlerRef.parse": "catalog registration (import time)",
     "catalog/__init__.py:overlay": (
         "catalog contract fixture overlay (startup:catalog), never a tool call"
     ),
     "catalog/__init__.py:validate_catalog": "catalog validation at startup/generation "
     "(startup:catalog:<reason>), never a tool call",
-    "catalog/inventory.py:": "the inventory check command exits with its status, never a tool call",
-    "catalog/inventory.py:inventory_from": "catalog inventory build (generation/test time), "
-    "never a tool call",
-    "catalog/inventory.py:sample_arguments": "catalog inventory check invariant (its sample "
-    "routes), generation/test time, never a tool call",
-    "catalog/inventory.py:_check_membership": "catalog inventory validation (generation/test "
-    "time), never a tool call",
-    "catalog/inventory.py:_check_fields": "catalog inventory validation (generation/test time), "
-    "never a tool call",
-    "catalog/inventory.py:_check_families": "catalog inventory validation (generation/test "
-    "time), never a tool call",
-    "catalog/inventory.py:_check_policy": "catalog inventory validation (generation/test time), "
-    "never a tool call",
     # MCP background tasks (UNIFI_BACKGROUND_TASKS, public #45): protocol errors of the
     # tasks/* methods, never a tool call's refusal (a task runs the tool call unchanged).
     "background_tasks.py:BackgroundTasksExtension._task": "tasks/* JSON-RPC error: the "
@@ -670,34 +652,8 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "does not match the taskId (-32020), never a tool call",
     "background_tasks.py:_call_result": "internal invariant: a finished call returned no tool "
     "result; recorded as the task's failure, never raised to a caller",
-    "catalog/models.py:CallPolicy.__post_init__": "a malformed catalog inventory policy record "
-    "(generation/test time), never a tool call",
-    "catalog/models.py:Inventory.family": "catalog inventory lookup of an unknown family id "
-    "(generation/test time), never a tool call",
-    "catalog_build.py:registered_tools": "catalog generation invariant (discovery meta tools "
-    "registered), never a tool call",
-    "catalog_build.py:build_catalog": "catalog generation (unclassified source), never a tool call",
     "tool_annotations.py:install_tool_annotations": "server construction (import time): the\n"
     "registered tool catalog cannot be read to annotate it; fails closed, never a tool call",
-    # Code Mode (UNIFI_TOOL_MODE=codemode, experimental): its own closed codes per the Code
-    # Mode contract (code_mode_invalid_source and code_mode_busy before any upstream call; the
-    # post-dispatch code_mode_* results), or the shared read broker's existing refusals.
-    "code_mode.py:check_source": "code_mode_invalid_source before slot/interpreter/upstream",
-    "code_mode.py:_canonical_argument_bytes": (
-        "programming invariant: the bounded strict-JSON preflight byte count must equal the "
-        "canonical materialization; it adds no caller-visible argument refusal"
-    ),
-    "code_mode.py:finish_output": "code_mode_invalid_text for script output (post-dispatch)",
-    "code_mode.py:render_output": "code_mode_script_error: final value not strict JSON",
-    "code_mode.py:_Run.call_tool": "sandbox-side end of an already-ended script",
-    "code_mode.py:_Run._call": "33rd attempt or surrogate response ends the script",
-    "code_mode.py:_Run._deliver": "response byte limits / strict encoding end the script",
-    "code_mode.py:_run_sandbox": "code_mode_unavailable / recorded script failure",
-    "code_mode.py:_drive_pool": "recorded script failure or mapped sandbox error",
-    "code_mode.py:run_script": "code_mode_busy before any upstream call",
-    "discovery.py:apply_tool_mode.code_search_tools": "server lifecycle has ended",
-    "discovery.py:apply_tool_mode.code_describe_tool": "write_denied: Code Mode is read-only",
-    "discovery.py:apply_tool_mode.execute": "re-raises a code_mode_* result as its MCP error",
     "discovery.py:apply_tool_mode": "configuration (UNIFI_TOOL_MODE) and server construction "
     "(meta-tool names colliding with registered tools)",
     "discovery.py:apply_tool_mode.search_tools": "server lifecycle has ended; the meta-tool "
@@ -797,10 +753,6 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "header_credentials.py:hostless_selection": "internal caller contract",
     "header_credentials.py:key_mode": "configuration (UNIFI_KEY_MODE)",
     # tool registration (import time): the catalog contract, never a tool call
-    "registration.py:HandlerRef.parse": "catalog registration (import time)",
-    "registration.py:_check_signature": "catalog registration (import time)",
-    "registration.py:_resolve": "catalog registration (import time)",
-    "registration.py:validate_catalog": "catalog registration (import time)",
     "families/innerspace/placement_snapshot.py:build_snapshot": "internal caller contract (aware datetime)",
     "client.py:gather_or_cancel": "re-raise concurrent upstream failure after cancellation",
     "client.py:_inflate_undeclared_gzip": "undecodable upstream response body",
@@ -817,6 +769,7 @@ NON_REFUSAL_RAISES: dict[str, str] = {
         "fixed-IP network or owner evidence changed at send validation"
     ),
     "families/devices/device_radios.py:_radios_by_band": "ambiguous or malformed upstream radio band",
+    "families/devices/device_radios.py:_stats_by_key": "ambiguous upstream radio statistics row",
     "families/devices/device_radios.py:_validated_changes": "device-reported capability bounds after GET",
     "families/devices/device_radios.py:_writable_device": (
         "unexpected upstream device record, or identity changed between the two reads"
@@ -850,44 +803,10 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "client.py:page_has_next_link": "upstream paging control of the wrong type",
     "client.py:page_has_more": "upstream paging control of the wrong type",
     "client.py:UniFiClient.paginate": "upstream shape / paging protocol failure",
-    "_stagel.py:_StageLSendBoundary.__init__": _STAGE_L_AUTHORITY,
-    "_stagel.py:_StageLSendBoundary._bind": _STAGE_L_AUTHORITY,
-    "_stagel.py:_StageLSendBoundary._reject_repeated_send": _STAGE_L_AUTHORITY,
-    "_stagel.py:_StageLSendBoundary._response": _STAGE_L_AUTHORITY,
-    "_stagel.py:_StageLSendBoundary.confirm_send": _STAGE_L_AUTHORITY,
-    "_stagel.py:_StageLSendBoundary.enter": _STAGE_L_AUTHORITY,
-    "_stagel.py:_StageLSendBoundary.record_response": _STAGE_L_AUTHORITY,
-    "_stagel.py:_StageLJournal.apply": _STAGE_L_AUTHORITY,
-    "_stagel.py:_StageLJournal.from_checkpoint": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_journal": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_journal_commitments": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_append_record": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_authority_records": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_durable_call": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_journal_io": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_logical_window": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_send_limit": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_pending_response": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_pin_lock": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_record_event": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_response_fence": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_settle_response_fence": _STAGE_L_AUTHORITY,
-    "_stagel.py:trip_stagel_event": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_atomic_write": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_file_identity": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_lock_identity": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_match_identity": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_private_file": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_remember": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_state": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_validate_progress": _STAGE_L_AUTHORITY,
-    "_stagel.py:_stagel_write_lock": _STAGE_L_AUTHORITY,
-    "_stagel.py:_try_stagel_send_slot": _STAGE_L_AUTHORITY,
-    "_stagel.py:load_stagel_known_upstream_snapshot": _STAGE_L_AUTHORITY,
-    "_stagel.py:load_stagel_known_upstream_snapshot.unique": _STAGE_L_AUTHORITY,
-    "_stagel.py:provision_stagel_state": _STAGE_L_AUTHORITY,
-    "_stagel.py:raise_if_stagel_stopped": _STAGE_L_AUTHORITY,
-    "_stagel.py:read_stagel_stop": _STAGE_L_AUTHORITY,
+    "client.py:UniFiClient.mutation_version": "caller contract: a guarded write needs a console route",
+    "shared_shapes/_rmw_guard.py:RmwGuard.read.check": (
+        "the upstream record changed after its read (found before the send; no write was sent)"
+    ),
     "client.py:UniFiClient.paginate_offset": "upstream shape / paging protocol failure",
     "families/devices/_device_config.py:update_device_config": "transport failure on the guarded PUT before send",
     "client.py:UniFiClient.paginate_links": "upstream shape / paging protocol failure",
@@ -899,30 +818,41 @@ NON_REFUSAL_RAISES: dict[str, str] = {
     "families/network/matter.py:rename_matter_node": "internal caller contract (str name)",
     "families/site_manager/site_manager.py:search_across_sites._search_site": "upstream field of the wrong type",
     # upstream errors re-raised (with a hint appended) or aggregated
-    "client.py:UniFiClient._request.send_once.require_fresh_slot": "console admission changed before handoff",
-    "client.py:UniFiClient._request.send_once": _STAGE_L_AUTHORITY,
-    "client.py:UniFiClient._request.send_once.admit_shared": _STAGE_L_AUTHORITY,
-    "_stagel.py:_require_mutation_reconciliation": (
+    "client.py:_SendAttempt.reserve": "console send budget changed before handoff",
+    "client.py:_SendAttempt.require_fresh_slot": "console admission changed before handoff",
+    "client.py:_SendAttempt.admit_shared": _STAGE_L_AUTHORITY,
+    "_harness_hook.py:_load": "an acceptance-run variable is set outside a source checkout",
+    "_mutation_guard.py:_require_mutation_reconciliation": (
         "console write outcome must be reconciled before guarded handoff"
     ),
-    "client.py:UniFiClient._request.check_evidence": (
-        "guarded write evidence was superseded by a console mutation"
-    ),
-    "client.py:UniFiClient._request.wait_for_settlement": (
+    "client.py:_check_evidence": "guarded write evidence was superseded by a console mutation",
+    "client.py:UniFiClient._open_request": "caller contract: guarded write validation inputs",
+    "client.py:UniFiClient._wait_for_settlement": (
         "console write must settle or be reconciled before validating again"
     ),
-    "client.py:UniFiClient._request.admit_and_send": _STAGE_L_AUTHORITY,
-    "client.py:UniFiClient._request.send_attempt": (
+    "client.py:UniFiClient._gather_evidence": (
+        "guarded write validation refused with proven-unsent disposition"
+    ),
+    "client.py:UniFiClient._admit_and_send": _STAGE_L_AUTHORITY,
+    "client.py:UniFiClient._send_guarded": (
         "guarded write validation refused or exhausted with proven-unsent disposition"
     ),
+    "client.py:UniFiClient._open_boundary": _STAGE_L_AUTHORITY,
+    "client.py:UniFiClient._record_boundary_response": _STAGE_L_AUTHORITY,
+    "client.py:UniFiClient._send_recorded": "transport and guard disposition",
     "client.py:_GuardCapacity.remaining": "guard capacity deadline before header handoff",
-    "client.py:UniFiClient._request.send_recorded_attempt": "transport and guard disposition",
-    "client.py:UniFiClient._request": "transport / HTTP errors of the request it sent (its "
-    "pre-send refusals are registered: unsafe-api-path, empty-update)",
+    "client.py:UniFiClient.request": "the upstream HTTP 403 of every key tried, reported after the last",
+    "client.py:UniFiClient._request": "retry loop exhausted (unreachable)",
+    "client.py:UniFiClient._raise_upstream_failure": "HTTP errors of the request it sent",
+    "client.py:UniFiClient._rate_limit_wait": "upstream HTTP 429 past the retry budget",
     "shared_shapes/_keys.py:fan_out_scopes": "every API key failed upstream",
     "shared_shapes/_keys.py:first_success": "no API key could serve the request",
     "families/site_manager/aggregation.py:_fleet_devices": "every API key failed upstream",
     "families/site_manager/aggregation.py:_fleet_summary": "every API key failed upstream",
+    "families/site_manager/aggregation.py:_get_all_host_site_pairs": (
+        "re-raises a cached per-key get_ea_sites exception captured while priming multi-key "
+        "console owners"
+    ),
     "families/site_manager/aggregation.py:_list_all_clients_fleet": "every key / site failed upstream",
     "shared_shapes/_site_manager_shared.py:_aggregate_lists_over_keys": "every API key failed upstream",
     "families/site_manager/site_manager.py:compare_site_performance": "every site failed upstream",
@@ -1013,8 +943,9 @@ def _scan_raises() -> tuple[dict[str, list[int]], set[str]]:
     other: set[str] = set()
     for path in sorted(PACKAGE.rglob("*.py")):
         rel = path.relative_to(PACKAGE).as_posix()
-        # _stagel.py is runtime send code split out of client.py, so it stays inventoried.
-        if rel.startswith("_") and "/" not in rel and rel not in {"__init__.py", "_stagel.py"}:
+        # These two are runtime send code split out of client.py, so they stay inventoried.
+        runtime = {"__init__.py", "_harness_hook.py", "_mutation_guard.py"}
+        if rel.startswith("_") and "/" not in rel and rel not in runtime:
             continue  # build-time audit / generated modules (no tool call reaches them)
         if rel in {"config.py", "entrypoint.py", "placement_snapshot_cli.py"}:
             continue  # configuration parsing and the CLI: not a tool call

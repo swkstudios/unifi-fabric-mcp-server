@@ -26,8 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RECIPE = "unofficial,source:relay"
 RELAYS = frozenset(f"fabric_connector_{verb}" for verb in ("get", "post", "put", "patch", "delete"))
 #: Every public doc that states the official-only configuration.
-# The README links the configuration guide for catalog selection and states no recipe itself.
-OFFICIAL_ONLY_DOCS = ("AGENTS.md", "llms.txt", "docs/CONFIGURATION.md")
+OFFICIAL_ONLY_DOCS = ("AGENTS.md", "llms.txt", "README.md", "docs/CONFIGURATION.md")
 
 
 def _listed(exclude: str, write_policy: str | None = None) -> list[str]:

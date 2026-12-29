@@ -37,6 +37,7 @@ PUBLIC_DOCS = [
     ROOT / "CONTRIBUTING.md",
     ROOT / "PRIVACY.md",
     *sorted(p for p in (ROOT / "docs").glob("*.md") if p != MIGRATING),
+    *sorted((ROOT / "docs" / "tools").glob("*.md")),
     *sorted((ROOT / "plugins").glob("*/README.md")),
 ]
 

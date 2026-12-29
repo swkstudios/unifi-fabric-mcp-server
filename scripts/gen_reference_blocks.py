@@ -33,9 +33,6 @@ finding is rewritten. The blocks:
   ``filter`` argument, from the full-mode catalog;
 * ``tool-mode-choices`` (README.md): the accepted ``UNIFI_TOOL_MODE`` values, from the
   ``Settings.tool_mode`` annotation;
-* ``code-mode`` (README.md, AGENTS.md, llms.txt): what ``UNIFI_TOOL_MODE=codemode`` advertises
-  (``code_mode.CODE_MODE_TOOLS``), its read-only posture and the experimental notice
-  (``code_mode.EXPERIMENTAL_NOTICE``), verbatim;
 * ``audit-schema`` (README.md): the audit record schema of ``unifi_fabric.audit``: schema
   version, events and their fields, outcomes, formats, sinks, levels and file modes.
 
@@ -69,7 +66,6 @@ from pydantic_core import PydanticUndefined
 from unifi_fabric import (
     audit,
     audit_remote,
-    code_mode,
     config,
     discovery,
     families,
@@ -269,18 +265,6 @@ def tool_mode_choices() -> str:
     )
 
 
-def code_mode_text() -> str:
-    tools = sorted(code_mode.CODE_MODE_TOOLS)
-    return (
-        f"`UNIFI_TOOL_MODE=codemode` (opt-in, experimental) advertises {len(tools)} tools: "
-        f"{_family_text(tools)}. `{code_mode.EXECUTE_TOOL}` runs one Python script in a sandbox "
-        "with no credentials, environment, network, filesystem or process access; inside it, "
-        "`call_tool` reaches the enabled read tools only and every write is refused, whatever "
-        f"the write policy and its exceptions say. {code_mode.EXPERIMENTAL_NOTICE} Limits and "
-        "refusal codes: [docs/CONFIGURATION.md](docs/CONFIGURATION.md#code-mode-experimental)."
-    )
-
-
 def audit_schema() -> str:
     def names(values: tuple[str, ...] | list[str]) -> str:
         return _family_text(list(values)) if values else "none"
@@ -425,7 +409,6 @@ def tool_families() -> str:
 
 RENDERERS = {
     "tool-mode-choices": tool_mode_choices,
-    "code-mode": code_mode_text,
     "audit-schema": audit_schema,
     "search-tools-limit": search_tools_limit,
     "filter-tools": filter_tools,

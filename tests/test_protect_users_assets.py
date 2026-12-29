@@ -70,6 +70,7 @@ def client(monkeypatch):
         ),
         patch=AsyncMock(return_value={"upstream": "response"}),
         audit_refusal=lambda **_kwargs: None,
+        mutation_version=lambda *_: 0,
         post=AsyncMock(return_value={"upstream": "response"}),
         delete=AsyncMock(return_value={"upstream": "response"}),
         post_multipart=AsyncMock(return_value={"upstream": "response"}),
@@ -297,15 +298,6 @@ async def test_user_patch_sends_requested_settings_without_bootstrap_fields(clie
         "settings": {"showFeaturesIntroduction": True}
     }
     assert result["_verified"] is True
-
-
-async def test_confirm_descriptions_include_complete_execution_notice(client):
-    for name, tool in (await tools_for(client)).items():
-        confirm = tool.parameters.get("properties", {}).get("confirm")
-        if confirm is not None:
-            description = confirm["description"]
-            assert not description.rstrip().endswith("; the"), name
-            assert "call executes immediately." in description, name
 
 
 @pytest.mark.parametrize(

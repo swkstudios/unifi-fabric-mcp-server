@@ -9,7 +9,7 @@
 ## CHANGELOG
 
 - [ ] I added one `changelog.d` fragment (`.added.md`, `.changed.md`, `.fixed.md`, or `.security.md`; see `changelog.d/README.md`) and did not edit `CHANGELOG.md`, or this PR changes no user-visible behavior (add the `skip-changelog` label).
-- [ ] I regenerated `docs/TOOLS.md` (`python3 scripts/gen_tools_doc.py`) if I added, removed or renamed a tool or parameter.
+- [ ] I regenerated `docs/TOOLS.md` and `docs/tools/` (`python3 scripts/gen_tools_doc.py`) if I added, removed or renamed a tool or parameter.
 
 ## Checklist
 

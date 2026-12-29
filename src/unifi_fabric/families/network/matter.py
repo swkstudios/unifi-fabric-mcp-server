@@ -16,7 +16,7 @@ from ...client import (
 from ...config import APIKeyConfig
 from ...matching import find_by_id
 from ...read_only import guard_request, mark_write_denied
-from ...registry import Registry
+from ...registry import Registry, resolve_host_target
 from ...selector_args import check_selector
 from ...shared_shapes._pagination import collect_offset, offset_list_result
 from ...shared_shapes._results import deletion_result
@@ -29,8 +29,7 @@ from .schemas import (  # the family's shapes (family-owned layout)
 async def _target(registry: Registry, host: str, site: str) -> tuple[APIKeyConfig | None, str]:
     check_selector("host", host)
     check_selector("site", site)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return key, BASE.format(host_id=host_id, site_slug=site_slug)
 

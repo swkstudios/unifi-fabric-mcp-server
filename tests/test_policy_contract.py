@@ -370,12 +370,12 @@ def test_tool_and_family_exclusions(catalog: Catalog) -> None:
 
 # --------------------------------------------------------------------------- write decisions
 
-_ORDER = ("allow", "dry-run", "deny")
+_ORDER = ("allow", "confirm", "dry-run", "deny")
 
 
 @pytest.mark.parametrize("global_policy", _ORDER)
-@pytest.mark.parametrize("family_exc", [None, "dry-run", "deny"])
-@pytest.mark.parametrize("tool_exc", [None, "dry-run", "deny"])
+@pytest.mark.parametrize("family_exc", [None, "confirm", "dry-run", "deny"])
+@pytest.mark.parametrize("tool_exc", [None, "confirm", "dry-run", "deny"])
 def test_strictest_of_global_and_exceptions_wins(
     global_policy: str, family_exc: str | None, tool_exc: str | None
 ) -> None:
@@ -1060,7 +1060,6 @@ def _no_headers(_name: str) -> list[str] | None:
 
 @pytest.fixture
 def evaluator(monkeypatch: pytest.MonkeyPatch) -> rp.RequestPolicy:
-    monkeypatch.setattr(rp, "_CATALOG", rp._CATALOG)  # restore the module catalog afterwards
     monkeypatch.setattr(sp, "_fail_closed_reported", set())
     return rp.RequestPolicy(lambda: {}, headers=_no_headers)
 

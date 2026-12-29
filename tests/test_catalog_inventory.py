@@ -27,8 +27,7 @@ from typing import Any
 import pytest
 
 from scripts import dump_tool_baseline as dump
-from unifi_fabric.catalog import DISCOVERY_META_TOOLS, META_FAMILY
-from unifi_fabric.catalog.inventory import (
+from tools.catalog.inventory import (
     ROUTE_DECIDED_GETS,
     STATE_CHANGING_GET_SAMPLE,
     RuntimeView,
@@ -37,13 +36,14 @@ from unifi_fabric.catalog.inventory import (
     runtime_view,
     validate_inventory,
 )
-from unifi_fabric.catalog.models import (
+from tools.catalog.models import (
     INVENTORY_REASONS,
     CallPolicy,
     Inventory,
     InventoryError,
-    ToolSpec,
+    RuntimeToolSpec,
 )
+from unifi_fabric.catalog import DISCOVERY_META_TOOLS, META_FAMILY
 from unifi_fabric.families import ALL_FAMILIES, build_family_index
 
 # One worker builds the runtime view once for the whole module.
@@ -323,7 +323,7 @@ def test_the_runtime_never_imports_the_inventory() -> None:
     )
     # The loader map and the deferred loader (public #41) are the runtime registration
     # path, and the explicit inventory (membership) the runtime family source; the
-    # ToolSpec inventory and models are not.
+    # RuntimeToolSpec inventory and models are not.
     assert out.stdout.strip() == (
         "['unifi_fabric.catalog.deferred', 'unifi_fabric.catalog.loaders', "
         "'unifi_fabric.catalog.membership']"
@@ -331,7 +331,7 @@ def test_the_runtime_never_imports_the_inventory() -> None:
 
 
 def test_toolspec_listed_shape(inventory: Inventory) -> None:
-    spec: ToolSpec = inventory.by_name()["list_hosts"]
+    spec: RuntimeToolSpec = inventory.by_name()["list_hosts"]
     assert list(spec.listed()) == [
         "name",
         "description",

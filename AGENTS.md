@@ -15,7 +15,7 @@ is [llms.txt](llms.txt); the tool-change recipe is [docs/AI-CHANGES.md](docs/AI-
 - Before a push, run ruff on the files you changed and the tests that cover the change, by name; the full suite runs in CI ([local gate](#priority-and-workflow-rules)).
 - Never print or commit a credential value.
 
-Official-only catalog: with `UNIFI_EXCLUDE=unofficial,source:relay` 198 tools remain and 641 are excluded. `unofficial` removes every tool whose primary API source is private; `source:relay` removes the generic `fabric_connector_*` relays, which `unofficial` alone keeps and which can reach private routes ([official-only catalog](docs/CONFIGURATION.md#official-only-catalog)).
+Official-only catalog: with `UNIFI_EXCLUDE=unofficial,source:relay` 196 tools remain and 641 are excluded. `unofficial` removes every tool whose primary API source is private; `source:relay` removes the generic `fabric_connector_*` relays, which `unofficial` alone keeps and which can reach private routes ([official-only catalog](docs/CONFIGURATION.md#official-only-catalog)).
 
 Tools using console-internal paths depend on routes Ubiquiti can restrict without notice. `UNIFI_EXCLUDE=unofficial` alone excludes those tools but retains generic relays; use `UNIFI_EXCLUDE=unofficial,source:relay` for the official-only API profile.
 
@@ -110,16 +110,12 @@ and every unofficial tool (`unofficial`).
 
 Client-side navigation that works in both modes, with an executable read-only helper: [docs/TOOL-USAGE.md](docs/TOOL-USAGE.md#calling-tools-in-either-mode-from-a-client).
 
-<!-- BEGIN GENERATED: code-mode -->
-`UNIFI_TOOL_MODE=codemode` (opt-in, experimental) advertises 3 tools: `describe_tool`, `execute`, `search_tools`. `execute` runs one Python script in a sandbox with no credentials, environment, network, filesystem or process access; inside it, `call_tool` reaches the enabled read tools only and every write is refused, whatever the write policy and its exceptions say. Code Mode is an opt-in, read-only experimental feature. It may change without a deprecation cycle. There is no compatibility promise for execute()'s schema or output shape until graduation. Limits and refusal codes: [docs/CONFIGURATION.md](docs/CONFIGURATION.md#code-mode-experimental).
-<!-- END GENERATED -->
-
 Tool modules are grouped by UniFi product and task family under
 `src/unifi_fabric/families/`. Every tool advertises the four MCP annotation hints, derived
 from source and never hand-set (`src/unifi_fabric/tool_annotations.py`): read-only when it
 can issue no write verb, destructive for every write, idempotent for reads and single
-PUT or DELETE writes, open-world when it reaches the UniFi upstream. `docs/TOOLS.md`
-lists them per tool.
+PUT or DELETE writes, open-world when it reaches the UniFi upstream. The family pages in
+`docs/tools/`, indexed by `docs/TOOLS.md`, list them per tool.
 
 ## Project structure
 
@@ -163,8 +159,8 @@ See [Setup](#setup) above. `README.md` covers using the server, not developing i
 `UNIFI_API_KEY` (or the JSON list `UNIFI_API_KEYS` for several keys) is required.
 `MCP_AUTH_MODE`, `MCP_BEARER_TOKEN`, `MCP_TLS_MODE` and the `MCP_OAUTH_*` settings configure HTTP
 transport authentication and TLS. A bearer token, a non-`none` auth mode or a non-`none` TLS mode on stdio fails at startup.
-`UNIFI_WRITE_POLICY` (`allow` by default, `dry-run` or `deny`), `UNIFI_WRITE_EXCEPTIONS` (per-family or
-per-tool `deny` or `dry-run` entries; the strictest applies), `UNIFI_TOOL_MODE`, `UNIFI_FAMILY_ALLOW` and
+`UNIFI_WRITE_POLICY` (`allow` by default, `confirm`, `dry-run` or `deny`), `UNIFI_WRITE_EXCEPTIONS` (per-family or
+per-tool `deny`, `dry-run` or `confirm` entries; the strictest applies), `UNIFI_TOOL_MODE`, `UNIFI_FAMILY_ALLOW` and
 `UNIFI_EXCLUDE` control which tools are exposed and which calls are sent;
 `UNIFI_REDACT_SECRETS` and the `UNIFI_AUDIT_*` settings (`UNIFI_AUDIT_LOG`, `_LOG_FORMAT`, `_SINK`,
 `_LEVEL`, `_CALLS`, `_LOG_MODE`) are the opt-in privacy and audit options. Boolean switches accept `1/true/yes/on/t/y` and `0/false/no/off/f/n`; any other value fails. See
@@ -210,7 +206,7 @@ merge until every check that ran is green. Run project checks on CI runners. Opt
 - `mypy src/unifi_fabric --ignore-missing-imports` — type checking
 - `pytest tests/ -v --cov=src/unifi_fabric --cov-fail-under=97` — full suite with 97% coverage
   gate. Run it on CI; locally run only targeted test files.
-- `python3 scripts/gen_tools_doc.py --check` — `docs/TOOLS.md` must be current with the runtime
+- `python3 scripts/gen_tools_doc.py --check` — `docs/TOOLS.md` and `docs/tools/` must be current with the runtime
 - `python3 scripts/gen_catalog_figures.py --check`: the README and CHANGELOG catalog sizes and tool counts must match the runtime
 - `python3 scripts/check_markdown.py` (in `docs-checks.yml` on PRs to `main` in the public tree, and also in the `docs` job of `ci.yml`, with the same coverage), plus `tests/test_readme_catalog_size.py` and `tests/test_discovery_accuracy.py` in the `docs` job
 - `gitleaks detect --no-git --source . --redact` — secret scanning (pinned CLI binary, not the action)

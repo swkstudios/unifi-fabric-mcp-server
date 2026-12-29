@@ -761,6 +761,8 @@ def test_oauth_principal_attribution_recorded_without_raw_token(tmp_path):
     from mcp.server.auth.middleware.auth_context import auth_context_var
     from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
 
+    from unifi_fabric.tls import bind_peer_cert
+
     for ev in ("audit", "call", "error"):
         for field in ("auth_mode", "oauth_sub", "oauth_client_id"):
             assert field in EVENT_FIELDS[ev]["optional"]
@@ -776,7 +778,7 @@ def test_oauth_principal_attribution_recorded_without_raw_token(tmp_path):
     )
     ctx_token = auth_context_var.set(AuthenticatedUser(access_token))
     try:
-        with audit_call("delete_network"):
+        with bind_peer_cert(None, auth_mode="oauth"), audit_call("delete_network"):
             stream.record(
                 method=None,
                 path=None,

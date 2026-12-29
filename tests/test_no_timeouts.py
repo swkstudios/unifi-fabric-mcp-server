@@ -22,11 +22,11 @@ def test_allowlist_contains_only_the_approved_entries():
     assert {entry["path"] for entry in entries} == {
         "Dockerfile",
         "docs/TLS.md",
-        "src/unifi_fabric/code_mode.py",
         "src/unifi_fabric/client.py",
+        "src/unifi_fabric/audit_remote.py",
     }
-    assert [e["class"] for e in entries].count("sandbox-interpreter-cpu") == 1
     assert [e["class"] for e in entries].count("console-pre-handoff-capacity") == 1
+    assert [e["class"] for e in entries].count("audit-shutdown-grace") == 1
     assert all(
         set(entry) == {"path", "pattern", "class", "citation", "verdict", "added"}
         for entry in entries
@@ -76,11 +76,11 @@ def test_allowlist_rejects_stale_or_malformed_exceptions(tmp_path):
         "```\n"
     )
     (tmp_path / "src/unifi_fabric").mkdir(parents=True)
-    (tmp_path / "src/unifi_fabric/code_mode.py").write_text(
-        'LIMITS = {\n    "max_feed_duration_secs": CPU_SECONDS_LIMIT,\n}\n'
-    )
     (tmp_path / "src/unifi_fabric/client.py").write_text(
         "import asyncio\nscope = asyncio.timeout(GUARD_CAPACITY_SECONDS)\n"
+    )
+    (tmp_path / "src/unifi_fabric/audit_remote.py").write_text(
+        "thread.join(SHUTDOWN_GRACE_SECONDS)\n"
     )
     subprocess.run(  # noqa: S607 - fixed executable; no user input is passed
         ["git", "init", "--quiet"],  # noqa: S607 - fixed executable, no user input
@@ -245,24 +245,6 @@ def test_hypothesis_disabled_deadline_is_unbounded_but_other_values_are_reported
         findings = scan_text(Path("tests/example.py"), f"settings(deadline={value})\n")
         assert len(findings) == 1
         assert "deadline keyword" in findings[0]
-
-
-def test_allowlist_rejects_a_changed_or_second_cpu_exception(tmp_path):
-    entries = json.loads((ROOT / ALLOWLIST).read_text())
-    cpu_index = next(i for i, e in enumerate(entries) if e["class"] == "sandbox-interpreter-cpu")
-    cpu = entries[cpu_index]
-    # Negative control: the shipped entries pass here, so each edit below is what fails.
-    _write_allowlist_tree(tmp_path, entries)
-    assert check_allowlist(tmp_path) == []
-    rejected = [f"{ALLOWLIST}[{cpu_index}]: entry does not match an approved exception"]
-    for change in ({"pattern": cpu["pattern"] + " "}, {"path": "src/unifi_fabric/other.py"}):
-        changed = [*entries[:cpu_index], {**cpu, **change}, *entries[cpu_index + 1 :]]
-        _write_allowlist_tree(tmp_path, changed)
-        assert check_allowlist(tmp_path) == rejected, change
-    _write_allowlist_tree(tmp_path, [*entries, dict(cpu)])
-    assert check_allowlist(tmp_path) == [
-        f"{ALLOWLIST}[{len(entries)}]: entry does not match an approved exception"
-    ]
 
 
 def test_scope_alarm_socket_and_pytest_timeout_caps_are_reported():

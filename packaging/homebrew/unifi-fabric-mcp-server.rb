@@ -23,7 +23,7 @@ class UnifiFabricMcpServer < Formula
 
   desc "MCP server for the UniFi Fabric API (Network, Protect, Site Manager, more)"
   homepage "https://github.com/swkstudios/unifi-fabric-mcp-server"
-  url "https://github.com/swkstudios/unifi-fabric-mcp-server/archive/refs/tags/v0.8.0.tar.gz"
+  url "https://github.com/swkstudios/unifi-fabric-mcp-server/archive/refs/tags/v0.8.1.tar.gz"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   license "MIT"
 
@@ -209,18 +209,6 @@ class UnifiFabricMcpServer < Formula
     url "https://files.pythonhosted.org/packages/fb/63/0ceb815a7762576027ce388544c573d440574f95afb1302a2496b96db548/pydantic_core-2.50.5.tar.gz"
     sha256 "1e740886083ff95530d694e6a3f09ed914bcf92a496d16acd307c6c3484fc36d"
   end
-  resource "pydantic-monty" do
-    url "https://files.pythonhosted.org/packages/5e/19/69795f097241cecdd3a017bc8cabfa2fb97c07149fe5c698a0d7fb315638/pydantic_monty-1.7.0.tar.gz"
-    sha256 "f55ba221e9e30ad010ec415fa88c97f159698e95983b1afded3b277f8b67dcb6"
-  end
-  resource "pydantic-monty-client" do
-    url "https://files.pythonhosted.org/packages/88/a4/58dd2e5b29f07c287a02785463a46d4b0fde853455fdfda53d503657b485/pydantic_monty_client-1.7.0.tar.gz"
-    sha256 "5c98a1475012d9768604b15ae18a660e1a46e8abe90aea5b96e6d58b003b05db"
-  end
-  resource "pydantic-monty-runtime" do
-    url "https://files.pythonhosted.org/packages/2e/3d/dc8e323aed1edc7fc636a3233340cc1971bb3304e26fac032b86659b05f5/pydantic_monty_runtime-1.7.0.tar.gz"
-    sha256 "d01cf0c702993ce6bfc41a12218fe1b202fb6cc8a183280823b92accd9fae9cb"
-  end
   resource "pydantic-settings" do
     url "https://files.pythonhosted.org/packages/5b/4f/bc9ffaa137ad0f0b0391632531e089cb0a6cfc879d7ef3185cfc00af60ab/pydantic_settings-2.16.4.tar.gz"
     sha256 "673acf91cd87e608bdebb9fe45796ba643714357299f9484642d5601b145b508"
@@ -303,10 +291,6 @@ class UnifiFabricMcpServer < Formula
   end
 
   def install
-    # Work around superenv breaking aws-lc-sys `-O0` needed to build CPU Jitter RNG
-    # (pydantic-monty-client builds aws-lc-sys through maturin).
-    ENV["AWS_LC_SYS_NO_JITTER_ENTROPY"] = "1"
-
     virtualenv_install_with_resources
   end
 

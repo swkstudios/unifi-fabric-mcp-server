@@ -24,6 +24,7 @@ import asyncio
 import contextvars
 import copy
 import json
+from collections import Counter
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -55,8 +56,6 @@ REFUSAL_ORDER = (
     "key_label_not_allowed",
     "tool_not_exposed",
     "write_denied",
-    "code_mode_invalid_source",
-    "code_mode_busy",
     "credential_cache_saturated",
 )
 
@@ -222,10 +221,11 @@ def test_repeated_policy_header_refuses_never_merged(header, catalog) -> None:
 
 # --------------------------------------------------------------------------- write matrix
 
-OPERATOR_WRITE = ("allow", "dry-run", "deny")
+OPERATOR_WRITE = ("allow", "confirm", "dry-run", "deny")
 HEADER_WRITE: dict[str, tuple[str, ...]] = {
     "absent": (),
     "allow": ("allow",),
+    "confirm": ("confirm",),
     "dry-run": ("dry-run",),
     "deny": ("deny",),
     "blank": (" \t ",),
@@ -244,7 +244,7 @@ ROUTES: dict[str, tuple[str, dict[str, Any]]] = {
     "tools/list": ("tools/list", {}),
 }
 WRITE_ROUTES = {"write-tool", "relay-post", "relay-get-mutating", "call-write-tool"}
-_RANK = {"allow": 0, "dry-run": 1, "deny": 2}
+_RANK = {"allow": 0, "confirm": 1, "dry-run": 2, "deny": 3}
 
 
 def _oracle(operator: str, header: str, route: str) -> dict[str, Any]:
@@ -292,7 +292,7 @@ def test_write_policy_matrix(operator, header, route, catalog, evaluator) -> Non
 
 
 def test_write_matrix_has_every_cell() -> None:
-    assert len(OPERATOR_WRITE) * len(HEADER_WRITE) * len(ROUTES) == 189
+    assert len(OPERATOR_WRITE) * len(HEADER_WRITE) * len(ROUTES) == 288
 
 
 @pytest.mark.parametrize(
@@ -795,6 +795,73 @@ async def test_discovery_listing_search_and_describe_follow_policy(monkeypatch, 
     assert json.loads(str(info.value))["error"]["code"] == "tool_not_exposed"
 
 
+async def _app_over(tools: Sequence[Any]) -> Any:
+    """A discovery-mode app over ``tools`` with its own request-policy evaluator."""
+    from fastmcp import FastMCP
+
+    app = FastMCP("t-discovery")
+    for tool in tools:
+        app.add_tool(tool)
+    app.add_middleware(_middleware(hc.HeaderCredentialMiddleware))
+    evaluator = rp.RequestPolicy(lambda: rp.local_tools(app), headers=_task_source)
+    app.add_middleware(rp.RequestPolicyMiddleware(evaluator))
+    evaluator.catalog()
+    await apply_tool_mode(app, "discovery")
+    return app
+
+
+async def _family_counts(app: Any, *headers: tuple[str, str]) -> tuple[dict[str, int], Any]:
+    """list_tool_families under ``headers``, and the counts search_tools implies."""
+    token = _HEADERS.set(headers)
+    try:
+        rows = (await app.call_tool("list_tool_families", {})).structured_content["result"]
+        found = await app.call_tool("search_tools", {"query": "", "limit": None})
+    finally:
+        _HEADERS.reset(token)
+    searched = Counter(item["family"] for item in found.structured_content["result"])
+    return {row["family"]: row["tools"] for row in rows}, dict(searched)
+
+
+async def test_list_tool_families_follows_the_request_policy(monkeypatch, wired) -> None:
+    """The counts are those of the tools this request may call, as search_tools lists them;
+    the advertised listing and instructions stay the same for every request."""
+    monkeypatch.setenv("UNIFI_API_KEY", "synthetic-key-a")
+    app = await _app_over(list(rp.local_tools(server.mcp).values()))
+    everything, searched = await _family_counts(app)
+    assert everything == searched and {"vpn", "protect", "network"} <= set(everything)
+
+    async def advertised() -> tuple[Any, list[Any]]:
+        return app.instructions, [t.to_mcp_tool() for t in await app.list_tools()]
+
+    baseline = await advertised()
+    for headers in (
+        [("X-UniFi-Family-Allow", "vpn")],
+        [("X-UniFi-Exclude", "family:protect,tool:list_networks")],
+    ):
+        narrowed, searched = await _family_counts(app, *headers)
+        assert narrowed == searched, headers
+        assert "protect" not in narrowed and narrowed["vpn"] == everything["vpn"]
+        token = _HEADERS.set(headers)
+        try:
+            assert await advertised() == baseline
+        finally:
+            _HEADERS.reset(token)
+    assert (await _family_counts(app))[0] == everything
+
+
+async def test_two_apps_keep_their_own_policy_catalog(monkeypatch, wired) -> None:
+    """A second server in the process never changes which tools the first one shows."""
+    monkeypatch.setenv("UNIFI_API_KEY", "synthetic-key-a")
+    tools = rp.local_tools(server.mcp)
+    header = ("X-UniFi-Family-Allow", "protect")
+    first = await _app_over(list(tools.values()))
+    _, alone = await _family_counts(first, header)
+    await _app_over([tools["list_hosts"]])
+    counts, searched = await _family_counts(first, header)
+    assert searched == alone and "vpn" not in searched
+    assert counts == searched
+
+
 def _relay_post() -> dict[str, Any]:
     return {"host": uh.HOST, "path": READ_PATH, "body": {"name": "lab"}}
 
@@ -865,26 +932,3 @@ async def test_context_carries_tightened_policy(monkeypatch, wired) -> None:
 def test_refusal_shape() -> None:
     body = json.loads(str(rp.refusal_error("write_denied", "m")))
     assert body == {"error": {"code": "write_denied", "message": "m"}}
-
-
-async def test_code_mode_search_filters_before_limit(monkeypatch, wired) -> None:
-    from fastmcp import FastMCP
-
-    monkeypatch.setenv("UNIFI_API_KEY", "synthetic-key-a")
-    uh.install(monkeypatch, uh.FakeUpstream())
-    app = FastMCP("t-code-search")
-    for tool in rp.local_tools(server.mcp).values():
-        app.add_tool(tool)
-    app.add_middleware(_middleware(hc.HeaderCredentialMiddleware))
-    evaluator = rp.RequestPolicy(lambda: rp.local_tools(app), headers=_task_source)
-    app.add_middleware(rp.RequestPolicyMiddleware(evaluator))
-    catalog = evaluator.catalog()
-    await apply_tool_mode(app, "codemode", audit_hmac_key=bytes(range(32)))
-    token = _HEADERS.set([("X-UniFi-Family-Allow", "vpn")])
-    try:
-        result = await app.call_tool("search_tools", {"query": "", "limit": 2})
-        names = [item["name"] for item in result.structured_content["result"]]
-    finally:
-        _HEADERS.reset(token)
-    assert len(names) == 2
-    assert all(catalog.tools[name].family == "vpn" for name in names)

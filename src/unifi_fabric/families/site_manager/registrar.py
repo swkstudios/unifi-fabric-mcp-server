@@ -19,7 +19,7 @@ from fastmcp import FastMCP
 from ... import diagnostic_bundle, output_schemas
 from ...catalog.deferred import live_app
 from ...client import UniFiConnectionError
-from ...registry import PartialListingError
+from ...registry import PartialListingError, resolve_host_target
 from ...shared_shapes import _keys
 from ...tool_annotations import READ_ONLY
 from . import aggregation, site_manager
@@ -236,14 +236,15 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         for index, entry in enumerate(entries):
             if entry is None:
                 continue
-            owner = await registry.resolve_key_for_host(entry["hostId"])
+            owner, host_id = await resolve_host_target(registry, entry["hostId"])
+            entry = entries[index] = {**entry, "hostId": host_id}
             label = owner.label if owner is not None else None
             routed_entries[index] = label
             by_key.setdefault(label, (owner, []))[1].append(entry)
         if host and site:
-            owner = await registry.resolve_key_for_host(host)
+            owner, host_id = await resolve_host_target(registry, host)
             label = owner.label if owner is not None else None
-            by_key.setdefault(label, (owner, []))[1].append({"hostId": host, "siteId": site})
+            by_key.setdefault(label, (owner, []))[1].append({"hostId": host_id, "siteId": site})
         if any(entry is None for entry in entries):
             if not by_key:
                 for label in client.list_key_labels():
@@ -267,12 +268,11 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
                 if entry is None:
                     resolved.append(None)
                     continue
-                host_id = await registry.resolve_host_id(entry["hostId"], key=owner)
                 # ISP metrics uses the Fabric ObjectId from /v1/sites, not a proxy UUID.
                 site_id = await registry.resolve_ea_site_id(
-                    entry["siteId"], host_id=host_id, key=owner
+                    entry["siteId"], host_id=entry["hostId"], key=owner
                 )
-                resolved.append({**entry, "hostId": host_id, "siteId": site_id})
+                resolved.append({**entry, "siteId": site_id})
             return resolved
 
         resolved_by_key: dict[str | None, list[dict[str, Any] | None]] = {}

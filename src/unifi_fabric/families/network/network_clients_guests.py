@@ -67,6 +67,7 @@ from ...shared_shapes._results import (
     read_after_verdict,
     safe_read_after,
 )
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...write_body import require_unmasked_fields, require_update_fields
 from ..clients.clients import _describe_clients, _record_mac, _stamgr_mac, _validate_client_ref
 from .network import _proxy
@@ -635,19 +636,20 @@ async def _classic_record_write(
     arg_name: str,
     kind: str,
     list_tool: str,
+    guard: RmwGuard | None = None,
 ) -> tuple[Any, str, str, str, dict[str, Any]]:
     """``(key, host_id, site_slug, upstream _id, record)`` of a record resolved in its
     list (the controller answers a DELETE on an unknown id with HTTP 200)."""
     validate_id(record_id, arg_name)
     key, host_id, site_slug = await resolve_site_slug(registry, host, site)
-    record = await require_listed_record(
-        client,
-        classic_rest(host_id, site_slug, f"/{collection}"),
-        record_id,
-        key=key,
-        kind=kind,
-        list_tool=list_tool,
-    )
+    path = classic_rest(host_id, site_slug, f"/{collection}")
+
+    async def read() -> dict[str, Any]:
+        return await require_listed_record(
+            client, path, record_id, key=key, kind=kind, list_tool=list_tool
+        )
+
+    record = await (read() if guard is None else guard.read(f"{path}/{record_id}", read))
     return key, host_id, site_slug, listed_record_id(record, arg_name), record
 
 
@@ -703,7 +705,9 @@ def _sent_fields(body: Any, requested: dict[str, Any]) -> dict[str, Any]:
     return {k: sent.get(k, v) for k, v in requested.items()}
 
 
-def _merged_put_body(record: dict[str, Any], fields: dict[str, Any], upstream_id: str) -> Any:
+def _merged_put_body(
+    record: dict[str, Any], fields: dict[str, Any], upstream_id: str, identifier: str
+) -> Any:
     """The Classic PUT body: the listed record with the caller's fields laid over it.
 
     A Classic REST PUT of a partial body answers HTTP 400 ``api.err.Invalid`` (Network
@@ -711,7 +715,10 @@ def _merged_put_body(record: dict[str, Any], fields: dict[str, Any], upstream_id
     back with the requested fields changed, ``_id`` spelt as upstream, and empty strings in
     list-valued fields dropped.
     """
-    return strip_empty_list_values(addressed_body({**record, **fields}, upstream_id))
+    merged = addressed_body(
+        {**record, **fields}, upstream_id, record.get("external_id"), identifier
+    )
+    return strip_empty_list_values(merged)
 
 
 async def update_dhcp_option(
@@ -726,21 +733,26 @@ async def update_dhcp_option(
     """PUT Classic ``rest/dhcpoption/{id}`` (the id is resolved in the list first)."""
     clean = require_update_fields(fields, "update_dhcp_option")
     _validate_json_body(clean)
-    key, host_id, site_slug, upstream_id, record = await _classic_record_write(
-        client,
-        registry,
-        host,
-        site,
-        "dhcpoption",
-        option_id,
-        "option_id",
-        "DHCP option",
-        "list_dhcp_options",
-    )
-    body = _merged_put_body(record, clean, upstream_id)
-    response = await client.put(
-        classic_rest(host_id, site_slug, f"/dhcpoption/{upstream_id}"), key=key, json=body
-    )
+    async with RmwGuard(client) as guard:
+        key, host_id, site_slug, upstream_id, record = await _classic_record_write(
+            client,
+            registry,
+            host,
+            site,
+            "dhcpoption",
+            option_id,
+            "option_id",
+            "DHCP option",
+            "list_dhcp_options",
+            guard,
+        )
+        body = _merged_put_body(record, clean, upstream_id, option_id)
+        response = await client.put(
+            classic_rest(host_id, site_slug, f"/dhcpoption/{upstream_id}"),
+            key=key,
+            json=body,
+            **guard.send,
+        )
     if is_dry_run_preview(response):
         return response
     actual, error = await safe_read_after(
@@ -868,21 +880,26 @@ async def update_hotspot_package(
     """PUT Classic ``rest/hotspotpackage/{id}`` (the id is resolved in the list first)."""
     clean = require_update_fields(fields, "update_hotspot_package")
     _validate_json_body(clean)
-    key, host_id, site_slug, upstream_id, record = await _classic_record_write(
-        client,
-        registry,
-        host,
-        site,
-        "hotspotpackage",
-        package_id,
-        "package_id",
-        "Hotspot package",
-        "list_hotspot_packages",
-    )
-    body = _merged_put_body(record, clean, upstream_id)
-    response = await client.put(
-        classic_rest(host_id, site_slug, f"/hotspotpackage/{upstream_id}"), key=key, json=body
-    )
+    async with RmwGuard(client) as guard:
+        key, host_id, site_slug, upstream_id, record = await _classic_record_write(
+            client,
+            registry,
+            host,
+            site,
+            "hotspotpackage",
+            package_id,
+            "package_id",
+            "Hotspot package",
+            "list_hotspot_packages",
+            guard,
+        )
+        body = _merged_put_body(record, clean, upstream_id, package_id)
+        response = await client.put(
+            classic_rest(host_id, site_slug, f"/hotspotpackage/{upstream_id}"),
+            key=key,
+            json=body,
+            **guard.send,
+        )
     if is_dry_run_preview(response):
         return response
     actual, error = await safe_read_after(

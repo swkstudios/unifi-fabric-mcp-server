@@ -57,7 +57,7 @@ Run the server as a container. The MCP client connects over HTTP to the `/mcp` e
 export MCP_BEARER_TOKEN="$(openssl rand -hex 32)"
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
 docker run -e UNIFI_API_KEY -e MCP_AUTH_MODE=bearer -e MCP_BEARER_TOKEN \
-  -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.0
+  -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.1
 ```
 <!-- END GENERATED -->
 
@@ -109,7 +109,7 @@ Without `MCP_AUTH_MODE` and `MCP_BEARER_TOKEN` the server accepts every request:
 <!-- BEGIN GENERATED: install-pins-2 -->
 ```bash
 printf 'UniFi API key: '; read -rs UNIFI_API_KEY; echo; export UNIFI_API_KEY
-docker run -e UNIFI_API_KEY -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.0
+docker run -e UNIFI_API_KEY -p 127.0.0.1:3000:3000 ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.1
 ```
 <!-- END GENERATED -->
 
@@ -122,14 +122,14 @@ The client entry is the one above without `headers`, and the `curl` check withou
 The release image does not include the OpenTelemetry packages, because the feature serves only operators who run a collector. Build a derived image that adds the `otel` extra (HTTP/protobuf, no `grpcio`) in a build stage and copies it next to the server's packages:
 
 <!-- install-case: docker-otel-image mode=non-executable reason=deployment-or-client-interaction -->
-<!-- doc-provenance: source=file:Dockerfile@sha256:baba2032cb30b71daed7d99d73bd1639382c90bb60f7e65ec6686074eb5c54d0 citation=file:Dockerfile@sha256:baba2032cb30b71daed7d99d73bd1639382c90bb60f7e65ec6686074eb5c54d0 -->
+<!-- doc-provenance: source=file:Dockerfile@sha256:791bac3e75f5215d869d4715f2c3a251c1c055bc9a6e83c4e8290f1c8f6b70f1 citation=file:Dockerfile@sha256:791bac3e75f5215d869d4715f2c3a251c1c055bc9a6e83c4e8290f1c8f6b70f1 -->
 <!-- BEGIN GENERATED: install-pins-3 -->
 ```dockerfile
 FROM python:3.12-slim-bookworm AS otel
 RUN pip install --no-cache-dir --target /otel \
     "opentelemetry-sdk>=1.30" "opentelemetry-exporter-otlp-proto-http>=1.30"
 
-FROM ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.0
+FROM ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.1
 COPY --from=otel /otel /venv/lib/python3.12/site-packages
 ```
 <!-- END GENERATED -->

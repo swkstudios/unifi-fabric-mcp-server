@@ -426,7 +426,7 @@ def test_resolved_keys_join_central_scrubber_without_settings(tmp_path, monkeypa
     helper = _helper(tmp_path, f"printf %s '{KEY_CMD}'")
     monkeypatch.setenv("UNIFI_API_KEY_COMMAND", str(helper))
     Settings()
-    # Callers that pass no Settings (code mode, connector, audit, diagnostics) still mask it.
+    # Callers that pass no Settings (connector, audit, diagnostics) still mask it.
     assert KEY_CMD in configured_secrets()
     keys = [{"key": _key("listed"), "label": "l"}]
     cp.reset()

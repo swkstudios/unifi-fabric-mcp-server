@@ -16,8 +16,8 @@ from typing import Any
 import httpx
 import pytest
 
-from unifi_fabric import _stagel, header_credentials, pacing
-from unifi_fabric import client as sdk
+from tools.harness import _stagel
+from unifi_fabric import header_credentials, pacing
 from unifi_fabric.client import RateLimitError, UniFiClient
 from unifi_fabric.config import APIKeyConfig, Settings
 
@@ -329,7 +329,7 @@ async def test_a_429_or_5xx_on_any_bucket_still_latches_the_stagel_stop(
         assert stop is not None and stop["status"] == status and stop["method"] == "GET"
         # the stop refuses the next send in every bucket
         for other in ("/v1/hosts", "/ea/hosts", CONSOLE_ROUTE):
-            with pytest.raises(sdk.StageLStoppedError):
+            with pytest.raises(_stagel.StageLStoppedError):
                 await client.get(other)
     finally:
         await client.close()
@@ -371,11 +371,11 @@ def test_stagel_counts_an_unclassified_path_as_before(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
     state = _stagel_state(monkeypatch, tmp_path)
-    boundary = sdk._StageLSendBoundary(state, "plain", "GET", "/fixture")
+    boundary = _stagel._StageLSendBoundary(state, "plain", "GET", "/fixture")
     assert boundary.counted
-    assert not sdk._StageLSendBoundary(state, "v1", "GET", "/v1/hosts").counted
-    assert not sdk._StageLSendBoundary(state, "ea", "GET", "/ea/hosts?x=1").counted
-    assert sdk._StageLSendBoundary(state, "c", "GET", CONSOLE_ROUTE).counted
+    assert not _stagel._StageLSendBoundary(state, "v1", "GET", "/v1/hosts").counted
+    assert not _stagel._StageLSendBoundary(state, "ea", "GET", "/ea/hosts?x=1").counted
+    assert _stagel._StageLSendBoundary(state, "c", "GET", CONSOLE_ROUTE).counted
 
 
 @pytest.mark.parametrize(("path", "bucket"), [("/v1/hosts", pacing.V1), ("/ea/hosts", pacing.EA)])

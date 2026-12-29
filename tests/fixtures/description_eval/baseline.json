@@ -1,5 +1,5 @@
 {
-  "catalog_sha256": "1e3fc6667edd2e762999937dd15c0f98d99bd1763b8225ea47797bf7ae3d104a",
+  "catalog_sha256": "6c07cac56b6f53ee0a33a198d28b8970c3012396fb30f91263a221734f9e06b0",
   "protocol_sha256": "a5f802e6ad505df24903c337f02f86963fe6691e69f5c6d0a8528ddcbe7f110b",
   "catalog_names": [
     "accept_ironclad_terms",
@@ -279,7 +279,6 @@
     "get_door_lock",
     "get_dynamic_dns",
     "get_enriched_configuration",
-    "get_event_stream_status",
     "get_external_arm_profile",
     "get_firewall_group",
     "get_firewall_policy",
@@ -623,7 +622,6 @@
     "query_switch_mac_tables",
     "query_teleport_invitations",
     "query_traffic_flows",
-    "read_recent_events",
     "readopt_protect_device",
     "reboot_protect_device",
     "reboot_unifi_os_console",
@@ -847,7 +845,7 @@
   "tasks": 120,
   "hard_tasks": 62,
   "tasks_sha256": "2478907676e4e93ce6f9f1b833418d70f3ea826aee7972960c1c3cdc193b3225",
-  "catalog_tools": 839,
+  "catalog_tools": 837,
   "selection": {
     "overall": {
       "tasks": 120,

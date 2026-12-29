@@ -17,9 +17,8 @@ import httpx
 import pytest
 
 import unifi_fabric.client as sdk
-from unifi_fabric import _stagel
-from unifi_fabric._stagel import provision_stagel_state, record_stagel_response
-from unifi_fabric.client import StageLStoppedError
+from tools.harness import _stagel
+from tools.harness._stagel import StageLStoppedError, provision_stagel_state, record_stagel_response
 from unifi_fabric.config import Settings
 
 NOW = 1_000_000.0
@@ -164,7 +163,7 @@ def test_secret_route_is_never_persisted_or_returned(tmp_path, monkeypatch):
 
 
 def test_matching_stop_uses_policy_template(tmp_path, monkeypatch):
-    from unifi_fabric import _stagel
+    from tools.harness import _stagel
 
     template = r"/service/items/[^/]+"
     monkeypatch.setenv("UNIFI_STAGEL_KNOWN_UPSTREAM", "synthetic-policy")
@@ -200,7 +199,7 @@ def test_non_http_stop_latches_and_cannot_be_cleared(tmp_path: Path):
     stop = _stagel.trip_stagel_event(state, "binding-failure")
     assert stop["reason_code"] == "binding-failure"
     assert _stagel.read_stagel_stop(state, required=True) == stop
-    with pytest.raises(sdk.StageLStoppedError):
+    with pytest.raises(_stagel.StageLStoppedError):
         _stagel._try_stagel_send_slot(state)
     with pytest.raises(ValueError):
         _stagel.provision_stagel_state(state)
@@ -221,7 +220,7 @@ def test_rolling_response_window_stops_at_90_not_89(tmp_path: Path):
     )
     assert stop["reason_code"] == "response-window"
     assert _stagel.read_stagel_stop(state, required=True) == stop
-    with pytest.raises(sdk.StageLStoppedError):
+    with pytest.raises(_stagel.StageLStoppedError):
         _stagel._try_stagel_send_slot(state, now=100.0)
 
 
@@ -239,7 +238,7 @@ def _read_after_restart(path: str, conn) -> None:
         stop = _stagel.read_stagel_stop(path, required=True)
         try:
             _stagel._try_stagel_send_slot(path)
-        except sdk.StageLStoppedError:
+        except _stagel.StageLStoppedError:
             conn.send((stop, "refused"))
         else:
             conn.send((stop, "admitted"))
@@ -292,7 +291,7 @@ def _paused_sender(path: str, release, sender) -> None:
         client._get_client = get_client
         try:
             await client.get(PATH)
-        except sdk.StageLStoppedError:
+        except _stagel.StageLStoppedError:
             sender.send("refused")
         finally:
             await http.aclose()
@@ -383,7 +382,7 @@ def test_actual_send_observation_stops_at_81_not_80(tmp_path: Path):
         )
     stop = _stagel.record_stagel_send(state, now=100.0, observation_id="actual-send-80")
     assert stop["reason_code"] == "send-window"
-    with pytest.raises(sdk.StageLStoppedError):
+    with pytest.raises(_stagel.StageLStoppedError):
         _stagel._try_stagel_send_slot(state, now=100.0)
 
 
@@ -400,7 +399,7 @@ def test_conflicting_response_identity_latches_binding_failure(tmp_path: Path):
         state, "POST", 200, PATH, now=100.0, observation_id="same-event"
     )
     assert stop["reason_code"] == "binding-failure"
-    with pytest.raises(sdk.StageLStoppedError):
+    with pytest.raises(_stagel.StageLStoppedError):
         _stagel._try_stagel_send_slot(state, now=100.0)
 
 

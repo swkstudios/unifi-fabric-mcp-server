@@ -859,7 +859,7 @@ class HeaderCredentialMiddleware(Middleware):
 class CredentialLeaseMiddleware(Middleware):
     """Pin the request's credential identities for the call (refusal 9).
 
-    Added innermost, after the policy, request-policy and Code Mode refusals, so
+    Added innermost, after the policy and request-policy refusals, so
     ``credential_cache_saturated`` is the last pre-dispatch check and no slot is taken
     for a call an earlier check refuses.
     The pins are released in ``finally`` on success, error and cancellation.

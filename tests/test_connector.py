@@ -1,7 +1,7 @@
 """Tests for the guarded generic Fabric connector relay.
 
 Covers the guard matrix (namespace allowlist, positive-charset path validation,
-mutation gating on confirm + env flag, scope guard), Registry-only site
+mutation gating on the env flag, scope guard), Registry-only site
 substitution, read-before/write/read-after with no-op detection, credential
 redaction, and the structured audit log. Also transcribes the two decision-closing
 probe protocols from the acceptance suite as HERMETIC tests:
@@ -460,7 +460,7 @@ class TestMutationGating:
 
     async def test_write_reaches_network_when_flag_enabled(self, client, registry):
         # Explicit write_enabled=True (UNIFI_WRITE_EXCEPTIONS without family:connector=deny;
-        # that exception would turn relay writes off) with confirm=True: the mutation
+        # that exception would turn relay writes off): the mutation
         # proceeds to the relay.
         client.request.return_value = FakeResp(200, {"meta": {"rc": "ok"}})
         result = await connector_write(
@@ -471,7 +471,6 @@ class TestMutationGating:
             "network/api/s/{site}/cmd/devmgr",
             site="Office",
             body={"cmd": "restart"},
-            confirm=True,
             write_enabled=True,
         )
         client.request.assert_awaited()
@@ -489,29 +488,10 @@ class TestMutationGating:
                 "PUT",
                 "network/api/s/{site}/rest/device/x",
                 site="Office",
-                confirm=True,
                 write_enabled=False,
             )
         client.request.assert_not_called()
         registry.resolve_host_id.assert_not_called()
-
-    async def test_write_without_confirm_reaches_network(self, client, registry):
-        # No gate: confirm is accepted but ignored. With write_enabled=True the mutation
-        # proceeds to the relay even when confirm is omitted/False.
-        client.request.return_value = FakeResp(200, {"meta": {"rc": "ok"}})
-        result = await connector_write(
-            client,
-            registry,
-            "h",
-            "PUT",
-            "network/api/s/{site}/rest/device/x",
-            site="Office",
-            body={"x": 1},
-            confirm=False,
-            write_enabled=True,
-        )
-        client.request.assert_awaited()
-        assert result["status"] == 200
 
     async def test_unmapped_namespace_relays_as_unclassified(self, client, registry):
         client.request.return_value = FakeResp(200, {"ok": True})
@@ -521,7 +501,6 @@ class TestMutationGating:
             "h",
             "POST",
             "admin/api/backup",
-            confirm=True,
             write_enabled=True,
         )
         client.request.assert_awaited()
@@ -535,7 +514,6 @@ class TestMutationGating:
                 "h",
                 "GET",
                 "network/integration/v1/sites",
-                confirm=True,
                 write_enabled=True,
             )
 
@@ -556,14 +534,11 @@ class TestWriteFlow:
             "network/api/s/{site}/cmd/devmgr",
             site="Office",
             body={"cmd": "restart"},
-            confirm=True,
             write_enabled=True,
         )
         assert client.request.await_count == 1  # write only, no twin reads
         assert "readBefore" not in result
         assert result["status"] == 200
-        # confirm is accepted and ignored by policy, so the result never reports it.
-        assert "confirmed" not in result
         assert result["writeEnabled"] is True
 
     async def test_put_same_value_is_noop(self, client, registry):
@@ -581,7 +556,6 @@ class TestWriteFlow:
             f"network/api/s/{{site}}/rest/device/{DEVICE_ID}",
             site="Office",
             body={"stp_priority": "32768"},
-            confirm=True,
             write_enabled=True,
             scope="device",
         )
@@ -606,7 +580,6 @@ class TestWriteFlow:
             f"network/api/s/{{site}}/rest/device/{DEVICE_ID}",
             site="Office",
             body={"stp_priority": "4096"},
-            confirm=True,
             write_enabled=True,
             scope="device",
         )
@@ -626,7 +599,6 @@ class TestWriteFlow:
             "DELETE",
             "network/integration/v1/sites/{site_id}/firewall/policies/x",
             site="Office",
-            confirm=True,
             write_enabled=True,
         )
         assert result["readAfter"]["status"] == 404
@@ -649,13 +621,12 @@ class TestWriteFlow:
                 f"network/api/s/{{site}}/rest/device/{DEVICE_ID}",
                 site="Office",
                 body={},
-                confirm=True,
                 write_enabled=True,
             )
         audit = [r for r in caplog.records if "connector-relay-audit" in r.getMessage()]
         assert audit, "expected a structured audit line for the mutation"
         msg = audit[0].getMessage()
-        assert "method=PUT" in msg and "confirm=True" in msg and "MyHost" in msg
+        assert "method=PUT" in msg and "confirm=False" in msg and "MyHost" in msg
         # The configured API key value must never appear in the audit line.
         assert key.key not in msg
 
@@ -673,7 +644,6 @@ class TestWriteFlow:
             "network/integration/v1/sites/{site_id}/firewall/policies/x",
             site="Office",
             body={"enabled": False},
-            confirm=True,
             write_enabled=True,
         )
         assert result["readBefore"]["status"] is None
@@ -709,7 +679,6 @@ class TestInnerSpaceProbe:
             "PATCH",
             f"innerspace/api/shapes/{FAKE_SHAPE_ID}",
             body={},  # empty/invalid body — no real mutation
-            confirm=True,
             write_enabled=True,
         )
         assert result["status"] == status
@@ -729,7 +698,6 @@ class TestInnerSpaceProbe:
             "PATCH",
             f"innerspace/api/shapes/{FAKE_SHAPE_ID}",
             body={},
-            confirm=True,
             write_enabled=True,
         )
         assert result["status"] == 403
@@ -766,7 +734,6 @@ class TestDeviceWriteProtocol:
             f"network/api/s/{{site}}/rest/device/{DEVICE_ID}",
             site="Office",
             body={"stp_priority": "32768"},
-            confirm=True,
             write_enabled=True,
             scope="device",
         )
@@ -785,7 +752,6 @@ class TestDeviceWriteProtocol:
                 "network/api/s/{site}/rest/setting/global_switch",
                 site="Office",
                 body={"stp_version": "rstp"},
-                confirm=True,
                 write_enabled=True,
                 scope="device",
             )
@@ -827,7 +793,6 @@ class TestVerbatimBodies:
             "POST",
             "network/integration/v1/sites/x/wifi/broadcasts",
             body={},
-            confirm=True,
             write_enabled=True,
         )
         assert result["body"] == {"x_passphrase": "leak-me", "ssid": "guest"}
@@ -891,7 +856,6 @@ class TestWriteErrorPath:
                     "network/api/s/{site}/cmd/devmgr",
                     site="Office",
                     body={"cmd": "x"},
-                    confirm=True,
                     write_enabled=True,
                 )
         audit = [r for r in caplog.records if "connector-relay-audit" in r.getMessage()]

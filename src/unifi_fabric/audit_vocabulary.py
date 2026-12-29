@@ -274,6 +274,8 @@ REASON_CODES = (
     "protect_target_mismatch",
     "protect_tamper_clear_unproven",
     "write_denied",
+    # A write previewed because it was not confirmed (confirm_compat).
+    "confirm_preview",
     "mtls_identity_rejected",
     OTHER_REASON,
 )

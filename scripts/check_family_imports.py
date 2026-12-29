@@ -47,7 +47,6 @@ EXEMPT_FILES = frozenset(
 DYNAMIC_EXEMPT_FILES = frozenset(
     {
         "src/unifi_fabric/catalog/deferred.py",  # the loader map's steps, by entry
-        "src/unifi_fabric/registration.py",  # registration refs, by entry
         "src/unifi_fabric/tracing.py",  # the optional OTLP exporter module
     }
 )

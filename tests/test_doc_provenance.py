@@ -443,18 +443,22 @@ class DocumentationMutations(unittest.TestCase):
                     self.assertEqual(skipped, [])
 
     def test_tools_examples_require_provenance_but_skip_links_and_images(self):
-        tools = self.root / "docs/TOOLS.md"
-        tools.write_text(
-            "```json\n{}\n```\n"
-            "[external](https://example.invalid/generated-tools)\n"
-            "ghcr.io/example/unifi-fabric-mcp-server:0.0.1\n"
-        )
-        failures = provenance.check(self.root, {"pip-wheel"})
-        self.assertTrue(any("docs/TOOLS.md:1: missing doc-provenance" in f for f in failures))
-        tools.write_text(self.cited_valid + tools.read_text().split("```\n", 1)[1])
-        self.assertEqual(provenance.check(self.root, {"pip-wheel"}), [])
-        self.assertNotIn("https://example.invalid/generated-tools", links.urls(self.root))
-        self.assertEqual(images.check(self.root), [])
+        for relative in ("docs/TOOLS.md", "docs/tools/network.md"):
+            with self.subTest(page=relative):
+                tools = self.root / relative
+                tools.parent.mkdir(exist_ok=True)
+                tools.write_text(
+                    "```json\n{}\n```\n"
+                    "[external](https://example.invalid/generated-tools)\n"
+                    "ghcr.io/example/unifi-fabric-mcp-server:0.0.1\n"
+                )
+                failures = provenance.check(self.root, {"pip-wheel"})
+                missing = f"{relative}:1: missing doc-provenance"
+                self.assertTrue(any(missing in f for f in failures))
+                tools.write_text(self.cited_valid + tools.read_text().split("```\n", 1)[1])
+                self.assertEqual(provenance.check(self.root, {"pip-wheel"}), [])
+                self.assertNotIn("https://example.invalid/generated-tools", links.urls(self.root))
+                self.assertEqual(images.check(self.root), [])
 
     def test_break_table_and_unescaped_pipe(self):
         self.doc.write_text("| A | B |\n| --- | --- |\n| one | two |\n")

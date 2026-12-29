@@ -19,7 +19,17 @@ from typing import Any
 import pytest
 from jsonschema import Draft202012Validator
 
-from unifi_fabric import registration
+from tools import registration
+from tools.registration import (
+    CATALOG_REASONS,
+    PRE_IMPORT_REASONS,
+    BoundHandler,
+    CatalogChecks,
+    CatalogError,
+    ToolRegistrar,
+    ToolSpec,
+    validate_catalog,
+)
 from unifi_fabric.contracts import (
     TOOLS_LIST_POLICY_ERROR_CODE,
     CredentialHandle,
@@ -30,16 +40,6 @@ from unifi_fabric.contracts import (
     credentials_index,
     policy_digest,
     require_selected_credential,
-)
-from unifi_fabric.registration import (
-    CATALOG_REASONS,
-    PRE_IMPORT_REASONS,
-    BoundHandler,
-    CatalogChecks,
-    CatalogError,
-    ToolRegistrar,
-    ToolSpec,
-    validate_catalog,
 )
 from unifi_fabric.shared_shapes._shared import require_dependencies
 
@@ -625,8 +625,6 @@ _H_REJECT = {
         "key_label_not_allowed",
         "tool_not_exposed",
         "write_denied",
-        "code_mode_invalid_source",
-        "code_mode_busy",
         "credential_cache_saturated",
         "startup:UNIFI_KEY_MODE",
         "startup:retired:UNIFI_EXAMPLE_RETIRED",

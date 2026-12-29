@@ -210,8 +210,10 @@ def assert_covers_every_tool(names: Iterable[str]) -> None:
 
 # ------------------------------------------------------------------ batched execution
 def _reset_server_state() -> dict[str, Any]:
-    from unifi_fabric import server
+    from unifi_fabric import pacing, server
 
+    # Each tool starts with empty send logs, as each test does.
+    pacing.reset_registry()
     # Fixtures may already have installed a fake client and registry. Preserve
     # that baseline rather than discarding the fixture before the first tool.
     return {

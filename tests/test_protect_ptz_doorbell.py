@@ -18,13 +18,13 @@ from fastmcp import FastMCP
 from pydantic import ValidationError
 
 from tests.conftest import MULTIKEY_HOSTS_BY_LABEL
+from tools.refusals import classify
 from unifi_fabric import route_secrets, server
 from unifi_fabric._read_only_audit import classify_tool_verbs, derive_write_tools, is_destructive
 from unifi_fabric.client import UniFiClient
 from unifi_fabric.config import APIKeyConfig, Settings
 from unifi_fabric.families.protect import protect_ptz_doorbell as p02
 from unifi_fabric.families.protect import registrar as protect_registrar
-from unifi_fabric.refusals import classify
 
 HOST_ID = "000000000000000000000000000000000000000000:1"
 CAM = "0000000000000000000000c1"
@@ -189,7 +189,7 @@ def test_descriptions_document_every_argument_with_examples():
         for param, spec in tool.parameters["properties"].items():
             desc = " ".join(spec.get("description", "").split())
             assert desc, (name, param)
-            if param not in {"host", "confirm"}:
+            if param != "host":
                 assert "for example" in desc, (name, param)
         assert "dry-run policy" in tool.description, name
         if not name.startswith("create_"):
@@ -250,7 +250,7 @@ async def test_event_control_window_sends_the_open_key():
 async def test_ptz_home_reuses_the_official_goto_helper_with_slot_minus_one(monkeypatch):
     seen: dict[str, Any] = {}
 
-    async def fake_goto(client, registry, host, camera_id, slot, *, confirm=False):
+    async def fake_goto(client, registry, host, camera_id, slot):
         seen.update(host=host, camera_id=camera_id, slot=slot)
         return {"status": "sent", "response": None}
 

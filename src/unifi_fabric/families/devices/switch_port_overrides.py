@@ -22,8 +22,6 @@ code was copied from that project.
 
 from __future__ import annotations
 
-import asyncio
-import weakref
 from collections.abc import Callable, Sequence
 from copy import deepcopy
 from typing import Any
@@ -48,6 +46,7 @@ from ...registry import Registry
 from ...shared_shapes._classic_objects import classic_rest, resolve_site_slug
 from ...shared_shapes._keys import with_context
 from ...shared_shapes._results import leaf_equal
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...shared_shapes._switch_port_precondition import (
     REFUSAL,
     OverridePortPrecondition,
@@ -67,20 +66,6 @@ from .schemas import (  # the family's shapes (family-owned layout)
     TOOL,
     PortOverrideChange,
 )
-
-# One asyncio.Lock per (console, site, Classic device _id), kept per client so a lock is
-# never shared across event loops or server instances. An entry lives as long as its
-# client, one per device ever edited (bounded by fleet size). The lock serializes this editor's
-# read/merge/write/read-back only; it does not bind writers outside this process or tool.
-_LOCKS: weakref.WeakKeyDictionary[UniFiClient, dict[tuple[str, str, str], asyncio.Lock]] = (
-    weakref.WeakKeyDictionary()
-)
-
-
-def switch_lock(client: UniFiClient, host_id: str, site_slug: str, device_id: str) -> asyncio.Lock:
-    """The lock serializing this editor's updates of one switch's port_overrides."""
-    locks = _LOCKS.setdefault(client, {})
-    return locks.setdefault((host_id, site_slug, device_id), asyncio.Lock())
 
 
 def _port_number(value: Any, where: str) -> int:
@@ -191,7 +176,7 @@ def _device_ports(record: dict[str, Any], current: list[dict[str, Any]]) -> list
 
 # What an entry keeps when a different port profile is applied to it, and what it also keeps
 # while its op_mode stays something other than plain switching.
-_PROFILE_KEPT = ("port_idx", "name", "poe_mode", "setting_preference", "portconf_id")
+_PROFILE_KEPT = ("port_idx", "name", "poe_mode", "portconf_id")
 _OP_MODE_KEPT = (
     "op_mode",
     _SPAN_PORT_FIELD,
@@ -851,12 +836,21 @@ async def _edit_switch_port_overrides(
         _check_networks(updates, networks, client)
     path = classic_rest(host_id, site_slug, f"/device/{classic_id}")
 
-    async with switch_lock(client, host_id, site_slug, classic_id):
+    async with RmwGuard(client) as guard:
+
+        async def read_item() -> tuple[dict[str, Any], dict[str, Any]]:
+            # The read-back is also what a fallback write after it is based on.
+            return await guard.read(
+                path,
+                lambda: _read_device(
+                    client, host_id, site_slug, mac, key, precondition is not None
+                ),
+                lambda item: (item[1].get("_id"), item[1].get("port_overrides")),
+            )
+
         # Read the array under the lock, immediately before merging, so a concurrent
         # editor call on the same switch merges into this call's written result.
-        before_response, record = await _read_device(
-            client, host_id, site_slug, mac, key, precondition is not None
-        )
+        before_response, record = await read_item()
         if record.get("_id") != classic_id:
             raise ValueError(
                 f"Device identity changed during resolution; read back before retrying "
@@ -886,9 +880,7 @@ async def _edit_switch_port_overrides(
         body = {"port_overrides": desired}
 
         async def read_after() -> tuple[dict[str, Any], Any, dict[str, Any]]:
-            response, after_record = await _read_device(
-                client, host_id, site_slug, mac, key, precondition is not None
-            )
+            response, after_record = await read_item()
             require_complete_switch_read(response)
             if precondition is not None:
                 precondition.require_record(after_record, down=False)
@@ -911,7 +903,7 @@ async def _edit_switch_port_overrides(
             _diff,
             key=key,
             dry_run=dry_run,
-            before_send=validate_send if precondition is not None else None,
+            **(guard.send if precondition is None else {"before_send": validate_send}),
             on_put=on_put,
         )
         if (
@@ -937,7 +929,7 @@ async def _edit_switch_port_overrides(
                     _diff,
                     key=key,
                     dry_run=False,
-                    before_send=validate_send if precondition is not None else None,
+                    **(guard.send if precondition is None else {"before_send": validate_send}),
                     on_put=on_put,
                 )
             except WriteNotSentError as exc:

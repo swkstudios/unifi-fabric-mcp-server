@@ -15,9 +15,10 @@ from ...client import (
     validate_id,
 )
 from ...config import APIKeyConfig
+from ...confirm_compat import preview_reason
 from ...macs import colon_mac, is_mac
 from ...read_only import ReadOnlyModeError, guard_action, mark_write_denied
-from ...registry import Registry
+from ...registry import Registry, pin_host
 from ...selector_args import check_selector
 from ...shared_shapes._classic_cmd import classic_command_for_site
 from ...shared_shapes._classic_objects import (
@@ -31,6 +32,7 @@ from ...shared_shapes._classic_objects import (
 from ...shared_shapes._keys import with_context
 from ...shared_shapes._payload import strip_empty_list_values, upstream_hint
 from ...shared_shapes._results import requested_leaves_match, safe_read_after, with_read_after_error
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...switches import connector_writes_enabled
 from ..connector.connector import CONNECTOR_WRITE_ENV, connector_write_refusal
 from . import network
@@ -128,7 +130,8 @@ async def _post(
     key, host_id, slug = await _site(registry, host, site)
     path = v2_site(host_id, slug, suffix)
     if dry_run or client.dry_run:
-        client._audit_write("POST", path, "dry_run", None, body=body)
+        reason = preview_reason(dry_run=dry_run)
+        client._audit_write("POST", path, "dry_run", None, reason=reason, body=body)
         return {
             "status": "dry_run",
             "dryRun": True,
@@ -389,6 +392,7 @@ async def start_spectrum_scan(
             f"/v1/connector/consoles/{host_id}/proxy/network/api/s/{slug}/cmd/devmgr",
             "dry_run",
             None,
+            reason=preview_reason(dry_run=dry_run),
             body={"cmd": "spectrum-scan", "mac": mac},
         )
         return {
@@ -554,50 +558,62 @@ async def configure_wifi_wan(
     if not connector_writes_enabled():
         client.audit_refusal(tool="configure_wifi_wan", reason=CONNECTOR_WRITE_ENV)
         raise mark_write_denied(PermissionError(connector_write_refusal("configure_wifi_wan")))
+    # The record read here carries stored WAN secrets: its write must reach the same console.
+    registry = pin_host(registry, host)
     key, host_id, slug = await _site(registry, host, site)
-    with unmasked_read():  # the stored WAN secrets are written back as stored
-        records = await networkconf_records(client, host_id, slug, "wan", key=key)
-    current = _select_wan(records, wan_id)
-    classic_id = cast(str, current.get("_id"))
-    validate_id(classic_id, "_id")
-    requested: dict[str, Any] = {
-        "purpose": "wan",
-        "is_wifi_tethering": is_wifi_tethering,
-        "enabled": enabled,
-        "port": port,
-        "uplink_ssid": ssid,
-        "uplink_security": security,
-        "uplink_band": band,
-    }
-    if x_uplink_password is not None:
-        requested["x_uplink_password"] = x_uplink_password
-    if uplink_identity is not None:
-        requested["uplink_identity"] = uplink_identity
-    desired = keep_stored_secrets(client, {**current, **requested}, current, requested)
-    if dry_run or client.dry_run:
-        path = classic_rest(host_id, slug, f"/networkconf/{classic_id}")
-        # The merged record holds the stored secrets read unmasked: the preview masks them.
-        body = masked_read(
-            client,
-            path,
-            addressed_body(
-                strip_empty_list_values(desired), classic_id, current.get("external_id")
-            ),
+
+    async def read() -> dict[str, Any]:
+        with unmasked_read():  # the stored WAN secrets are written back as stored
+            records = await networkconf_records(client, host_id, slug, "wan", key=key)
+        return _select_wan(records, wan_id)
+
+    async with RmwGuard(client) as guard:
+        current = await guard.read(
+            classic_rest(host_id, slug, f"/networkconf/{wan_id or 'wan'}"), read
         )
-        client._audit_write("PUT", path, "dry_run", None, body=body)
-        return {
-            "status": "dry_run",
-            "dryRun": True,
-            "sent": False,
-            "message": DRY_RUN_MESSAGE,
-            "preview": {
-                "method": "PUT",
-                "path": path,
-                "params": None,
-                "body": body,
-            },
+        classic_id = cast(str, current.get("_id"))
+        validate_id(classic_id, "_id")
+        requested: dict[str, Any] = {
+            "purpose": "wan",
+            "is_wifi_tethering": is_wifi_tethering,
+            "enabled": enabled,
+            "port": port,
+            "uplink_ssid": ssid,
+            "uplink_security": security,
+            "uplink_band": band,
         }
-    response = await network.update_wan_interface(client, registry, host, site, classic_id, desired)
+        if x_uplink_password is not None:
+            requested["x_uplink_password"] = x_uplink_password
+        if uplink_identity is not None:
+            requested["uplink_identity"] = uplink_identity
+        desired = keep_stored_secrets(client, {**current, **requested}, current, requested)
+        if dry_run or client.dry_run:
+            path = classic_rest(host_id, slug, f"/networkconf/{classic_id}")
+            # The merged record holds the stored secrets read unmasked: the preview masks them.
+            body = masked_read(
+                client,
+                path,
+                addressed_body(
+                    strip_empty_list_values(desired), classic_id, current.get("external_id")
+                ),
+            )
+            reason = preview_reason(dry_run=dry_run)
+            client._audit_write("PUT", path, "dry_run", None, reason=reason, body=body)
+            return {
+                "status": "dry_run",
+                "dryRun": True,
+                "sent": False,
+                "message": DRY_RUN_MESSAGE,
+                "preview": {
+                    "method": "PUT",
+                    "path": path,
+                    "params": None,
+                    "body": body,
+                },
+            }
+        response = await network.update_wan_interface(
+            client, registry, host, site, classic_id, desired, **guard.send
+        )
 
     async def read_after() -> dict[str, Any]:
         # Read unmasked so a written secret can be compared; the caller sees it masked.

@@ -9,7 +9,7 @@ import pytest
 import respx
 from httpx import Response
 
-from unifi_fabric import refusals
+from tools import refusals
 from unifi_fabric.client import (
     UNKNOWN_OUTCOME_STATUSES,
     PaginationAbortedError,
@@ -1187,3 +1187,268 @@ async def test_real_and_unknown_charsets_are_read_as_before(
 
 def test_unknown_outcome_statuses_include_request_timeout_and_gateway_errors() -> None:
     assert UNKNOWN_OUTCOME_STATUSES == frozenset({408, 502, 503, 504})
+
+
+class TestTCPKeepalives:
+    @pytest.fixture(autouse=True)
+    def _clear_proxy_env(self, monkeypatch):
+        for var in (
+            "HTTP_PROXY",
+            "HTTPS_PROXY",
+            "ALL_PROXY",
+            "NO_PROXY",
+            "http_proxy",
+            "https_proxy",
+            "all_proxy",
+            "no_proxy",
+        ):
+            monkeypatch.delenv(var, raising=False)
+
+    def test_linux_socket_options(self, monkeypatch):
+        import socket
+
+        import unifi_fabric.client as client_mod
+
+        monkeypatch.setattr(socket, "TCP_KEEPIDLE", 4, raising=False)
+        monkeypatch.delattr(socket, "TCP_KEEPALIVE", raising=False)
+        monkeypatch.setattr(socket, "TCP_KEEPINTVL", 5, raising=False)
+        monkeypatch.setattr(socket, "TCP_KEEPCNT", 6, raising=False)
+
+        assert client_mod._tcp_keepalive_socket_options() == (
+            (socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1),
+            (socket.IPPROTO_TCP, 4, 30),
+            (socket.IPPROTO_TCP, 5, 10),
+            (socket.IPPROTO_TCP, 6, 3),
+        )
+
+    def test_macos_socket_options(self, monkeypatch):
+        import socket
+
+        import unifi_fabric.client as client_mod
+
+        monkeypatch.delattr(socket, "TCP_KEEPIDLE", raising=False)
+        monkeypatch.setattr(socket, "TCP_KEEPALIVE", 16, raising=False)
+        monkeypatch.setattr(socket, "TCP_KEEPINTVL", 257, raising=False)
+        monkeypatch.setattr(socket, "TCP_KEEPCNT", 258, raising=False)
+
+        assert client_mod._tcp_keepalive_socket_options() == (
+            (socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1),
+            (socket.IPPROTO_TCP, 16, 30),
+            (socket.IPPROTO_TCP, 257, 10),
+            (socket.IPPROTO_TCP, 258, 3),
+        )
+
+    def test_prefers_keepidle_when_both_defined(self, monkeypatch):
+        import socket
+
+        import unifi_fabric.client as client_mod
+
+        monkeypatch.setattr(socket, "TCP_KEEPIDLE", 4, raising=False)
+        monkeypatch.setattr(socket, "TCP_KEEPALIVE", 16, raising=False)
+        monkeypatch.setattr(socket, "TCP_KEEPINTVL", 5, raising=False)
+        monkeypatch.setattr(socket, "TCP_KEEPCNT", 6, raising=False)
+
+        assert client_mod._tcp_keepalive_socket_options() == (
+            (socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1),
+            (socket.IPPROTO_TCP, 4, 30),
+            (socket.IPPROTO_TCP, 5, 10),
+            (socket.IPPROTO_TCP, 6, 3),
+        )
+
+    def test_minimal_socket_options_without_tcp_constants(self, monkeypatch):
+        import socket
+
+        import unifi_fabric.client as client_mod
+
+        for name in ("TCP_KEEPIDLE", "TCP_KEEPALIVE", "TCP_KEEPINTVL", "TCP_KEEPCNT"):
+            monkeypatch.delattr(socket, name, raising=False)
+
+        assert client_mod._tcp_keepalive_socket_options() == (
+            (socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1),
+        )
+
+    def test_default_transport_receives_socket_options(self, client, monkeypatch):
+        import unifi_fabric.client as client_mod
+
+        seen: list[dict[str, Any]] = []
+        real_transport = httpx.AsyncHTTPTransport
+
+        def spy_transport(*args: Any, **kwargs: Any) -> httpx.AsyncHTTPTransport:
+            seen.append(kwargs)
+            return real_transport(*args, **kwargs)
+
+        monkeypatch.setattr(httpx, "AsyncHTTPTransport", spy_transport)
+        key = APIKeyConfig(key="sk-keepalive", label="keepalive")
+        http_client = client._new_http_client(key)
+
+        expected = client_mod._tcp_keepalive_socket_options()
+        assert len(seen) == 1
+        assert seen[0]["socket_options"] == expected
+        assert type(http_client._transport) is real_transport
+        assert http_client._transport._pool._socket_options == expected
+
+    def test_proxy_transport_preserved_with_socket_options(self, client, monkeypatch):
+        import unifi_fabric.client as client_mod
+
+        monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:8080")
+        key = APIKeyConfig(key="sk-proxy", label="proxy")
+        http_client = client._new_http_client(key)
+
+        expected = client_mod._tcp_keepalive_socket_options()
+        assert http_client._transport._pool._socket_options == expected
+        proxy_transports = [t for t in http_client._mounts.values() if t is not None]
+        assert proxy_transports
+        for transport in proxy_transports:
+            assert type(transport) is httpx.AsyncHTTPTransport
+            assert transport._pool._socket_options == expected
+            proxy_url = transport._pool._proxy_url
+            assert (proxy_url.scheme, proxy_url.host, proxy_url.port) == (
+                b"http",
+                b"127.0.0.1",
+                8080,
+            )
+
+    def test_observed_client_keeps_trust_env_false_and_socket_options(self, client, monkeypatch):
+        import tools.harness._b15_handoff as handoff
+        import unifi_fabric.client as client_mod
+
+        monkeypatch.setenv(handoff.ENV, "1")
+        monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:8080")
+        seen: list[dict[str, Any]] = []
+        real_transport = httpx.AsyncHTTPTransport
+
+        def spy_transport(*args: Any, **kwargs: Any) -> httpx.AsyncHTTPTransport:
+            seen.append(kwargs)
+            return real_transport(*args, **kwargs)
+
+        monkeypatch.setattr(httpx, "AsyncHTTPTransport", spy_transport)
+        key = APIKeyConfig(key="sk-obs", label="obs")
+        http_client = client._new_http_client(key)
+
+        assert isinstance(http_client, handoff.ObservedClient)
+        assert http_client.trust_env is False
+        assert http_client._mounts == {}
+        assert len(seen) == 1
+        assert seen[0]["trust_env"] is False
+        assert seen[0]["socket_options"] == client_mod._tcp_keepalive_socket_options()
+
+    def test_custom_transport_left_untouched(self, monkeypatch):
+        import unifi_fabric.client as client_mod
+
+        called = False
+
+        def fail_transport(*args: Any, **kwargs: Any) -> httpx.AsyncHTTPTransport:
+            nonlocal called
+            called = True
+            raise AssertionError("default AsyncHTTPTransport must not be constructed")
+
+        monkeypatch.setattr(httpx, "AsyncHTTPTransport", fail_transport)
+        custom = httpx.MockTransport(lambda req: Response(200, json={"ok": True}))
+        http_client = client_mod._keepalive_client_type()(transport=custom)
+
+        assert http_client._transport is custom
+        assert called is False
+
+    @pytest.mark.asyncio
+    async def test_monkeypatched_async_client_is_not_bypassed(self, monkeypatch):
+        original = httpx.AsyncClient
+        transport_calls = 0
+
+        def fail_transport(*args: Any, **kwargs: Any) -> httpx.AsyncHTTPTransport:
+            nonlocal transport_calls
+            transport_calls += 1
+            raise AssertionError("default AsyncHTTPTransport must not be constructed")
+
+        def with_transport(**kwargs: Any) -> httpx.AsyncClient:
+            return original(
+                **kwargs,
+                transport=httpx.MockTransport(lambda req: Response(200, json={"data": ["mocked"]})),
+            )
+
+        monkeypatch.setattr(httpx, "AsyncHTTPTransport", fail_transport)
+        monkeypatch.setattr(httpx, "AsyncClient", with_transport)
+        client = UniFiClient(Settings(api_key="sk-monkey"))
+        try:
+            assert await client.get("/ea/hosts") == {"data": ["mocked"]}
+        finally:
+            await client.close()
+        assert transport_calls == 0
+
+    @pytest.mark.asyncio
+    async def test_monkeypatched_async_client_subclass_is_not_bypassed(self, monkeypatch):
+        original = httpx.AsyncClient
+
+        class CustomAsyncClient(original):
+            def __init__(self, **kwargs: Any) -> None:
+                super().__init__(
+                    **kwargs,
+                    transport=httpx.MockTransport(
+                        lambda req: Response(200, json={"data": ["sub"]})
+                    ),
+                )
+
+        monkeypatch.setattr(httpx, "AsyncClient", CustomAsyncClient)
+        client = UniFiClient(Settings(api_key="sk-sub"))
+        try:
+            assert await client.get("/ea/hosts") == {"data": ["sub"]}
+        finally:
+            await client.close()
+
+    @pytest.mark.asyncio
+    async def test_loopback_request_accepts_keepalive_options(self, monkeypatch):
+        import asyncio
+        import socket
+
+        from httpcore._backends.anyio import AnyIOBackend
+
+        async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            await reader.readuntil(b"\r\n\r\n")
+            body = b'{"data": []}'
+            writer.write(
+                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                + f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode()
+                + body
+            )
+            await writer.drain()
+            writer.close()
+            await writer.wait_closed()
+
+        observed: list[dict[str, int]] = []
+        orig_connect_tcp = AnyIOBackend.connect_tcp
+
+        async def spy_connect_tcp(self, *args, **kwargs):
+            stream = await orig_connect_tcp(self, *args, **kwargs)
+            sock = stream._stream._raw_socket
+            opts = {"keepalive": sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE)}
+            if hasattr(socket, "TCP_KEEPIDLE"):
+                opts["idle"] = sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE)
+            elif hasattr(socket, "TCP_KEEPALIVE"):
+                opts["idle"] = sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPALIVE)
+            if hasattr(socket, "TCP_KEEPINTVL"):
+                opts["interval"] = sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL)
+            if hasattr(socket, "TCP_KEEPCNT"):
+                opts["count"] = sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT)
+            observed.append(opts)
+            return stream
+
+        monkeypatch.setattr(AnyIOBackend, "connect_tcp", spy_connect_tcp)
+        server = await asyncio.start_server(handle, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        client = UniFiClient(
+            Settings(api_key="sk-loopback", api_base_url=f"http://127.0.0.1:{port}")
+        )
+        try:
+            async with server:
+                assert await client.get("/ea/hosts") == {"data": []}
+        finally:
+            await client.close()
+
+        assert len(observed) == 1
+        opts = observed[0]
+        assert opts["keepalive"] == 1
+        if hasattr(socket, "TCP_KEEPIDLE") or hasattr(socket, "TCP_KEEPALIVE"):
+            assert opts["idle"] == 30
+        if hasattr(socket, "TCP_KEEPINTVL"):
+            assert opts["interval"] == 10
+        if hasattr(socket, "TCP_KEEPCNT"):
+            assert opts["count"] == 3

@@ -63,8 +63,8 @@ jobs:
           python scripts/extract_ruff_requirements.py --lock requirements.lock --out "$RUFF_REQ"
           pip install --require-hashes --only-binary :all: --no-deps -r "$RUFF_REQ"
           ruff --version
-      - run: ruff check src/ tests/ scripts/ .github/scripts/ tools/ .github/codeql/
-      - run: ruff format --check src/ tests/ scripts/ .github/scripts/ tools/ .github/codeql/
+      - run: ruff check src/ tests/ scripts/ .github/scripts/ tools/ .github/codeql/ hatch_build.py
+      - run: ruff format --check src/ tests/ scripts/ .github/scripts/ tools/ .github/codeql/ hatch_build.py
       # Pass-through guard: the server returns complete upstream data (see CLAUDE.md).
       # Fail if any removed response-filtering helper reappears in src/. This is an
       # exact name-check, not a semantic proof; the data-survival unit tests are the

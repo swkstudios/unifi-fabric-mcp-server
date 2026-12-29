@@ -278,7 +278,6 @@
     "get_door_lock",
     "get_dynamic_dns",
     "get_enriched_configuration",
-    "get_event_stream_status",
     "get_external_arm_profile",
     "get_firewall_group",
     "get_firewall_policy",
@@ -622,7 +621,6 @@
     "query_switch_mac_tables",
     "query_teleport_invitations",
     "query_traffic_flows",
-    "read_recent_events",
     "readopt_protect_device",
     "reboot_protect_device",
     "reboot_unifi_os_console",
@@ -3033,12 +3031,12 @@
       "kind": "operation"
     },
     {
-      "query": "I need to relay DELETE /proxy/{path}, including private APIs; optional body verbatim, confirm ignored. Consequence: removes the target without undo. Returns method, routeClass, scope",
+      "query": "I need to relay DELETE /proxy/{path}, including private APIs; optional body verbatim. Consequence: removes the target without undo. Returns method, routeClass, scope, path/resolvedPath",
       "expected": "fabric_connector_delete",
       "kind": "purpose"
     },
     {
-      "query": "Help me relay DELETE /proxy/{path}, including private APIs; optional body verbatim, confirm ignored. Consequence: removes the target without undo. Returns method, routeClass, scope",
+      "query": "Help me relay DELETE /proxy/{path}, including private APIs; optional body verbatim. Consequence: removes the target without undo. Returns method, routeClass, scope, path/resolvedPath",
       "expected": "fabric_connector_delete",
       "kind": "operation"
     },
@@ -3053,32 +3051,32 @@
       "kind": "operation"
     },
     {
-      "query": "I need to relay PATCH /proxy/{path}, private APIs; body verbatim, confirm ignored. Consequence: may restart or reprovision. Classic rest/device/{id} uses stat/device for its GET twin.",
+      "query": "I need to relay PATCH /proxy/{path}, private APIs; body verbatim. Consequence: may restart or reprovision. Classic rest/device/{id} uses stat/device for its GET twin. InnerSpace",
       "expected": "fabric_connector_patch",
       "kind": "purpose"
     },
     {
-      "query": "Help me relay PATCH /proxy/{path}, private APIs; body verbatim, confirm ignored. Consequence: may restart or reprovision. Classic rest/device/{id} uses stat/device for its GET twin.",
+      "query": "Help me relay PATCH /proxy/{path}, private APIs; body verbatim. Consequence: may restart or reprovision. Classic rest/device/{id} uses stat/device for its GET twin. InnerSpace",
       "expected": "fabric_connector_patch",
       "kind": "operation"
     },
     {
-      "query": "I need to relay POST to a console /proxy/{path} route, including private APIs. The action happens immediately; body is sent verbatim and confirm ignored. There is no read-before/after GET",
+      "query": "I need to relay POST to a console /proxy/{path} route, including private APIs. The action happens immediately; body is sent verbatim. There is no read-before/after GET twin. Returns method",
       "expected": "fabric_connector_post",
       "kind": "purpose"
     },
     {
-      "query": "Help me relay POST to a console /proxy/{path} route, including private APIs. The action happens immediately; body is sent verbatim and confirm ignored. There is no read-before/after GET",
+      "query": "Help me relay POST to a console /proxy/{path} route, including private APIs. The action happens immediately; body is sent verbatim. There is no read-before/after GET twin. Returns method",
       "expected": "fabric_connector_post",
       "kind": "operation"
     },
     {
-      "query": "I need to relay PUT /proxy/{path}, including private APIs; body verbatim, confirm ignored. Consequence: devices may restart or reprovision; omitted PUT fields may reset. Classic",
+      "query": "I need to relay PUT /proxy/{path}, including private APIs; body verbatim. Consequence: devices may restart or reprovision; omitted PUT fields may reset. Classic rest/device/{id} uses",
       "expected": "fabric_connector_put",
       "kind": "purpose"
     },
     {
-      "query": "Help me relay PUT /proxy/{path}, including private APIs; body verbatim, confirm ignored. Consequence: devices may restart or reprovision; omitted PUT fields may reset. Classic",
+      "query": "Help me relay PUT /proxy/{path}, including private APIs; body verbatim. Consequence: devices may restart or reprovision; omitted PUT fields may reset. Classic rest/device/{id} uses",
       "expected": "fabric_connector_put",
       "kind": "operation"
     },
@@ -3610,16 +3608,6 @@
     {
       "query": "Help me get the site's WAN, LAN or WLAN configuration enriched with usage details",
       "expected": "get_enriched_configuration",
-      "kind": "operation"
-    },
-    {
-      "query": "I need to report local Network/Protect live event stream availability and listener health without contacting a console. Fabric cannot carry their WebSocket feeds, so both currently report",
-      "expected": "get_event_stream_status",
-      "kind": "purpose"
-    },
-    {
-      "query": "Help me report local Network/Protect live event stream availability and listener health without contacting a console. Fabric cannot carry their WebSocket feeds, so both currently report",
-      "expected": "get_event_stream_status",
       "kind": "operation"
     },
     {
@@ -7050,16 +7038,6 @@
     {
       "query": "Help me query v2 traffic flows through a read-POST, allowed in read-only and dry-run modes. Body keys override typed selectors; window becomes epoch-millisecond timestampFrom/timestampTo",
       "expected": "query_traffic_flows",
-      "kind": "operation"
-    },
-    {
-      "query": "I need to read recent live events for one console; both products answer unsupported (Network and Protect) through Fabric today: resolves host/site, reports valid choices for unknown",
-      "expected": "read_recent_events",
-      "kind": "purpose"
-    },
-    {
-      "query": "Help me read recent live events for one console; both products answer unsupported (Network and Protect) through Fabric today: resolves host/site, reports valid choices for unknown",
-      "expected": "read_recent_events",
       "kind": "operation"
     },
     {

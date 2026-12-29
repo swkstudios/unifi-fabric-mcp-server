@@ -6,7 +6,7 @@ import logging
 from typing import Any
 
 from ...client import UniFiClient, validate_id, validate_spec_id
-from ...registry import Registry, _assert_uuid
+from ...registry import Registry, _assert_uuid, resolve_host_target
 from ...shared_shapes._pagination import collect_offset, offset_list_result, validate_pagination
 from ...shared_shapes._payload import integration_update_body, require_fields
 from .network import _proxy
@@ -77,8 +77,7 @@ async def list_firewall_policies(
     ``None`` it is omitted rather than sent as the string ``"None"``.
     """
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     url = _proxy(host_id, f"/sites/{site_id}/firewall/policies")
@@ -106,8 +105,7 @@ async def create_firewall_policy(
         {"action", "destination", "enabled", "ipProtocolScope", "loggingEnabled", "name", "source"},
     )
     _warn_source_port_filter("create_firewall_policy", policy)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.post(
@@ -119,8 +117,7 @@ async def get_firewall_policy(
     client: UniFiClient, registry: Registry, host: str, site: str, policy_id: str
 ) -> dict[str, Any]:
     validate_id(policy_id, "policy_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.get(
@@ -139,8 +136,7 @@ async def update_firewall_policy(
     validate_id(policy_id, "policy_id")
     _warn_source_port_filter("update_firewall_policy", policy)
     policy = integration_update_body("update_firewall_policy", policy)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.put(
@@ -160,8 +156,7 @@ async def patch_firewall_policy(
 ) -> dict[str, Any]:
     validate_id(policy_id, "policy_id")
     fields = integration_update_body("patch_firewall_policy", fields)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.patch(
@@ -175,8 +170,7 @@ async def delete_firewall_policy(
     client: UniFiClient, registry: Registry, host: str, site: str, policy_id: str
 ) -> Any:
     validate_id(policy_id, "policy_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.delete(
@@ -195,8 +189,7 @@ async def get_firewall_policy_ordering(
     # Query-only (sourceFirewallZoneId / destinationFirewallZoneId: format uuid).
     validate_spec_id(source_zone_id, "source_zone_id", uuid=True)
     validate_spec_id(destination_zone_id, "destination_zone_id", uuid=True)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.get(
@@ -231,8 +224,7 @@ async def set_firewall_policy_ordering(
     # Query-only (sourceFirewallZoneId / destinationFirewallZoneId: format uuid).
     validate_spec_id(source_zone_id, "source_zone_id", uuid=True)
     validate_spec_id(destination_zone_id, "destination_zone_id", uuid=True)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.put(
@@ -270,8 +262,7 @@ async def list_firewall_zones(
     expression in either mode (omitted when ``None``).
     """
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     url = _proxy(host_id, f"/sites/{site_id}/firewall/zones")
@@ -291,8 +282,7 @@ async def create_firewall_zone(
     ``name`` and ``networkIds`` (the list of network IDs the zone contains).
     """
     require_fields("create_firewall_zone", zone, {"name", "networkIds"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.post(
@@ -304,8 +294,7 @@ async def get_firewall_zone(
     client: UniFiClient, registry: Registry, host: str, site: str, zone_id: str
 ) -> dict[str, Any]:
     validate_id(zone_id, "zone_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.get(_proxy(host_id, f"/sites/{site_id}/firewall/zones/{zone_id}"), key=key)
@@ -321,8 +310,7 @@ async def update_firewall_zone(
 ) -> dict[str, Any]:
     validate_id(zone_id, "zone_id")
     zone = integration_update_body("update_firewall_zone_proxy", zone)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.put(
@@ -336,8 +324,7 @@ async def delete_firewall_zone(
     client: UniFiClient, registry: Registry, host: str, site: str, zone_id: str
 ) -> Any:
     validate_id(zone_id, "zone_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.delete(
@@ -359,8 +346,7 @@ async def list_acl_rules(
     filter: str | None = None,
 ) -> dict[str, Any]:
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     params = {"filter": filter} if filter is not None else None
@@ -387,8 +373,7 @@ async def create_acl_rule(
     here.
     """
     require_fields("create_acl_rule", rule, {"type"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.post(_proxy(host_id, f"/sites/{site_id}/acl-rules"), key=key, json=rule)
@@ -398,8 +383,7 @@ async def get_acl_rule(
     client: UniFiClient, registry: Registry, host: str, site: str, rule_id: str
 ) -> dict[str, Any]:
     validate_id(rule_id, "rule_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.get(_proxy(host_id, f"/sites/{site_id}/acl-rules/{rule_id}"), key=key)
@@ -415,8 +399,7 @@ async def update_acl_rule(
 ) -> dict[str, Any]:
     validate_id(rule_id, "rule_id")
     rule = integration_update_body("update_acl_rule", rule)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.put(
@@ -432,8 +415,7 @@ async def delete_acl_rule(
     client: UniFiClient, registry: Registry, host: str, site: str, rule_id: str
 ) -> Any:
     validate_id(rule_id, "rule_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.delete(_proxy(host_id, f"/sites/{site_id}/acl-rules/{rule_id}"), key=key)
@@ -442,8 +424,7 @@ async def delete_acl_rule(
 async def get_acl_rule_ordering(
     client: UniFiClient, registry: Registry, host: str, site: str
 ) -> dict[str, Any]:
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.get(_proxy(host_id, f"/sites/{site_id}/acl-rules/ordering"), key=key)
@@ -456,8 +437,7 @@ async def set_acl_rule_ordering(
     site: str,
     ordering: dict[str, Any],
 ) -> dict[str, Any]:
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.put(

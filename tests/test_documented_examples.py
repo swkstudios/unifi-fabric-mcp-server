@@ -22,7 +22,8 @@ from tests import test_spec_conformance as sc
 from tests import tool_args
 from tests import upstream_harness as uh
 from tests._tool_classes import tool_batches
-from unifi_fabric import refusals, server
+from tools import refusals
+from unifi_fabric import server
 
 TOOLS = cti.TOOLS
 

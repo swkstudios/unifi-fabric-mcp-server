@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from unifi_fabric._paging_identity import PageHistory, page_stop, record_identity
-from unifi_fabric.client import PaginationAbortedError, UniFiClient
+from unifi_fabric.client import PaginationAbortedError, UniFiClient, UniFiConnectionError
 from unifi_fabric.config import Settings
 from unifi_fabric.shared_shapes._pagination import collect_batch, collect_offset
 
@@ -438,3 +438,197 @@ def test_record_identity_reads_id_fields_and_ignores_mac() -> None:
     assert record_identity({"id": "1"}) == ("id", "1")
     assert record_identity({"_id": "2"}) == ("_id", "2")
     assert record_identity({"uuid": "3"}) == ("uuid", "3")
+
+
+_PROXY_SITES = "/v1/connector/consoles/c1/proxy/network/integration/v1/sites"
+
+
+@pytest.mark.parametrize("adapter", ["client", "collect"])
+async def test_cursor_fresh_token_repeat_aborts_hosts_and_sites(adapter: str) -> None:
+    from unifi_fabric.shared_shapes._pagination import collect_cursor
+
+    for path, page1, page2 in (
+        (
+            "/v1/hosts",
+            {"data": [{"id": "h1"}], "nextToken": "tok-1"},
+            {"data": [{"id": "h1"}], "nextToken": "tok-2"},
+        ),
+        (
+            "/v1/sites",
+            {"data": [{"siteId": "s1", "meta": {"n": 1}}], "nextToken": "tok-1"},
+            {"data": [{"siteId": "s1", "meta": {"n": 2}}], "nextToken": "tok-2"},
+        ),
+    ):
+        pages = iter([page1, page2])
+        calls = 0
+
+        async def get(req_path, *, key=None, params=None, _pages=pages):
+            nonlocal calls
+            calls += 1
+            return next(_pages)
+
+        if adapter == "client":
+            client = UniFiClient(Settings(api_key="synthetic-cursor-repeat"))
+            client.get = get
+            with pytest.raises(PaginationAbortedError) as exc:
+                await client.paginate(path)
+            assert len(exc.value.items) == 1
+        else:
+            result = await collect_cursor(SimpleNamespace(get=get, paginate_max_pages=None), path)
+            assert result["incomplete"] is True
+            assert len(result["items"]) == 1
+        assert calls == 2
+
+
+@pytest.mark.parametrize("adapter", ["client", "collect"])
+@pytest.mark.parametrize(
+    "pages",
+    [
+        [{"data": [{"id": "s1"}], "incomplete": True}],
+        [{"data": [{"id": "s1"}], "totalCount": 1, "hasMore": True}],
+        [{"data": [{"id": "s1"}], "offset": 5, "totalCount": 1}],
+        [{"data": [{"id": "s1"}], "count": 2, "totalCount": 1}],
+        [
+            {"data": [{"id": "s1"}], "offset": 0, "count": 1, "totalCount": 3},
+            {"data": [{"id": "s2"}], "offset": 1, "count": 1, "totalCount": 2},
+        ],
+        [{"data": [{"id": "s1"}, {"id": "s1"}], "totalCount": 2}],
+        [{"data": [{"name": "no-id"}], "totalCount": 1}],
+    ],
+    ids=[
+        "incomplete-marker",
+        "hasMore-contradicts-total",
+        "offset-mismatch",
+        "count-mismatch",
+        "shrinking-totalCount",
+        "duplicate-site-id",
+        "missing-site-id",
+    ],
+)
+async def test_proxy_sites_contradictory_envelopes_abort(
+    adapter: str, pages: list[dict[str, Any]]
+) -> None:
+    it = iter(pages)
+
+    async def get(path, *, key=None, params=None):
+        return next(it)
+
+    if adapter == "client":
+        client = UniFiClient(Settings(api_key="synthetic-site-boundary"))
+        client.get = get
+        with pytest.raises(PaginationAbortedError):
+            await client.paginate_offset(_PROXY_SITES, page_size=10)
+    else:
+        result = await collect_offset(
+            SimpleNamespace(get=get, paginate_max_pages=None), _PROXY_SITES
+        )
+        assert result["incomplete"] is True
+
+
+@pytest.mark.parametrize("adapter", ["client", "collect"])
+@pytest.mark.parametrize(
+    "pages",
+    [
+        [{"data": [{"id": "h1"}], "incomplete": True}],
+        [{"data": [{"id": "h1"}], "hasMore": True}],
+        [{"data": [{"id": "h1"}], "count": 2}],
+        [{"data": [{"id": "h1"}], "totalCount": 2}],
+        [
+            {"data": [{"id": "h1"}], "totalCount": 3, "nextToken": "t2"},
+            {"data": [{"id": "h2"}], "totalCount": 2},
+        ],
+    ],
+    ids=[
+        "incomplete-marker",
+        "hasMore-without-nextToken",
+        "count-mismatch",
+        "short-terminal-total",
+        "shrinking-totalCount",
+    ],
+)
+async def test_cursor_contradictory_envelopes_abort(
+    adapter: str, pages: list[dict[str, Any]]
+) -> None:
+    from unifi_fabric.shared_shapes._pagination import collect_cursor
+
+    it = iter(pages)
+
+    async def get(path, *, key=None, params=None):
+        return next(it)
+
+    is_short_total = len(pages) == 1 and pages[0].get("totalCount") == 2 and "count" not in pages[0]
+    if adapter == "client":
+        client = UniFiClient(Settings(api_key="synthetic-cursor-boundary"))
+        client.get = get
+        with pytest.raises(PaginationAbortedError) as exc:
+            await client.paginate("/v1/hosts")
+        if is_short_total:
+            assert exc.value.items == [{"id": "h1"}]
+            assert exc.value.total_count == 2
+    else:
+        result = await collect_cursor(
+            SimpleNamespace(get=get, paginate_max_pages=None), "/v1/hosts"
+        )
+        assert result["incomplete"] is True
+        if is_short_total:
+            assert result["items"] == [{"id": "h1"}]
+            assert result["totalCount"] == 2
+
+
+async def test_paginate_links_detects_non_consecutive_cycle() -> None:
+    pages = iter(
+        [
+            {"groups": [{"id": "g1"}], "links": {"next": "?page=2"}},
+            {"groups": [{"id": "g2"}], "links": {"next": "?page=3"}},
+            {"groups": [{"id": "g1"}], "links": {"next": "?page=4"}},
+        ]
+    )
+    client = UniFiClient(Settings(api_key="synthetic-links-cycle"))
+
+    async def get(path, *, key=None, params=None):
+        return next(pages)
+
+    client.get = get
+    with pytest.raises(PaginationAbortedError, match="same page again") as exc:
+        await client.paginate_links("/v1/groups", "groups")
+    assert exc.value.items == [{"id": "g1"}, {"id": "g2"}]
+
+
+def test_page_history_unidentified_pages_stay_linear() -> None:
+    comparisons = 0
+
+    class CountedInt(int):
+        def __eq__(self, other: object) -> bool:
+            nonlocal comparisons
+            comparisons += 1
+            return super().__eq__(other)
+
+        def __hash__(self) -> int:
+            return int.__hash__(self)
+
+    history = PageHistory()
+    for i in range(200):
+        page = [{"mac": "aa:bb:cc:dd:ee:ff", "seq": CountedInt(i)}]
+        assert history.match(page) is None
+        history.add(page, i)
+    assert comparisons < 50
+    # Equality-preserving structural hash: 1 == 1.0 == True, dict key order, unhashable fallback.
+    eq_history = PageHistory()
+    eq_history.add([{"a": 1, "b": 2}, {"nested": [1, 2]}], 0)
+    assert eq_history.match([{"b": 2.0, "a": True}]) == 0
+    eq_history.add([{"raw": bytearray(b"abc")}], 1)
+    assert eq_history.match([{"raw": bytearray(b"abc")}]) == 1
+
+
+@pytest.mark.parametrize("adapter", ["client", "collect"])
+async def test_proxy_sites_non_object_row_is_a_shape_error_before_the_total(adapter: str) -> None:
+    async def get(path, *, key=None, params=None):
+        return {"data": [None, {"id": "s1"}], "totalCount": 1}
+
+    with pytest.raises(UniFiConnectionError, match="Unexpected response shape"):
+        if adapter == "client":
+            client = UniFiClient(Settings(api_key="synthetic-site-shape"))
+            client.get = get
+            await client.paginate_offset(_PROXY_SITES)
+        else:
+            await collect_offset(SimpleNamespace(get=get, paginate_max_pages=None), _PROXY_SITES)

@@ -18,7 +18,7 @@ protects read-only mode) and whether it reaches the UniFi upstream client
   ``{PUT}`` or exactly ``{DELETE}``. A POST, a PATCH, several verbs, a state-changing GET
   (counted as a POST by the audit) and the connector relays (every verb) are false.
 * ``openWorldHint``: true when the tool reaches the UniFi upstream, false for a tool that
-  only reads local state: ``list_configured_api_keys``, ``get_event_stream_status`` and the
+  only reads local state: ``list_configured_api_keys`` and the
   discovery tools ``search_tools``, ``describe_tool`` and ``list_tool_families``. The
   discovery dispatch tools ``call_read_tool`` and ``call_write_tool`` run domain tools, so
   they are true.

@@ -26,7 +26,8 @@ from tests import spec_limits_gen as gen
 from tests import test_spec_conformance as sc
 from tests import tool_args
 from tests import upstream_harness as uh
-from unifi_fabric import refusals, server
+from tools import refusals
+from unifi_fabric import server
 from unifi_fabric.generated_api_facts._spec_limits_table import SPEC_LIMITS
 from unifi_fabric.redaction import REDACTION_MASK
 from unifi_fabric.spec_limits import check_arguments, limit_problems

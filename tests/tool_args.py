@@ -96,8 +96,6 @@ OBJECT_DEFAULT: dict[str, Any] = {"name": "probe-renamed"}
 # Per-tool overrides (merged over the generated arguments).
 _SITE_SCOPED = {"host": HOST, "site": SITE}
 OVERRIDES: dict[str, dict[str, Any]] = {
-    # Network event buffers are per site (a Network read without a site is refused).
-    "read_recent_events": _SITE_SCOPED,
     # The private active-client route has no empty-query recording. Its documented
     # Matter/Thread flag selects the committed capture used by every catalog-wide sweep.
     "list_active_clients": {"include_matter_thread_clients": True},
@@ -854,8 +852,6 @@ def generated_args(tool: Any) -> dict[str, Any]:
             args[name] = ARG_ID
         else:
             args[name] = ARG_NAME
-    if "confirm" in props:
-        args["confirm"] = True
     args.update(OVERRIDES.get(tool.name, {}))
     return _recorded_args(tool.name, args)
 

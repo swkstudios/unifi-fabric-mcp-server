@@ -37,9 +37,11 @@ from typing import Any
 import pytest
 
 import unifi_fabric
-from unifi_fabric import _spec_drift, read_post_routes, refusals, route_secrets, switches
+from tools import _spec_drift, refusals
+from unifi_fabric import read_post_routes, route_secrets, switches
 
 SRC = pathlib.Path(unifi_fabric.__file__).parent
+HARNESS = SRC.parents[1] / "tools" / "harness"
 _RE_FUNCS = {
     "compile",
     "search",
@@ -95,12 +97,6 @@ DYNAMIC = {
         ),
     ): "constant key grammar and bounded key length; compiled module global is exhaustively linted",
     (
-        "_instructions_audit.py",
-        "_name_in_text",
-        "search",
-        _expression(r"r'\b' + re.escape(name) + r'\b'"),
-    ): "escaped literal between word boundaries; no repeat",
-    (
         "spec_limits.py",
         "",
         "compile",
@@ -130,18 +126,6 @@ DYNAMIC = {
         "search",
         _expression("pattern"),
     ): "every AREA_WRITE_SWITCHES route is collected with IGNORECASE and linted",
-    (
-        "refusals.py",
-        "Refusal.matches",
-        "search",
-        _expression("self.pattern"),
-    ): "every REFUSALS constant is collected and linted",
-    (
-        "refusals.py",
-        "classify",
-        "search",
-        _expression("refusal.pattern"),
-    ): "same exhaustive REFUSALS registry; both dispatch paths are exercised",
     (
         "_stagel.py",
         "_stage_l_route_template",
@@ -180,6 +164,8 @@ def _finite_patterns() -> list[re.Pattern[Any]]:
 
 def _modules() -> list[Any]:
     out = [unifi_fabric]
+    for path in sorted(HARNESS.glob("_[!_]*.py")):
+        out.append(importlib.import_module(f"tools.harness.{path.stem}"))
     for info in pkgutil.walk_packages(unifi_fabric.__path__, "unifi_fabric."):
         out.append(importlib.import_module(info.name))
     return out
@@ -225,7 +211,8 @@ def _call_sites() -> list[tuple[str, str, ast.Call]]:
         for child in ast.iter_child_nodes(node):
             walk(child, filename, scope)
 
-    for path in sorted(SRC.rglob("*.py")):
+    # The live-test harness left the package but keeps its reviewed patterns.
+    for path in sorted([*SRC.rglob("*.py"), *HARNESS.rglob("*.py")]):
         walk(ast.parse(path.read_text(), filename=str(path)), path.name)
     return sites
 
@@ -341,8 +328,6 @@ def test_unregistered_nonliteral_pattern_mutations_fail(source):
     ("filename", "scope", "expression"),
     [
         ("switches.py", "AreaWriteSwitch.owns_route", "pattern"),
-        ("refusals.py", "Refusal.matches", "self.pattern"),
-        ("refusals.py", "classify", "refusal.pattern"),
     ],
 )
 def test_removing_nonliteral_registration_exposes_the_real_callsite(

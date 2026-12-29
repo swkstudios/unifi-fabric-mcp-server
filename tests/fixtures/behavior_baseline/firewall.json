@@ -1988,7 +1988,7 @@
   },
   {
    "name": "create_firewall_rule",
-   "description": "Create a classic L3/L4 firewall rule for a site.\n\nThis is an immediate, destructive Network write. It can change which traffic is\nallowed through the site's firewall. ``confirm`` is accepted for compatibility\nand ignored; the write runs whether it is true or false.\n\nThis uses the private Early Access Site Manager route because the current official\nNetwork specification publishes only zone-based firewall policies. Prefer\ncreate_firewall_policy on zone-based Network releases.\n\nReturns the controller's response verbatim, typically {meta: {rc}, data: [...]}.\nUnder dry-run policy nothing is sent: the result is the bare dry-run preview\n{status: \"dry_run\", dryRun: true, sent: false, message,\npreview: {method, path, params, body}} instead of the upstream body.",
+   "description": "Create a classic L3/L4 firewall rule for a site.\n\nThis is an immediate, destructive Network write. It can change which traffic is\nallowed through the site's firewall.\n\nThis uses the private Early Access Site Manager route because the current official\nNetwork specification publishes only zone-based firewall policies. Prefer\ncreate_firewall_policy on zone-based Network releases.\n\nReturns the controller's response verbatim, typically {meta: {rc}, data: [...]}.\nUnder dry-run policy nothing is sent: the result is the bare dry-run preview\n{status: \"dry_run\", dryRun: true, sent: false, message,\npreview: {method, path, params, body}} instead of the upstream body.",
    "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -2005,11 +2005,6 @@
       "additionalProperties": true,
       "type": "object",
       "description": "Free-form classic firewall-rule request body, forwarded unchanged for the\ncontroller to validate. Observed fields include name, action, enabled,\nruleset, rule_index, protocol, src_address, dst_address,\nsrc_networkconf_id, dst_networkconf_id and dst_port."
-     },
-     "confirm": {
-      "default": false,
-      "type": "boolean",
-      "description": "Accepted and ignored (compatibility)."
      }
     },
     "required": [
@@ -4382,13 +4377,13 @@
    "content": [
     {
      "type": "text",
-     "text": "{\"name\":\"create_firewall_rule\",\"title\":\"Create Firewall Rule\",\"description\":\"Create a classic L3/L4 firewall rule for a site.\\n\\nThis is an immediate, destructive Network write. It can change which traffic is\\nallowed through the site's firewall. ``confirm`` is accepted for compatibility\\nand ignored; the write runs whether it is true or false.\\n\\nThis uses the private Early Access Site Manager route because the current official\\nNetwork specification publishes only zone-based firewall policies. Prefer\\ncreate_firewall_policy on zone-based Network releases.\\n\\nReturns the controller's response verbatim, typically {meta: {rc}, data: [...]}.\\nUnder dry-run policy nothing is sent: the result is the bare dry-run preview\\n{status: \\\"dry_run\\\", dryRun: true, sent: false, message,\\npreview: {method, path, params, body}} instead of the upstream body.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site Manager site name or ObjectId, scoped to host. Get names and ids from\\nlist_sites (data[].meta.name or data[].siteId).\"},\"rule\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Free-form classic firewall-rule request body, forwarded unchanged for the\\ncontroller to validate. Observed fields include name, action, enabled,\\nruleset, rule_index, protocol, src_address, dst_address,\\nsrc_networkconf_id, dst_networkconf_id and dst_port.\"},\"confirm\":{\"default\":false,\"type\":\"boolean\",\"description\":\"Accepted and ignored (compatibility).\"}},\"required\":[\"host\",\"site\",\"rule\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"site_manager/private/write\",\"fastmcp\":{\"tags\":[]}}}"
+     "text": "{\"name\":\"create_firewall_rule\",\"title\":\"Create Firewall Rule\",\"description\":\"Create a classic L3/L4 firewall rule for a site.\\n\\nThis is an immediate, destructive Network write. It can change which traffic is\\nallowed through the site's firewall.\\n\\nThis uses the private Early Access Site Manager route because the current official\\nNetwork specification publishes only zone-based firewall policies. Prefer\\ncreate_firewall_policy on zone-based Network releases.\\n\\nReturns the controller's response verbatim, typically {meta: {rc}, data: [...]}.\\nUnder dry-run policy nothing is sent: the result is the bare dry-run preview\\n{status: \\\"dry_run\\\", dryRun: true, sent: false, message,\\npreview: {method, path, params, body}} instead of the upstream body.\",\"inputSchema\":{\"additionalProperties\":false,\"properties\":{\"host\":{\"type\":\"string\",\"description\":\"Console name/MAC/id (list_hosts reportedState.hostname/name or data[].id).\"},\"site\":{\"type\":\"string\",\"description\":\"Site Manager site name or ObjectId, scoped to host. Get names and ids from\\nlist_sites (data[].meta.name or data[].siteId).\"},\"rule\":{\"additionalProperties\":true,\"type\":\"object\",\"description\":\"Free-form classic firewall-rule request body, forwarded unchanged for the\\ncontroller to validate. Observed fields include name, action, enabled,\\nruleset, rule_index, protocol, src_address, dst_address,\\nsrc_networkconf_id, dst_networkconf_id and dst_port.\"}},\"required\":[\"host\",\"site\",\"rule\"],\"type\":\"object\"},\"annotations\":{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true},\"_meta\":{\"unifi/apiSource\":\"site_manager/private/write\",\"fastmcp\":{\"tags\":[]}}}"
     }
    ],
    "structuredContent": {
     "name": "create_firewall_rule",
     "title": "Create Firewall Rule",
-    "description": "Create a classic L3/L4 firewall rule for a site.\n\nThis is an immediate, destructive Network write. It can change which traffic is\nallowed through the site's firewall. ``confirm`` is accepted for compatibility\nand ignored; the write runs whether it is true or false.\n\nThis uses the private Early Access Site Manager route because the current official\nNetwork specification publishes only zone-based firewall policies. Prefer\ncreate_firewall_policy on zone-based Network releases.\n\nReturns the controller's response verbatim, typically {meta: {rc}, data: [...]}.\nUnder dry-run policy nothing is sent: the result is the bare dry-run preview\n{status: \"dry_run\", dryRun: true, sent: false, message,\npreview: {method, path, params, body}} instead of the upstream body.",
+    "description": "Create a classic L3/L4 firewall rule for a site.\n\nThis is an immediate, destructive Network write. It can change which traffic is\nallowed through the site's firewall.\n\nThis uses the private Early Access Site Manager route because the current official\nNetwork specification publishes only zone-based firewall policies. Prefer\ncreate_firewall_policy on zone-based Network releases.\n\nReturns the controller's response verbatim, typically {meta: {rc}, data: [...]}.\nUnder dry-run policy nothing is sent: the result is the bare dry-run preview\n{status: \"dry_run\", dryRun: true, sent: false, message,\npreview: {method, path, params, body}} instead of the upstream body.",
     "inputSchema": {
      "additionalProperties": false,
      "properties": {
@@ -4404,11 +4399,6 @@
        "additionalProperties": true,
        "type": "object",
        "description": "Free-form classic firewall-rule request body, forwarded unchanged for the\ncontroller to validate. Observed fields include name, action, enabled,\nruleset, rule_index, protocol, src_address, dst_address,\nsrc_networkconf_id, dst_networkconf_id and dst_port."
-      },
-      "confirm": {
-       "default": false,
-       "type": "boolean",
-       "description": "Accepted and ignored (compatibility)."
       }
      },
      "required": [

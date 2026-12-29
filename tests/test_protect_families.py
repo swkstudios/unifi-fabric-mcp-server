@@ -238,7 +238,7 @@ async def test_list_threads_owning_key(client, keyed_registry):
 
 
 async def test_action_threads_owning_key(client, keyed_registry):
-    await siren_play(client, keyed_registry, "myhost", "s1", confirm=True)
+    await siren_play(client, keyed_registry, "myhost", "s1")
     keyed_registry.resolve_host_id.assert_called_once_with("myhost", key=KEY)
     assert_write(client, "POST", f"{BASE}/sirens/s1/play", key=KEY, json={})
 
@@ -261,49 +261,41 @@ async def test_unsupported_family_error_propagates(client, registry):
 async def test_unsupported_action_error_propagates(client, registry):
     client.request.side_effect = UniFiConnectionError("HTTP 501: not implemented")
     with pytest.raises(UniFiConnectionError):
-        await enable_arm(client, registry, "h", confirm=True)
+        await enable_arm(client, registry, "h")
 
 
 # --- Physical actions -------------
 
 # (fn, args, kwargs, expected_url_suffix, expected_body)
 _ACTIONS = [
-    (siren_play, ("s1",), {"confirm": True}, "/sirens/s1/play", {}),
-    (siren_play, ("s1",), {"confirm": True, "duration": 10}, "/sirens/s1/play", {"duration": 10}),
-    (siren_stop, ("s1",), {"confirm": True}, "/sirens/s1/stop", None),
+    (siren_play, ("s1",), {}, "/sirens/s1/play", {}),
+    (siren_play, ("s1",), {"duration": 10}, "/sirens/s1/play", {"duration": 10}),
+    (siren_stop, ("s1",), {}, "/sirens/s1/stop", None),
     (
         siren_test_sound,
         ("s1",),
-        {"confirm": True, "volume": 50},
+        {"volume": 50},
         "/sirens/s1/test-sound",
         {"volume": 50},
     ),
-    (speaker_test_sound, ("sp1",), {"confirm": True}, "/speakers/sp1/test-sound", {}),
+    (speaker_test_sound, ("sp1",), {}, "/speakers/sp1/test-sound", {}),
 ]
 
 
 @pytest.mark.parametrize("fn,args,kwargs,suffix,body", _ACTIONS)
-async def test_action_executes_with_confirm(client, registry, fn, args, kwargs, suffix, body):
+async def test_action_executes(client, registry, fn, args, kwargs, suffix, body):
     result = await fn(client, registry, "h", *args, **kwargs)
     assert_write(client, "POST", f"{BASE}{suffix}", key=None, json=body)
     assert result == {"status": "sent", "response": {}}
 
 
 @pytest.mark.parametrize("fn,args,kwargs,suffix,body", _ACTIONS)
-async def test_action_runs_without_confirm(client, registry, fn, args, kwargs, suffix, body):
-    no_confirm = {k: v for k, v in kwargs.items() if k != "confirm"}
-    result = await fn(client, registry, "h", *args, **no_confirm)
-    assert_write(client, "POST", f"{BASE}{suffix}", key=None, json=body)
-    assert result == {"status": "sent", "response": {}}
-
-
-@pytest.mark.parametrize("fn,args,kwargs,suffix,body", _ACTIONS)
-async def test_action_gate_disabled_beats_confirm(
+async def test_action_gate_disabled_refuses(
     monkeypatch, client, registry, fn, args, kwargs, suffix, body
 ):
     monkeypatch.setenv("UNIFI_WRITE_EXCEPTIONS", PROTECT_MUTATIONS_ENV)
     with pytest.raises(ValueError, match="(?i)writes|mutation|disabled|opted"):
-        await fn(client, registry, "h", *args, **kwargs)  # confirm=True present
+        await fn(client, registry, "h", *args, **kwargs)
     client.request.assert_not_called()
 
 
@@ -347,7 +339,7 @@ _ARM_CASES = [
 @pytest.mark.parametrize("fn,suffix,status,verified", _ARM_CASES)
 async def test_arm_action_reads_armmode_back(client, registry, fn, suffix, status, verified):
     client.get.return_value = _nvr_with_status(status)
-    result = await fn(client, registry, "h", confirm=True)
+    result = await fn(client, registry, "h")
     assert_write(client, "POST", f"{BASE}{suffix}", key=None, json=None)
     client.get.assert_awaited_once_with(f"{BASE}/nvrs", key=None)
     assert result == {
@@ -411,7 +403,7 @@ async def test_arm_action_threads_owning_key_to_readback(client, keyed_registry,
 
 async def test_relay_activate_output_url_and_body(client, registry):
     result = await relay_activate_output(
-        client, registry, "h", "r1", "1", confirm=True, state="on", pulse_duration=3000
+        client, registry, "h", "r1", "1", state="on", pulse_duration=3000
     )
     assert_write(
         client,
@@ -424,7 +416,7 @@ async def test_relay_activate_output_url_and_body(client, registry):
 
 
 async def test_relay_activate_output_toggle_empty_body(client, registry):
-    await relay_activate_output(client, registry, "h", "r1", "1", confirm=True)
+    await relay_activate_output(client, registry, "h", "r1", "1")
     assert_write(client, "POST", f"{BASE}/relays/r1/outputs/1/activate", key=None, json={})
 
 
@@ -435,7 +427,7 @@ async def test_relay_activate_runs_without_confirm(client, registry):
 
 async def test_alarm_hub_trigger_output_url_and_body(client, registry):
     await alarm_hub_trigger_output(
-        client, registry, "h", "ah1", "1", confirm=True, enable=True, delay=0, duration=5000
+        client, registry, "h", "ah1", "1", enable=True, delay=0, duration=5000
     )
     assert_write(
         client,
@@ -577,7 +569,7 @@ async def test_delete_arm_profile_runs_without_confirm(client, registry):
 
 async def test_delete_arm_profile_with_confirm(client, registry):
     client.get.return_value = [{"id": "arm-1"}]  # found in the list first
-    result = await delete_arm_profile(client, registry, "h", "arm-1", confirm=True)
+    result = await delete_arm_profile(client, registry, "h", "arm-1")
     client.delete.assert_called_once_with(f"{BASE}/arm-profiles/arm-1", key=None)
     assert result == {"deleted": True, "message": "Arm profile arm-1 deleted.", "response": None}
 
@@ -592,7 +584,7 @@ async def test_delete_arm_profile_unknown_id_sends_no_delete(client, registry):
 async def test_delete_arm_profile_gate_disabled(monkeypatch, client, registry):
     monkeypatch.setenv("UNIFI_WRITE_EXCEPTIONS", PROTECT_MUTATIONS_ENV)
     with pytest.raises(ValueError, match="(?i)writes|mutation|disabled|opted"):
-        await delete_arm_profile(client, registry, "h", "arm-1", confirm=True)
+        await delete_arm_profile(client, registry, "h", "arm-1")
     client.delete.assert_not_called()
 
 
@@ -683,7 +675,7 @@ def _txn(**over):
 async def test_pos_ingest_url_body(client, registry):
     client.request.return_value = resp({"id": "evt-1"})
     txn = _txn(currency="USD", lineItems=[{"title": "Coffee", "quantity": 1}])
-    result = await pos_ingest_transaction(client, registry, "h", "cam-1", txn, confirm=True)
+    result = await pos_ingest_transaction(client, registry, "h", "cam-1", txn)
     assert_write(client, "POST", f"{BASE}/pos/cameras/cam-1/transactions", key=None, json=txn)
     assert result == {"status": "sent", "response": {"id": "evt-1"}}
 
@@ -698,41 +690,39 @@ async def test_pos_ingest_runs_without_confirm(client, registry):
 async def test_pos_ingest_gate_disabled(monkeypatch, client, registry):
     monkeypatch.setenv("UNIFI_WRITE_EXCEPTIONS", PROTECT_MUTATIONS_ENV)
     with pytest.raises(ValueError, match="(?i)writes|mutation|disabled|opted"):
-        await pos_ingest_transaction(client, registry, "h", "cam-1", _txn(), confirm=True)
+        await pos_ingest_transaction(client, registry, "h", "cam-1", _txn())
     client.request.assert_not_called()
 
 
 async def test_pos_ingest_bad_type_rejected(client, registry):
     with pytest.raises(ValueError, match="type"):
-        await pos_ingest_transaction(
-            client, registry, "h", "cam-1", _txn(type="void"), confirm=True
-        )
+        await pos_ingest_transaction(client, registry, "h", "cam-1", _txn(type="void"))
     client.request.assert_not_called()
 
 
 async def test_pos_ingest_missing_external_id_rejected(client, registry):
     txn = {"type": "sale", "amount": 1}
     with pytest.raises(ValueError, match="externalId"):
-        await pos_ingest_transaction(client, registry, "h", "cam-1", txn, confirm=True)
+        await pos_ingest_transaction(client, registry, "h", "cam-1", txn)
     client.request.assert_not_called()
 
 
 async def test_pos_ingest_missing_amount_rejected(client, registry):
     txn = {"type": "sale", "externalId": "ext-1"}
     with pytest.raises(ValueError, match="amount"):
-        await pos_ingest_transaction(client, registry, "h", "cam-1", txn, confirm=True)
+        await pos_ingest_transaction(client, registry, "h", "cam-1", txn)
     client.request.assert_not_called()
 
 
 async def test_pos_ingest_empty_body_reported_not_raised(client, registry):
     client.request.return_value = resp()
-    result = await pos_ingest_transaction(client, registry, "h", "cam-1", _txn(), confirm=True)
+    result = await pos_ingest_transaction(client, registry, "h", "cam-1", _txn())
     assert result == {"status": "sent", "response": None}
 
 
 async def test_pos_ingest_rejects_bad_camera_id(client, registry):
     with pytest.raises(ValueError):
-        await pos_ingest_transaction(client, registry, "h", "../bad", _txn(), confirm=True)
+        await pos_ingest_transaction(client, registry, "h", "../bad", _txn())
     client.request.assert_not_called()
 
 
@@ -771,7 +761,7 @@ async def test_get_siren_rejects_bad_id(client, registry):
 
 async def test_relay_activate_rejects_bad_output_id(client, registry):
     with pytest.raises(ValueError):
-        await relay_activate_output(client, registry, "h", "r1", "bad/id", confirm=True)
+        await relay_activate_output(client, registry, "h", "r1", "bad/id")
     client.request.assert_not_called()
 
 

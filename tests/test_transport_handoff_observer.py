@@ -13,7 +13,8 @@ import pytest
 from starlette.responses import PlainTextResponse
 from starlette.types import Message, Receive, Scope, Send
 
-from unifi_fabric import _b15_handoff as handoff
+from tools.harness import _b15_handoff as handoff
+from unifi_fabric import client as client_module
 from unifi_fabric.lane import lane_scope
 
 
@@ -93,13 +94,13 @@ def test_ambiguous_route_classification(path: str, expected: bool) -> None:
 
 def test_client_type_toggles_with_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(handoff.ENV, raising=False)
-    assert handoff.client_type() is httpx.AsyncClient
+    assert client_module.upstream_client_type() is httpx.AsyncClient
 
     monkeypatch.setenv(handoff.ENV, "0")
-    assert handoff.client_type() is httpx.AsyncClient
+    assert client_module.upstream_client_type() is httpx.AsyncClient
 
     monkeypatch.setenv(handoff.ENV, "1")
-    assert handoff.client_type() is handoff.ObservedClient
+    assert client_module.upstream_client_type() is handoff.ObservedClient
 
 
 def test_projection_clean_get_and_sweep_nonexistent() -> None:

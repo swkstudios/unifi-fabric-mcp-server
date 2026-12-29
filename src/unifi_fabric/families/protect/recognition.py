@@ -33,7 +33,7 @@ import base64
 from typing import Any
 
 from ...client import UniFiClient, UniFiConnectionError, describe_shape, validate_id
-from ...registry import Registry
+from ...registry import Registry, resolve_host_target
 from ...shared_shapes._history_common import (
     epoch_warnings,
     require_epoch_seconds,
@@ -94,8 +94,7 @@ async def list_recognition_groups(
         page=page, page_size=page_size, names={"page": "page", "page_size": "page_size"}
     )
     validate_id(type, "type")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     params: dict[str, Any] = {}
     if has_name is not None:
         params["hasName"] = has_name
@@ -139,8 +138,7 @@ async def get_recognition_group_counts(
       return HTTP 400 from upstream). Forwarded to the API as-is.
     """
     validate_id(type, "type")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     path = _private(host_id, f"/recognition/{type}/groups/counts")
     try:
         data = await client.get(path, key=key)
@@ -174,8 +172,7 @@ async def get_recognition_group_image(
     """
     validate_id(type, "type")
     validate_id(group_id, "group_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     try:
         raw, content_type = await client.get_binary(
             _private(host_id, f"/recognition/{type}/groups/{group_id}/image"), key=key
@@ -241,8 +238,7 @@ async def list_recognition_detections(
         params["start"] = seconds_to_millis(require_epoch_seconds(start, "start"))
     if end is not None:
         params["end"] = seconds_to_millis(require_epoch_seconds(end, "end"))
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     try:
         collected = await collect_links(
             client,
@@ -283,8 +279,7 @@ async def get_thumbnail(
     thumbnail_id: the ``thumbnailId`` from a detection record.
     """
     validate_id(thumbnail_id, "thumbnail_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     try:
         raw, content_type = await client.get_binary(
             _private(host_id, f"/thumbnails/{thumbnail_id}"), key=key

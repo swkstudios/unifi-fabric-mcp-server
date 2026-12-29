@@ -335,9 +335,9 @@ def test_aliased_and_computed_dynamic_imports_fail_closed(tmp_path, rel, text, k
 
 def test_computed_dynamic_import_is_allowed_only_in_named_files(tmp_path):
     text = "import importlib\n\ndef f(name):\n    return importlib.import_module(name)\n"
-    root = _tree(tmp_path, {"registration.py": text, "catalog/deferred.py": text})
+    root = _tree(tmp_path, {"tracing.py": text, "catalog/deferred.py": text})
     assert cfi.evaluate(cfi.scan(root), Counter()).ok
-    assert "src/unifi_fabric/registration.py" in cfi.DYNAMIC_EXEMPT_FILES
+    assert "src/unifi_fabric/tracing.py" in cfi.DYNAMIC_EXEMPT_FILES
 
 
 def test_real_tree_has_no_unreviewed_dynamic_import(real_edges):

@@ -250,7 +250,7 @@ def audit_call(tool: str | None):
     """Scope tool provenance and duration to its audit records."""
     parent = _AUDIT_TOOL.get()
     via_token = _AUDIT_VIA.set(
-        parent if parent in {"call_read_tool", "call_write_tool", "execute"} else _AUDIT_VIA.get()
+        parent if parent in {"call_read_tool", "call_write_tool"} else _AUDIT_VIA.get()
     )
     tokens = (
         _AUDIT_TOOL.set(tool),
@@ -1137,7 +1137,7 @@ def build_audit_stream(settings: Settings) -> AuditStream | None:
     elif sink_name == "remote":
         from .audit_remote import RemoteConfig, RemoteSink
 
-        remote = RemoteSink(RemoteConfig.from_settings(settings))
+        remote = RemoteSink(RemoteConfig.from_settings(settings), start=False)
         if path:  # additive: the local file first, the collector copy after it
             mode = FILE_MODES[(getattr(settings, "audit_log_mode", "0600") or "0600").strip()]
             sink, remote_copy = FileSink(path=path, mode=mode), remote
@@ -1147,7 +1147,7 @@ def build_audit_stream(settings: Settings) -> AuditStream | None:
         mode = FILE_MODES[(getattr(settings, "audit_log_mode", "0600") or "0600").strip()]
         sink = FileSink(path=settings.audit_log.strip(), mode=mode)
     chain = _build_chain(settings, sink)
-    return AuditStream(
+    stream = AuditStream(
         sink=sink,
         remote_copy=remote_copy,
         fmt=fmt,
@@ -1156,6 +1156,9 @@ def build_audit_stream(settings: Settings) -> AuditStream | None:
         secrets=secrets,
         chain=chain,
     )
+    if stream.remote is not None:  # last: a failed setup leaves no worker behind
+        stream.remote.start()
+    return stream
 
 
 def _build_chain(settings: Settings, sink: Sink | RemoteSink) -> ChainState | None:
@@ -1197,17 +1200,22 @@ def configure_audit_stream(settings: Settings) -> AuditStream | None:
     its stream here."""
     stream = build_audit_stream(settings)
     if stream is not None and getattr(settings, "audit_hmac_identifiers", False):
-        key = settings.audit_hmac_key_bytes()
-        if key is None:  # pragma: no cover - Settings refuses the flag without the key
-            raise ValueError("UNIFI_AUDIT_HMAC_IDENTIFIERS=true requires UNIFI_AUDIT_HMAC_KEY")
-        from .audit_identifiers import IdentifierHasher
+        try:
+            key = settings.audit_hmac_key_bytes()
+            if key is None:  # pragma: no cover - Settings refuses the flag without the key
+                raise ValueError("UNIFI_AUDIT_HMAC_IDENTIFIERS=true requires UNIFI_AUDIT_HMAC_KEY")
+            from .audit_identifiers import IdentifierHasher
 
-        stream.identifiers = IdentifierHasher(key)
+            stream.identifiers = IdentifierHasher(key)
+        except Exception:
+            close_audit_stream(stream)
+            raise
     return stream
 
 
 def close_audit_stream(stream: AuditStream | None) -> None:
-    """Stop a remote sink's delivery worker (no-op for the other sinks)."""
+    """Flush and stop a remote sink's delivery worker, which can block for a few seconds
+    (no-op for the other sinks)."""
     remote = stream.remote if stream is not None else None
     if remote is not None:
         remote.close()

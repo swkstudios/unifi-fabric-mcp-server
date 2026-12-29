@@ -10,7 +10,6 @@ from __future__ import annotations
 # --- the handler index (tests/_family_scan.handler_index checks it) ---
 #: The family's handler modules (they keep their import paths).
 HANDLER_MODULES: tuple[str, ...] = (
-    "event_streams",
     "statistics",
     "system_log",
 )
@@ -22,7 +21,6 @@ HANDLERS: dict[str, str] = {
     "get_client_link_diagnostics": "statistics:_get_client_link_diagnostics",
     "get_device_port_state": "statistics:_get_device_port_state",
     "get_device_stp_state": "statistics:_get_device_stp_state",
-    "get_event_stream_status": "event_streams:event_stream_status",
     "get_historical_stats": "statistics:_get_historical_stats",
     "get_scoped_system_log": "system_log:_get_scoped_system_log",
     "get_site_statistics": "statistics:_get_site_statistics",
@@ -36,6 +34,5 @@ HANDLERS: dict[str, str] = {
     "list_known_clients": "statistics:_list_known_clients",
     "list_network_events": "system_log:_list_network_events",
     "list_speedtest_results": "statistics:_list_speedtest_results",
-    "read_recent_events": "event_streams:read_recent_event_buffer",
 }
 # --- end of the generated handler index ---

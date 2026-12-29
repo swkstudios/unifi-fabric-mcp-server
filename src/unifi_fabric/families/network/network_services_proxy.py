@@ -17,7 +17,7 @@ from ...client import (
 from ...config import APIKeyConfig
 from ...matching import find_by_id, id_key, name_matches, same_id
 from ...redaction import drop_and_note_masked_fields
-from ...registry import Registry, _assert_uuid
+from ...registry import Registry, _assert_uuid, resolve_host_target
 from ...shared_shapes._classic_objects import (
     addressed_body,
     consumed_string_array,
@@ -53,6 +53,7 @@ from ...shared_shapes._results import (
     short_circuit_no_op,
     with_read_after_error,
 )
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...shared_shapes._site_config_shared import (  # noqa: F401  (shared)
     _with_warning as _with_warning,
 )
@@ -89,8 +90,7 @@ async def list_dns_policies(
     flagged ``incomplete`` rather than truncating silently.
     """
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await _drain_offset_list(
@@ -113,8 +113,7 @@ async def create_dns_policy(
     beyond the discriminator are type-specific and are not validated here.
     """
     require_fields("create_dns_policy", policy, {"type"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.post(
@@ -126,8 +125,7 @@ async def get_dns_policy(
     client: UniFiClient, registry: Registry, host: str, site: str, policy_id: str
 ) -> dict[str, Any]:
     validate_id(policy_id, "policy_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.get(_proxy(host_id, f"/sites/{site_id}/dns/policies/{policy_id}"), key=key)
@@ -143,8 +141,7 @@ async def update_dns_policy(
 ) -> dict[str, Any]:
     validate_id(policy_id, "policy_id")
     policy = integration_update_body("update_dns_policy", policy)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.put(
@@ -158,8 +155,7 @@ async def delete_dns_policy(
     client: UniFiClient, registry: Registry, host: str, site: str, policy_id: str
 ) -> Any:
     validate_id(policy_id, "policy_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.delete(
@@ -180,8 +176,7 @@ async def list_traffic_matching_lists(
     filter: str | None = None,
 ) -> dict[str, Any]:
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await _drain_offset_list(
@@ -209,8 +204,7 @@ async def create_traffic_matching_list(
     are type-specific and are not validated here.
     """
     require_fields("create_traffic_matching_list", traffic_list, {"type"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.post(
@@ -222,8 +216,7 @@ async def get_traffic_matching_list(
     client: UniFiClient, registry: Registry, host: str, site: str, list_id: str
 ) -> dict[str, Any]:
     validate_id(list_id, "list_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.get(
@@ -241,8 +234,7 @@ async def update_traffic_matching_list(
 ) -> dict[str, Any]:
     validate_id(list_id, "list_id")
     traffic_list = integration_update_body("update_traffic_matching_list", traffic_list)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.put(
@@ -256,8 +248,7 @@ async def delete_traffic_matching_list(
     client: UniFiClient, registry: Registry, host: str, site: str, list_id: str
 ) -> Any:
     validate_id(list_id, "list_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.delete(
@@ -278,8 +269,7 @@ async def list_site_to_site_tunnels(
     filter: str | None = None,
 ) -> dict[str, Any]:
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await _drain_offset_list(
@@ -299,8 +289,7 @@ async def list_site_to_site_tunnels(
 
 
 async def _hotspot_guests_path(registry: Registry, host: str, site: str) -> tuple[str, Any]:
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return _proxy(host_id, f"/sites/{site_id}/hotspot/guests"), key
@@ -410,8 +399,7 @@ async def list_hotspot_vouchers(
     truncating silently.
     """
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await _drain_offset_list(
@@ -437,8 +425,7 @@ async def create_hotspot_vouchers(
     ``name`` and ``timeLimitMinutes`` (the voucher validity window in minutes).
     """
     require_fields("create_hotspot_vouchers", voucher_config, {"name", "timeLimitMinutes"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.post(
@@ -450,8 +437,7 @@ async def get_hotspot_voucher(
     client: UniFiClient, registry: Registry, host: str, site: str, voucher_id: str
 ) -> dict[str, Any]:
     validate_id(voucher_id, "voucher_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.get(
@@ -463,8 +449,7 @@ async def delete_hotspot_voucher(
     client: UniFiClient, registry: Registry, host: str, site: str, voucher_id: str
 ) -> Any:
     validate_id(voucher_id, "voucher_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.delete(
@@ -481,8 +466,7 @@ async def bulk_delete_hotspot_vouchers(
 ) -> Any:
     # The spec's DELETE /hotspot/vouchers requires the ``filter`` query parameter.
     require_fields("bulk_delete_hotspot_vouchers filter_params", params, {"filter"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _assert_uuid(site_id)
     return await client.delete(
@@ -502,8 +486,7 @@ async def list_device_tags(client: UniFiClient, registry: Registry, host: str, s
     Integration ``/sites/{id}/device-tags`` collection is separate (empty on Network 11.0.81
     while the UI has tags).
     """
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_v2_api(host_id, site_slug, "/device-tags"), key=key)
 
@@ -517,8 +500,7 @@ async def list_countries(
     filter: str | None = None,
 ) -> dict[str, Any]:
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     return await _drain_offset_list(
         client, _proxy(host_id, "/countries"), key=key, offset=offset, limit=limit, filter=filter
     )
@@ -552,8 +534,7 @@ async def list_port_forwards(
     Example response item: {"_id": "abc123", "name": "SSH", "dst_port": "2222",
     "fwd": "192.168.1.10", "fwd_port": "22", "proto": "tcp", "enabled": true}
     """
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, "/portforward"), key=key)
 
@@ -576,8 +557,7 @@ async def create_port_forward(
         ("name", "dst_port", "fwd", "fwd_port"),
         "the Classic endpoint is observed to accept a body without them and create a broken rule",
     )
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await with_upstream_hint(
         client.post(_classic_rest(host_id, site_slug, "/portforward"), key=key, json=payload), hint
@@ -609,14 +589,13 @@ async def update_port_forward(
 ) -> dict[str, Any]:
     """Update a port-forward rule via the Classic REST API (the id is resolved first)."""
     validate_id(forward_id, "forward_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     upstream_id = await _require_port_forward(client, host_id, site_slug, forward_id, key)
     return await client.put(
         _classic_rest(host_id, site_slug, f"/portforward/{upstream_id}"),
         key=key,
-        json=strip_empty_list_values(addressed_body(payload, upstream_id)),
+        json=strip_empty_list_values(addressed_body(payload, upstream_id, forward_id)),
     )
 
 
@@ -625,8 +604,7 @@ async def delete_port_forward(
 ) -> Any:
     """Delete a port-forward rule via the Classic REST API (the id is resolved first)."""
     validate_id(forward_id, "forward_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     upstream_id = await _require_port_forward(client, host_id, site_slug, forward_id, key)
     return await client.delete(
@@ -645,8 +623,7 @@ async def list_traffic_rules(client: UniFiClient, registry: Registry, host: str,
     The v2 API answers with a bare JSON array, returned verbatim (the same shape as
     ``list_traffic_routes``); nothing is added around it.
     """
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_v2_api(host_id, site_slug, "/trafficrules"), key=key)
 
@@ -673,8 +650,7 @@ def _classic_records(response: Any, path: str) -> list[dict[str, Any]]:
 
 async def list_users(client: UniFiClient, registry: Registry, host: str, site: str) -> Any:
     """List DHCP fixed-IP reservations and client aliases via Classic REST /rest/user."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     response = await client.get(_classic_rest(host_id, site_slug, "/user"), key=key)
     if not isinstance(response, dict):
@@ -689,8 +665,7 @@ async def get_user(
 ) -> Any:
     """Get a single DHCP/client-alias entry by ID via Classic REST /rest/user."""
     validate_id(user_id, "user_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, f"/user/{user_id}"), key=key)
 
@@ -705,8 +680,7 @@ async def update_user(
 ) -> Any:
     """Update a DHCP/client-alias entry via Classic REST /rest/user (id resolved first)."""
     validate_id(user_id, "user_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     record = await require_listed_record(
         client,
@@ -721,7 +695,7 @@ async def update_user(
     return await client.put(
         _classic_rest(host_id, site_slug, f"/user/{upstream_id}"),
         key=key,
-        json=strip_empty_list_values(addressed_body(payload, upstream_id)),
+        json=strip_empty_list_values(addressed_body(payload, upstream_id, user_id)),
     )
 
 
@@ -730,8 +704,7 @@ async def update_user(
 
 async def list_traffic_routes(client: UniFiClient, registry: Registry, host: str, site: str) -> Any:
     """List static/policy traffic routes via the v2 API."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_v2_api(host_id, site_slug, "/trafficroutes"), key=key)
 
@@ -750,8 +723,7 @@ async def create_traffic_route(
         ("network_id", "matching_target", "target_devices"),
         "observed required by the v2 API",
     )
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await with_upstream_hint(
         client.post(_v2_api(host_id, site_slug, "/trafficroutes"), key=key, json=payload), hint
@@ -815,14 +787,13 @@ async def update_traffic_route(
 ) -> Any:
     """Update a traffic route by ID via the v2 API (the id is resolved first)."""
     validate_id(route_id, "route_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     upstream_id = await _require_traffic_route(client, host_id, site_slug, route_id, key)
     return await client.put(
         _v2_api(host_id, site_slug, f"/trafficroutes/{upstream_id}"),
         key=key,
-        json=strip_empty_list_values(addressed_body(payload, upstream_id)),
+        json=strip_empty_list_values(addressed_body(payload, upstream_id, route_id)),
     )
 
 
@@ -831,8 +802,7 @@ async def delete_traffic_route(
 ) -> Any:
     """Delete a traffic route by ID via the v2 API (the id is resolved first)."""
     validate_id(route_id, "route_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     upstream_id = await _require_traffic_route(client, host_id, site_slug, route_id, key)
     return await client.delete(
@@ -845,8 +815,7 @@ async def delete_traffic_route(
 
 async def list_settings(client: UniFiClient, registry: Registry, host: str, site: str) -> Any:
     """List controller settings (grouped by key) via Classic REST /rest/setting."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, "/setting"), key=key)
 
@@ -880,8 +849,7 @@ async def get_setting(
     returned verbatim (masked when UNIFI_REDACT_SECRETS is enabled).
     """
     validate_id(setting_key, "setting_key")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, f"/setting/{setting_key}"), key=key)
 
@@ -954,8 +922,7 @@ async def update_setting(
         payload, f"setting {setting_key!r} 'payload'", identity=identity_fields("update_setting")
     )
     payload = strip_empty_list_values(drop_and_note_masked_fields(strip_additive_keys(payload)))
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     url = _classic_rest(host_id, site_slug, f"/setting/{setting_key}")
 
@@ -1126,8 +1093,7 @@ async def list_dynamic_dns(
     site: str,
 ) -> Any:
     """List Dynamic DNS provider configurations via Classic REST /rest/dynamicdns."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, "/dynamicdns"), key=key)
 
@@ -1141,8 +1107,7 @@ async def get_dynamic_dns(
 ) -> Any:
     """Get a single Dynamic DNS config by ID via Classic REST /rest/dynamicdns."""
     validate_id(ddns_id, "ddns_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, f"/dynamicdns/{ddns_id}"), key=key)
 
@@ -1157,8 +1122,7 @@ async def update_dynamic_dns(
 ) -> Any:
     """Update a Dynamic DNS config via Classic REST /rest/dynamicdns (id resolved first)."""
     validate_id(ddns_id, "ddns_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     record = await require_listed_record(
         client,
@@ -1173,7 +1137,7 @@ async def update_dynamic_dns(
     return await client.put(
         _classic_rest(host_id, site_slug, f"/dynamicdns/{upstream_id}"),
         key=key,
-        json=strip_empty_list_values(addressed_body(payload, upstream_id)),
+        json=strip_empty_list_values(addressed_body(payload, upstream_id, ddns_id)),
     )
 
 
@@ -1510,8 +1474,7 @@ async def list_port_profiles(client: UniFiClient, registry: Registry, host: str,
     /rest/networkconf, so the Network auto-exclusion footgun (a bare id that is silently the
     newest VLAN) is legible.
     """
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     path = _classic_rest(host_id, site_slug, "/portconf")
     response = await client.get(path, key=key)
@@ -1528,8 +1491,7 @@ async def get_port_profile(
     The profile is returned verbatim plus the additive ``_resolved_networks`` key (see
     ``list_port_profiles``)."""
     validate_id(profile_id, "profile_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     path = _classic_rest(host_id, site_slug, f"/portconf/{profile_id}")
     response = await client.get(path, key=key)
@@ -1559,8 +1521,7 @@ async def update_port_profile(
     ``list_port_profiles``). The id is resolved in the /rest/portconf list first: an
     unknown id fails listing every profile, and no PUT is sent."""
     validate_id(profile_id, "profile_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     record = await require_listed_record(
         client,
@@ -1577,7 +1538,7 @@ async def update_port_profile(
     response = await client.put(
         _classic_rest(host_id, site_slug, f"/portconf/{upstream_id}"),
         key=key,
-        json=strip_empty_list_values(addressed_body(body, upstream_id)),
+        json=strip_empty_list_values(addressed_body(body, upstream_id, profile_id)),
     )
     if is_dry_run_preview(response):
         # dry-run policy: nothing was written; the bare preview, no name-resolution read.
@@ -1621,7 +1582,6 @@ async def _mutate_port_profile_exclusion(
     network_id: str,
     *,
     exclude: bool,
-    confirm: bool = False,
 ) -> dict[str, Any]:
     """Add/remove a network from a port profile's exclusion list.
 
@@ -1640,13 +1600,11 @@ async def _mutate_port_profile_exclusion(
     and no name-resolution read after the suppressed PUT).
 
     This is a live write to a SHARED port profile — the exclusion list affects
-    every switch port using the profile. The ``confirm`` argument is accepted for
-    compatibility and no longer required.
+    every switch port using the profile.
     """
     validate_id(profile_id, "profile_id")
     validate_id(network_id, "network_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     docs = await _networkconf_docs(client, host_id, site_slug, key=key)
     conf = _match_networkconf(docs, network_id)
@@ -1657,23 +1615,28 @@ async def _mutate_port_profile_exclusion(
             "list_port_profiles (_resolved_networks)."
         )
     networkconf_id = conf["_id"]
-    profile = await _port_profile_for_write(client, host_id, site_slug, profile_id, key)
-    upstream_id = listed_record_id(profile, "profile_id")
-    excluded = [v for v in consumed_string_array(profile, "excluded_networkconf_ids") if v]
-    legacy_id = conf.get("legacy_id")
-    same = [v == networkconf_id or same_id(v, legacy_id) for v in excluded]
-    kept = [v for v, is_same in zip(excluded, same, strict=True) if not is_same]
-    if exclude:
-        # One entry for this network, spelt as its _id, where the first spelling stood.
-        kept.insert(same.index(True) if any(same) else len(kept), networkconf_id)
-    excluded = kept
-    write_payload = _without_resolved_networks(profile)
-    write_payload["excluded_networkconf_ids"] = excluded
-    response = await client.put(
-        _classic_rest(host_id, site_slug, f"/portconf/{upstream_id}"),
-        key=key,
-        json=strip_empty_list_values(write_payload),
-    )
+    async with RmwGuard(client) as guard:
+        profile = await guard.read(
+            _classic_rest(host_id, site_slug, f"/portconf/{profile_id}"),
+            lambda: _port_profile_for_write(client, host_id, site_slug, profile_id, key),
+        )
+        upstream_id = listed_record_id(profile, "profile_id")
+        excluded = [v for v in consumed_string_array(profile, "excluded_networkconf_ids") if v]
+        legacy_id = conf.get("legacy_id")
+        same = [v == networkconf_id or same_id(v, legacy_id) for v in excluded]
+        kept = [v for v, is_same in zip(excluded, same, strict=True) if not is_same]
+        if exclude:
+            # One entry for this network, spelt as its _id, where the first spelling stood.
+            kept.insert(same.index(True) if any(same) else len(kept), networkconf_id)
+        excluded = kept
+        write_payload = _without_resolved_networks(profile)
+        write_payload["excluded_networkconf_ids"] = excluded
+        response = await client.put(
+            _classic_rest(host_id, site_slug, f"/portconf/{upstream_id}"),
+            key=key,
+            json=strip_empty_list_values(write_payload),
+            **guard.send,
+        )
     if is_dry_run_preview(response):
         # dry-run policy: nothing was written, so there is no profile to derive
         # _tagged_networks from and no reason for the name-resolution read: the bare
@@ -1721,7 +1684,6 @@ async def allow_network_on_port_profile(
     site: str,
     profile_id: str,
     network_id: str,
-    confirm: bool = False,
 ) -> dict[str, Any]:
     """Allow (un-exclude) a network on a port profile after auto-exclusion.
 
@@ -1733,7 +1695,7 @@ async def allow_network_on_port_profile(
     Live write to a shared port profile; affects every switch port using it.
     """
     return await _mutate_port_profile_exclusion(
-        client, registry, host, site, profile_id, network_id, exclude=False, confirm=confirm
+        client, registry, host, site, profile_id, network_id, exclude=False
     )
 
 
@@ -1744,7 +1706,6 @@ async def exclude_network_on_port_profile(
     site: str,
     profile_id: str,
     network_id: str,
-    confirm: bool = False,
 ) -> dict[str, Any]:
     """Exclude (untag) a network on a port profile.
 
@@ -1754,7 +1715,7 @@ async def exclude_network_on_port_profile(
 
     Live write to a shared port profile; affects every switch port using it."""
     return await _mutate_port_profile_exclusion(
-        client, registry, host, site, profile_id, network_id, exclude=True, confirm=confirm
+        client, registry, host, site, profile_id, network_id, exclude=True
     )
 
 
@@ -1814,8 +1775,7 @@ async def annotate_auto_exclusions(
         )
 
     try:
-        key = await registry.resolve_key_for_host(host)
-        host_id = await registry.resolve_host_id(host, key=key)
+        key, host_id = await resolve_host_target(registry, host)
         site_slug = await registry.resolve_site_slug(site, host_id, key=key)
         docs = await _networkconf_docs(client, host_id, site_slug, key=key)
         conf = _match_networkconf(docs, str(new_id))
@@ -1875,8 +1835,7 @@ async def list_routing_entries(
     client: UniFiClient, registry: Registry, host: str, site: str
 ) -> Any:
     """List static routing table entries via Classic REST /rest/routing."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, "/routing"), key=key)
 
@@ -1891,8 +1850,7 @@ async def list_wlan_configs(
     site: str,
 ) -> Any:
     """List per-SSID WLAN configurations via Classic REST /rest/wlanconf."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, "/wlanconf"), key=key)
 
@@ -1906,8 +1864,7 @@ async def get_wlan_config(
 ) -> Any:
     """Get a single WLAN configuration by ID via Classic REST /rest/wlanconf."""
     validate_id(wlan_id, "wlan_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, f"/wlanconf/{wlan_id}"), key=key)
 
@@ -1922,8 +1879,7 @@ async def update_wlan_config(
 ) -> Any:
     """Update a WLAN configuration via Classic REST /rest/wlanconf (id resolved first)."""
     validate_id(wlan_id, "wlan_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     record = await require_listed_record(
         client,
@@ -1938,7 +1894,12 @@ async def update_wlan_config(
         _classic_rest(host_id, site_slug, f"/wlanconf/{upstream_id}"),
         key=key,
         json=strip_empty_list_values(
-            addressed_body(native_legacy_id(payload, record), upstream_id)
+            addressed_body(
+                native_legacy_id(payload, record),
+                upstream_id,
+                record.get("external_id"),
+                wlan_id,
+            )
         ),
     )
 
@@ -1948,8 +1909,7 @@ async def update_wlan_config(
 
 async def list_wlan_groups(client: UniFiClient, registry: Registry, host: str, site: str) -> Any:
     """List WLAN group assignments via Classic REST /rest/wlangroup."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, "/wlangroup"), key=key)
 
@@ -1970,8 +1930,7 @@ async def get_wlan_group(
     listing the valid groups (name and ``_id``). The matching entry is returned unchanged.
     """
     validate_id(group_id, "group_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     path = _classic_rest(host_id, site_slug, "/wlangroup")
     response = await client.get(path, key=key)
@@ -1998,8 +1957,7 @@ async def get_wlan_group(
 
 async def get_channel_plan(client: UniFiClient, registry: Registry, host: str, site: str) -> Any:
     """Get RF channel assignments and DFS status via Classic REST /rest/channelplan."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     # Verbatim, including an empty data array (no channel plan stored on the controller).
     return await client.get(_classic_rest(host_id, site_slug, "/channelplan"), key=key)
@@ -2017,8 +1975,7 @@ async def list_rogue_aps(
     envelope's ``data`` is narrowed to the entries flagged ``is_rogue`` (an unexpected
     body then raises with the shape received).
     """
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     path = _classic_stat(host_id, site_slug, "/rogueap")
     response = await client.get(path, key=key)
@@ -2033,8 +1990,7 @@ async def list_rogue_aps(
 
 async def list_firewall_rules(client: UniFiClient, registry: Registry, host: str, site: str) -> Any:
     """List classic L3/L4 firewall rules via Classic REST /rest/firewallrule."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, "/firewallrule"), key=key)
 
@@ -2053,8 +2009,7 @@ async def create_firewall_rule(
     """
     if not isinstance(rule, dict):
         raise ValueError("create_firewall_rule requires a JSON object")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_ea_site_id(site, host_id=host_id, key=key)
     validate_id(site_id, "site_id")
     return await client.post(f"/ea/sites/{site_id}/rest/firewallrule", key=key, json=rule)
@@ -2065,8 +2020,7 @@ async def get_firewall_rule(
 ) -> Any:
     """Get a single classic firewall rule by ID via Classic REST /rest/firewallrule."""
     validate_id(rule_id, "rule_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, f"/firewallrule/{rule_id}"), key=key)
 
@@ -2078,8 +2032,7 @@ async def list_firewall_groups(
     client: UniFiClient, registry: Registry, host: str, site: str
 ) -> Any:
     """List firewall groups (IP/port sets used in rules) via Classic REST /rest/firewallgroup."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, "/firewallgroup"), key=key)
 
@@ -2089,8 +2042,7 @@ async def get_firewall_group(
 ) -> Any:
     """Get a single firewall group by ID via Classic REST /rest/firewallgroup."""
     validate_id(group_id, "group_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(
         _classic_rest(host_id, site_slug, f"/firewallgroup/{group_id}"), key=key
@@ -2107,8 +2059,7 @@ async def list_accounts(
     site: str,
 ) -> Any:
     """List local RADIUS user accounts via Classic REST /rest/account."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, "/account"), key=key)
 
@@ -2122,8 +2073,7 @@ async def get_account(
 ) -> Any:
     """Get a single RADIUS account by ID via Classic REST /rest/account."""
     validate_id(account_id, "account_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, f"/account/{account_id}"), key=key)
 
@@ -2135,8 +2085,7 @@ async def list_hotspot_packages(
     client: UniFiClient, registry: Registry, host: str, site: str
 ) -> Any:
     """List guest portal billing packages via Classic REST /rest/hotspotpackage."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, "/hotspotpackage"), key=key)
 
@@ -2146,8 +2095,7 @@ async def get_hotspot_package(
 ) -> Any:
     """Get a single hotspot billing package by ID via Classic REST /rest/hotspotpackage."""
     validate_id(package_id, "package_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(
         _classic_rest(host_id, site_slug, f"/hotspotpackage/{package_id}"), key=key
@@ -2161,8 +2109,7 @@ async def list_scheduled_tasks(
     client: UniFiClient, registry: Registry, host: str, site: str
 ) -> Any:
     """List scheduled tasks (firmware upgrades, speed tests) via Classic REST /rest/scheduletask."""
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, "/scheduletask"), key=key)
 
@@ -2172,8 +2119,7 @@ async def get_scheduled_task(
 ) -> Any:
     """Get a single scheduled task by ID via Classic REST /rest/scheduletask."""
     validate_id(task_id, "task_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_slug = await registry.resolve_site_slug(site, host_id, key=key)
     return await client.get(_classic_rest(host_id, site_slug, f"/scheduletask/{task_id}"), key=key)
 
@@ -2196,8 +2142,7 @@ async def list_dpi_categories(
     capped drain is flagged incomplete rather than truncated silently.
     """
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     return await _drain_offset_list(
         client,
         _proxy(host_id, "/dpi/categories"),
@@ -2226,8 +2171,7 @@ async def list_dpi_applications(
     capped drain is flagged incomplete rather than truncated silently.
     """
     validate_pagination(page_size=limit, offset=offset, names={"page_size": "limit"})
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     return await _drain_offset_list(
         client,
         _proxy(host_id, "/dpi/applications"),

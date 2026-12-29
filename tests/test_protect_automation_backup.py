@@ -327,14 +327,7 @@ async def test_all_22_tools_have_typed_documented_schemas():
     for name, _args, method, _ in CASES:
         tool = by_name[name]
         assert "host" in tool.parameters["required"]
-        if method == "GET":
-            assert "confirm" not in tool.parameters["properties"], name
-        else:
-            confirm = tool.parameters["properties"]["confirm"]
-            assert confirm["type"] == "boolean", name
-            assert confirm.get("default") is False, name
-            assert "confirm" not in tool.parameters.get("required", []), name
-            assert confirm["description"].startswith("Accepted and ignored"), name
+        if method != "GET":
             assert "dry-run preview" in tool.description, name
         assert "Args:" in inspect.getdoc(tool.fn)
         assert len(tool.description) <= 2048
@@ -355,12 +348,11 @@ async def test_all_22_tools_have_typed_documented_schemas():
 
 
 @pytest.mark.parametrize("name,args,method,route", WRITES, ids=WRITE_IDS)
-async def test_confirm_is_accepted_and_ignored(monkeypatch, name, args, method, route):
-    """confirm never gates: omitted, False and True all forward the same call."""
+async def test_write_forwards_its_arguments(monkeypatch, name, args, method, route):
     registered = server.mcp.list_tools()
     registered = await registered if inspect.isawaitable(registered) else registered
     tool = {tool.name: tool for tool in registered}[name]
-    params = [p for p in inspect.signature(tool.fn).parameters if p not in ("host", "confirm")]
+    params = [p for p in inspect.signature(tool.fn).parameters if p != "host"]
     kwargs = dict(zip(params, args, strict=True))
     sentinel = object()
     deps = (AsyncMock(), Registry())
@@ -373,9 +365,8 @@ async def test_confirm_is_accepted_and_ignored(monkeypatch, name, args, method, 
     monkeypatch.setattr(tools, f"_{name}", fake)
     monkeypatch.setattr(server, "_client", deps[0])
     monkeypatch.setattr(server, "_registry", deps[1])
-    for extra in ({}, {"confirm": False}, {"confirm": True}):
-        assert await tool.fn(host="console", **kwargs, **extra) is sentinel
-    assert seen == [(*deps, "console", *args)] * 3
+    assert await tool.fn(host="console", **kwargs) is sentinel
+    assert seen == [(*deps, "console", *args)]
 
 
 async def test_multikey_routing_rides_owning_non_first_key(multikey_client, multikey_registry):

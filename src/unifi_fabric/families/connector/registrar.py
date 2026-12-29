@@ -76,11 +76,10 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         path: str,
         site: str | None = None,
         body: connector.RelayBody = None,
-        confirm: bool = False,
         scope: str | None = None,
         params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Relay POST to a console /proxy/{path} route, including private APIs. The action happens immediately; body is sent verbatim and confirm ignored. There is no read-before/after GET twin. Returns method, routeClass, scope, path/resolvedPath, status, contentType, body and writeEnabled; binary uses bodyBase64/sizeBytes with body:null. HTTP 4xx/5xx returned, not raised; 2xx error bodies are reported; 401/403 adds _hint. Deny, family/area opt-outs or an unclassified route under an active area opt-out refuse writes. UNIFI_WRITE_POLICY=dry-run previews writes; family:connector=deny or the route's area deny (family:network/protect/mobility/carrier/innerspace=deny) can refuse them. Writes are never auto-retried on 429. Consequence: POST may change upstream state immediately. Under dry-run policy no write is sent; status:"dry_run", body:{dryRun,sent,message,preview:{method,path,params,body}}.  Site Manager spec limits: 25 s/request, 100 requests/min/console, 10 MB response body, firmware 5.0.3+.
+        """Relay POST to a console /proxy/{path} route, including private APIs. The action happens immediately; body is sent verbatim. There is no read-before/after GET twin. Returns method, routeClass, scope, path/resolvedPath, status, contentType, body and writeEnabled; binary uses bodyBase64/sizeBytes with body:null. HTTP 4xx/5xx returned, not raised; 2xx error bodies are reported; 401/403 adds _hint. Deny, family/area opt-outs or an unclassified route under an active area opt-out refuse writes. UNIFI_WRITE_POLICY=dry-run previews writes; family:connector=deny or the route's area deny (family:network/protect/mobility/carrier/innerspace=deny) can refuse them. Writes are never auto-retried on 429. Consequence: POST may change upstream state immediately. Under dry-run policy no write is sent; status:"dry_run", body:{dryRun,sent,message,preview:{method,path,params,body}}.  Site Manager spec limits: 25 s/request, 100 requests/min/console, 10 MB response body, firmware 5.0.3+.
 
         Args:
             host: Console name or id: the short name from list_hosts (data[].reportedState.hostname or
@@ -104,9 +103,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
                 Network 11.1.65 for network/integration/v1). Use the typed tool when one exists.
                 Free-form JSON value: object, array (e.g. []), string, number, boolean or null.
                 The caller-chosen route determines its shape.
-            confirm: Ignored; accepted for backward compatibility. The call executes immediately when
-                made unless the operator opted in to dry-run policy (then nothing is sent upstream and
-                a preview of the request is returned).
             scope: Optional 'device'|'site'|'global'. Cross-checked against path: 'device' rejects
                 global-setting routes; 'site'/'global' reject /rest|/stat/device.
             params: Optional query-string parameters sent with the write (and with the
@@ -125,7 +121,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
             site=site,
             body=body,
             params=params,
-            confirm=confirm,
             scope=scope,
             write_enabled=switches.connector_writes_enabled(),
         )
@@ -136,11 +131,10 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         path: str,
         site: str | None = None,
         body: connector.RelayBody = None,
-        confirm: bool = False,
         scope: str | None = None,
         params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Relay PUT /proxy/{path}, including private APIs; body verbatim, confirm ignored. Consequence: devices may restart or reprovision; omitted PUT fields may reset. Classic rest/device/{id} uses stat/device for its GET twin. Returns method, routeClass, scope, path/resolvedPath, status, contentType, body, writeEnabled, readBefore/readAfter, noOp, changed, readAfterError; binary uses bodyBase64/sizeBytes. noOp true needs a 2xx write and matching reads; changed (= not noOp) is present only when noOp is non-null. Unknown noOp: noOpReason unless readAfterError explains it. readAfterError explains a failed or non-2xx read-after. 4xx/5xx returned, 2xx errors reported; 401/403 adds _hint; readBefore/readAfter carry the same guidance. UNIFI_WRITE_POLICY=deny, family:connector=deny, or the route's area deny (family:network/protect/mobility/carrier/innerspace=deny) refuses writes; any area deny also refuses unclassified routes. Writes are never auto-retried on 429. Under dry-run policy no write is sent; status:"dry_run", body:{dryRun,sent,message,preview:{method,path,params,body}}. Connector limits: see fabric_connector_get.
+        """Relay PUT /proxy/{path}, including private APIs; body verbatim. Consequence: devices may restart or reprovision; omitted PUT fields may reset. Classic rest/device/{id} uses stat/device for its GET twin. Returns method, routeClass, scope, path/resolvedPath, status, contentType, body, writeEnabled, readBefore/readAfter, noOp, changed, readAfterError; binary uses bodyBase64/sizeBytes. noOp true needs a 2xx write and matching reads; changed (= not noOp) is present only when noOp is non-null. Unknown noOp: noOpReason unless readAfterError explains it. readAfterError explains a failed or non-2xx read-after. 4xx/5xx returned, 2xx errors reported; 401/403 adds _hint; readBefore/readAfter carry the same guidance. UNIFI_WRITE_POLICY=deny, family:connector=deny, or the route's area deny (family:network/protect/mobility/carrier/innerspace=deny) refuses writes; any area deny also refuses unclassified routes. Writes are never auto-retried on 429. Under dry-run policy no write is sent; status:"dry_run", body:{dryRun,sent,message,preview:{method,path,params,body}}. Connector limits: see fabric_connector_get.
 
         Args:
             host: Console name or id: the short name from list_hosts (data[].reportedState.hostname or
@@ -164,9 +158,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
                 Network 11.1.65 for network/integration/v1). Use the typed tool when one exists.
                 Free-form JSON value: object, array (e.g. []), string, number, boolean or null.
                 The caller-chosen route determines its shape.
-            confirm: Ignored; accepted for backward compatibility. The call executes immediately when
-                made unless the operator opted in to dry-run policy (then nothing is sent upstream and
-                a preview of the request is returned).
             scope: Optional 'device'|'site'|'global'. Cross-checked against path: 'device' rejects
                 global-setting routes; 'site'/'global' reject /rest|/stat/device.
             params: Optional query-string parameters sent with the write (and with the
@@ -185,7 +176,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
             site=site,
             body=body,
             params=params,
-            confirm=confirm,
             scope=scope,
             write_enabled=switches.connector_writes_enabled(),
         )
@@ -196,11 +186,10 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         path: str,
         site: str | None = None,
         body: connector.RelayBody = None,
-        confirm: bool = False,
         scope: str | None = None,
         params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Relay PATCH /proxy/{path}, private APIs; body verbatim, confirm ignored. Consequence: may restart or reprovision. Classic rest/device/{id} uses stat/device for its GET twin. InnerSpace shapes/{id}: probe absent ID; 4xx reachable, 200/204 stop. Returns method, routeClass, scope, path/resolvedPath, status, contentType, body, writeEnabled, readBefore/readAfter, noOp, changed, readAfterError; binary uses bodyBase64/sizeBytes. noOp true needs a 2xx write and matching reads; changed (= not noOp) is present only when noOp is non-null. Unknown noOp: noOpReason unless readAfterError explains it. readAfterError explains a failed or non-2xx read-after. 4xx/5xx returned, 2xx errors reported; 401/403 adds _hint; readBefore/readAfter carry the same guidance. UNIFI_WRITE_POLICY=deny, family:connector=deny, or the route's area deny (family:network/protect/mobility/carrier/innerspace=deny) refuses writes; any area deny also refuses unclassified routes. Writes are never auto-retried on 429. dry-run policy: no write; status:"dry_run", body:{dryRun,sent,message,preview:{method,path,params,body}}. limits: see fabric_connector_get.
+        """Relay PATCH /proxy/{path}, private APIs; body verbatim. Consequence: may restart or reprovision. Classic rest/device/{id} uses stat/device for its GET twin. InnerSpace shapes/{id}: probe absent ID; 4xx reachable, 200/204 stop. Returns method, routeClass, scope, path/resolvedPath, status, contentType, body, writeEnabled, readBefore/readAfter, noOp, changed, readAfterError; binary uses bodyBase64/sizeBytes. noOp true needs a 2xx write and matching reads; changed (= not noOp) is present only when noOp is non-null. Unknown noOp: noOpReason unless readAfterError explains it. readAfterError explains a failed or non-2xx read-after. 4xx/5xx returned, 2xx errors reported; 401/403 adds _hint; readBefore/readAfter carry the same guidance. UNIFI_WRITE_POLICY=deny, family:connector=deny, or the route's area deny (family:network/protect/mobility/carrier/innerspace=deny) refuses writes; any area deny also refuses unclassified routes. Writes are never auto-retried on 429. dry-run policy: no write; status:"dry_run", body:{dryRun,sent,message,preview:{method,path,params,body}}. limits: see fabric_connector_get.
 
         Args:
             host: Console name or id: the short name from list_hosts (data[].reportedState.hostname or
@@ -224,9 +213,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
                 Network 11.1.65 for network/integration/v1). Use the typed tool when one exists.
                 Free-form JSON value: object, array (e.g. []), string, number, boolean or null.
                 The caller-chosen route determines its shape.
-            confirm: Ignored; accepted for backward compatibility. The call executes immediately when
-                made unless the operator opted in to dry-run policy (then nothing is sent upstream and
-                a preview of the request is returned).
             scope: Optional 'device'|'site'|'global'. Cross-checked against path: 'device' rejects
                 global-setting routes; 'site'/'global' reject /rest|/stat/device.
             params: Optional query-string parameters sent with the write (and with the
@@ -245,7 +231,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
             site=site,
             body=body,
             params=params,
-            confirm=confirm,
             scope=scope,
             write_enabled=switches.connector_writes_enabled(),
         )
@@ -256,11 +241,10 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
         path: str,
         site: str | None = None,
         body: dict[str, Any] | None = None,
-        confirm: bool = False,
         scope: str | None = None,
         params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Relay DELETE /proxy/{path}, including private APIs; optional body verbatim, confirm ignored. Consequence: removes the target without undo. Returns method, routeClass, scope, path/resolvedPath, status, contentType, body, writeEnabled, readBefore/readAfter, noOp, changed, readAfterError; binary uses bodyBase64/sizeBytes. Confirmed deletion needs 2xx read-before and 404 read-after: noOp:false, changed:true. Otherwise noOp:null with noOpReason or readAfterError; changed (= not noOp) is present only when noOp is non-null. 4xx/5xx returned, 2xx errors reported; 401/403 adds _hint; readBefore/readAfter carry the same guidance. UNIFI_WRITE_POLICY=deny, family:connector=deny, or the route's area deny (family:network/protect/mobility/carrier/innerspace=deny) refuses writes; any area deny also refuses unclassified routes. Writes are never auto-retried on 429. Under dry-run policy no write is sent; status:"dry_run", body:{dryRun,sent,message,preview:{method,path,params,body}}. Site Manager spec limits: 25 s/request, 100 requests/min/console, 10 MB response body, firmware 5.0.3+.
+        """Relay DELETE /proxy/{path}, including private APIs; optional body verbatim. Consequence: removes the target without undo. Returns method, routeClass, scope, path/resolvedPath, status, contentType, body, writeEnabled, readBefore/readAfter, noOp, changed, readAfterError; binary uses bodyBase64/sizeBytes. Confirmed deletion needs 2xx read-before and 404 read-after: noOp:false, changed:true. Otherwise noOp:null with noOpReason or readAfterError; changed (= not noOp) is present only when noOp is non-null. 4xx/5xx returned, 2xx errors reported; 401/403 adds _hint; readBefore/readAfter carry the same guidance. UNIFI_WRITE_POLICY=deny, family:connector=deny, or the route's area deny (family:network/protect/mobility/carrier/innerspace=deny) refuses writes; any area deny also refuses unclassified routes. Writes are never auto-retried on 429. Under dry-run policy no write is sent; status:"dry_run", body:{dryRun,sent,message,preview:{method,path,params,body}}. Site Manager spec limits: 25 s/request, 100 requests/min/console, 10 MB response body, firmware 5.0.3+.
 
         Args:
             host: Console name or id: the short name from list_hosts (data[].reportedState.hostname or
@@ -284,9 +268,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
                 Network 11.1.65 for network/integration/v1). Optional for DELETE.
                 Omit to send no body; an explicit null is sent as the JSON body null.
                 Free-form JSON object; the caller-chosen route determines its shape.
-            confirm: Ignored; accepted for backward compatibility. The call executes immediately when
-                made unless the operator opted in to dry-run policy (then nothing is sent upstream and
-                a preview of the request is returned).
             scope: Optional 'device'|'site'|'global'. Cross-checked against path: 'device' rejects
                 global-setting routes; 'site'/'global' reject /rest|/stat/device.
             params: Optional query-string parameters sent with the write (and with the
@@ -305,7 +286,6 @@ def register(mcp: FastMCP, deps_fn: Callable[..., Any]) -> dict[str, Callable[..
             site=site,
             body=body,
             params=params,
-            confirm=confirm,
             scope=scope,
             write_enabled=switches.connector_writes_enabled(),
         )

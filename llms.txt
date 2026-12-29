@@ -1,14 +1,14 @@
 # UniFi Fabric MCP Server
 
-> An MCP server that exposes the UniFi Fabric APIs (Site Manager, Network, Protect, InnerSpace, Mobility, plus opt-in Carrier Fabric via `UNIFI_FAMILY_ALLOW=default,carrier` or `all`) as tools for AI assistants. Version 0.8.0. Python 3.12+. Package `unifi-fabric-mcp-server`, command `unifi-fabric-mcp`.
+> An MCP server that exposes the UniFi Fabric APIs (Site Manager, Network, Protect, InnerSpace, Mobility, plus opt-in Carrier Fabric via `UNIFI_FAMILY_ALLOW=default,carrier` or `all`) as tools for AI assistants. Version 0.8.1. Python 3.12+. Package `unifi-fabric-mcp-server`, command `unifi-fabric-mcp`.
 
 This index is for AI coding agents and assistants. It points to the files that are the source of truth; it does not copy their content. There is no `llms-full.txt`: the linked files are the full text.
 
 ## Install (exact)
 
 <!-- BEGIN GENERATED: install-pins-1 -->
-- Run from PyPI: `uvx --from unifi-fabric-mcp-server==0.8.0 unifi-fabric-mcp` with `UNIFI_API_KEY` set in the environment.
-- Docker: `docker pull ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.0`; HTTP deployment and the client entry are in [docs/DOCKER.md](docs/DOCKER.md).
+- Run from PyPI: `uvx --from unifi-fabric-mcp-server==0.8.1 unifi-fabric-mcp` with `UNIFI_API_KEY` set in the environment.
+- Docker: `docker pull ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.1`; HTTP deployment and the client entry are in [docs/DOCKER.md](docs/DOCKER.md).
 - Client setup (Claude Code, Codex, Claude Desktop, VS Code, Cursor, Antigravity, ChatGPT): [README.md](README.md#2-connect-your-assistant), and the longer [docs/CLIENT-SETUP.md](docs/CLIENT-SETUP.md).
 <!-- END GENERATED -->
 
@@ -18,17 +18,13 @@ This index is for AI coding agents and assistants. It points to the files that a
 - `UNIFI_WRITE_POLICY=dry-run` previews writes without sending them. Authentication and TLS for HTTP: [docs/AUTH-TLS.md](docs/AUTH-TLS.md).
 
 - Tools using console-internal paths depend on routes Ubiquiti can restrict without notice; `UNIFI_EXCLUDE=unofficial` alone retains generic relays that can reach private routes; use `UNIFI_EXCLUDE=unofficial,source:relay` for an official-only catalog.
-- Official APIs only: `UNIFI_EXCLUDE=unofficial,source:relay`, under which 198 tools remain and 641 are excluded; `unofficial` alone keeps the generic `fabric_connector_*` relays, which can reach private routes ([docs/CONFIGURATION.md](docs/CONFIGURATION.md#official-only-catalog)).
+- Official APIs only: `UNIFI_EXCLUDE=unofficial,source:relay`, under which 196 tools remain and 641 are excluded; `unofficial` alone keeps the generic `fabric_connector_*` relays, which can reach private routes ([docs/CONFIGURATION.md](docs/CONFIGURATION.md#official-only-catalog)).
 
 - Every setting with its default and accepted values: the generated [settings reference](docs/CONFIGURATION.md#settings-reference-generated).
 
-<!-- BEGIN GENERATED: code-mode -->
-`UNIFI_TOOL_MODE=codemode` (opt-in, experimental) advertises 3 tools: `describe_tool`, `execute`, `search_tools`. `execute` runs one Python script in a sandbox with no credentials, environment, network, filesystem or process access; inside it, `call_tool` reaches the enabled read tools only and every write is refused, whatever the write policy and its exceptions say. Code Mode is an opt-in, read-only experimental feature. It may change without a deprecation cycle. There is no compatibility promise for execute()'s schema or output shape until graduation. Limits and refusal codes: [docs/CONFIGURATION.md](docs/CONFIGURATION.md#code-mode-experimental).
-<!-- END GENERATED -->
-
 ## Tool reference
 
-- [docs/TOOLS.md](docs/TOOLS.md): every tool with family, read/write class and annotations (generated).
+- [docs/TOOLS.md](docs/TOOLS.md): index of every tool with family and read/write class (generated). It links to a page per family, `docs/tools/<family>.md`, with each tool's description, parameters, annotations and return type.
 - [docs/TOOL-USAGE.md](docs/TOOL-USAGE.md): worked examples, discovery mode and paging.
 - [docs/CATALOG.md](docs/CATALOG.md): catalog sizes by family and tool mode (generated figures).
 - [docs/PAGINATION.md](docs/PAGINATION.md): how list tools drain pages.
@@ -41,7 +37,7 @@ Follow [docs/AI-CHANGES.md](docs/AI-CHANGES.md): the ordered recipe, the three i
 
 Never edit a generated file by hand. Run the generator, then its `--check`:
 
-- `python3 scripts/gen_tools_doc.py` writes `docs/TOOLS.md`.
+- `python3 scripts/gen_tools_doc.py` writes `docs/TOOLS.md` and the pages in `docs/tools/`.
 - `python3 scripts/gen_catalog_figures.py` writes the catalog figures in `README.md`, `docs/CATALOG.md`, `docs/DOCKER.md`, `docs/MIGRATING-0.7.md`, `docs/COVERAGE.md`, `docs/CONFIGURATION.md`, `plugins/claude-desktop/README.md`, `docs/site-stats.json`; it also targets the first numbered `CHANGELOG.md` section, and a dated (released) section must never be committed changed.
 - `python3 scripts/gen_reference_blocks.py` writes the marked blocks in `README.md`, `docs/CONFIGURATION.md` and `docs/TOOL-USAGE.md`.
 - `python3 scripts/gen_tool_input_schemas.py --write` writes `tests/fixtures/tool_input_schemas_baseline.json`.
@@ -49,7 +45,7 @@ Never edit a generated file by hand. Run the generator, then its `--check`:
 
 ## Generated paths (do not hand-edit)
 
-`docs/TOOLS.md`, `docs/site-stats.json`, `src/unifi_fabric/generated_api_facts/_api_source_table.py`, `tests/fixtures/tool_input_schemas_baseline.json`, the lock files (`requirements.lock`, `requirements-runtime.lock`, `requirements-build.lock`), and the blocks between `<!-- BEGIN GENERATED: name -->` and `<!-- END GENERATED -->` markers.
+`docs/TOOLS.md`, `docs/tools/`, `docs/site-stats.json`, `src/unifi_fabric/generated_api_facts/_api_source_table.py`, `tests/fixtures/tool_input_schemas_baseline.json`, the lock files (`requirements.lock`, `requirements-runtime.lock`, `requirements-build.lock`), and the blocks between `<!-- BEGIN GENERATED: name -->` and `<!-- END GENERATED -->` markers.
 
 ## Verify before pushing
 

@@ -202,7 +202,7 @@ async def test_cb_single_get_list_is_one_request(monkeypatch, name):
 @pytest.mark.parametrize("name", SINGLE_GET_LISTS)
 @pytest.mark.parametrize("total_key", ["total", "totalCount"])
 async def test_cb_total_above_rows_is_incomplete(monkeypatch, name, total_key):
-    up = uh.FakeUpstream(envelope_extra={total_key: 10**6})
+    up = uh.FakeUpstream(envelope_extra={total_key: 10**6}, paging_resolution=False)
     payload = uh.result_payload(await _call(monkeypatch, name, up))
     assert payload.get("incomplete") is True and payload.get("incompleteReason"), payload
     assert payload[total_key] == 10**6  # the upstream value, verbatim

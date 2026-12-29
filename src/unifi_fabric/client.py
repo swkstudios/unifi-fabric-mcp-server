@@ -8,6 +8,7 @@ import gzip
 import importlib
 import inspect
 import io
+import itertools
 import json
 import logging
 import math
@@ -15,6 +16,7 @@ import mimetypes
 import os
 import random
 import re
+import socket
 import time
 import zlib
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
@@ -22,6 +24,7 @@ from contextlib import ExitStack, asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
+from functools import lru_cache, partial
 from typing import Any, Final, cast
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
@@ -30,28 +33,35 @@ import httpcore
 import httpx
 from fastmcp.exceptions import ToolError
 
-from . import _stagel, pacing, route_secrets
+from . import _harness_hook, pacing, route_secrets
 from . import fingerprint as _fingerprint
-from ._b15_handoff import ENV as _B15_OBSERVE_ENV
-from ._b15_handoff import client_type as upstream_client_type
-from ._paging_identity import PageHistory, page_is_repeat, page_stop, unique_page_rows
-from ._stagel import (
-    _STAGEL_UNCOUNTED_BUCKETS,
+from ._mutation_guard import (
     UNKNOWN_OUTCOME_STATUSES,
-    StageLAuthorityLostError,
-    StageLIdentityError,
-    StageLProgressError,
-    StageLStoppedError,
     WriteNotSentError,
     _definite_mutation_response,
     _MutationPending,
+    _require_mutation_reconciliation,
     _SendAdmissionChanged,
-    _StageLSendBoundary,
+    _SendStoppedError,
     _WriteEvidenceChanged,
 )
-from .audit import AuditStream, audit_ref, close_audit_stream, configure_audit_stream
+from ._paging_identity import (
+    PageHistory,
+    page_stop,
+    record_identity,
+    site_record_identity,
+    unique_page_rows,
+)
+from .audit import (
+    AuditStream,
+    _safe_path,
+    audit_ref,
+    close_audit_stream,
+    configure_audit_stream,
+)
 from .audit_vocabulary import MASKED_BODY, UNSAFE_PATH
 from .config import APIKeyConfig, Settings
+from .console_keys import ConsoleKeys, scope_of
 from .header_credentials import (
     CredentialCache,
     full_key_digest,
@@ -99,7 +109,7 @@ from .secret_scrub import (
     track_settings_holder,
 )
 from .selector_args import unknown_key_label_problem
-from .switches import READ_ONLY_ENV, dry_run_active
+from .switches import READ_ONLY_ENV, dry_run_active, preview_mode
 from .transport_security import MAX_LENGTH_DIGITS, length_digits
 from .write_body import require_unmasked_fields
 
@@ -654,6 +664,11 @@ class UniFiConnectionError(Exception):
 
 class UniFiHTTPError(UniFiConnectionError, ToolError):
     """An upstream HTTP error safely reported by FastMCP."""
+
+
+def _add_auth_hint(response: httpx.Response, text: str) -> None:
+    hint = response.extensions.get("unifi_auth_hint", "")
+    response.extensions["unifi_auth_hint"] = (hint + text).lstrip("; ")
 
 
 def log_reason(exc: BaseException) -> str:
@@ -2009,10 +2024,17 @@ class _GuardCapacity:
 class _MutationHandoff:
     """Own the console sequence until the origin headers complete or fail."""
 
-    def __init__(self, limiter: pacing.ConsoleLimiter, guard: _GuardCapacity) -> None:
+    def __init__(
+        self,
+        limiter: pacing.ConsoleLimiter,
+        guard: _GuardCapacity,
+        log_uncertain: Callable[[str], None],
+    ) -> None:
         self.limiter = limiter
         self.guard = guard
+        self.log_uncertain = log_uncertain
         self.held = False
+        self.revalidating = False
         self.started = False
         self.pending = False
         self.uncertain = False
@@ -2027,6 +2049,16 @@ class _MutationHandoff:
             self.held = False
             self.limiter.mutation_sequencer.release()
 
+    async def take_revalidation_turn(self) -> None:
+        if not self.revalidating:
+            await self.limiter.revalidation_sequencer.acquire()
+            self.revalidating = True
+
+    def end_revalidation_turn(self) -> None:
+        if self.revalidating:
+            self.revalidating = False
+            self.limiter.revalidation_sequencer.release()
+
     def begin(self) -> None:
         if not self.pending:
             self.limiter.begin_mutation()
@@ -2039,22 +2071,276 @@ class _MutationHandoff:
                 self.guard.scope.reschedule(None)
             self.release()
 
-    def settle(self, *, unsent: bool = False, uncertain: bool = False) -> None:
-        if self.pending:
-            self.limiter.settle_mutation(unsent=unsent, uncertain=uncertain)
-            self.pending = False
+    def settle(
+        self, *, unsent: bool = False, uncertain: bool = False, reason: str = "no response"
+    ) -> None:
+        settled, self.pending = self.pending, False
+        if settled:
+            # Only a Stage L run reconciles. Elsewhere the new version forces a fresh read.
+            self.limiter.settle_mutation(
+                unsent=unsent,
+                unreconciled=uncertain and _harness_hook.send_state_path() is not None,
+            )
         if unsent:
             self.started = False
         self.uncertain |= uncertain
+        if settled and uncertain:
+            self.log_uncertain(reason)
 
     def observe_response(self, status: int) -> None:
         if self.pending:
-            self.settle(uncertain=not _definite_mutation_response(status))
+            self.settle(uncertain=not _definite_mutation_response(status), reason=f"HTTP {status}")
 
 
 _VALIDATING_SEND: ContextVar[_SendEvidence | None] = ContextVar(
     "unifi_validating_send", default=None
 )
+
+
+@dataclass(eq=False)
+class _RequestPlan:
+    """One request as the pre-flight checks admitted it, with the body it sends."""
+
+    method: str
+    path: str
+    verb: str
+    is_write: bool
+    key: APIKeyConfig | None
+    params: dict[str, Any] | None
+    json: Any
+    files: dict[str, Any] | None
+    max_retries: int
+    raise_on_error: bool
+    send_json_null: bool
+    accept: str | None
+    raw_binary: bool
+
+    @property
+    def outcome_hint(self) -> str:
+        """The advice for a write that may have been applied; empty for a read."""
+        return unknown_outcome_hint(self.path) if self.is_write else ""
+
+
+@dataclass(eq=False)
+class _RequestState:
+    """The connection, send budget and guards one planned request uses until it ends."""
+
+    plan: _RequestPlan
+    key: APIKeyConfig
+    client: httpx.AsyncClient
+    url: httpx.URL
+    console: str | None
+    bucket: str | None
+    limiter: pacing.ConsoleLimiter | None
+    send_limiter: pacing.ConsoleLimiter | None
+    validating: _SendEvidence | None
+    guard: _GuardCapacity | None
+    handoff: _MutationHandoff | None
+    before_send: Callable[[], Awaitable[None]] | None = None
+    baseline_version: int | None = None
+
+
+@dataclass(eq=False)
+class _SendAttempt:
+    """One admitted try of a request, from its slot to its bounded response."""
+
+    state: _RequestState
+    record: _SendRecord
+    evidence: _SendEvidence | None
+    shared_state: str | None
+    writer_admitted: Callable[[], None]
+    waited: float
+    observation_id: str
+    boundary: Any = None
+    transport: httpx.AsyncBaseTransport | None = None
+    response_received: bool = False
+    response_fence: Any = None
+
+    @property
+    def mock_transport(self) -> bool:
+        return type(self.transport) is httpx.MockTransport
+
+    def reserve(self, *, admit_shared: Callable[[], None] | None = None) -> None:
+        """Take a place in the send budget now, or refuse with the wait for one."""
+        limiter = self.state.send_limiter
+        if limiter is None:
+            return
+        wait, self.record.reservation = limiter.try_reserve(
+            write=self.state.plan.is_write,
+            lane=current_lane(),
+            waited=self.waited,
+            admit_shared=admit_shared,
+        )
+        if wait:
+            raise _SendAdmissionChanged(
+                "Console send budget unavailable; no request sent", wait=wait
+            )
+
+    def require_fresh_slot(self) -> None:
+        """Refuse the handoff once the deadline, the reservation or the evidence is stale."""
+        state = self.state
+        if state.guard is not None:
+            state.guard.remaining()
+        reservation = self.record.reservation
+        if (
+            state.send_limiter is not None
+            and reservation is not None
+            and not reservation.still_admitted()
+        ):
+            raise _SendAdmissionChanged(
+                "Send admission changed before handoff; no request sent",
+                wait=state.send_limiter.readmission_wait(write=state.plan.is_write),
+            )
+        _check_evidence(state.handoff, self.evidence)
+
+    def start_handoff(self) -> None:
+        self.require_fresh_slot()
+        if self.shared_state is None:
+            self.writer_admitted()
+
+    def admit_shared(
+        self, shared: dict[str, Any], moment: float, mutation: tuple[str, str, str] | None
+    ) -> None:
+        """Charge the shared Stage L authority and this process's budget as one step."""
+        authority = _harness_hook.stagel()
+        counted = self.state.bucket not in authority._STAGEL_UNCOUNTED_BUCKETS
+        recent: list[float] = []
+        if counted:
+            recent, wait = authority._stagel_logical_window(shared, moment)
+            if wait:
+                raise _SendAdmissionChanged(
+                    "Stage L logical send budget unavailable; no request sent", wait=wait
+                )
+
+        def charge() -> None:
+            if counted:
+                shared["sends"] = [*recent, moment]
+            authority._stagel_publish_event(self.shared_state, shared, mutation=mutation)
+
+        if self.state.send_limiter is None:
+            charge()
+        else:
+            self.reserve(admit_shared=charge if counted else None)
+        self.writer_admitted()
+
+
+def _check_evidence(handoff: _MutationHandoff | None, evidence: _SendEvidence | None) -> None:
+    """Refuse a guarded write whose validation another mutation overlaps or superseded."""
+    if handoff is None or evidence is None:
+        return
+    version, pending, unreconciled = handoff.limiter.mutation_evidence(own_mutation=handoff.pending)
+    _require_mutation_reconciliation(unreconciled)
+    if pending:
+        raise _MutationPending
+    if evidence.version != version:
+        raise _WriteEvidenceChanged("Write evidence was superseded; no request sent")
+
+
+_TCP_KEEPALIVE_IDLE: Final = 30
+_TCP_KEEPALIVE_INTERVAL: Final = 10
+_TCP_KEEPALIVE_COUNT: Final = 3
+
+
+def _tcp_keepalive_socket_options() -> tuple[tuple[int, int, int], ...]:
+    """OS-level TCP keepalive socket options for detecting silent half-open peers."""
+    options: list[tuple[int, int, int]] = [(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)]
+    idle_opt = getattr(socket, "TCP_KEEPIDLE", None)
+    if idle_opt is None:
+        idle_opt = getattr(socket, "TCP_KEEPALIVE", None)
+    if idle_opt is not None:
+        options.append((socket.IPPROTO_TCP, idle_opt, _TCP_KEEPALIVE_IDLE))
+    interval_opt = getattr(socket, "TCP_KEEPINTVL", None)
+    if interval_opt is not None:
+        options.append((socket.IPPROTO_TCP, interval_opt, _TCP_KEEPALIVE_INTERVAL))
+    count_opt = getattr(socket, "TCP_KEEPCNT", None)
+    if count_opt is not None:
+        options.append((socket.IPPROTO_TCP, count_opt, _TCP_KEEPALIVE_COUNT))
+    return tuple(options)
+
+
+class _KeepaliveTransportMixin:
+    """Attach OS TCP keepalives to default and env-proxy httpx transports."""
+
+    def _init_transport(
+        self,
+        verify: Any = True,
+        cert: Any = None,
+        trust_env: bool = True,
+        http1: bool = True,
+        http2: bool = False,
+        limits: httpx.Limits | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> httpx.AsyncBaseTransport:
+        if transport is not None:
+            return transport
+        kwargs: dict[str, Any] = {
+            "verify": verify,
+            "cert": cert,
+            "trust_env": trust_env,
+            "http1": http1,
+            "http2": http2,
+            "socket_options": _tcp_keepalive_socket_options(),
+        }
+        if limits is not None:
+            kwargs["limits"] = limits
+        return httpx.AsyncHTTPTransport(**kwargs)
+
+    def _init_proxy_transport(
+        self,
+        proxy: httpx.Proxy,
+        verify: Any = True,
+        cert: Any = None,
+        trust_env: bool = True,
+        http1: bool = True,
+        http2: bool = False,
+        limits: httpx.Limits | None = None,
+    ) -> httpx.AsyncBaseTransport:
+        kwargs: dict[str, Any] = {
+            "verify": verify,
+            "cert": cert,
+            "trust_env": trust_env,
+            "http1": http1,
+            "http2": http2,
+            "proxy": proxy,
+            "socket_options": _tcp_keepalive_socket_options(),
+        }
+        if limits is not None:
+            kwargs["limits"] = limits
+        return httpx.AsyncHTTPTransport(**kwargs)
+
+
+_STOCK_ASYNC_CLIENT: Final = httpx.AsyncClient
+
+
+class _KeepaliveAsyncClient(_KeepaliveTransportMixin, httpx.AsyncClient):
+    pass
+
+
+@lru_cache(maxsize=1)
+def _keepalive_observed_client(observed: Any) -> type[httpx.AsyncClient]:
+    class _KeepaliveObservedClient(_KeepaliveTransportMixin, observed):
+        pass
+
+    return _KeepaliveObservedClient
+
+
+def upstream_client_type() -> type[httpx.AsyncClient]:
+    """``httpx.AsyncClient``, or the observed client while the handoff observer is on."""
+    if _harness_hook.observing_handoff():
+        return cast(type[httpx.AsyncClient], _harness_hook.handoff_observer().ObservedClient)
+    return httpx.AsyncClient
+
+
+def _keepalive_client_type() -> type[httpx.AsyncClient]:
+    base = upstream_client_type()
+    if base is _STOCK_ASYNC_CLIENT:
+        return _KeepaliveAsyncClient
+    if (
+        _harness_hook.observing_handoff()
+        and base is _harness_hook.handoff_observer().STOCK_OBSERVED_CLIENT
+    ):
+        return _keepalive_observed_client(base)
+    return base
 
 
 class UniFiClient:
@@ -2069,6 +2355,7 @@ class UniFiClient:
         # identity cache (label + full key digest, at most 256 identities, pinned while
         # a call runs, LRU close-once eviction); environment keys keep _clients.
         self._credential_cache = CredentialCache()
+        self.console_keys = ConsoleKeys()
         self._semaphore = asyncio.Semaphore(settings.max_concurrency)
         # Fan-out tasks (``gather``) are bounded by their OWN semaphore. Sharing the
         # request semaphore deadlocked as soon as the number of fan-out tasks reached
@@ -2109,7 +2396,7 @@ class UniFiClient:
                 "UNIFI_API_KEY for the single 'default' key) to the exact key with "
                 "nothing added; the value is not shown here"
             ) from None
-        return upstream_client_type()(
+        return _keepalive_client_type()(
             base_url=self._settings.api_base_url,
             headers=headers,
             timeout=None,  # noqa: S113 -- await completion or lifecycle cancellation
@@ -2213,7 +2500,7 @@ class UniFiClient:
         """Hide registered header credentials before httpcore formats DEBUG traces."""
         if (
             on_send is None
-            and not _stagel.send_state_path()
+            and not _harness_hook.send_state_path()
             and not any(entry.response_headers for entry in matching(method, path))
         ):
             return {}
@@ -2272,7 +2559,7 @@ class UniFiClient:
                                 boundary.finish_send(unsent=True)
                             elif not boundary._send_recorded:
                                 await boundary.trace(event, info)
-                        except StageLStoppedError:
+                        except _SendStoppedError:
                             if not isinstance(error, asyncio.CancelledError):
                                 raise
                 finally:
@@ -2431,6 +2718,14 @@ class UniFiClient:
             raise ValueError("No API key configured. Set UNIFI_API_KEY or UNIFI_API_KEYS.")
         return configs[0]
 
+    def mutation_version(self, path: str, lease: ExitStack) -> int:
+        """The write version of ``path``'s console, whose limiter ``lease`` keeps registered."""
+        console = pacing.console_id(path)
+        if console is None:
+            raise ValueError("Send validation requires a connector write")
+        limiter = pacing.limiter_for(console, self._settings.connector_max_rpm, lease=lease)
+        return limiter.mutation_version
+
     async def request(
         self,
         method: str,
@@ -2447,7 +2742,84 @@ class UniFiClient:
         send_json_null: bool = False,
         accept: str | None = None,
         before_send: Callable[[], Awaitable[None]] | None = None,
+        baseline_version: int | None = None,
         raw_binary: bool = False,
+    ) -> httpx.Response:
+        """Send one request, trying the console's other keys when a key is refused.
+
+        A connector request that the upstream answers HTTP 403 is sent again on the next
+        configured key that sees the console (:mod:`.console_keys`), on the same path. Each
+        attempt is a complete request: the read-only, write-policy and area guards, dry-run
+        and the audit run for every key, and a refusal by one of them always propagates. So
+        does every other upstream answer or failure, so a write is re-sent only after the
+        upstream refused it. When every key is refused the first refusal is reported, naming
+        the others.
+
+        ``before_send`` validates a connector write just before it is sent. With
+        ``baseline_version`` (:meth:`mutation_version` read before the caller's own read) it
+        runs only when that read may be stale: another write to the console is pending or
+        settled since, the write waited for send budget, or a Stage L run is active. A
+        write refused on one key counts as settled, so the next key validates again.
+        """
+        attempt = partial(
+            self._request_on_key,
+            method,
+            path,
+            params=params,
+            json=json,
+            files=files,
+            max_retries=max_retries,
+            raise_on_error=raise_on_error,
+            strip_additive=strip_additive,
+            always_write=always_write,
+            send_json_null=send_json_null,
+            accept=accept,
+            before_send=before_send,
+            baseline_version=baseline_version,
+            raw_binary=raw_binary,
+        )
+        write = is_write_request(method, path, json) or (
+            always_write and method.strip().upper() != "GET"
+        )
+        scope = None if key is None else scope_of(path, write=write)
+        if key is None or scope is None:
+            return await attempt(key=key)
+        configs = self._key_configs()
+        refusals: list[tuple[str, UniFiHTTPError | httpx.Response]] = []
+        for candidate in self.console_keys.candidates(scope, key, configs):
+            try:
+                resp = await attempt(key=candidate)
+            except UniFiHTTPError as exc:
+                if exc.status == 401:
+                    self.console_keys.forget_working(scope, configs)
+                if exc.status != 403:
+                    raise
+                refusals.append((candidate.label, exc))
+                continue
+            if resp.status_code == 403:
+                refusals.append((candidate.label, resp))
+                continue
+            if resp.status_code == 401:
+                self.console_keys.forget_working(scope, configs)
+            elif refusals and resp.is_success:
+                self.console_keys.remember_working(scope, candidate, configs)
+            return resp
+        first = refusals[0][1]
+        others = "".join(
+            f"; API key {label!r} was refused too: "
+            + (str(refusal) if isinstance(refusal, UniFiHTTPError) else "HTTP 403")
+            for label, refusal in refusals[1:]
+        )
+        if isinstance(first, UniFiHTTPError):
+            if not others:
+                raise first
+            raise UniFiHTTPError(f"{first}{others}", status=403) from first
+        if others:
+            _add_auth_hint(first, others)
+        return first
+
+    async def _request_on_key(
+        self, method: str, path: str, *, json: Any, params: dict[str, Any] | None, **options: Any
     ) -> httpx.Response:
         """Bind request credentials for error and log scrubbing across the whole call.
 
@@ -2464,21 +2836,7 @@ class UniFiClient:
         ):
             route_secrets.bind_request(method, path, json, params)
             return await self._request(
-                method,
-                path,
-                pacing_lease=pacing_lease,
-                key=key,
-                params=params,
-                json=json,
-                files=files,
-                max_retries=max_retries,
-                raise_on_error=raise_on_error,
-                strip_additive=strip_additive,
-                always_write=always_write,
-                send_json_null=send_json_null,
-                accept=accept,
-                before_send=before_send,
-                raw_binary=raw_binary,
+                method, path, pacing_lease=pacing_lease, json=json, params=params, **options
             )
 
     async def _request(
@@ -2498,6 +2856,7 @@ class UniFiClient:
         send_json_null: bool = False,
         accept: str | None = None,
         before_send: Callable[[], Awaitable[None]] | None = None,
+        baseline_version: int | None = None,
         raw_binary: bool = False,
     ) -> httpx.Response:
         """Make an HTTP request; a read via GET retries HTTP 429 with backoff + jitter.
@@ -2568,6 +2927,106 @@ class UniFiClient:
 
             Jitter is random uniform(0, base_delay) to spread load.
         """
+        plan = self._preflight(
+            method,
+            path,
+            key=key,
+            params=params,
+            json=json,
+            files=files,
+            max_retries=max_retries,
+            raise_on_error=raise_on_error,
+            strip_additive=strip_additive,
+            always_write=always_write,
+            send_json_null=send_json_null,
+            accept=accept,
+            raw_binary=raw_binary,
+        )
+        if isinstance(plan, httpx.Response):
+            return plan
+        state = await self._open_request(plan, pacing_lease, before_send, baseline_version)
+        slept = 0.0
+        # no-timeouts: retry transient=429 attempts=max_retries+1 operation=self._dispatch; docs/RETRY.md#fabric-connector-limits-http-408-429-502; # noqa: E501
+        for attempt in range(plan.max_retries + 1):
+            resp = await self._dispatch(state)
+            if resp.status_code != 429:
+                return self._finish_response(state, resp)
+            wait = self._rate_limit_wait(state, resp, attempt=attempt, slept=slept)
+            slept += wait
+            await asyncio.sleep(wait)
+
+        raise RateLimitError("Unreachable")  # pragma: no cover
+
+    # Stage 1: pre-flight. Classify the request, apply every refusal, settle the body.
+
+    def _preflight(
+        self,
+        method: str,
+        path: str,
+        *,
+        key: APIKeyConfig | None,
+        params: dict[str, Any] | None,
+        json: Any,
+        files: dict[str, Any] | None,
+        max_retries: int | None,
+        raise_on_error: bool,
+        strip_additive: bool,
+        always_write: bool,
+        send_json_null: bool,
+        accept: str | None,
+        raw_binary: bool,
+    ) -> _RequestPlan | httpx.Response:
+        """The admitted request, or the labeled preview of a write that must not be sent."""
+        policy_path, is_write = self._classify_request(
+            method, path, key=key, json=json, always_write=always_write
+        )
+        self._refuse_disallowed_write(
+            method, path, policy_path, key=key, json=json, is_write=is_write
+        )
+        verb = method.strip().upper()
+        if verb != "GET" or is_write:
+            # Only reads via GET may retry, whatever the caller passes: a write, an action
+            # GET route or a read-POST is sent once (a 429 does not prove it was not applied).
+            max_retries = 0
+        elif max_retries is None:
+            max_retries = 5
+        if is_write and json is not None:
+            json = self._writable_body(method, path, json, key=key, strip_additive=strip_additive)
+        from .confirm_compat import preview_reason, previews
+        from .request_policy import request_dry_run_active
+
+        if is_write and (
+            previews(preview_mode(path=decoded_path(policy_path))) or request_dry_run_active()
+        ):
+            # Opt-in dry-run, or a write awaiting confirmation: no upstream write is sent;
+            # return a labeled preview. It names the key the write would use when one is
+            # configured; a preview needs no key.
+            configs = self._key_configs()
+            preview_key = key or (configs[0] if configs else None)
+            self._audit_write(
+                method, path, "dry_run", None, reason=preview_reason(), key=preview_key, body=json
+            )
+            return self._dry_run_response(method, path, json, params, files, key=preview_key)
+        return _RequestPlan(
+            method=method,
+            path=path,
+            verb=verb,
+            is_write=is_write,
+            key=key,
+            params=params,
+            json=json,
+            files=files,
+            max_retries=max_retries,
+            raise_on_error=raise_on_error,
+            send_json_null=send_json_null,
+            accept=accept,
+            raw_binary=raw_binary,
+        )
+
+    def _classify_request(
+        self, method: str, path: str, *, key: APIKeyConfig | None, json: Any, always_write: bool
+    ) -> tuple[str, bool]:
+        """``(the path the write policy judges, is a write)``; an unsafe path is refused."""
         is_write = is_write_request(method, path, json) or (
             always_write and method.strip().upper() != "GET"
         )
@@ -2598,6 +3057,19 @@ class UniFiClient:
             policy_path = wire_path if verb == "GET" else path
             wire_write = is_write_request(verb, wire_path, json)
             is_write = wire_write if verb == "GET" else is_write or wire_write
+        return policy_path, is_write
+
+    def _refuse_disallowed_write(
+        self,
+        method: str,
+        path: str,
+        policy_path: str,
+        *,
+        key: APIKeyConfig | None,
+        json: Any,
+        is_write: bool,
+    ) -> None:
+        """Apply read-only mode, then the area and tool write opt-outs; audit a refusal."""
         # Global read-only switch (UNIFI_WRITE_POLICY=deny, opt-in/default-off): refuse every
         # mutating upstream call before it is sent. This is the single central
         # chokepoint — every write tool routes its POST/PUT/PATCH/DELETE through here,
@@ -2634,45 +3106,42 @@ class UniFiClient:
         except AreaOptOutError as exc:
             self._audit_write(method, path, "refused", None, reason=exc.env, key=key, body=json)
             raise
-        if verb != "GET" or is_write:
-            # Only reads via GET may retry, whatever the caller passes: a write, an action
-            # GET route or a read-POST is sent once (a 429 does not prove it was not applied).
-            max_retries = 0
-        elif max_retries is None:
-            max_retries = 5
-        if is_write and strip_additive and json is not None:
-            json = strip_additive_keys(json)
-        if is_write and json is not None:
-            # A field holding exactly the redaction mask (a UNIFI_REDACT_SECRETS read fed
-            # back into a write) is left out so the upstream keeps its stored secret; the
-            # dropped paths are reported on the tool result. Applies to the raw relay too.
-            # A non-empty body of nothing but masked values would be sent as {}: refused.
-            try:
-                require_unmasked_fields(json, f"{verb} body")
-            except ValueError:
-                self._audit_write(
-                    method, path, "refused", None, reason=MASKED_BODY, key=key, body=json
-                )
-                raise
-            json = drop_and_note_masked_fields(json)
-        from .request_policy import request_dry_run_active
 
-        if is_write and (
-            dry_run_active(path=decoded_path(policy_path)) or request_dry_run_active()
-        ):
-            # Opt-in dry-run: no upstream write is sent; return a labeled preview. It names
-            # the key the write would use when one is configured; a preview needs no key.
-            configs = self._key_configs()
-            preview_key = key or (configs[0] if configs else None)
-            self._audit_write(method, path, "dry_run", None, key=preview_key, body=json)
-            return self._dry_run_response(method, path, json, params, files, key=preview_key)
-        key = key or self._default_key()
+    def _writable_body(
+        self, method: str, path: str, json: Any, *, key: APIKeyConfig | None, strip_additive: bool
+    ) -> Any:
+        """The write body to send: no additive keys, no redaction masks."""
+        if strip_additive:
+            json = strip_additive_keys(json)
+        # A field holding exactly the redaction mask (a UNIFI_REDACT_SECRETS read fed
+        # back into a write) is left out so the upstream keeps its stored secret; the
+        # dropped paths are reported on the tool result. Applies to the raw relay too.
+        # A non-empty body of nothing but masked values would be sent as {}: refused.
+        try:
+            require_unmasked_fields(json, f"{method.strip().upper()} body")
+        except ValueError:
+            self._audit_write(method, path, "refused", None, reason=MASKED_BODY, key=key, body=json)
+            raise
+        return drop_and_note_masked_fields(json)
+
+    # Stage 2: admission. Budget, guarded-write evidence and the send-authority fence.
+
+    async def _open_request(
+        self,
+        plan: _RequestPlan,
+        pacing_lease: ExitStack,
+        before_send: Callable[[], Awaitable[None]] | None = None,
+        baseline_version: int | None = None,
+    ) -> _RequestState:
+        """Bind the plan to its key, connection, console budget and guards; sends nothing."""
+        path = plan.path
+        key = plan.key or self._default_key()
         client = await self._get_client(key)
         # A Fabric connector route draws on its console's send budget (100 per minute per
         # console on the connector; this client sends at most UNIFI_CONNECTOR_MAX_RPM).
         url = client._merge_url(path)
         console = pacing.console_id(url.raw_path.decode("ascii")) or pacing.console_id(path)
-        if before_send is not None and (not is_write or console is None):
+        if before_send is not None and (not plan.is_write or console is None):
             raise ValueError("Send validation requires a connector write")
         validating = _VALIDATING_SEND.get()
         if console is not None:
@@ -2681,7 +3150,7 @@ class UniFiClient:
             validating.client is not self
             or validating.task is not asyncio.current_task()
             or validating.console != console
-            or is_write
+            or plan.is_write
         ):
             raise ValueError("Send validation requires a read on the same console and task")
         limiter = (
@@ -2699,763 +3168,738 @@ class UniFiClient:
         if limiter is None:
             digest = full_key_digest(key.key) if header_mode_enabled() else None
             send_limiter = pacing.process_limiter(bucket, key_digest=digest, lease=pacing_lease)
-        stagel_counted = bucket not in _STAGEL_UNCOUNTED_BUCKETS
-        slept = 0.0
-        if _stagel.send_state_path() is not None or os.environ.get(_B15_OBSERVE_ENV) == "1":
+        if _harness_hook.send_state_path() is not None or _harness_hook.observing_handoff():
             # Both evidence runs stop on the first 429.
-            max_retries = 0
-
-        guard = (
-            _GuardCapacity()
-            if is_write and limiter is not None
-            else validating.guard
-            if validating is not None
-            else None
+            plan.max_retries = 0
+        guard = validating.guard if validating is not None else None
+        handoff = None
+        if plan.is_write and limiter is not None:
+            guard = _GuardCapacity()
+            handoff = _MutationHandoff(
+                limiter, guard, partial(self._log_uncertain, key, url, plan.verb)
+            )
+        return _RequestState(
+            plan=plan,
+            key=key,
+            client=client,
+            url=url,
+            console=console,
+            bucket=bucket,
+            limiter=limiter,
+            send_limiter=send_limiter,
+            validating=validating,
+            guard=guard,
+            handoff=handoff,
+            before_send=before_send,
+            baseline_version=baseline_version,
         )
-        handoff = (
-            _MutationHandoff(limiter, guard)
-            if is_write and limiter is not None and guard is not None
-            else None
-        )
 
-        async def send_once(
-            record_send: _SendRecord,
-            evidence: _SendEvidence | None,
-            shared_state: str | None,
-            writer_admitted: Callable[[], None],
-            waited: float,
-        ) -> httpx.Response:
-            observation_id = f"{os.getpid()}-{time.monotonic_ns()}"
-            async with self._paced_slot(
-                send_limiter if shared_state is None and guard is None else None,
-                write=is_write,
-                send=record_send,
-            ):
-                if guard is not None:
-                    guard.remaining()
-                if guard is not None and send_limiter is not None and shared_state is None:
-                    wait, record_send.reservation = send_limiter.try_reserve(
-                        write=is_write, lane=current_lane(), waited=waited
+    def _log_uncertain(self, key: APIKeyConfig, url: httpx.URL, verb: str, reason: str) -> None:
+        # With neither a handler nor the audit stream, logging would still print to stderr.
+        if self.audit_enabled or _logger.hasHandlers():
+            raw_path = url.raw_path.decode("ascii")
+            secrets = configured_secrets(self._settings, extra=(key.key,))
+            # decoded_path drops the query, so look for a secret spanning it first.
+            safe_path = _safe_path(raw_path, secrets)
+            if safe_path != "***":
+                safe_path = _safe_path(decoded_path(raw_path), secrets)
+            _logger.warning(
+                "write outcome unknown ref=%s console=%s method=%s path=%s reason=%s; "
+                "read the resource back before sending it again",
+                audit_ref(),
+                pacing.console_id(safe_path) or "***",
+                verb,
+                safe_path,
+                reason,
+            )
+
+    async def _wait_for_settlement(self, handoff: _MutationHandoff, console: str | None) -> None:
+        """Wait until no mutation of the console is pending, here or on a shared authority."""
+        shared_state = _harness_hook.send_state_path()
+        wait_for_progress = handoff.guard.wait
+        while True:
+            _, pending, unreconciled = handoff.limiter.mutation_evidence()
+            _require_mutation_reconciliation(unreconciled)
+            if not pending:
+                if shared_state is None or console is None:
+                    return
+                authority = _harness_hook.stagel()
+                with authority._stagel_state(shared_state, blocking=False) as shared:
+                    if shared is not None:
+                        if "stopped" in shared:
+                            raise authority.StageLStoppedError(shared["stopped"])
+                        _, pending, unreconciled = authority._stagel_mutation_evidence(
+                            shared_state, shared, authority._mutation_console_identity(console)
+                        )
+                        _require_mutation_reconciliation(unreconciled)
+                        if not pending:
+                            return
+            await wait_for_progress(pacing.PENDING_POLL_SECONDS)
+
+    async def _gather_evidence(
+        self, state: _RequestState, handoff: _MutationHandoff, *, baseline: bool
+    ) -> _SendEvidence | None:
+        """What proves a guarded write still applies: the caller's own read, or a new one."""
+        if state.before_send is None:
+            return None
+        evidence = _SendEvidence(
+            self,
+            asyncio.current_task(),
+            state.console,
+            cast(int, state.baseline_version) if baseline else handoff.limiter.mutation_version,
+            handoff.guard,
+        )
+        if baseline:
+            # The caller's own read is the evidence until something supersedes it.
+            return evidence
+        if _harness_hook.send_state_path() is not None:
+            _harness_hook.stagel()  # refuse a missing harness before the caller validates
+        token = _VALIDATING_SEND.set(evidence)
+        try:
+            await state.before_send()
+        except (_WriteEvidenceChanged, WriteNotSentError, _SendStoppedError):
+            raise
+        except Exception as exc:
+            raise WriteNotSentError(str(exc)) from exc
+        finally:
+            _VALIDATING_SEND.reset(token)
+        if not evidence.read_seen:
+            raise WriteNotSentError("Guarded validation produced no successful console read")
+        return evidence
+
+    async def _admit_and_send(
+        self,
+        state: _RequestState,
+        record: _SendRecord,
+        evidence: _SendEvidence | None = None,
+        writer_admitted: Callable[[], None] = lambda: None,
+    ) -> httpx.Response:
+        """Wait for send budget holding no slot, then send; re-queue when admission changed."""
+        guard, send_limiter, is_write = state.guard, state.send_limiter, state.plan.is_write
+        shared_state = _harness_hook.send_state_path()
+        if shared_state == "":
+            raise ValueError("UNIFI_STAGEL_SEND_STATE must name a state file")
+        authority: Any = _harness_hook.stagel() if shared_state is not None else None
+        wait_for_capacity = guard.wait if guard is not None else pacing.sleep
+
+        def budget_wait() -> float:
+            return send_limiter.admission_wait(write=is_write) if send_limiter is not None else 0.0
+
+        waited = 0.0
+        while True:
+            if guard is not None:
+                guard.remaining()
+            _check_evidence(state.handoff, evidence)
+            try:
+                if authority is not None:
+                    waited += (
+                        await authority.acquire_stagel_send_slot(
+                            shared_state,
+                            probe=budget_wait,
+                            _sleep=wait_for_capacity,
+                            counted=state.bucket not in authority._STAGEL_UNCOUNTED_BUCKETS,
+                        )
+                        or 0.0
                     )
-                    if wait:
-                        raise _SendAdmissionChanged(
-                            "Console send budget unavailable; no request sent", wait=wait
-                        )
-
-                def require_fresh_slot() -> None:
-                    if guard is not None:
-                        guard.remaining()
-                    reservation = record_send.reservation
-                    if (
-                        send_limiter is not None
-                        and reservation is not None
-                        and not reservation.still_admitted()
-                    ):
-                        raise _SendAdmissionChanged(
-                            "Send admission changed before handoff; no request sent",
-                            wait=send_limiter.readmission_wait(write=is_write),
-                        )
-                    check_evidence(evidence)
-
-                def start_handoff() -> None:
-                    require_fresh_slot()
-                    if shared_state is None:
-                        writer_admitted()
-
-                def admit_shared(
-                    state: dict[str, Any], moment: float, mutation: tuple[str, str, str] | None
-                ) -> None:
-                    state_path = cast(str, shared_state)
-                    recent: list[float] = []
-                    if stagel_counted:
-                        recent, wait = _stagel._stagel_logical_window(state, moment)
-                        if wait:
-                            raise _SendAdmissionChanged(
-                                "Stage L logical send budget unavailable; no request sent",
-                                wait=wait,
-                            )
-
-                    def charge() -> None:
-                        if stagel_counted:
-                            state["sends"] = [*recent, moment]
-                        _stagel._stagel_publish_event(state_path, state, mutation=mutation)
-
-                    if send_limiter is None:
-                        charge()
-                    else:
-                        wait, record_send.reservation = send_limiter.try_reserve(
-                            write=is_write,
-                            lane=current_lane(),
-                            waited=waited,
-                            admit_shared=charge if stagel_counted else None,
-                        )
-                        if wait:
-                            raise _SendAdmissionChanged(
-                                "Console send budget unavailable; no request sent", wait=wait
-                            )
-                    writer_admitted()
-
-                boundary = None
-                transport = (
-                    client._transport_for_url(url) if shared_state or handoff is not None else None
+                elif guard is not None and (wait := budget_wait()):
+                    raise _SendAdmissionChanged(
+                        "Console send budget unavailable; no request sent", wait=wait
+                    )
+                return await self._send_once(
+                    _SendAttempt(
+                        state=state,
+                        record=record,
+                        evidence=evidence,
+                        shared_state=shared_state,
+                        writer_admitted=writer_admitted,
+                        waited=waited,
+                        observation_id=f"{os.getpid()}-{time.monotonic_ns()}",
+                    )
                 )
-                mock_transport = type(transport) is httpx.MockTransport
-                if shared_state:
-                    if type(transport) not in (httpx.AsyncHTTPTransport, httpx.MockTransport):
-                        raise ValueError("Stage L requires a guarded native or mock transport")
-                    prior = evidence if evidence is not None else validating
-                    boundary = _StageLSendBoundary(
-                        shared_state,
-                        observation_id,
-                        verb,
-                        url.raw_path.decode("ascii"),
-                        reserved=True,
-                        mutation=is_write,
-                        expected_mutation_version=prior.stage_version if prior else None,
-                        guarded=evidence is not None,
-                        console=console,
-                        retry_admission=True,
-                        admit=admit_shared,
-                        bucket=bucket,
+            except _SendAdmissionChanged as exc:
+                if record.reservation is not None:
+                    waited = 0.0  # this reservation already accounted for the earlier waits
+                record.release()
+                if exc.authority_retry:
+                    # A real OS-lock wait: never the virtualizable pacing sleeper.
+                    waited += await authority._stagel_authority_retry(
+                        shared_state, None, wait_for_capacity
                     )
-                response_received = False
+                    continue
+                await wait_for_capacity(exc.wait)
+                waited += exc.wait
+                if evidence is not None and not evidence.read_seen:
+                    raise _WriteEvidenceChanged(
+                        "Write waited for send budget; no request sent"
+                    ) from None
+
+    async def _send_guarded(
+        self, state: _RequestState, handoff: _MutationHandoff, record: _SendRecord
+    ) -> httpx.Response:
+        """Send one console write in its turn, validating again whenever its evidence ages."""
+        conditional = (
+            state.before_send is not None
+            and state.baseline_version is not None
+            and _harness_hook.send_state_path() is None
+        )
+        async with handoff.guard.scope:
+            settlement_pending = False
+            # Contested conditional writes take turns, so only the deadline bounds them.
+            for validation_attempt in (
+                itertools.count() if conditional else range(_GUARDED_VALIDATION_ATTEMPTS)
+            ):
                 try:
-                    if guard is not None:
-                        require_fresh_slot()
-                    if boundary is not None and mock_transport:
-                        # MockTransport can omit httpcore traces. Admit before
-                        # entering it and count the handoff on trace or response.
-                        boundary.enter(blocking=False)
-                    if handoff is not None and mock_transport:
-                        handoff.begin()
-                    # the request log marks a POST the classifier judged a read
-                    # (READ_POST_MARK), so a read command is told from a write by its body.
-                    with read_post_scope(verb == "POST" and not is_write):
-                        req = client.build_request(
-                            method,
-                            path,
-                            params=params,
-                            json=json,
-                            files=files,
-                            content=b"null" if send_json_null and json is None else None,
-                            headers={
-                                **({"Content-Type": "application/json"} if send_json_null else {}),
-                                **({"Accept": accept} if accept is not None else {}),
-                            }
-                            or None,
-                            extensions=self._response_trace(
-                                verb,
-                                path,
-                                boundary=boundary,
-                                boundary_preentered=mock_transport,
-                                native_transport=type(transport) is httpx.AsyncHTTPTransport,
-                                on_send=record_send,
-                                validate_slot=(
-                                    start_handoff
-                                    if guard is not None and not (boundary and mock_transport)
-                                    else None
-                                ),
-                                handoff=handoff,
-                            ),
+                    if conditional and validation_attempt:
+                        await handoff.take_revalidation_turn()
+                        settlement_pending = True
+                    if settlement_pending:
+                        await self._wait_for_settlement(handoff, state.console)
+                        settlement_pending = False
+                    evidence = await self._gather_evidence(
+                        state, handoff, baseline=conditional and not validation_attempt
+                    )
+                    with handoff.limiter.waiting_writer(write=True) as admitted:
+                        await handoff.acquire()
+                        return await self._admit_and_send(state, record, evidence, admitted)
+                except (_MutationPending, _WriteEvidenceChanged) as exc:
+                    record.release()
+                    settlement_pending = isinstance(exc, _MutationPending)
+                    if not conditional and validation_attempt + 1 == _GUARDED_VALIDATION_ATTEMPTS:
+                        detail = (
+                            "an earlier mutation is still pending"
+                            if settlement_pending
+                            else str(exc)
                         )
-                        sent = await client.send(req, stream=True)
-                    try:
-                        record_send()
-                        writer_admitted()
-                        response_fence = None
-                        try:
-                            if boundary is not None and mock_transport:
-                                if not boundary.response_observed:
-                                    response_fence = _stagel._stagel_response_fence(
-                                        shared_state,
-                                        boundary.run_id,
-                                        lock_identity=boundary.lock_identity,
-                                    )
-                                boundary.confirm_send()
-                        finally:
-                            if handoff is not None:
-                                handoff.headers_complete()
-                                handoff.observe_response(sent.status_code)
-                        response_received = True
-                        resp = await _read_bounded_response(sent)
-                    finally:
-                        await sent.aclose()
-                    if validating is not None and resp.is_success:
-                        validating.read_seen = True
-                        if boundary is not None:
-                            validating.stage_version = boundary.mutation_version
-                except asyncio.CancelledError:
-                    if handoff is not None and handoff.started:
-                        if boundary is not None and boundary._state is not None:
-                            try:
-                                boundary.finish_send(failed=True)
-                            except StageLStoppedError:
-                                pass  # preserve cancellation and the durable stop
-                    raise
-                except (
-                    _SendAdmissionChanged,
-                    _WriteEvidenceChanged,
-                    _MutationPending,
-                    WriteNotSentError,
-                ):
-                    if record_send.counted:
-                        raise UniFiConnectionError(
-                            self._scrub(
-                                f"Send guard failed after header handoff: {verb} {path}"
-                                + (unknown_outcome_hint(path) if is_write else ""),
-                                key,
-                            ),
-                            request_sent=True,
-                        ) from None
-                    if handoff is not None and handoff.started:
-                        # Admission is evaluated before the origin start callback returns.
-                        # Once it has returned, a refusal can no longer imply zero bytes.
-                        raise UniFiConnectionError(
-                            self._scrub(
-                                f"Send guard failed during header handoff: {verb} {path}"
-                                + unknown_outcome_hint(path),
-                                key,
-                            ),
-                            request_sent=True,
-                        ) from None
-                    raise
-                except httpx.HTTPError as exc:
-                    if handoff is not None and not handoff.proxy_setup:
-                        if _request_left(exc):
-                            # Fallback for custom transports without a completed trace.
-                            if not record_send.counted and not handoff.uncertain:
-                                handoff.begin()
-                                handoff.settle(uncertain=True)
-                        elif not record_send.counted and not handoff.uncertain:
-                            handoff.settle(unsent=True)
+                        raise WriteNotSentError(
+                            f"Guarded validation exhausted after "
+                            f"{_GUARDED_VALIDATION_ATTEMPTS} attempts: {detail}",
+                            reason="evidence-superseded",
+                        ) from exc
+                except (_SendStoppedError, OSError, ValueError) as exc:
+                    if (
+                        _harness_hook.send_state_path() is not None
+                        and not handoff.started
+                        and not record.counted
+                        and not isinstance(exc, WriteNotSentError)
+                    ):
+                        raise WriteNotSentError(str(exc)) from exc
                     raise
                 finally:
-                    try:
-                        if (
-                            boundary is not None
-                            and boundary._state is not None
-                            and handoff is not None
-                            and not handoff.started
-                            and not handoff.uncertain
-                        ):
-                            boundary.finish_send(unsent=True)
-                    finally:
-                        if boundary is not None:
-                            boundary.close()
-                        if handoff is not None and handoff.pending:
-                            may_have_sent = handoff.started or record_send.counted
-                            handoff.settle(unsent=not may_have_sent, uncertain=may_have_sent)
-                    if (
-                        boundary is not None
-                        and boundary._mutation_pending
-                        and not response_received
-                    ):
-                        await _stagel._stagel_durable_call(boundary.abandon_mutation)
-                if boundary is not None:
-                    if not boundary.seen_send:
-                        await _stagel.trip_stagel_event_async(
-                            cast(str, shared_state), "binding-failure"
-                        )
-                        raise ValueError("Stage L transport omitted its guarded send trace")
-                    if response_fence is None and not boundary.response_observed:
-                        response_fence = _stagel._stagel_response_fence(
-                            shared_state, boundary.run_id, lock_identity=boundary.lock_identity
-                        )
-                    await _stagel._stagel_durable_call(
-                        boundary.record_response,
-                        resp.status_code,
-                        now=time.monotonic(),
-                        fence=response_fence,
-                    )
-                return resp
+                    handoff.release()
 
-        def check_evidence(evidence: _SendEvidence | None) -> None:
-            if handoff is None or evidence is None:
-                return
-            version, pending, unreconciled = handoff.limiter.mutation_evidence(
-                own_mutation=handoff.pending
-            )
-            _stagel._require_mutation_reconciliation(unreconciled)
-            if pending:
-                raise _MutationPending
-            if evidence.version != version:
-                raise _WriteEvidenceChanged("Write evidence was superseded; no request sent")
+        raise AssertionError("Unreachable")  # pragma: no cover
 
-        async def wait_for_settlement(handoff: _MutationHandoff, console: str | None) -> None:
-            wait_for_progress = handoff.guard.wait
-            shared_state = _stagel.send_state_path()
-            while True:
-                _, pending, unreconciled = handoff.limiter.mutation_evidence()
-                _stagel._require_mutation_reconciliation(unreconciled)
-                if not pending:
-                    if shared_state is None or console is None:
-                        return
-                    with _stagel._stagel_state(shared_state, blocking=False) as state:
-                        if state is not None:
-                            if "stopped" in state:
-                                raise StageLStoppedError(state["stopped"])
-                            _, pending, unreconciled = _stagel._stagel_mutation_evidence(
-                                shared_state, state, _stagel._mutation_console_identity(console)
-                            )
-                            _stagel._require_mutation_reconciliation(unreconciled)
-                            if not pending:
-                                return
-                await wait_for_progress(pacing.PENDING_POLL_SECONDS)
+    # Stage 3: one attempt. Send, read a bounded body, settle, normalize the failure.
 
-        async def admit_and_send(
-            record_send: _SendRecord,
-            evidence: _SendEvidence | None,
-            writer_admitted: Callable[[], None],
-        ) -> httpx.Response:
-            shared_state = _stagel.send_state_path()
-            if shared_state == "":
-                raise ValueError("UNIFI_STAGEL_SEND_STATE must name a state file")
-            wait_for_capacity = guard.wait if guard is not None else pacing.sleep
-            waited = 0.0
-            while True:
-                if guard is not None:
-                    guard.remaining()
-                check_evidence(evidence)
-                try:
-                    if shared_state is not None:
-                        waited += (
-                            await _stagel.acquire_stagel_send_slot(
-                                shared_state,
-                                probe=(
-                                    lambda: (
-                                        send_limiter.admission_wait(write=is_write)
-                                        if send_limiter is not None
-                                        else 0.0
-                                    )
-                                ),
-                                _sleep=wait_for_capacity,
-                                counted=stagel_counted,
-                            )
-                            or 0.0
-                        )
-                    elif guard is not None and send_limiter is not None:
-                        wait = send_limiter.admission_wait(write=is_write)
-                        if wait:
-                            raise _SendAdmissionChanged(
-                                "Console send budget unavailable; no request sent", wait=wait
-                            )
-                    return await send_once(
-                        record_send, evidence, shared_state, writer_admitted, waited
-                    )
-                except _SendAdmissionChanged as exc:
-                    if record_send.reservation is not None:
-                        waited = 0.0  # this reservation already accounted for the earlier waits
-                    record_send.release()
-                    if exc.authority_retry:
-                        # A real OS-lock wait: never the virtualizable pacing sleeper.
-                        waited += await _stagel._stagel_authority_retry(
-                            cast(str, shared_state), None, wait_for_capacity
-                        )
-                        continue
-                    await wait_for_capacity(exc.wait)
-                    waited += exc.wait
-
-        async def send_attempt(record_send: _SendRecord) -> httpx.Response:
-            if handoff is None:
-                return await admit_and_send(record_send, None, lambda: None)
-
-            async with handoff.guard.scope:
-                settlement_pending = False
-                for validation_attempt in range(_GUARDED_VALIDATION_ATTEMPTS):
-                    evidence = None
-                    try:
-                        if settlement_pending:
-                            await wait_for_settlement(handoff, console)
-                            settlement_pending = False
-                        if before_send is not None:
-                            evidence = _SendEvidence(
-                                self,
-                                asyncio.current_task(),
-                                console,
-                                handoff.limiter.mutation_version,
-                                handoff.guard,
-                            )
-                            token = _VALIDATING_SEND.set(evidence)
-                            try:
-                                await before_send()
-                            except (_WriteEvidenceChanged, WriteNotSentError, StageLStoppedError):
-                                raise
-                            except Exception as exc:
-                                raise WriteNotSentError(str(exc)) from exc
-                            finally:
-                                _VALIDATING_SEND.reset(token)
-                            if not evidence.read_seen:
-                                raise WriteNotSentError(
-                                    "Guarded validation produced no successful console read"
-                                )
-                        with handoff.limiter.waiting_writer(write=True) as admitted:
-                            await handoff.acquire()
-                            return await admit_and_send(record_send, evidence, admitted)
-                    except (_MutationPending, _WriteEvidenceChanged) as exc:
-                        record_send.release()
-                        settlement_pending = isinstance(exc, _MutationPending)
-                        if validation_attempt + 1 == _GUARDED_VALIDATION_ATTEMPTS:
-                            detail = (
-                                "an earlier mutation is still pending"
-                                if settlement_pending
-                                else str(exc)
-                            )
-                            raise WriteNotSentError(
-                                f"Guarded validation exhausted after "
-                                f"{_GUARDED_VALIDATION_ATTEMPTS} attempts: {detail}",
-                                reason="evidence-superseded",
-                            ) from exc
-                    except (
-                        StageLStoppedError,
-                        StageLAuthorityLostError,
-                        StageLIdentityError,
-                        StageLProgressError,
-                        OSError,
-                        ValueError,
-                    ) as exc:
-                        if (
-                            _stagel.send_state_path() is not None
-                            and not handoff.started
-                            and not record_send.counted
-                            and not isinstance(exc, WriteNotSentError)
-                        ):
-                            raise WriteNotSentError(str(exc)) from exc
-                        raise
-                    finally:
-                        handoff.release()
-
-            raise AssertionError("Unreachable")  # pragma: no cover
-
-        async def send_recorded_attempt() -> httpx.Response:
-            record_send = _SendRecord()
-
+    async def _send_once(self, attempt: _SendAttempt) -> httpx.Response:
+        """Send one admitted attempt in a concurrency slot and settle every guard it holds."""
+        state, record = attempt.state, attempt.record
+        plan, guard, handoff = state.plan, state.guard, state.handoff
+        async with self._paced_slot(
+            state.send_limiter if attempt.shared_state is None and guard is None else None,
+            write=plan.is_write,
+            send=record,
+        ):
+            if guard is not None:
+                guard.remaining()
+                if attempt.shared_state is None:
+                    attempt.reserve()
+            self._open_boundary(attempt)
             try:
-                try:
-                    resp = await send_attempt(record_send)
-                except TimeoutError:
-                    if handoff is None or guard is None or not guard.scope.expired():
-                        raise
-                    if handoff.started:
-                        self._audit_write(method, path, "error", None, key=key, body=json)
-                        raise UniFiConnectionError(
-                            self._scrub(
-                                f"Console header handoff expired: {verb} {path}"
-                                + unknown_outcome_hint(path),
-                                key,
-                            ),
-                            request_sent=True,
-                        ) from None
-                    raise guard.refusal() from None
-            except WriteNotSentError:
-                self._audit_write(method, path, "refused", None, key=key, body=json)
+                resp = await self._exchange(attempt)
+            except asyncio.CancelledError:
+                boundary = attempt.boundary
+                if handoff is not None and handoff.started:
+                    if boundary is not None and boundary._state is not None:
+                        try:
+                            boundary.finish_send(failed=True)
+                        except _SendStoppedError:
+                            pass  # preserve cancellation and the durable stop
                 raise
-            except _ResponseTooLarge as exc:
-                if is_write:
-                    self._audit_write(method, path, "error", exc.status_code, key=key, body=json)
+            except (
+                _SendAdmissionChanged,
+                _WriteEvidenceChanged,
+                _MutationPending,
+                WriteNotSentError,
+            ):
+                # Admission is evaluated before the origin start callback returns.
+                # Once it has returned, a refusal can no longer imply zero bytes.
+                if not record.counted and (handoff is None or not handoff.started):
+                    raise
+                phase = "after" if record.counted else "during"
                 raise UniFiConnectionError(
                     self._scrub(
-                        f"Response from {verb} {path} {exc.detail}"
-                        + (unknown_outcome_hint(path) if is_write else ""),
-                        key,
+                        f"Send guard failed {phase} header handoff: {plan.verb} {plan.path}"
+                        + plan.outcome_hint,
+                        state.key,
                     ),
                     request_sent=True,
-                    status=exc.status_code,
                 ) from None
             except httpx.HTTPError as exc:
-                # Every transport failure (timeout, connect/TLS/DNS, protocol, read/write,
-                # proxy, ...) is wrapped with method, path and the cause, and every write
-                # attempt is audited. ``from None`` keeps the chained httpx exception (whose
-                # request carries the API key header) out of every rendered traceback.
-                # The cause text is scrubbed: httpx quotes an illegal header value (an API
-                # key with a newline, NUL or trailing space) in its message.
-                if is_write:
-                    self._audit_write(method, path, "error", None, key=key, body=json)
-                # A failure before the request left (connect, pool, local protocol) never
-                # reached the controller; anything later may have (never auto-retried).
-                left = record_send.counted or (
-                    _request_left(exc) and (handoff is None or not handoff.proxy_setup)
-                )
-                request_sent = left or (handoff is not None and handoff.uncertain)
-                if left:
-                    record_send()
-                raise UniFiConnectionError(
-                    self._scrub(
-                        f"{_transport_label(exc)}: {verb} {path} ({_transport_cause(exc)})"
-                        + (
-                            f" [decoded path: {decoded_path(path)}]"
-                            if decoded_path(path) != path
-                            else ""
-                        )
-                        + (unknown_outcome_hint(path) if is_write and request_sent else ""),
-                        key,
-                    ),
-                    request_sent=request_sent,
-                ) from None
+                if handoff is not None and not handoff.proxy_setup:
+                    if _request_left(exc):
+                        # Fallback for custom transports without a completed trace.
+                        if not record.counted and not handoff.uncertain:
+                            handoff.begin()
+                            handoff.settle(uncertain=True)
+                    elif not record.counted and not handoff.uncertain:
+                        handoff.settle(unsent=True)
+                raise
             finally:
-                # A request that never left (cancelled, failed before it was sent) gives
-                # its console place back; a committed send is unaffected.
-                record_send.release()
-
+                await self._settle_attempt(attempt)
+            if attempt.boundary is not None:
+                await self._record_boundary_response(attempt, resp.status_code)
             return resp
 
-        async def dispatch() -> httpx.Response:
-            while True:
-                resp = await send_recorded_attempt()
-                # Before anything reads the body, so binding, classification and
-                # scrubbing see text. A binary caller keeps a success body's exact bytes.
-                if not (raw_binary and resp.is_success):
-                    try:
-                        resp = _inflate_undeclared_gzip(resp)
-                    except _UndeclaredGzipTooLarge:
-                        if is_write:
-                            self._audit_write(
-                                method, path, "error", resp.status_code, key=key, body=json
-                            )
-                        raise UniFiConnectionError(
-                            self._scrub(
-                                f"Undeclared gzip response from {verb} {path} inflates past "
-                                f"{MAX_UNDECLARED_GZIP_BYTES} bytes"
-                                + (unknown_outcome_hint(path) if is_write else ""),
-                                key,
-                            ),
-                            request_sent=True,
-                            status=resp.status_code,
-                        ) from None
-                # A registered secret route's response secrets (a share link in a body or a
-                # redirect Location) are bound into the call scope before any error, log or
-                # relay result is built, from the response as received.
-                # route_secrets decodes the body with its declared charset (non-UTF-8 JSON too).
-                route_secrets.bind_response(
-                    method,
-                    path,
-                    resp.content,
-                    resp.headers.multi_items(),
-                    status_code=resp.status_code,
-                )
-                if (
-                    resp.status_code != 429
-                    or validating is None
-                    or verb != "GET"
-                    or _stagel.send_state_path() is not None
-                    or (wait := parse_retry_after(resp.headers.get("retry-after"))) is None
-                ):
-                    return resp
-                if send_limiter is not None:
-                    send_limiter.note_429()
-                # Explicit retry times on validation GETs wait within the guard deadline.
-                await asyncio.sleep(min(wait, validating.guard.remaining()))
-                validating.guard.remaining()
+    def _open_boundary(self, attempt: _SendAttempt) -> None:
+        """Pick the attempt's transport and, in a Stage L run, open its send boundary."""
+        state = attempt.state
+        if attempt.shared_state or state.handoff is not None:
+            attempt.transport = state.client._transport_for_url(state.url)
+        if not attempt.shared_state:
+            return
+        if type(attempt.transport) not in (httpx.AsyncHTTPTransport, httpx.MockTransport):
+            raise ValueError("Stage L requires a guarded native or mock transport")
+        prior = attempt.evidence if attempt.evidence is not None else state.validating
+        attempt.boundary = _harness_hook.stagel()._StageLSendBoundary(
+            attempt.shared_state,
+            attempt.observation_id,
+            state.plan.verb,
+            state.url.raw_path.decode("ascii"),
+            reserved=True,
+            mutation=state.plan.is_write,
+            expected_mutation_version=prior.stage_version if prior else None,
+            guarded=attempt.evidence is not None,
+            console=state.console,
+            retry_admission=True,
+            admit=attempt.admit_shared,
+            bucket=state.bucket,
+        )
 
-        # no-timeouts: retry transient=429 attempts=max_retries+1 operation=dispatch; docs/RETRY.md#fabric-connector-limits-http-408-429-502; # noqa: E501
-        for attempt in range(max_retries + 1):
-            resp = await dispatch()
-            # The outcome is classified from the response as received, BEFORE the opt-in
-            # success masking below: a whole-body credential mask (a support file in a
-            # non-UTF-8 charset) must not turn an upstream error inside a 2xx into a
-            # success. A Classic route reports its outcome in meta.rc: HTTP 2xx with any rc
-            # but "ok" is an upstream error (the one rule: :func:`classic_rc_error`).
-            # A binary caller's non-JSON 2xx is file bytes: never decoded or classified.
-            binary_success = raw_binary and resp.is_success and not _declares_json(resp)
-            classic_error = (
-                classic_rc_error(path, resp.status_code, decode_body(resp))
-                if is_classic_route(path) and resp.is_success and not binary_success
-                else None
-            )
-            # A Network v2 route reports a refusal as a bare ``{"error": {...}}`` body
-            # with HTTP 2xx: also an upstream error (:func:`v2_error_envelope`).
-            v2_error = (
-                v2_error_envelope(path, resp.status_code, decode_body(resp))
-                if is_v2_route(path) and resp.is_success and not binary_success
-                else None
-            )
-            upstream_error = (
-                ("classic_rc_error", classic_error)
-                if classic_error is not None
-                else ("upstream_error_body", v2_error)
-                if v2_error is not None
-                else None
-            )
-            # Registry-driven credentials must be scrubbed before any exception/log. An
-            # error about to be raised gets the error treatment (scrubbed, then the error
-            # redaction on its message), not the success mask; a reply returned raw keeps
-            # the success mask and carries the classification beside it.
-            retry_response = resp
-            resp = self._route_response(
-                resp,
-                key,
-                verb,
-                path,
-                failed=upstream_error is not None and raise_on_error,
-                raw_binary=raw_binary,
-            )
-            if retry_response.status_code != 429:
-                if is_write:
-                    self._audit_write(
-                        method,
-                        path,
-                        "classic_rc_error"
-                        if classic_error is not None
-                        else "upstream_error_body"
-                        if v2_error is not None
-                        else _outcome_label(resp.status_code),
-                        resp.status_code,
-                        key=key,
-                        body=json,
-                        upstream_error=resp.text if not resp.is_success else None,
-                    )
-                if 300 <= resp.status_code < 400 and raise_on_error:
-                    # A 3xx is never success and is never followed (a write must not be
-                    # re-sent to another location, and the key must not leave the origin).
-                    # The Location is upstream text like the body: under
-                    # UNIFI_REDACT_SECRETS a credential pair in its query (a token the
-                    # server has no value for, so the scrub below cannot know it) is
-                    # masked here, alone, so the rest of the message stays readable.
-                    location = upstream_error_value(
-                        resp.headers.get("location") or "(no Location header)", self
-                    )
-                    body = error_body_text(
-                        resp.text, redact_secrets=bool(self._settings.redact_secrets)
-                    )
-                    raise UniFiHTTPError(
+    def _build_request(self, attempt: _SendAttempt) -> httpx.Request:
+        """The HTTP request, carrying the trace that marks its physical handoff."""
+        plan, guard = attempt.state.plan, attempt.state.guard
+        preentered = attempt.mock_transport
+        return attempt.state.client.build_request(
+            plan.method,
+            plan.path,
+            params=plan.params,
+            json=plan.json,
+            files=plan.files,
+            content=b"null" if plan.send_json_null and plan.json is None else None,
+            headers={
+                **({"Content-Type": "application/json"} if plan.send_json_null else {}),
+                **({"Accept": plan.accept} if plan.accept is not None else {}),
+            }
+            or None,
+            extensions=self._response_trace(
+                plan.verb,
+                plan.path,
+                boundary=attempt.boundary,
+                boundary_preentered=preentered,
+                native_transport=type(attempt.transport) is httpx.AsyncHTTPTransport,
+                on_send=attempt.record,
+                validate_slot=(
+                    attempt.start_handoff
+                    if guard is not None and not (attempt.boundary and preentered)
+                    else None
+                ),
+                handoff=attempt.state.handoff,
+            ),
+        )
+
+    async def _exchange(self, attempt: _SendAttempt) -> httpx.Response:
+        """Hand the request to the transport and read its bounded response."""
+        state, boundary = attempt.state, attempt.boundary
+        handoff, validating = state.handoff, state.validating
+        if state.guard is not None:
+            attempt.require_fresh_slot()
+        if boundary is not None and attempt.mock_transport:
+            # MockTransport can omit httpcore traces. Admit before
+            # entering it and count the handoff on trace or response.
+            boundary.enter(blocking=False)
+        if handoff is not None and attempt.mock_transport:
+            handoff.begin()
+        # the request log marks a POST the classifier judged a read
+        # (READ_POST_MARK), so a read command is told from a write by its body.
+        with read_post_scope(state.plan.verb == "POST" and not state.plan.is_write):
+            sent = await state.client.send(self._build_request(attempt), stream=True)
+        try:
+            attempt.record()
+            attempt.writer_admitted()
+            try:
+                if boundary is not None and attempt.mock_transport:
+                    if not boundary.response_observed:
+                        attempt.response_fence = self._response_fence(attempt)
+                    boundary.confirm_send()
+            finally:
+                if handoff is not None:
+                    handoff.headers_complete()
+                    handoff.observe_response(sent.status_code)
+            attempt.response_received = True
+            resp = await _read_bounded_response(sent)
+        finally:
+            await sent.aclose()
+        if validating is not None and resp.is_success:
+            validating.read_seen = True
+            if boundary is not None:
+                validating.stage_version = boundary.mutation_version
+        return resp
+
+    async def _settle_attempt(self, attempt: _SendAttempt) -> None:
+        """Close the attempt's boundary and settle its mutation, however the attempt ended."""
+        boundary, handoff = attempt.boundary, attempt.state.handoff
+        try:
+            if (
+                boundary is not None
+                and boundary._state is not None
+                and handoff is not None
+                and not handoff.started
+                and not handoff.uncertain
+            ):
+                boundary.finish_send(unsent=True)
+        finally:
+            if boundary is not None:
+                boundary.close()
+            if handoff is not None and handoff.pending:
+                may_have_sent = handoff.started or attempt.record.counted
+                handoff.settle(unsent=not may_have_sent, uncertain=may_have_sent)
+        if boundary is not None and boundary._mutation_pending and not attempt.response_received:
+            await _harness_hook.stagel()._stagel_durable_call(boundary.abandon_mutation)
+
+    @staticmethod
+    def _response_fence(attempt: _SendAttempt) -> Any:
+        boundary = attempt.boundary
+        return _harness_hook.stagel()._stagel_response_fence(
+            attempt.shared_state, boundary.run_id, lock_identity=boundary.lock_identity
+        )
+
+    async def _record_boundary_response(self, attempt: _SendAttempt, status: int) -> None:
+        """Record a Stage L response durably; a transport that hid its send stops the run."""
+        authority, boundary = _harness_hook.stagel(), attempt.boundary
+        if not boundary.seen_send:
+            await authority.trip_stagel_event_async(attempt.shared_state, "binding-failure")
+            raise ValueError("Stage L transport omitted its guarded send trace")
+        if attempt.response_fence is None and not boundary.response_observed:
+            attempt.response_fence = self._response_fence(attempt)
+        await authority._stagel_durable_call(
+            boundary.record_response, status, now=time.monotonic(), fence=attempt.response_fence
+        )
+
+    async def _send_recorded(self, state: _RequestState) -> httpx.Response:
+        """One attempt with its failure audited, scrubbed and raised as this client's error."""
+        plan, key, guard, handoff = state.plan, state.key, state.guard, state.handoff
+        method, path, verb = plan.method, plan.path, plan.verb
+        record = _SendRecord()
+        try:
+            try:
+                if handoff is None:
+                    return await self._admit_and_send(state, record)
+                return await self._send_guarded(state, handoff, record)
+            except TimeoutError:
+                if handoff is None or guard is None or not guard.scope.expired():
+                    raise
+                if handoff.started:
+                    self._audit_write(method, path, "error", None, key=key, body=plan.json)
+                    raise UniFiConnectionError(
                         self._scrub(
-                            f"HTTP {resp.status_code} redirect from {verb} {path} to "
-                            f"{location}: redirects are not followed, so the request did not "
-                            "complete"
-                            + (" (the write was not re-sent)" if is_write else "")
-                            + ". Check UNIFI_API_BASE_URL (the API origin, e.g. "
-                            "https://api.ui.com) and the request path"
-                            + (f": {body}" if body else ""),
+                            f"Console header handoff expired: {verb} {path}" + plan.outcome_hint,
                             key,
                         ),
-                        status=resp.status_code,
-                    )
-                if resp.is_error and raise_on_error:
-                    body = error_body_text(
-                        resp.text, redact_secrets=bool(self._settings.redact_secrets)
-                    )
-                    # Raise UniFiConnectionError (not httpx.HTTPStatusError) so that
-                    # the request object — which contains the X-API-KEY header —
-                    # is never embedded in the exception and cannot leak into logs.
-                    # The body is scrubbed: an upstream may echo the key header back.
-                    hint = self._response_hint(resp, key, path, is_write)
-                    raise UniFiHTTPError(
-                        self._scrub(
-                            f"HTTP {resp.status_code} from {verb} {path}: {body}" + hint,
-                            key,
-                        ),
-                        status=resp.status_code,
-                    )
-                if classic_error is not None and raise_on_error:
-                    body = error_body_text(
-                        resp.text, redact_secrets=bool(self._settings.redact_secrets)
-                    )
-                    raise ClassicApiError(
-                        self._scrub(
-                            f"Classic API error from {verb} {path}: {classic_error}: {body}",
-                            key,
-                        )
-                    )
-                if v2_error is not None and raise_on_error:
-                    body = error_body_text(
-                        resp.text, redact_secrets=bool(self._settings.redact_secrets)
-                    )
-                    raise UpstreamErrorBodyError(
-                        self._scrub(
-                            f"Upstream error body from {verb} {path}: {v2_error}: {body}",
-                            key,
-                        )
-                    )
-                # Always scrub configured server secrets. Bound route/call values are
-                # scrubbed only when the operator opted in to redaction, at every status,
-                # except from the 2xx read-before of a read-merge-write (unmasked_read):
-                # its stored secrets are written back, never shown.
-                internal = verb == "GET" and resp.is_success and _UNMASKED_READ.get()
-                response = self._scrubbed_response(
-                    resp,
+                        request_sent=True,
+                    ) from None
+                raise guard.refusal() from None
+        except WriteNotSentError:
+            self._audit_write(method, path, "refused", None, key=key, body=plan.json)
+            raise
+        except _ResponseTooLarge as exc:
+            if plan.is_write:
+                self._audit_write(method, path, "error", exc.status_code, key=key, body=plan.json)
+            raise UniFiConnectionError(
+                self._scrub(
+                    f"Response from {verb} {path} {exc.detail}" + plan.outcome_hint,
                     key,
-                    extra=call_secret_values()
-                    if self._settings.redact_secrets and not internal
-                    else (),
-                )
-                hint = self._response_hint(resp, key, path, is_write)
-                if hint:
-                    response.extensions["unifi_auth_hint"] = self._scrub(hint.lstrip("; "), key)
-                if upstream_error is not None:
-                    # raise_on_error=False: the body may be masked, so the outcome rides
-                    # beside it (the relay's error marker reads it from here).
-                    outcome, reason = upstream_error
-                    response.extensions[UPSTREAM_ERROR_EXTENSION] = (
-                        outcome,
-                        self._scrub(reason, key),
+                ),
+                request_sent=True,
+                status=exc.status_code,
+            ) from None
+        except httpx.HTTPError as exc:
+            # Every transport failure (timeout, connect/TLS/DNS, protocol, read/write,
+            # proxy, ...) is wrapped with method, path and the cause, and every write
+            # attempt is audited. ``from None`` keeps the chained httpx exception (whose
+            # request carries the API key header) out of every rendered traceback.
+            # The cause text is scrubbed: httpx quotes an illegal header value (an API
+            # key with a newline, NUL or trailing space) in its message.
+            if plan.is_write:
+                self._audit_write(method, path, "error", None, key=key, body=plan.json)
+            # A failure before the request left (connect, pool, local protocol) never
+            # reached the controller; anything later may have (never auto-retried).
+            left = record.counted or (
+                _request_left(exc) and (handoff is None or not handoff.proxy_setup)
+            )
+            request_sent = left or (handoff is not None and handoff.uncertain)
+            if left:
+                record()
+            raise UniFiConnectionError(
+                self._scrub(
+                    f"{_transport_label(exc)}: {verb} {path} ({_transport_cause(exc)})"
+                    + (
+                        f" [decoded path: {decoded_path(path)}]"
+                        if decoded_path(path) != path
+                        else ""
                     )
-                return response
+                    + (plan.outcome_hint if request_sent else ""),
+                    key,
+                ),
+                request_sent=request_sent,
+            ) from None
+        finally:
+            # A request that never left (cancelled, failed before it was sent) gives
+            # its console place back; a committed send is unaffected.
+            record.release()
+            if handoff is not None:
+                handoff.end_revalidation_turn()
 
-            if send_limiter is not None:
-                send_limiter.note_429()
-            if attempt == max_retries:
-                if is_write:
-                    self._audit_write(method, path, "rate_limited", 429, key=key, body=json)
-                body = error_body_text(
-                    resp.text, redact_secrets=bool(self._settings.redact_secrets)
-                )
-                raise RateLimitError(
+    def _bind_response(self, state: _RequestState, resp: httpx.Response) -> httpx.Response:
+        """The response as text can be read from it, its registered secrets bound."""
+        plan = state.plan
+        # Before anything reads the body, so binding, classification and
+        # scrubbing see text. A binary caller keeps a success body's exact bytes.
+        if not (plan.raw_binary and resp.is_success):
+            try:
+                resp = _inflate_undeclared_gzip(resp)
+            except _UndeclaredGzipTooLarge:
+                if plan.is_write:
+                    self._audit_write(
+                        plan.method,
+                        plan.path,
+                        "error",
+                        resp.status_code,
+                        key=state.key,
+                        body=plan.json,
+                    )
+                raise UniFiConnectionError(
                     self._scrub(
-                        f"Rate limited after {_attempts(max_retries + 1)} on {verb} {path}: "
-                        f"HTTP 429: {body}" + connector_rate_hint(path) + _retry_after_note(resp),
-                        key,
-                    )
-                )
+                        f"Undeclared gzip response from {plan.verb} {plan.path} inflates past "
+                        f"{MAX_UNDECLARED_GZIP_BYTES} bytes" + plan.outcome_hint,
+                        state.key,
+                    ),
+                    request_sent=True,
+                    status=resp.status_code,
+                ) from None
+        # A registered secret route's response secrets (a share link in a body or a
+        # redirect Location) are bound into the call scope before any error, log or
+        # relay result is built, from the response as received.
+        # route_secrets decodes the body with its declared charset (non-UTF-8 JSON too).
+        route_secrets.bind_response(
+            plan.method,
+            plan.path,
+            resp.content,
+            resp.headers.multi_items(),
+            status_code=resp.status_code,
+        )
+        return resp
 
-            # The upstream's own wait (Retry-After: seconds or an HTTP date) replaces the
-            # fixed backoff when it sent a usable one, up to this client's own backoff
-            # ceiling; a longer ask is surfaced to the caller instead of slept.
-            wait = parse_retry_after(resp.headers.get("retry-after"))
-            if limiter is None and wait is not None and wait > RETRY_AFTER_CEILING_SECONDS:
-                body = error_body_text(
-                    resp.text, redact_secrets=bool(self._settings.redact_secrets)
-                )
-                raise RateLimitError(
-                    self._scrub(
-                        f"Rate limited on {verb} {path}: HTTP 429: {body}"
-                        + connector_rate_hint(path)
-                        + f"\nThe wait exceeds the {RETRY_AFTER_CEILING_SECONDS:g} s this "
-                        "client sleeps; retry after it." + _retry_after_note(resp),
-                        key,
-                    )
-                )
-            if limiter is not None:
-                # Retry-After exactly, or one window with no Retry-After (see
-                # ConsoleLimiter.read_retry_wait). None: stop without re-sending.
-                paced = limiter.read_retry_wait(wait, waited_total=slept, attempt=attempt)
-                if paced is None:
-                    body = error_body_text(
-                        resp.text, redact_secrets=bool(self._settings.redact_secrets)
-                    )
-                    reason = (
-                        f"The Retry-After exceeds the {_PACED_TOTAL_WAIT} this client waits in "
-                        "total; retry after it."
-                        if wait is not None
-                        else f"The console stayed throttled past the {_PACED_TOTAL_WAIT} this "
-                        "client waits in total; retry later."
-                    )
-                    raise RateLimitError(
-                        self._scrub(
-                            f"Rate limited on {verb} {path}: HTTP 429: {body}"
-                            + connector_rate_hint(path)
-                            + "\n"
-                            + reason
-                            + _retry_after_note(resp),
-                            key,
-                        )
-                    )
-                wait = paced
-            elif wait is None:
-                base_delay = min(2**attempt, 32)
-                wait = base_delay + _secure_random.uniform(0, base_delay)
-            slept += wait
-            await asyncio.sleep(wait)
+    # Stage 4: orchestration. Outcome classification and the HTTP 429 rule.
 
-        raise RateLimitError("Unreachable")  # pragma: no cover
+    async def _dispatch(self, state: _RequestState) -> httpx.Response:
+        """One answer for the retry loop; a validation GET waits out its own 429s here."""
+        validating = state.validating
+        while True:
+            resp = self._bind_response(state, await self._send_recorded(state))
+            if (
+                resp.status_code != 429
+                or validating is None
+                or state.plan.verb != "GET"
+                or _harness_hook.send_state_path() is not None
+                or (wait := parse_retry_after(resp.headers.get("retry-after"))) is None
+            ):
+                return resp
+            if state.send_limiter is not None:
+                state.send_limiter.note_429()
+            # Explicit retry times on validation GETs wait within the guard deadline.
+            await asyncio.sleep(min(wait, validating.guard.remaining()))
+            validating.guard.remaining()
+
+    @staticmethod
+    def _upstream_error(plan: _RequestPlan, resp: httpx.Response) -> tuple[str, str] | None:
+        """``(audit outcome, reason)`` of an upstream error carried by an HTTP 2xx."""
+        # A binary caller's non-JSON 2xx is file bytes: never decoded or classified.
+        if not resp.is_success or (plan.raw_binary and not _declares_json(resp)):
+            return None
+        # A Classic route reports its outcome in meta.rc: HTTP 2xx with any rc
+        # but "ok" is an upstream error (the one rule: :func:`classic_rc_error`).
+        if is_classic_route(plan.path):
+            reason = classic_rc_error(plan.path, resp.status_code, decode_body(resp))
+            if reason is not None:
+                return "classic_rc_error", reason
+        # A Network v2 route reports a refusal as a bare ``{"error": {...}}`` body
+        # with HTTP 2xx: also an upstream error (:func:`v2_error_envelope`).
+        if is_v2_route(plan.path):
+            reason = v2_error_envelope(plan.path, resp.status_code, decode_body(resp))
+            if reason is not None:
+                return "upstream_error_body", reason
+        return None
+
+    def _finish_response(self, state: _RequestState, resp: httpx.Response) -> httpx.Response:
+        """Audit, then raise or return, any answer but a 429; nothing leaves unscrubbed."""
+        plan, key = state.plan, state.key
+        # The outcome is classified from the response as received, BEFORE the opt-in
+        # success masking below: a whole-body credential mask (a support file in a
+        # non-UTF-8 charset) must not turn an upstream error inside a 2xx into a success.
+        upstream_error = self._upstream_error(plan, resp)
+        # Registry-driven credentials must be scrubbed before any exception/log. An
+        # error about to be raised gets the error treatment (scrubbed, then the error
+        # redaction on its message), not the success mask; a reply returned raw keeps
+        # the success mask and carries the classification beside it.
+        resp = self._route_response(
+            resp,
+            key,
+            plan.verb,
+            plan.path,
+            failed=upstream_error is not None and plan.raise_on_error,
+            raw_binary=plan.raw_binary,
+        )
+        if plan.is_write:
+            self._audit_write(
+                plan.method,
+                plan.path,
+                upstream_error[0] if upstream_error else _outcome_label(resp.status_code),
+                resp.status_code,
+                key=key,
+                body=plan.json,
+                upstream_error=resp.text if not resp.is_success else None,
+            )
+        if plan.raise_on_error:
+            self._raise_upstream_failure(state, resp, upstream_error)
+        # Always scrub configured server secrets. Bound route/call values are
+        # scrubbed only when the operator opted in to redaction, at every status,
+        # except from the 2xx read-before of a read-merge-write (unmasked_read):
+        # its stored secrets are written back, never shown.
+        internal = plan.verb == "GET" and resp.is_success and _UNMASKED_READ.get()
+        response = self._scrubbed_response(
+            resp,
+            key,
+            extra=call_secret_values() if self._settings.redact_secrets and not internal else (),
+        )
+        hint = self._response_hint(resp, key, plan.path, plan.is_write)
+        if hint:
+            response.extensions["unifi_auth_hint"] = self._scrub(hint.lstrip("; "), key)
+        if upstream_error is not None:
+            # raise_on_error=False: the body may be masked, so the outcome rides
+            # beside it (the relay's error marker reads it from here).
+            outcome, reason = upstream_error
+            response.extensions[UPSTREAM_ERROR_EXTENSION] = (outcome, self._scrub(reason, key))
+        return response
+
+    def _raise_upstream_failure(
+        self, state: _RequestState, resp: httpx.Response, upstream_error: tuple[str, str] | None
+    ) -> None:
+        """Raise a redirect, an HTTP error or an error inside a 2xx; return on success."""
+        plan, key = state.plan, state.key
+        verb, path = plan.verb, plan.path
+        if upstream_error is None and not (resp.is_redirect or resp.is_error):
+            return
+        body = error_body_text(resp.text, redact_secrets=bool(self._settings.redact_secrets))
+        if resp.is_redirect:
+            # A 3xx is never success and is never followed (a write must not be
+            # re-sent to another location, and the key must not leave the origin).
+            # The Location is upstream text like the body: under
+            # UNIFI_REDACT_SECRETS a credential pair in its query (a token the
+            # server has no value for, so the scrub below cannot know it) is
+            # masked here, alone, so the rest of the message stays readable.
+            location = upstream_error_value(
+                resp.headers.get("location") or "(no Location header)", self
+            )
+            raise UniFiHTTPError(
+                self._scrub(
+                    f"HTTP {resp.status_code} redirect from {verb} {path} to "
+                    f"{location}: redirects are not followed, so the request did not "
+                    "complete"
+                    + (" (the write was not re-sent)" if plan.is_write else "")
+                    + ". Check UNIFI_API_BASE_URL (the API origin, e.g. "
+                    "https://api.ui.com) and the request path" + (f": {body}" if body else ""),
+                    key,
+                ),
+                status=resp.status_code,
+            )
+        if resp.is_error:
+            # Raise UniFiConnectionError (not httpx.HTTPStatusError) so that
+            # the request object — which contains the X-API-KEY header —
+            # is never embedded in the exception and cannot leak into logs.
+            # The body is scrubbed: an upstream may echo the key header back.
+            hint = self._response_hint(resp, key, path, plan.is_write)
+            raise UniFiHTTPError(
+                self._scrub(
+                    f"HTTP {resp.status_code} from {verb} {path}: {body}" + hint,
+                    key,
+                ),
+                status=resp.status_code,
+            )
+        outcome, reason = cast(tuple[str, str], upstream_error)
+        if outcome == "classic_rc_error":
+            raise ClassicApiError(
+                self._scrub(f"Classic API error from {verb} {path}: {reason}: {body}", key)
+            )
+        raise UpstreamErrorBodyError(
+            self._scrub(f"Upstream error body from {verb} {path}: {reason}: {body}", key)
+        )
+
+    def _rate_limit_wait(
+        self, state: _RequestState, resp: httpx.Response, *, attempt: int, slept: float
+    ) -> float:
+        """Seconds to wait before a 429 is retried; raises when it must not be."""
+        plan, key, limiter = state.plan, state.key, state.limiter
+        verb, path = plan.verb, plan.path
+        resp = self._route_response(resp, key, verb, path, raw_binary=plan.raw_binary)
+        if state.send_limiter is not None:
+            state.send_limiter.note_429()
+
+        def refusal(lead: str, reason: str = "") -> RateLimitError:
+            body = error_body_text(resp.text, redact_secrets=bool(self._settings.redact_secrets))
+            return RateLimitError(
+                self._scrub(
+                    f"{lead} on {verb} {path}: HTTP 429: {body}"
+                    + connector_rate_hint(path)
+                    + reason
+                    + _retry_after_note(resp),
+                    key,
+                )
+            )
+
+        if attempt == plan.max_retries:
+            if plan.is_write:
+                self._audit_write(plan.method, path, "rate_limited", 429, key=key, body=plan.json)
+            raise refusal(f"Rate limited after {_attempts(plan.max_retries + 1)}")
+
+        # The upstream's own wait (Retry-After: seconds or an HTTP date) replaces the
+        # fixed backoff when it sent a usable one, up to this client's own backoff
+        # ceiling; a longer ask is surfaced to the caller instead of slept.
+        wait = parse_retry_after(resp.headers.get("retry-after"))
+        if limiter is not None:
+            # Retry-After exactly, or one window with no Retry-After (see
+            # ConsoleLimiter.read_retry_wait). None: stop without re-sending.
+            paced = limiter.read_retry_wait(wait, waited_total=slept, attempt=attempt)
+            if paced is not None:
+                return paced
+            raise refusal(
+                "Rate limited",
+                f"\nThe Retry-After exceeds the {_PACED_TOTAL_WAIT} this client waits in "
+                "total; retry after it."
+                if wait is not None
+                else f"\nThe console stayed throttled past the {_PACED_TOTAL_WAIT} this "
+                "client waits in total; retry later.",
+            )
+        if wait is None:
+            base_delay = min(2**attempt, 32)
+            return base_delay + _secure_random.uniform(0, base_delay)
+        if wait > RETRY_AFTER_CEILING_SECONDS:
+            raise refusal(
+                "Rate limited",
+                f"\nThe wait exceeds the {RETRY_AFTER_CEILING_SECONDS:g} s this "
+                "client sleeps; retry after it.",
+            )
+        return wait
 
     def _response_hint(
         self, resp: httpx.Response, key: APIKeyConfig, path: str, is_write: bool
@@ -3578,9 +4022,9 @@ class UniFiClient:
     @property
     def dry_run(self) -> bool:
         """True when the write policy previews this call's writes (``UNIFI_WRITE_POLICY=
-        dry-run`` or a ``dry-run`` exception for the calling tool), or the call being served
-        runs under a request ``dry-run`` write mode (:mod:`unifi_fabric.request_policy`):
-        writes return a preview, never sent.
+        dry-run``, ``confirm`` before confirmation, or such an exception for the calling
+        tool), or the call being served runs under a request ``dry-run`` write mode
+        (:mod:`unifi_fabric.request_policy`): writes return a preview, never sent.
 
         A verifying write tool consults it so its no-op short-circuit never stands in for
         the preview: under dry-run the write is always "sent" (to the preview), so the
@@ -3693,6 +4137,8 @@ class UniFiClient:
         json: Any = None,
         params: dict[str, Any] | None = None,
         always_write: bool = False,
+        before_send: Callable[[], Awaitable[None]] | None = None,
+        baseline_version: int | None = None,
     ) -> Any:
         """POST request; returns the upstream body as decoded by :func:`decode_body`.
 
@@ -3701,7 +4147,14 @@ class UniFiClient:
         even when its path is on the read-POST allowlist (see :meth:`request`).
         """
         resp = await self.request(
-            "POST", path, key=key, json=json, params=params, always_write=always_write
+            "POST",
+            path,
+            key=key,
+            json=json,
+            params=params,
+            always_write=always_write,
+            before_send=before_send,
+            baseline_version=baseline_version,
         )
         return decode_body(resp)
 
@@ -3725,10 +4178,17 @@ class UniFiClient:
         json: Any = None,
         params: dict[str, Any] | None = None,
         before_send: Callable[[], Awaitable[None]] | None = None,
+        baseline_version: int | None = None,
     ) -> Any:
         """PUT request; returns the upstream body as decoded by :func:`decode_body`."""
         resp = await self.request(
-            "PUT", path, key=key, json=json, params=params, before_send=before_send
+            "PUT",
+            path,
+            key=key,
+            json=json,
+            params=params,
+            before_send=before_send,
+            baseline_version=baseline_version,
         )
         return decode_body(resp)
 
@@ -3739,9 +4199,19 @@ class UniFiClient:
         key: APIKeyConfig | None = None,
         json: Any = None,
         params: dict[str, Any] | None = None,
+        before_send: Callable[[], Awaitable[None]] | None = None,
+        baseline_version: int | None = None,
     ) -> Any:
         """PATCH request (sent once); returns the body as decoded by :func:`decode_body`."""
-        resp = await self.request("PATCH", path, key=key, json=json, params=params)
+        resp = await self.request(
+            "PATCH",
+            path,
+            key=key,
+            json=json,
+            params=params,
+            before_send=before_send,
+            baseline_version=baseline_version,
+        )
         return decode_body(resp)
 
     async def delete(
@@ -3783,7 +4253,13 @@ class UniFiClient:
         2. Absolute page cap (backstop): if UNIFI_PAGINATE_MAX_PAGES is set and the
            page count reaches it, raises PaginationAbortedError.
         """
+        from .shared_shapes._collection_completeness import cursor_page_boundary
+
+        strict_cursor = path in {"/v1/hosts", "/v1/sites"}
+        identity_fn = site_record_identity if path == "/v1/sites" else record_identity
         all_items: list[dict[str, Any]] = []
+        gathered_identities: set[tuple[str, str | int] | None] = set()
+        history = PageHistory(identity_fn=identity_fn)
         req_params = dict(params or {})
         # Site Manager /v1 list endpoints take ``pageSize`` (published spec v1.0.0).
         if page_size is not None:
@@ -3797,6 +4273,8 @@ class UniFiClient:
         page_count = 0
         envelope: dict[str, Any] | None = None
         array_key: str | None = None
+        total_count: int | None = None
+        first_oversized = False
 
         while True:
             data = await self.get(path, key=key, params=req_params)
@@ -3821,7 +4299,11 @@ class UniFiClient:
                 # Stalled or cycling cursor: keep this page only if it is not a repeat of
                 # the last, then stop with what was gathered.
                 if items != prev_items:
-                    all_items.extend(items)
+                    all_items.extend(
+                        unique_page_rows(
+                            items, all_items, gathered_identities, identity_fn=identity_fn
+                        )
+                    )
                 reason = (
                     "stall detected — nextToken repeated"
                     if next_token == prev_token
@@ -3834,8 +4316,68 @@ class UniFiClient:
                     items=all_items,
                     envelope=envelope,
                     array_key=array_key,
+                    total_count=total_count,
                 )
-            all_items.extend(items)
+            if strict_cursor:
+                page_total(data, path)
+            sent_size = req_params.get("pageSize")
+            stop = page_stop(
+                items,
+                data,
+                family="cursor",
+                history=history,
+                seen=gathered_identities,
+                page=page_count,
+                position=page_count,
+                sent=sent_size,
+                total=total_count,
+                supplied=len(all_items),
+                kept=len(all_items),
+                first_oversized=first_oversized,
+                identity_fn=identity_fn,
+            )
+            if stop is not None:
+                if stop.reason is None and not strict_cursor:
+                    break
+                raise PaginationAbortedError(
+                    path,
+                    page_count,
+                    stop.reason or "cursor page repeated without terminal proof",
+                    items=all_items,
+                    envelope=envelope,
+                    array_key=array_key,
+                    total_count=total_count,
+                )
+            fresh = unique_page_rows(items, all_items, gathered_identities, identity_fn=identity_fn)
+            if strict_cursor:
+                total_count, boundary_error = cursor_page_boundary(
+                    data,
+                    total_count,
+                    len(all_items) + len(fresh),
+                    len(items),
+                    has_next=next_token is not None,
+                )
+                if boundary_error is not None:
+                    if total_count is not None:
+                        all_items.extend(fresh)
+                    raise PaginationAbortedError(
+                        path,
+                        page_count,
+                        boundary_error,
+                        items=all_items,
+                        envelope=envelope,
+                        array_key=array_key,
+                        total_count=total_count,
+                    )
+            if page_count == 1:
+                first_oversized = (
+                    isinstance(sent_size, int)
+                    and not isinstance(sent_size, bool)
+                    and len(items) > sent_size
+                )
+            if items:
+                history.add(items, page_count)
+            all_items.extend(fresh)
             if not next_token:
                 break
 
@@ -3847,6 +4389,7 @@ class UniFiClient:
                     items=all_items,
                     envelope=envelope,
                     array_key=array_key,
+                    total_count=total_count,
                 )
 
             prev_token = next_token
@@ -3854,7 +4397,7 @@ class UniFiClient:
             seen_tokens.add(next_token)
             req_params["nextToken"] = next_token
 
-        return DrainedItems(all_items, None, envelope, array_key)
+        return DrainedItems(all_items, total_count, envelope, array_key)
 
     async def paginate_offset(
         self,
@@ -3895,14 +4438,21 @@ class UniFiClient:
         from .shared_shapes._collection_completeness import (
             connected_page_boundary,
             connected_page_envelope,
+            distinct_site_ids_error,
             is_connected_client_path,
+            is_network_integration_path,
+            is_proxy_sites_path,
+            offset_page_boundary,
             require_distinct_connected_ids,
         )
         from .shared_shapes._keys import require_unreserved_connected_drain_metadata
         from .shared_shapes._pagination import validate_pagination
 
         connected_clients = is_connected_client_path(path)
+        proxy_sites = is_proxy_sites_path(path)
+        integration_offset = is_network_integration_path(path)
         connected_ids: set[str] = set()
+        site_ids: set[str] = set()
 
         # validate_pagination reads None as "not given"; here both values are always used,
         # so a None is checked under its printed form and refused like any non-integer.
@@ -3972,6 +4522,35 @@ class UniFiClient:
                         array_key=array_key,
                         total_count=total_count,
                     ) from error
+            elif integration_offset:
+                if proxy_sites:  # a non-object row is a shape error, not a short total
+                    object_records(items, f"GET {path}")
+                if isinstance(data, dict):
+                    page_total(data, path)
+                boundary_total, more, boundary_error = offset_page_boundary(
+                    data,
+                    total_count,
+                    offset,
+                    len(items),
+                    expected_rows=more is True,
+                    label="site page" if proxy_sites else "integration page",
+                    stable_total=proxy_sites,
+                )
+                if boundary_error is None and proxy_sites:
+                    boundary_error = distinct_site_ids_error(items, site_ids)
+                if boundary_error is not None:
+                    if not proxy_sites:
+                        all_items.extend(unique_page_rows(items, all_items, gathered_identities))
+                    raise PaginationAbortedError(
+                        path,
+                        page_count,
+                        boundary_error,
+                        items=all_items,
+                        envelope=envelope,
+                        array_key=array_key,
+                        total_count=total_count,
+                    )
+                total_count = boundary_total
             elif isinstance(data, dict):
                 raw_total = page_total(data, path)
                 if raw_total is None and data.get("total_element_count") is not None:
@@ -4003,12 +4582,17 @@ class UniFiClient:
                 first_oversized=first_oversized,
             )
             if stop is not None:
-                if stop.reason is None and not connected_clients:
+                if stop.reason is None and not connected_clients and not proxy_sites:
                     break
                 raise PaginationAbortedError(
                     path,
                     page_count,
-                    stop.reason or "connected-client page repeated without terminal proof",
+                    stop.reason
+                    or (
+                        "connected-client page repeated without terminal proof"
+                        if connected_clients
+                        else "site page repeated without terminal proof"
+                    ),
                     items=all_items,
                     envelope=envelope,
                     array_key=array_key,
@@ -4106,7 +4690,7 @@ class UniFiClient:
         page_count = 0
         envelope: dict[str, Any] | None = None
         array_key: str | None = None
-        previous: list[Any] | None = None
+        history = PageHistory()
 
         while True:
             req_params = dict(base)
@@ -4140,7 +4724,7 @@ class UniFiClient:
                     base["pageSize"] = effective
                 elif page_count == 1 and items and has_next:
                     base["pageSize"] = len(items)
-            if previous is not None and page_is_repeat(items, previous):
+            if history.repeated(items):
                 # A server that ignores ``page`` repeats it, though live fields (a client
                 # count, a timestamp) can differ between answers: compare by record
                 # identity, as the offset and window drains do, and stop instead of looping.
@@ -4152,7 +4736,8 @@ class UniFiClient:
                     envelope=envelope,
                     array_key=array_key,
                 )
-            previous = items
+            if items:
+                history.add(items, page)
             all_items.extend(items)
 
             if not has_next:
@@ -4199,8 +4784,11 @@ class UniFiClient:
 
     async def close(self) -> None:
         """Close all HTTP clients (and stop a remote audit sink's worker)."""
-        close_audit_stream(self._audit_sink)
-        for client in self._clients.values():
-            await client.aclose()
-        self._clients.clear()
-        await self._credential_cache.aclose()
+        try:
+            if self._audit_sink is not None:
+                await asyncio.to_thread(close_audit_stream, self._audit_sink)
+        finally:
+            for client in self._clients.values():
+                await client.aclose()
+            self._clients.clear()
+            await self._credential_cache.aclose()

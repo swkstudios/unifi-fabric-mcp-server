@@ -29,6 +29,7 @@ from unifi_fabric.shared_shapes._collection_completeness import (
     CONNECTED_DRAIN_COMPLETE,
     CONNECTED_DRAIN_NEXT_OFFSET,
     is_connected_client_path,
+    is_proxy_sites_path,
 )
 
 SENTINEL = "upstream-sentinel"
@@ -100,6 +101,10 @@ class SeededUpstream(uh.FakeUpstream):
             if self.tool_name == "list_clients" and is_connected_client_path(req.url.path)
             else frozenset()
         )
+        # A host or site page declaring itself partial is refused, so those
+        # envelopes carry no partial marker; their records still do.
+        if req.url.path in {"/v1/hosts", "/v1/sites"} or is_proxy_sites_path(req.url.path):
+            excluded |= UNPREFIXED
         return httpx.Response(
             resp.status_code,
             content=json.dumps(

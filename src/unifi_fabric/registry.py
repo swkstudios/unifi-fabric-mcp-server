@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import itertools
 import logging
 import re
 from collections.abc import AsyncIterator, Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
-from cachetools import TTLCache
+from cachetools import LRUCache, TTLCache
 
 from .client import (
     PaginationAbortedError,
@@ -22,6 +23,7 @@ from .client import (
     validate_host_id,
     wrong_type_error,
 )
+from .console_keys import ConsoleKeys, HostOwner
 from .header_credentials import cache_label, header_mode_enabled, request_key_configs
 from .macs import is_mac, record_mac
 from .matching import id_key, name_keys, same_id, tiered_name_matches
@@ -484,14 +486,37 @@ class _LockEntry:
         self.users = 0
 
 
+type _SiteScope = str | None | tuple[str | None, ...]
+
+
+class _RecencyFloors(LRUCache[tuple[str, Any], int]):
+    """The oldest fetch start each cache entry still accepts, bounded.
+
+    An evicted floor raises ``watermark``, which every entry must also reach: forgetting
+    one can only skip a cache write, never let a stale snapshot in.
+    """
+
+    watermark = 0
+
+    def popitem(self) -> tuple[tuple[str, Any], int]:
+        entry, token = super().popitem()
+        self.watermark = max(self.watermark, token)
+        return entry, token
+
+    def floor(self, *entries: tuple[str, Any]) -> int:
+        return max(self.watermark, *(self.get(entry, 0) for entry in entries))
+
+
 class Registry:
     """Caches host and site mappings per API key with configurable TTL and bounded size.
 
     Each API key label gets its own independent cache so that MSP deployments
     with multiple keys (each seeing different consoles) return correct data.
 
-    _sites uses a (label, host_id) tuple key because proxy site lists are
-    per-console; _ea_sites uses a plain label key for the MSP /v1/sites list.
+    _sites uses a (scope, host_id) tuple key because proxy site lists are
+    per-console; _ea_sites uses a plain label key for the MSP /v1/sites list. The scope is
+    the label, or in header mode the labels of every key the request carries: another of
+    them may have answered after an HTTP 403, so a request without it must not be served.
 
     All three caches are backed by cachetools.TTLCache which enforces both a
     maximum size (LRU eviction when full) and a per-entry TTL.
@@ -509,19 +534,23 @@ class Registry:
         self._hosts: TTLCache[str | None, list[dict[str, Any]]] = TTLCache(
             maxsize=cache_max_hosts, ttl=ttl_seconds
         )
-        self._sites: TTLCache[tuple[str | None, str], list[dict[str, Any]]] = TTLCache(
+        self._sites: TTLCache[tuple[_SiteScope, str], list[dict[str, Any]]] = TTLCache(
             maxsize=cache_max_sites, ttl=ttl_seconds
         )
         self._ea_sites: TTLCache[str | None, list[dict[str, Any]]] = TTLCache(
             maxsize=cache_max_hosts, ttl=ttl_seconds
         )
+        # Fetches are ordered by start token, so a slow one never replaces a newer snapshot
+        # nor undoes an invalidation that overtook it.
+        self._tokens = itertools.count(1)
+        self._floors = _RecencyFloors(maxsize=2 * cache_max_hosts + cache_max_sites)
         # One lock per cache entry: (cache, key label[, console id]). A console's site list
         # is fetched under its own (label, host) lock, so different consoles' site lists on
         # one key fetch concurrently while one console's list is still fetched once.
         # The caches are independent, so no lock guards two of them. An entry lives only
         # while a task holds or waits for it (_entry_lock): the map never grows with the
         # number of consoles ever seen.
-        self._locks: dict[tuple[str, str | None, str], _LockEntry] = {}
+        self._locks: dict[tuple[str, _SiteScope, str], _LockEntry] = {}
         # Per-cache eviction pressure warning flags (sticky, re-armed below 50%)
         self._hosts_full_warned = False
         self._sites_full_warned = False
@@ -539,6 +568,44 @@ class Registry:
         if header_mode_enabled():
             return cache_label(labels[0], self._client.get_key_by_label(labels[0]))
         return labels[0]
+
+    def _site_scope(self, key: APIKeyConfig | None) -> _SiteScope:
+        """The ``_sites`` scope of ``key``: in header mode, it and all the request's keys."""
+        label = self._key_label(key)
+        if not header_mode_enabled():
+            return label
+        return (
+            label,
+            *(cache_label(config.label, config) for config in request_key_configs() or []),
+        )
+
+    def _answering_labels(self, scope: _SiteScope, host_id: str) -> set[str | None]:
+        """The labels of every key that may have answered a ``_sites`` entry."""
+        if isinstance(scope, tuple):
+            return set(scope)
+        console_keys = self._console_keys()
+        if console_keys is None:
+            return {scope}
+        return {scope, *console_keys.owners(host_id, self._client._key_configs())}
+
+    def snapshot_token(self) -> int:
+        """A monotonic start mark: take it before a fetch, pass it as ``started_at``."""
+        return next(self._tokens)
+
+    def _store(
+        self,
+        name: str,
+        cache: TTLCache[Any, list[dict[str, Any]]],
+        entry: Any,
+        labels: set[str | None],
+        records: list[dict[str, Any]],
+        started_at: int,
+    ) -> None:
+        """Cache ``records`` unless a newer snapshot or an invalidation overtook the fetch."""
+        if started_at < self._floors.floor(*(("label", label) for label in labels), (name, entry)):
+            return
+        self._floors[(name, entry)] = started_at
+        cache[entry] = records
 
     def _check_cache_pressure(self, cache: TTLCache, name: str, warned_attr: str) -> None:
         """Log WARNING once when cache first fills; log INFO when pressure drops below 50%."""
@@ -562,7 +629,7 @@ class Registry:
 
     @contextlib.asynccontextmanager
     async def _entry_lock(
-        self, cache: str, label: str | None, host_id: str = ""
+        self, cache: str, label: _SiteScope, host_id: str = ""
     ) -> AsyncIterator[None]:
         """Hold the lock of one cache entry; the lock is reclaimed when it goes idle.
 
@@ -591,6 +658,7 @@ class Registry:
             cached = self._hosts.get(label)
             if cached is None:
                 self._check_cache_pressure(self._hosts, "hosts", "_hosts_full_warned")
+                started_at = self.snapshot_token()
                 try:
                     hosts = await self._client.paginate("/v1/hosts", key=key)
                 except PaginationAbortedError as exc:
@@ -600,7 +668,7 @@ class Registry:
                 cached = object_records(hosts, "GET /v1/hosts")
                 # Returned from the local, never re-read from the cache: with
                 # UNIFI_CACHE_TTL_SECONDS=0 the entry is already expired.
-                self._hosts[label] = cached
+                self._store("hosts", self._hosts, label, {label}, cached, started_at)
             return fetched(cached)
 
     async def get_ea_sites(self, *, key: APIKeyConfig | None = None) -> FetchedRecords:
@@ -610,6 +678,7 @@ class Registry:
             cached = self._ea_sites.get(label)
             if cached is None:
                 self._check_cache_pressure(self._ea_sites, "ea_sites", "_ea_sites_full_warned")
+                started_at = self.snapshot_token()
                 try:
                     sites = await self._client.paginate("/v1/sites", key=key)
                 except PaginationAbortedError as exc:
@@ -630,7 +699,7 @@ class Registry:
                     for site in nullable_object_records(sites, "GET /v1/sites")
                     if site is not None
                 ]
-                self._ea_sites[label] = cached
+                self._store("ea_sites", self._ea_sites, label, {label}, cached, started_at)
             return fetched(cached)
 
     async def get_sites(self, host_id: str, *, key: APIKeyConfig | None = None) -> FetchedRecords:
@@ -648,13 +717,14 @@ class Registry:
         site ids it contains; a name is refused) and never cached; the returned list is
         then a :class:`FetchedRecords` whose :func:`incomplete_reason` says why.
         """
-        label = self._key_label(key)
-        cache_key = (label, host_id)
-        async with self._entry_lock("sites", label, host_id):
+        scope = self._site_scope(key)
+        cache_key = (scope, host_id)
+        async with self._entry_lock("sites", scope, host_id):
             cached = self._sites.get(cache_key)
             if cached is None:
                 self._check_cache_pressure(self._sites, "sites", "_sites_full_warned")
                 path = _PROXY_SITES_PATH.format(host_id=host_id)
+                started_at = self.snapshot_token()
                 try:
                     sites = list(await self._client.paginate_offset(path, key=key))
                 except PaginationAbortedError as exc:
@@ -663,7 +733,8 @@ class Registry:
                     # partial list for the whole TTL. The list carries its reason.
                     return FetchedRecords(object_records(exc.items, f"GET {path}"), exc.reason)
                 cached = object_records(sites, f"GET {path}")
-                self._sites[cache_key] = cached
+                labels = self._answering_labels(scope, host_id)
+                self._store("sites", self._sites, cache_key, labels, cached, started_at)
             return fetched(cached)
 
     def _max_pages(self) -> Any:
@@ -707,11 +778,26 @@ class Registry:
         call) and each key's failure is isolated: a single failing/unauthorized key does
         not abort resolution; a ``RuntimeError`` is raised only if *every*
         configured key fails to list its hosts.
+
+        A caller that also needs the host id uses :func:`resolve_host_target`, which reads
+        both from one snapshot.
+        """
+        owners = await self._host_owners(name_or_id)
+        return owners[0].key if owners else None
+
+    def _console_keys(self) -> ConsoleKeys | None:
+        keys = getattr(self._client, "console_keys", None)
+        return keys if isinstance(keys, ConsoleKeys) else None
+
+    async def _host_owners(self, name_or_id: str) -> list[HostOwner]:
+        """Every key that sees the host with its own record of it, in configuration order.
+
+        Empty when at most one key is configured (no request is made).
         """
         check_selector("host", name_or_id)
         labels = self._client.list_key_labels()
         if len(labels) <= 1:
-            return None
+            return []
 
         hosts_by_label: dict[str, list[dict[str, Any]]] = {}
 
@@ -778,13 +864,37 @@ class Registry:
         # The same console can be visible through several keys and hex-id
         # spellings; its first configured key owns the request deterministically.
         matched_id = _text(match[1].get("id"))
+        owners: list[HostOwner] = []
         for label in labels:
-            if any(
-                host is match[1] or same_id(matched_id, host.get("id"))
-                for host in hosts_by_label.get(label, [])
-            ):
-                return self._client.get_key_by_label(label)
-        return None
+            for host in hosts_by_label.get(label, []):
+                if host is match[1] or same_id(matched_id, host.get("id")):
+                    owners.append(HostOwner(self._client.get_key_by_label(label), host))
+                    break
+        if owners and (console_keys := self._console_keys()) is not None:
+            host_id = _text(owners[0].record.get("id"))
+            try:
+                validate_host_id(host_id, "host_id")
+            except ValueError:
+                pass
+            else:
+                console_keys.remember_owners(host_id, owners, self._client._key_configs())
+        return owners
+
+    async def _resolve_host_snapshot(self, name_or_id: str) -> tuple[tuple[APIKeyConfig, ...], str]:
+        """``(owning keys in configuration order, host id)`` read from one host snapshot.
+
+        The keys are empty when at most one is configured (requests ride the default key).
+        The host id is spelt as the first owning key lists it.
+        """
+        owners = await self._host_owners(name_or_id)
+        if not owners:
+            return (), await self.resolve_host_id(name_or_id)
+        host_id = _text(owners[0].record.get("id"))
+        validate_host_id(host_id, "host_id")
+        from .audit import set_audit_resolution
+
+        set_audit_resolution(host=host_id)
+        return tuple(owner.key for owner in owners), host_id
 
     async def resolve_host_id(self, name_or_id: str, *, key: APIKeyConfig | None = None) -> str:
         """Resolve a host name or ID to a host ID.
@@ -996,20 +1106,37 @@ class Registry:
         return _ea_site_id(site)
 
     async def set_hosts(
-        self, hosts: list[dict[str, Any]], *, key: APIKeyConfig | None = None
+        self,
+        hosts: list[dict[str, Any]],
+        *,
+        key: APIKeyConfig | None = None,
+        started_at: int | None = None,
     ) -> None:
         """Update the hosts cache under the async lock (callers pass a complete list).
+
+        ``started_at`` is the :meth:`snapshot_token` taken before the list was fetched
+        (default: now); a list older than the cached one or an invalidation is dropped.
 
         A list holding a non-object item is not cached (the next read fetches and raises
         the shape error)."""
         if not _all_objects(hosts) or incomplete_reason(hosts):
             return
+        if started_at is None:
+            started_at = self.snapshot_token()
         label = self._key_label(key)
         async with self._entry_lock("hosts", label):
-            self._hosts[label] = hosts
+            self._store("hosts", self._hosts, label, {label}, hosts, started_at)
 
-    async def set_ea_sites(self, sites: list[Any], *, key: APIKeyConfig | None = None) -> None:
+    async def set_ea_sites(
+        self,
+        sites: list[Any],
+        *,
+        key: APIKeyConfig | None = None,
+        started_at: int | None = None,
+    ) -> None:
         """Replace a complete Site Manager snapshot, omitting spec-legal null placeholders.
+
+        ``started_at``: see :meth:`set_hosts`.
 
         Malformed non-null records and incomplete snapshots leave the prior cache intact.
         The tool response retains its original records, including nulls.
@@ -1020,23 +1147,33 @@ class Registry:
             or incomplete_reason(sites)
         ):
             return
+        if started_at is None:
+            started_at = self.snapshot_token()
         records = [
             site for site in nullable_object_records(sites, "GET /v1/sites") if site is not None
         ]
         label = self._key_label(key)
         async with self._entry_lock("ea_sites", label):
-            self._ea_sites[label] = records
+            self._store("ea_sites", self._ea_sites, label, {label}, records, started_at)
 
     async def set_sites(
-        self, host_id: str, sites: list[dict[str, Any]], *, key: APIKeyConfig | None = None
+        self,
+        host_id: str,
+        sites: list[dict[str, Any]],
+        *,
+        key: APIKeyConfig | None = None,
+        started_at: int | None = None,
     ) -> None:
         """Update the proxy sites cache for a specific host under the async lock (a list
-        holding a non-object item is not cached)."""
+        holding a non-object item is not cached). ``started_at``: see :meth:`set_hosts`."""
         if not _all_objects(sites) or incomplete_reason(sites):
             return
-        label = self._key_label(key)
-        async with self._entry_lock("sites", label, host_id):
-            self._sites[(label, host_id)] = sites
+        if started_at is None:
+            started_at = self.snapshot_token()
+        scope = self._site_scope(key)
+        labels = self._answering_labels(scope, host_id)
+        async with self._entry_lock("sites", scope, host_id):
+            self._store("sites", self._sites, (scope, host_id), labels, sites, started_at)
 
     def cache_counts(self) -> dict[str, int]:
         """Counts of the live (unexpired) cache entries: local state, no request.
@@ -1053,7 +1190,11 @@ class Registry:
             labels = {self._key_label(key) for key in configs}
             hosts = [items for label, items in self._hosts.items() if label in labels]
             ea_sites = [items for label, items in self._ea_sites.items() if label in labels]
-            sites = [items for (label, _), items in self._sites.items() if label in labels]
+            sites = [
+                items
+                for (scope, host_id), items in self._sites.items()
+                if self._answering_labels(scope, host_id) <= labels
+            ]
         return {
             "hostListsCached": len(hosts),
             "hostsCached": sum(len(items) for items in hosts),
@@ -1067,15 +1208,93 @@ class Registry:
     def invalidate(self, *, key: APIKeyConfig | None = None) -> None:
         """Force cache refresh on next access.
 
-        If key is None, invalidates all cached entries.
+        If key is None, invalidates all cached entries; else those ``key`` answered or may
+        have answered for another key after an HTTP 403. A fetch already in flight is not
+        cached when it lands, and the keys remembered after an HTTP 403 are forgotten.
         """
+        if (console_keys := self._console_keys()) is not None:
+            console_keys.forget_working()
         if key is not None:
             label = self._key_label(key)
+            self._floors[("label", label)] = self.snapshot_token()
             self._hosts.pop(label, None)
             self._ea_sites.pop(label, None)
-            for cache_key in [k for k in self._sites if k[0] == label]:
-                self._sites.pop(cache_key, None)
+            for entry in [k for k in self._sites if label in self._answering_labels(*k)]:
+                self._sites.pop(entry, None)
         else:
+            self._floors.clear()
+            self._floors.watermark = self.snapshot_token()
             self._hosts.clear()
             self._ea_sites.clear()
             self._sites.clear()
+
+
+type HostTarget = tuple[APIKeyConfig | None, str]
+
+_TWO_STEP = (Registry.resolve_key_for_host, Registry.resolve_host_id)
+
+
+class _PinnedRegistry:
+    """A registry view that resolves one host (and its site slugs) once, on first use."""
+
+    def __init__(self, registry: Registry, host: str) -> None:
+        self._registry = registry
+        self._host = host
+        self._target: HostTarget | None = None
+        self._slugs: dict[tuple[str, str], str] = {}
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._registry, name)
+
+    async def resolve_target(self, host: str) -> HostTarget:
+        if host != self._host:
+            return await resolve_host_target(self._registry, host)
+        if self._target is None:
+            self._target = await resolve_host_target(self._registry, host)
+        return self._target
+
+    async def resolve_key_for_host(self, name_or_id: str) -> APIKeyConfig | None:
+        return (await self.resolve_target(name_or_id))[0]
+
+    async def resolve_host_id(self, name_or_id: str, *, key: APIKeyConfig | None = None) -> str:
+        if name_or_id != self._host:
+            return await self._registry.resolve_host_id(name_or_id, key=key)
+        return (await self.resolve_target(name_or_id))[1]
+
+    async def resolve_site_slug(
+        self, name_or_id: str, host_id: str, *, key: APIKeyConfig | None = None
+    ) -> str:
+        entry = (name_or_id, host_id)
+        if entry not in self._slugs:
+            self._slugs[entry] = await self._registry.resolve_site_slug(
+                name_or_id, host_id, key=key
+            )
+        return self._slugs[entry]
+
+
+def pin_host(registry: Registry, host: str) -> Registry:
+    """``registry`` with ``host`` resolved at most once.
+
+    A multi-step operation passes it to every step, so its reads, write and read-back all
+    address one ``(key, host_id)`` even if the host list changes in between.
+    """
+    return cast(Registry, _PinnedRegistry(registry, host))
+
+
+async def resolve_host_target(registry: Registry, host: str) -> HostTarget:
+    """``(key, host_id)`` of a console, both read from one host snapshot.
+
+    ``key`` is the first configured key that sees the console, or ``None`` when at most one
+    key is configured. A stand-in registry, or one whose two-step methods are replaced, is
+    asked through ``resolve_key_for_host`` then ``resolve_host_id``.
+    """
+    if isinstance(registry, _PinnedRegistry):
+        return await registry.resolve_target(host)
+    if issubclass(type(registry), Registry) and _TWO_STEP == tuple(
+        getattr(method, "__func__", None)
+        for method in (registry.resolve_key_for_host, registry.resolve_host_id)
+    ):
+        keys, host_id = await registry._resolve_host_snapshot(host)
+        return (keys[0] if keys else None), host_id
+    key = await registry.resolve_key_for_host(host)
+    return key, await registry.resolve_host_id(host, key=key)

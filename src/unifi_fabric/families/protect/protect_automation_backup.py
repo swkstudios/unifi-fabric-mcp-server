@@ -26,7 +26,7 @@ from ...client import (
     validate_id,
     validate_selector,
 )
-from ...matching import same_id, with_upstream_id
+from ...matching import require_matching_id, same_id, with_upstream_id
 from ...read_only import guard_action
 from ...registry import Registry
 from ...shared_shapes._keys import with_context
@@ -38,6 +38,7 @@ from ...shared_shapes._results import (
     safe_read_after,
     with_read_after_error,
 )
+from ...shared_shapes._rmw_guard import RmwGuard
 from .protect import (
     _fields_to_send,
     _private,
@@ -143,18 +144,25 @@ async def _update_protect_automation(
 ) -> Any:
     patch = _body(changes, "automation changes")
     validate_id(automation_id, "automation_id")
+    patch = require_matching_id(patch, "id", automation_id, kind="automation")
     _require_mutations()
     guard_action("PATCH")
     key, hid = await _resolve(registry, host)
-    with unmasked_read():  # webhook headers/auth are written back as stored
-        before = await _known(client, key, hid, "/automations", automation_id, "automation")
-    automation_id = before["id"]
-    patch = with_upstream_id(patch, "id", automation_id)
-    response = await client.patch(
-        _private(hid, f"/automations/{automation_id}"),
-        key=key,
-        json=keep_stored_secrets(client, _merge(before, patch), before, changes),
-    )
+
+    async def stored() -> dict[str, Any]:
+        with unmasked_read():  # webhook headers/auth are written back as stored
+            return await _known(client, key, hid, "/automations", automation_id, "automation")
+
+    async with RmwGuard(client) as guard:
+        before = await guard.read(_private(hid, f"/automations/{automation_id}"), stored)
+        automation_id = before["id"]
+        patch = with_upstream_id(patch, "id", automation_id)
+        response = await client.patch(
+            _private(hid, f"/automations/{automation_id}"),
+            key=key,
+            json=keep_stored_secrets(client, _merge(before, patch), before, changes),
+            **guard.send,
+        )
     if is_dry_run_preview(response):
         return response
     if not isinstance(response, dict):

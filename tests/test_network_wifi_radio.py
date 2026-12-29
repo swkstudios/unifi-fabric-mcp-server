@@ -566,7 +566,7 @@ async def test_dry_run_policy_previews_without_writing(monkeypatch, client, regi
     client.put.assert_not_awaited()
     preview = result["preview"]
     client._audit_write.assert_called_once_with(
-        preview["method"], preview["path"], "dry_run", None, body=preview["body"]
+        preview["method"], preview["path"], "dry_run", None, reason=None, body=preview["body"]
     )
 
 

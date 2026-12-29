@@ -2,8 +2,8 @@
 
 ## Family sizes
 
-**Catalog size.** With every family registered, full mode advertises 839 tools and its
-`tools/list` response is roughly 1351 KB of JSON; default discovery mode advertises five meta-tools. In full mode every tool carries its full description
+**Catalog size.** With every family registered, full mode advertises 837 tools and its
+`tools/list` response is roughly 1326 KB of JSON; default discovery mode advertises five meta-tools. In full mode every tool carries its full description
 and parameter docs; the 42 pinned-spec request bodies add their top-level fields and a
 compact outline of the nested ones (71,833 bytes of compact JSON in all). A client that loads
 the whole catalog into a model's context pays that cost on every session. Trimming to the families you use shrinks it
@@ -11,12 +11,12 @@ proportionally. The measurements below use the UTF-8 JSON-RPC response to `tools
 
 | `UNIFI_FAMILY_ALLOW` | Tools | `tools/list` size |
 |---|---|---|
-| `all` (all families) | 839 | ~1351 KB |
-| unset (default; `carrier` off) | 828 | ~1327 KB |
-| `network,firewall,site_manager` | 418 | ~654 KB |
-| `protect` | 239 | ~372 KB |
-| `network,firewall` | 398 | ~610 KB |
-| `site_manager,statistics` | 40 | ~80 KB |
+| `all` (all families) | 837 | ~1326 KB |
+| unset (default; `carrier` off) | 826 | ~1304 KB |
+| `network,firewall,site_manager` | 418 | ~648 KB |
+| `protect` | 239 | ~363 KB |
+| `network,firewall` | 398 | ~605 KB |
+| `site_manager,statistics` | 38 | ~77 KB |
 
 ## Mode sizes
 
@@ -29,7 +29,7 @@ responses are loaded on demand; domain results are never truncated to meet a siz
 
 | `UNIFI_TOOL_MODE` | Advertised tools | Domain tools available | `tools/list` bytes | Size (1 KB = 1000 bytes) |
 |---|---:|---:|---:|---:|
-| `full` | 839 | 839 | 1350512 | ~1351 KB |
-| `discovery` (default) | 5 | 839 | 6530 | ~7 KB |
+| `full` | 837 | 837 | 1326106 | ~1326 KB |
+| `discovery` (default) | 5 | 837 | 6530 | ~7 KB |
 
-Both rows above reflect `UNIFI_FAMILY_ALLOW=all` (839 domain tools). With default settings (`UNIFI_FAMILY_ALLOW` unset, `carrier` off), 828 domain tools are available (matching row 2 of the family table above).
+Both rows above reflect `UNIFI_FAMILY_ALLOW=all` (837 domain tools). With default settings (`UNIFI_FAMILY_ALLOW` unset, `carrier` off), 826 domain tools are available (matching row 2 of the family table above).

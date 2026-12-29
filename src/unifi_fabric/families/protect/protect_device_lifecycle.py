@@ -29,7 +29,7 @@ from pydantic import StrictBool, TypeAdapter
 
 from ...client import UniFiClient, is_dry_run_preview, path_segment
 from ...config import APIKeyConfig
-from ...matching import same_id, with_upstream_id
+from ...matching import require_matching_id, same_id, with_upstream_id
 from ...read_only import guard_action
 from ...registry import Registry
 from ...shared_shapes._history_common import (
@@ -272,13 +272,18 @@ async def _update_private_verified(
     device_path(kind, device_id)
     _require_mutations()
     fields = _fields_to_send(fields, f"protect {kind.value}")
+    if device_id is not None:
+        fields = require_matching_id(fields, "id", device_id, kind=kind.value)
     guard_action("PATCH")
     key, host_id = await _resolve(registry, host)
     item_path = protect_private_path(host_id, kind, device_id)
     before = await _read_private_record(client, key, host_id, kind, device_id)
     if before is not None:
-        fields = with_upstream_id(fields, "id", before.get("id"))
         upstream_id = before.get("id")
+        # A singleton (no device id argument) is only identified by the record just read.
+        if device_id is None and isinstance(upstream_id, str):
+            fields = require_matching_id(fields, "id", upstream_id, kind=kind.value)
+        fields = with_upstream_id(fields, "id", upstream_id)
         if isinstance(upstream_id, str) and same_id(device_id, upstream_id):
             device_id = upstream_id
             item_path = protect_private_path(host_id, kind, device_id)
@@ -431,6 +436,7 @@ async def update_protect_ai_policy(
     path_segment(policy_id, "policy_id")
     _require_mutations()
     fields = _fields_to_send(settings, "protect AI policy")
+    fields = require_matching_id(fields, "id", policy_id, kind="AI policy")
     guard_action("PATCH")
     key, host_id = await _resolve(registry, host)
     list_path = _private(host_id, "/ai-policies")

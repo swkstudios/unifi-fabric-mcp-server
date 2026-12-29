@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import ast
+import asyncio
 import copy
+import gc
 import importlib.util
 import inspect
 import json
@@ -11,6 +13,8 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
+import weakref
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -19,11 +23,13 @@ import pytest
 from fastmcp import FastMCP
 
 from tests._family_scan import handler_index
+from tools._spec_drift import strip_example_annotations
 from unifi_fabric import families, server, spec_limits
-from unifi_fabric._spec_drift import strip_example_annotations
 from unifi_fabric.catalog import deferred, loaders
 from unifi_fabric.catalog.loaders import FAMILY_DEPENDENCIES, LOADERS, Loader, module_key
+from unifi_fabric.discovery import apply_tool_mode, listed_entry
 from unifi_fabric.generated_api_facts._tool_shapes_table import TOOL_SHAPES
+from unifi_fabric.list_results import install_structured_list_results
 
 ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / "src" / "unifi_fabric"
@@ -191,7 +197,7 @@ def test_registration_follows_the_map_order_and_deps_forms():
         "import asyncio\n"
         "from unifi_fabric import server\n"
         "from unifi_fabric.catalog import deferred\n"
-        "from unifi_fabric.catalog.inventory import loader_ref\n"
+        "from tools.catalog.inventory import loader_ref\n"
         "deferred.load_all(server.mcp)\n"
         "tools = asyncio.run(server.mcp.list_tools(run_middleware=False))\n"
         "print('\\n'.join(loader_ref(tool.fn) for tool in tools))\n"
@@ -206,9 +212,9 @@ def test_registration_follows_the_map_order_and_deps_forms():
     assert set(indexed) == set(range(len(LOADERS)))
     # 15 before the firewall split; it adds firewall register_2/_3 and network register_21.
     assert sum(entry.deps == "late" for entry in LOADERS) == 18
-    # 41 bound steps from server.py (diagnose_wifi's registration is the newest), plus the
+    # 40 bound steps from server.py (after removing the event_streams step), plus the
     # vpn registrar (DNS pilot).
-    assert sum(entry.deps == "bound" for entry in LOADERS) == 42
+    assert sum(entry.deps == "bound" for entry in LOADERS) == 41
 
 
 def test_load_passes_each_step_its_deps_form_and_rejects_a_name_twice(monkeypatch):
@@ -600,6 +606,185 @@ def test_listing_difference_under_the_snapshot_versions_still_fails_closed(
         controller.ensure(0, "call")
     assert controller.state() == {HOTSPOT: "failed"}
     assert [json.loads(line)["outcome"] for line in emitted] == ["inventory_mismatch"]
+
+
+class _BrokenStderr:
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+    def write(self, _text: str) -> int:
+        raise self.error
+
+    def flush(self) -> None:
+        raise self.error
+
+
+@pytest.mark.parametrize("error", [BrokenPipeError(), ValueError("closed file")], ids=repr)
+async def test_a_broken_stderr_never_strands_a_drifted_load(
+    error: Exception, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The drift notice is lost with stderr; the family loads and every waiter returns."""
+    snapshot, entry = _hotspot_snapshot()
+    snapshot["tools"][0]["description"] = "A description another fastmcp rendered."
+    _drifted(monkeypatch, fastmcp="9.9.9")
+    _, controller = _controller(snapshot, entry, [])
+    monkeypatch.setattr(sys, "stderr", _BrokenStderr(error))
+    waiters = [asyncio.create_task(controller.ensure_async(0)) for _ in range(3)]
+    await asyncio.sleep(0)
+    await asyncio.to_thread(controller._pool().shutdown)  # returns when the build has ended
+    future = controller.steps[0].future
+    assert future is not None and future.done()
+    await asyncio.gather(*waiters)
+    assert controller.state() == {HOTSPOT: "loaded"}
+
+
+async def test_a_failure_after_the_load_still_settles_every_waiter() -> None:
+    snapshot, entry = _hotspot_snapshot()
+    _, controller = _controller(snapshot, entry, [])
+
+    def broken(_line: str) -> None:
+        raise RuntimeError("synthetic record failure")
+
+    controller._emit = broken
+    waiter = asyncio.create_task(controller.ensure_async(0))
+    await asyncio.sleep(0)
+    await asyncio.to_thread(controller._pool().shutdown)
+    future = controller.steps[0].future
+    assert future is not None and future.done()
+    await waiter
+
+
+async def test_a_build_that_cannot_start_releases_its_claim() -> None:
+    """No worker thread: the callers are refused, none waits, and a later call loads."""
+    snapshot, entry = _hotspot_snapshot()
+    _, controller = _controller(snapshot, entry, [])
+    controller._pool().shutdown()
+    with pytest.raises(deferred.DeferredLoadError):
+        await controller.ensure_async(0)
+    assert controller.steps[0].future is None
+    controller.ensure(0)
+    assert controller.state() == {HOTSPOT: "loaded"}
+
+
+def test_a_broken_stderr_does_not_stop_an_eager_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(deferred.loaders, "load", lambda app, **kw: calls.append("load") or {})
+    monkeypatch.setattr(deferred, "run_passes", lambda app, redact: calls.append("passes"))
+    monkeypatch.setattr(sys, "stderr", _BrokenStderr(BrokenPipeError()))
+    deferred.install(
+        FastMCP("p09-eager"),
+        late=lambda: None,
+        bound=lambda: None,
+        should_redact=lambda: False,
+        prepare=None,
+        snapshot_path=tmp_path / "missing.json",
+    )
+    assert calls == ["load", "passes"]
+
+
+async def test_describe_tool_serves_the_loaded_definition_after_drift(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """describe_tool never loads a family, and once one has loaded it returns the real
+    tool's entry, not the snapshot's."""
+    snapshot, entry = _hotspot_snapshot()
+    stale = "A description another fastmcp rendered."
+    snapshot["tools"][0]["description"] = stale
+    first, second = (tool["name"] for tool in snapshot["tools"][:2])
+    _drifted(monkeypatch, fastmcp="9.9.9")
+    app, controller = _controller(snapshot, entry, [])
+    install_structured_list_results(app)
+
+    async def loading_get_tool(name: str, version: Any = None) -> Any:  # as FabricMCP's
+        await controller.resolve(name)
+        return await FastMCP.get_tool(app, name, version)
+
+    monkeypatch.setattr(app, "get_tool", loading_get_tool)
+    restore = await apply_tool_mode(app, "discovery")
+
+    async def describe(name: str) -> Any:
+        return (await app.call_tool("describe_tool", {"name": name})).structured_content
+
+    other = await describe(second)
+    assert (await describe(first))["description"] == stale
+    assert controller.state() == {HOTSPOT: "unloaded"}
+    await controller.resolve(first)
+    listed = {tool.name: tool for tool in await app.list_tools(run_middleware=False)}
+    described = await describe(first)
+    assert described["description"] != stale
+    assert described == await listed_entry(app, listed[first])
+    assert await describe(second) == other
+    restore()
+
+
+# --------------------------------------------------------------------------- superseded apps
+
+
+def _installed_app() -> FastMCP:
+    app = FastMCP("p09-superseded")
+    deferred.install(
+        app,
+        late=lambda: server._require(),  # noqa: SLF001
+        bound=server._require,  # noqa: SLF001
+        should_redact=lambda: False,
+        prepare=server._prepare_tool_fn,  # noqa: SLF001
+    )
+    return app
+
+
+async def test_a_superseded_app_and_its_worker_threads_are_released() -> None:
+    app = _installed_app()
+    released = weakref.ref(app)
+    gc.collect()
+    controller = deferred.controller_for(app)  # the app keeps its controller
+    assert controller is not None and controller.app is app
+    index = next(step.index for step in controller.steps if step.entry.ref == HOTSPOT)
+    before = set(threading.enumerate())
+    await controller.ensure_async(index)
+    assert controller.swap(index) == 4
+    workers = set(threading.enumerate()) - before
+    assert workers
+    del app, controller
+    for _ in range(100):
+        # A worker sets the build's result before it drops the build, which holds the app.
+        gc.collect()
+        if released() is None:
+            break
+        await asyncio.sleep(0)
+    assert released() is None
+    for worker in workers:
+        await asyncio.to_thread(worker.join)
+
+
+_RELOAD = """
+import gc, importlib, weakref
+from unifi_fabric import server
+from unifi_fabric.catalog import deferred
+
+superseded = weakref.ref(server.mcp)
+deferred.load_all(server.mcp)
+server.get_account  # a re-export the module caches
+importlib.reload(server)
+gc.collect()
+print(superseded() is None)
+"""
+
+
+def test_a_server_reload_releases_the_superseded_server() -> None:
+    """In a fresh interpreter: this process's warm-catalog fixture holds the tools."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("UNIFI_", "MCP_"))}
+    done = subprocess.run(  # noqa: S603 - fixed interpreter and script
+        [sys.executable, "-c", _RELOAD],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert done.stdout.strip() == "True"
 
 
 @pytest.mark.parametrize("change", ["write_verbs", "names"])

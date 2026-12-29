@@ -67,9 +67,10 @@ async def test_update_preserves_targets_and_unknown_fields(deps):
     result = await _update_scheduled_task(
         client, registry, "console", "Default", ID, {"name": "edited"}
     )
-    client.put.assert_awaited_once_with(
-        BASE + "/" + ID, json={**RECORD, "name": "edited"}, key="key-two"
-    )
+    client.put.assert_awaited_once()
+    assert client.put.await_args.args == (BASE + "/" + ID,)
+    assert client.put.await_args.kwargs["json"] == {**RECORD, "name": "edited"}
+    assert client.put.await_args.kwargs["key"] == "key-two"
     assert result is client.put.return_value
     assert client.get.return_value == before
 
@@ -82,9 +83,14 @@ async def test_explicit_targets_replacement_and_identity(deps):
         "console",
         "Default",
         ID,
-        {"upgrade_targets": [], "_id": "000000000000000000000002"},
+        {"upgrade_targets": [], "_id": ID},
     )
     assert client.put.await_args.kwargs["json"] == {**RECORD, "upgrade_targets": []}
+    client.put.reset_mock()
+    conflicting = {"name": "edited", "_id": "000000000000000000000002"}
+    with pytest.raises(ValueError, match="No write was sent"):
+        await _update_scheduled_task(client, registry, "console", "Default", ID, conflicting)
+    client.put.assert_not_awaited()
 
 
 async def test_unknown_lookup_lists_choices_without_write(deps):

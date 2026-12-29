@@ -2,7 +2,7 @@
 """Generate the typed tool catalog (src/unifi_fabric/_generated/catalog.json, untracked).
 
 ``--write`` also records each tool's version in the tracked ledger
-(src/unifi_fabric/catalog/versions.json); ``--standalone``, the clean build, only reads it.
+(tools/catalog/versions.json); ``--standalone``, the clean build, only reads it.
 
 Usage:
     python scripts/gen_tool_catalog.py --write
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GENERATED_OUTPUTS: tuple[str, ...] = ("src/unifi_fabric/_generated/catalog.json",)
-sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
+sys.path[:0] = [str(ROOT), str(ROOT / "src"), str(ROOT / "scripts")]
 from generated_manifest import ensure_bootstrap_stubs  # noqa: E402
 
 ensure_bootstrap_stubs(ROOT)
@@ -26,16 +26,16 @@ ensure_bootstrap_stubs(ROOT)
 
 def render() -> tuple[str, str]:
     """The catalog text and the version ledger text that records it."""
+    from tools.catalog_build import build_catalog, render_versions
     from unifi_fabric.catalog import render_catalog
-    from unifi_fabric.catalog_build import build_catalog, render_versions
 
     catalog = build_catalog()
     return render_catalog(catalog), render_versions(catalog)
 
 
 def main(argv: list[str] | None = None) -> int:
+    from tools.catalog_build import VERSIONS_PATH
     from unifi_fabric.catalog import CATALOG_PATH
-    from unifi_fabric.catalog_build import VERSIONS_PATH
 
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)

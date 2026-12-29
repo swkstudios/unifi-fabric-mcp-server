@@ -887,18 +887,6 @@ def test_f_examples_validate_against_the_input_schema():
     assert bad == []
 
 
-def test_f_coverage_md_confirm_count_matches_the_registry():
-    """The count in docs/COVERAGE.md of tools that accept the ignored ``confirm`` parameter is the
-    number of registered tools whose input schema has it (it said 11 while 43 did)."""
-    doc = (_ROOT / "docs" / "COVERAGE.md").read_text()
-    stated = re.findall(r"(\d+) write and action tools[^\n]*?accept an optional `confirm`", doc)
-    actual = sum("confirm" in (t.parameters.get("properties") or {}) for t in _lz_TOOLS().values())
-    assert stated, "docs/COVERAGE.md no longer states how many tools accept confirm"
-    assert {int(n) for n in stated} == {actual}, (
-        f"docs/COVERAGE.md says {stated}, registry has {actual}"
-    )
-
-
 def test_f_no_markdown_link_or_html_markup_in_tool_descriptions():
     bad = [where for where, text in _all_descriptions()[1:] if _MARKUP.search(text)]
     assert bad == []

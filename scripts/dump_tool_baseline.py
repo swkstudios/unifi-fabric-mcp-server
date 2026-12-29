@@ -23,7 +23,10 @@ The baseline is a set of fixture files under ``tests/fixtures/behavior_baseline/
     The full-mode ``tools/list`` name order. A caller sees the order, so it is parity.
 ``docs.json``
     sha256 (in eight-character groups) of every operator doc the tool descriptions cite and
-    of each cited section, plus the generated tool reference pages.
+    of each cited section, plus the generated tool reference: its index and every family page.
+    The operator guide ``docs/CONFIGURATION.md`` has, instead of one file hash, the ordered
+    ``blocks`` hashes of its text split before every level-2 heading and line-leading HTML
+    comment.
 
 Usage (run from the repository root, in the locked virtualenv)::
 
@@ -55,7 +58,8 @@ The public release rewrites the operator docs (repository names, links), so thei
 differ in the public tree. ``scripts/public_release_transform.sh`` therefore runs
 ``--rehash-docs`` after its last rewrite. It re-pins every file and section ``docs.json``
 already lists (none skipped or excluded), writes nothing and fails when a listed file or
-section has gone missing, and leaves every other baseline file as it is. ``--check-docs`` is
+section has gone missing or a reference page is not listed, and leaves every other baseline
+file as it is. ``--check-docs`` is
 the same comparison without the write. Both run without the server. Whether the private pins
 are current is ``--verify``'s question, asked by ``tests/test_behavior_baseline.py``.
 
@@ -82,6 +86,7 @@ ROOT = Path(__file__).resolve().parents[1]
 for _path in (ROOT / "src", ROOT):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
+from scripts import tool_reference  # noqa: E402 - needs ROOT on sys.path
 
 BASELINE_DIR = ROOT / "tests" / "fixtures" / "behavior_baseline"
 BASELINE_REL = "tests/fixtures/behavior_baseline"
@@ -94,8 +99,19 @@ MODES = ("l1", "l2", "l3")
 ENTRY_KEYS = ("name", "description", "inputSchema", "outputSchema", "annotations")
 EXTRA_ENTRY_KEYS = ("title", "_meta")
 
-#: Generated tool reference pages: operator documentation of the tools themselves.
-PINNED_DOCS = ("docs/TOOLS.md", "docs/CATALOG.md", "docs/TOOL-USAGE.md", "docs/CONFIGURATION.md")
+#: Always pinned: the generated tool reference (the index and a page per family of
+#: ``families.ALL_FAMILIES``, as its generator declares them) and the operator pages.
+PINNED_DOCS = (
+    *tool_reference.declared_outputs(ROOT),
+    "docs/CATALOG.md",
+    "docs/TOOL-USAGE.md",
+    "docs/CONFIGURATION.md",
+)
+
+#: The one doc pinned block by block: independent edits to it rewrote one shared file hash
+#: and so conflicted in ``docs.json``. A block starts at a level-2 heading or an HTML comment.
+BLOCK_PINNED_DOC = "docs/CONFIGURATION.md"
+_BLOCK_START = re.compile(rb"(?m)(?=^## |^<!-- )")
 
 #: The representative calls per family, pinned by name (a rename shows as a loud failure,
 #: not a silent change of coverage). ``write`` is None for a family with no write tool.
@@ -120,7 +136,9 @@ FAMILY_CALLS: dict[str, dict[str, str | None]] = {
 #: An argument no tool declares: the validation-error call.
 INVALID_ARGUMENT = {"baseline_unknown_argument": 1}
 
-_DOC_REF = re.compile(r"(?<![\w/.-])((?:docs/)?[A-Za-z][A-Za-z0-9_-]*\.md)(?:#([A-Za-z0-9_-]+))?")
+_DOC_REF = re.compile(
+    r"(?<![\w/.-])((?:docs/(?:tools/)?)?[A-Za-z][A-Za-z0-9_-]*\.md)(?:#([A-Za-z0-9_-]+))?"
+)
 
 Baseline = dict[str, Any]
 
@@ -308,6 +326,13 @@ def _sha(data: bytes) -> str:
     return "-".join(digest[i : i + 8] for i in range(0, len(digest), 8))
 
 
+def _pin(path: str, raw: bytes) -> dict[str, Any]:
+    """The pin of the whole of ``path``: every byte of ``raw``, repeated blocks included."""
+    if path != BLOCK_PINNED_DOC:
+        return {"sha256": _sha(raw)}
+    return {"blocks": [{"sha256": _sha(block)} for block in _BLOCK_START.split(raw) if block]}
+
+
 def _strings(value: Any) -> Iterable[str]:
     if isinstance(value, str):
         yield value
@@ -344,7 +369,7 @@ def capture_docs(entries: list[dict[str, Any]]) -> dict[str, Any]:
             body = _section(text, anchor)
             sections[anchor] = _sha(body.encode()) if body is not None else "missing"
         cited_by = sorted({name for names in cited[path].values() for name in names})
-        docs[path] = {"sha256": _sha(raw), "sections": sections, "cited_by": cited_by}
+        docs[path] = {**_pin(path, raw), "sections": sections, "cited_by": cited_by}
     return docs
 
 
@@ -365,14 +390,18 @@ def _doc_entry(path: str, entry: Mapping[str, Any], root: Path) -> tuple[dict[st
             sections[anchor] = "missing"
             if entry["sections"][anchor] != "missing":
                 problems.append(f"{path}: section #{anchor} is pinned but not in the file")
-    fresh = {"sha256": _sha(raw), "sections": sections, "cited_by": entry.get("cited_by", [])}
+    fresh = {**_pin(path, raw), "sections": sections, "cited_by": entry.get("cited_by", [])}
     return fresh, problems
+
+
+def _unpinned(recorded: Mapping[str, Any]) -> list[str]:
+    return [f"{path}: not pinned in {DOCS_FILE}" for path in PINNED_DOCS if path not in recorded]
 
 
 def docs_drift(directory: Path = BASELINE_DIR, root: Path = ROOT) -> list[str]:
     """What differs between ``docs.json`` and the docs on disk (nothing: they agree)."""
     recorded = json.loads((directory / DOCS_FILE).read_text(encoding="utf-8"))
-    problems: list[str] = []
+    problems = _unpinned(recorded)
     for path, entry in recorded.items():
         fresh, missing = _doc_entry(path, entry, root)
         problems += missing
@@ -386,7 +415,7 @@ def rehash_docs(directory: Path = BASELINE_DIR, root: Path = ROOT) -> list[str]:
     Returns the problems; the file is written only when there are none.
     """
     recorded = json.loads((directory / DOCS_FILE).read_text(encoding="utf-8"))
-    problems: list[str] = []
+    problems = _unpinned(recorded)
     fresh_docs: dict[str, Any] = {}
     for path, entry in recorded.items():
         fresh, missing = _doc_entry(path, entry, root)

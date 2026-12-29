@@ -184,8 +184,14 @@ jobs:
         id: py
         with:
           python-version-file: .python-version
+      - name: Look for the generated files
+        id: generated
+        shell: bash
+        run: |
+          if python scripts/generated_files.py list; then built=true; else built=false; fi
+          echo "built=$built" >> "$GITHUB_OUTPUT"
       - name: Set up the shared dev environment
-        if: hashFiles('docs/TOOLS.md') == ''
+        if: steps.generated.outputs.built != 'true'
         id: dev
         env:
           DEV_VENV: ${{ runner.temp }}/uf-dev-venv
@@ -193,7 +199,7 @@ jobs:
         with:
           python-version: ${{ steps.py.outputs.python-version }}
       - name: Build generated artifacts
-        if: hashFiles('docs/TOOLS.md') == ''
+        if: steps.generated.outputs.built != 'true'
         shell: bash
         env:
           DEV_VENV: ${{ runner.temp }}/uf-dev-venv

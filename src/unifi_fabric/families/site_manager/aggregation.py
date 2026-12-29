@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -37,6 +38,7 @@ from ...shared_shapes._keys import (
 )
 from ...shared_shapes._network_shared import _proxy
 from ...shared_shapes._pagination import collect_offset
+from ...shared_shapes._site_manager_shared import remember_console_owners
 
 _logger = logging.getLogger(__name__)
 
@@ -177,6 +179,8 @@ async def _get_all_host_site_pairs(
     skipped: list[dict[str, str]] | None = None,
     incomplete: list[str] | None = None,
     claimed_hosts: set[str] | None = None,
+    ea_sites_cache: dict[str, tuple[list[dict[str, Any]] | None, Exception | None]] | None = None,
+    owner_scopes: list[tuple[str | None, APIKeyConfig | None]] | None = None,
 ) -> list[dict[str, str]]:
     """Build a list of {hostId, siteId, hostName, siteName} for every site.
 
@@ -193,7 +197,36 @@ async def _get_all_host_site_pairs(
     """
     skips: list[dict[str, str]] = skipped if skipped is not None else []
     partial: list[str] = incomplete if incomplete is not None else []
-    ea_sites = await registry.get_ea_sites(key=key)
+    if ea_sites_cache is not None and owner_scopes and key is not None:
+        if not ea_sites_cache:
+
+            async def _load_ea(
+                scope_label: str | None, scope_key: APIKeyConfig | None
+            ) -> tuple[
+                str | None, APIKeyConfig | None, list[dict[str, Any]] | None, Exception | None
+            ]:
+                try:
+                    return scope_label, scope_key, await registry.get_ea_sites(key=scope_key), None
+                except Exception as exc:
+                    return scope_label, scope_key, None, exc
+
+            loaded = await gather_or_cancel(
+                *[_load_ea(s_label, s_key) for s_label, s_key in owner_scopes]
+            )
+            per_key_sites: list[tuple[APIKeyConfig, list[dict[str, Any]]]] = []
+            for s_label, s_key, s_sites, s_exc in loaded:
+                if s_label is not None:
+                    ea_sites_cache[s_label] = (s_sites, s_exc)
+                if s_key is not None and s_sites is not None:
+                    per_key_sites.append((s_key, s_sites))
+            if len(per_key_sites) > 1:
+                remember_console_owners(registry._client, per_key_sites, _site_host)
+        cached_sites, cached_exc = ea_sites_cache[key.label]
+        if cached_exc is not None:
+            raise cached_exc
+        ea_sites = cached_sites if cached_sites is not None else []
+    else:
+        ea_sites = await registry.get_ea_sites(key=key)
     ea_reason = incomplete_reason(ea_sites)
     if ea_reason:
         partial.append(f"Site Manager site list: {ea_reason}")
@@ -237,24 +270,47 @@ async def _get_all_host_site_pairs(
             (host_id, names.get(id_key(host_id)) or site.get("hostname") or host_id),
         )
 
+    unclaimed = [
+        (host_id, host_name)
+        for host_id, host_name in host_map.values()
+        if claimed_hosts is None or id_key(host_id) not in claimed_hosts
+    ]
+    if not unclaimed:
+        return []
+
+    client = getattr(registry, "_client", None)
+    settings = getattr(client, "_settings", None) or getattr(client, "settings", None)
+    raw_limit = getattr(settings, "max_concurrency", None)
+    limit = (
+        raw_limit
+        if isinstance(raw_limit, int) and not isinstance(raw_limit, bool) and raw_limit >= 1
+        else 10
+    )
+    sem = asyncio.Semaphore(limit)
+
+    async def _fetch_sites(host_id: str) -> tuple[list[dict[str, Any]], Exception | None]:
+        async with sem:
+            try:
+                return await registry.get_sites(host_id, key=key), None
+            except Exception as exc:
+                return [], exc
+
+    fetched = await gather_or_cancel(*(_fetch_sites(host_id) for host_id, _host_name in unclaimed))
+
     pairs = []
-    for host_id, host_name in host_map.values():
-        if claimed_hosts is not None and id_key(host_id) in claimed_hosts:
-            continue
-        try:
-            proxy_sites = await registry.get_sites(host_id, key=key)
-        except Exception as exc:
+    for (host_id, host_name), (proxy_sites, fetch_exc) in zip(unclaimed, fetched, strict=True):
+        if fetch_exc is not None:
             # Status and reason code only; the complete error is reported under skipped.
             _logger.warning(
                 "Failed to fetch proxy sites for host %r (GET sites): %s",
                 host_id,
-                log_reason(exc),
+                log_reason(fetch_exc),
             )
             skips.append(
                 {
                     "hostId": host_id,
                     "hostName": host_name,
-                    "reason": f"site list: {upstream_error_text(exc, registry._client)}",
+                    "reason": f"site list: {upstream_error_text(fetch_exc, registry._client)}",
                 }
             )
             continue
@@ -387,6 +443,9 @@ async def _list_all_clients_fleet(
     queued: set[tuple[str, str]] = set()
     answering: list[str | None] = []
     claimed_hosts: set[str] = set()
+    ea_sites_cache: dict[str, tuple[list[dict[str, Any]] | None, Exception | None]] | None = (
+        {} if multi else None
+    )
     for label, key in scopes:
         try:
             key_skipped: list[dict[str, str]] = []
@@ -397,6 +456,8 @@ async def _list_all_clients_fleet(
                 skipped=key_skipped,
                 incomplete=key_partial,
                 claimed_hosts=claimed_hosts,
+                ea_sites_cache=ea_sites_cache,
+                owner_scopes=scopes if multi else None,
             )
             if multi and label is not None:
                 for item in key_skipped:
@@ -627,6 +688,7 @@ async def _fleet_summary(
                 )
                 return exc.items
 
+        started_at = registry.snapshot_token()
         try:
             # A failing list cancels (and awaits) its sibling drains: none outlives it.
             hosts, sites, devices = await gather_or_cancel(
@@ -643,9 +705,9 @@ async def _fleet_summary(
                 _count_key(device, ("productLine", "type"))
             # Cache only keys whose entire summary data passed validation.
             if "/v1/hosts" not in capped:
-                await registry.set_hosts(hosts, key=key)
+                await registry.set_hosts(hosts, key=key, started_at=started_at)
             if "/v1/sites" not in capped:
-                await registry.set_ea_sites(sites, key=key)
+                await registry.set_ea_sites(sites, key=key, started_at=started_at)
         except Exception as exc:
             if len(scopes) == 1:
                 raise

@@ -19,7 +19,8 @@ import respx
 from httpx import Response
 
 from tests.conftest import MULTIKEY_HOSTS_BY_LABEL
-from unifi_fabric import refusals, server
+from tools import refusals
+from unifi_fabric import server
 from unifi_fabric.client import DRY_RUN_MESSAGE, UniFiClient
 from unifi_fabric.config import Settings
 from unifi_fabric.families.protect import protect_recognition_search as tools

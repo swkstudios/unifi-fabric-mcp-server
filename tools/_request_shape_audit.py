@@ -20,7 +20,8 @@ from functools import cache
 from types import ModuleType
 from typing import Any
 
-from .request_shape import RequestShape
+from unifi_fabric.matching import require_matching_id, require_record_ids
+from unifi_fabric.request_shape import RequestShape
 
 
 @dataclass(eq=False)
@@ -397,6 +398,18 @@ class Derivation:
                     if isinstance(expr.func, ast.Attribute):
                         receiver.mutate(added)
                     return union(receiver, added)
+                if (
+                    name == "read"
+                    and isinstance(expr.func, ast.Attribute)
+                    and isinstance(expr.func.value, ast.Name)
+                    and expr.func.value.id == "guard"
+                    and len(expr.args) > 1
+                ):
+                    # RmwGuard.read returns what its reader returns; the lock path is not data.
+                    reader = expr.args[1]
+                    if isinstance(reader, ast.Lambda):
+                        return expression(reader.body)
+                    return expression(ast.Call(func=reader, args=[], keywords=[]))
                 target = resolve(expr.func)
                 # Collection helpers return upstream records, not their route selectors.
                 if (
@@ -406,6 +419,10 @@ class Derivation:
                     in {"collect_offset", "collect_links", "collect_cursor", "collect_batch"}
                 ):
                     return Value(set())
+                # The id guards only respell an identity the body already carries: the ids
+                # they compare it with add nothing to the body.
+                if target in (require_matching_id, require_record_ids):
+                    return values[0]
                 if isinstance(target, Function) or (
                     inspect.isfunction(target)
                     and (

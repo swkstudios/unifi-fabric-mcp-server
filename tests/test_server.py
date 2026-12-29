@@ -1681,7 +1681,7 @@ class TestBulkDeleteHotspotVouchersWrapper:
             "unifi_fabric.server.network_services_proxy.bulk_delete_hotspot_vouchers",
             new_callable=AsyncMock,
         ) as mock_fn:
-            result = await server.bulk_delete_hotspot_vouchers("h1", "s1", fp, confirm=True)
+            result = await server.bulk_delete_hotspot_vouchers("h1", "s1", fp)
 
         mock_fn.assert_awaited_once_with(mock_client, mock_registry, "h1", "s1", fp)
         assert result == {
@@ -1847,7 +1847,7 @@ class TestStartTalkbackSessionWrapper:
             mock_fn.return_value = expected
             result = await server.start_talkback_session("h1", "cam-1")
 
-        mock_fn.assert_awaited_once_with(mock_client, mock_registry, "h1", "cam-1", confirm=False)
+        mock_fn.assert_awaited_once_with(mock_client, mock_registry, "h1", "cam-1")
         assert result is expected
 
 
@@ -1862,7 +1862,7 @@ class TestDisableCameraMicPermanentlyWrapper:
             mock_fn.return_value = expected
             result = await server.disable_camera_mic_permanently("h1", "cam-1")
 
-        mock_fn.assert_awaited_once_with(mock_client, mock_registry, "h1", "cam-1", confirm=False)
+        mock_fn.assert_awaited_once_with(mock_client, mock_registry, "h1", "cam-1")
         assert result is expected
 
 
@@ -1875,9 +1875,7 @@ class TestPtzGotoPresetWrapper:
             mock_fn.return_value = expected
             result = await server.ptz_goto_preset("h1", "cam-1", 3)
 
-        mock_fn.assert_awaited_once_with(
-            mock_client, mock_registry, "h1", "cam-1", 3, confirm=False
-        )
+        mock_fn.assert_awaited_once_with(mock_client, mock_registry, "h1", "cam-1", 3)
         assert result is expected
 
 
@@ -1892,9 +1890,7 @@ class TestPtzPatrolStartWrapper:
             mock_fn.return_value = expected
             result = await server.ptz_patrol_start("h1", "cam-1", 2)
 
-        mock_fn.assert_awaited_once_with(
-            mock_client, mock_registry, "h1", "cam-1", 2, confirm=False
-        )
+        mock_fn.assert_awaited_once_with(mock_client, mock_registry, "h1", "cam-1", 2)
         assert result is expected
 
 
@@ -1909,7 +1905,7 @@ class TestPtzPatrolStopWrapper:
             mock_fn.return_value = expected
             result = await server.ptz_patrol_stop("h1", "cam-1")
 
-        mock_fn.assert_awaited_once_with(mock_client, mock_registry, "h1", "cam-1", confirm=False)
+        mock_fn.assert_awaited_once_with(mock_client, mock_registry, "h1", "cam-1")
         assert result is expected
 
 
@@ -2164,7 +2160,7 @@ class TestTriggerAlarmWebhookWrapper:
             "unifi_fabric.server.protect.trigger_alarm_webhook", new_callable=AsyncMock
         ) as mock_fn:
             mock_fn.return_value = expected
-            result = await server.trigger_alarm_webhook("h1", "wh-1", confirm=True)
+            result = await server.trigger_alarm_webhook("h1", "wh-1")
 
         mock_fn.assert_awaited_once_with(mock_client, mock_registry, "h1", "wh-1")
         assert result is expected
@@ -2256,12 +2252,12 @@ class TestDeletePortForwardWrapper:
 
 
 # ---------------------------------------------------------------------------
-# trigger_alarm_webhook confirm gate
+# trigger_alarm_webhook
 # ---------------------------------------------------------------------------
 
 
 class TestTriggerAlarmWebhookNoGate:
-    async def test_without_confirm_calls_api(self, mock_globals):
+    async def test_calls_api(self, mock_globals):
         mock_client, mock_registry = mock_globals
         with patch(
             "unifi_fabric.server.protect.trigger_alarm_webhook",
@@ -2269,28 +2265,6 @@ class TestTriggerAlarmWebhookNoGate:
             return_value={"status": "triggered"},
         ) as mock_fn:
             result = await server.trigger_alarm_webhook("h1", "wh-1")
-        mock_fn.assert_awaited_once_with(mock_client, mock_registry, "h1", "wh-1")
-        assert result["status"] == "triggered"
-
-    async def test_confirm_false_still_calls_api(self, mock_globals):
-        mock_client, mock_registry = mock_globals
-        with patch(
-            "unifi_fabric.server.protect.trigger_alarm_webhook",
-            new_callable=AsyncMock,
-            return_value={"status": "triggered"},
-        ) as mock_fn:
-            result = await server.trigger_alarm_webhook("h1", "wh-1", confirm=False)
-        mock_fn.assert_awaited_once_with(mock_client, mock_registry, "h1", "wh-1")
-        assert result["status"] == "triggered"
-
-    async def test_with_confirm_true_calls_api(self, mock_globals):
-        mock_client, mock_registry = mock_globals
-        with patch(
-            "unifi_fabric.server.protect.trigger_alarm_webhook",
-            new_callable=AsyncMock,
-            return_value={"status": "triggered"},
-        ) as mock_fn:
-            result = await server.trigger_alarm_webhook("h1", "wh-1", confirm=True)
         mock_fn.assert_awaited_once_with(mock_client, mock_registry, "h1", "wh-1")
         assert result["status"] == "triggered"
 

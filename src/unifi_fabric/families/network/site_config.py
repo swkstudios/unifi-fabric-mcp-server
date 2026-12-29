@@ -41,6 +41,7 @@ from ...shared_shapes._payload import (
     with_upstream_hint,
 )
 from ...shared_shapes._results import deletion_result, with_read_after_error
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...shared_shapes._site_config_shared import (
     _UNCOMPARED as _UNCOMPARED,
 )
@@ -180,14 +181,15 @@ async def _update_batch_record(
     # A single-id collection has no aliases to resolve: reject conflicts before reads.
     if coll.id_fields == ("_id",):
         _addressed_config_body(body, {"_id": wanted}, coll)
-    key, host_id, site_slug, record = await _resolve_config_record(
-        client, registry, host, site, wanted, arg, coll
-    )
-    fields = _addressed_config_body(strip_additive_keys(body), record, coll)
-    sent = _merge_config_body(record, fields)
-    response = await client.post(
-        coll.url(host_id, site_slug, "/batch_update"), key=key, json=[sent]
-    )
+    async with RmwGuard(client) as guard:
+        key, host_id, site_slug, record = await _resolve_config_record(
+            client, registry, host, site, wanted, arg, coll, guard=guard
+        )
+        fields = _addressed_config_body(strip_additive_keys(body), record, coll)
+        sent = _merge_config_body(record, fields)
+        response = await client.post(
+            coll.url(host_id, site_slug, "/batch_update"), key=key, json=[sent], **guard.send
+        )
     return _with_config_write_warnings(response, sent, coll)
 
 

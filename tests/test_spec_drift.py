@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 
 from scripts import check_spec_drift as check
-from unifi_fabric._spec_drift import (
+from tools._spec_drift import (
     ROOT_INDEX_URL,
     SPEC_COVERAGE,
     EndpointFinding,

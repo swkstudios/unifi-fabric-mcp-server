@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from unifi_fabric._request_shape_audit import (
+from tools._request_shape_audit import (
     Derivation,
     Function,
     Value,
@@ -16,7 +16,9 @@ from unifi_fabric._request_shape_audit import (
     collect_markers,
     derive_body_arguments,
 )
+from unifi_fabric.matching import require_matching_id, require_record_ids
 from unifi_fabric.request_shape import RequestShape, request_shape
+from unifi_fabric.shared_shapes._rmw_guard import RmwGuard
 
 
 def _body(existing: str, novel: str | None = None) -> dict:
@@ -31,6 +33,17 @@ async def _original(client, existing: str, query: str):
 
 async def _mutated(client, existing: str, novel: str, query: str):
     return await client.post("/synthetic", json=_body(existing, novel), params={"q": query})
+
+
+async def _guarded(client, existing: str, novel: str, query: str):
+    body = require_matching_id({"existing": existing}, "id", novel, kind="record")
+    body = require_record_ids(body, {}, query, kind="record")
+    return await client.post("/synthetic", json=body)
+
+
+async def _guarded_then_added(client, existing: str, novel: str, query: str):
+    body = require_matching_id({"existing": existing}, "id", novel, kind="record")
+    return await client.post("/synthetic", json={**body, "novel": novel})
 
 
 def _tool(fn):
@@ -64,6 +77,14 @@ def test_new_typed_body_argument_requires_marker_or_pending():
             }
         ],
     )
+
+
+def test_id_guards_compare_ids_without_adding_them_to_the_body():
+    assert derive_body_arguments([_tool(_guarded)]) == {("synthetic", "existing")}
+    assert derive_body_arguments([_tool(_guarded_then_added)]) == {
+        ("synthetic", "existing"),
+        ("synthetic", "novel"),
+    }
 
 
 def test_marker_requires_proven_evidence_even_when_coverage_is_complete():
@@ -665,3 +686,13 @@ async def test_starred_destructured_callable_aliases_require_body_evidence():
     assert candidates == {("synthetic", "novel")}
     with pytest.raises(AssertionError, match="lack evidence or pending.*novel"):
         assert_coverage(candidates, [], [])
+
+
+async def _guarded_update(client, record_id: str, novel: str):
+    async with RmwGuard(client) as guard:
+        record = await guard.read(f"/{record_id}", lambda: client.get(f"/{record_id}", key=None))
+        return await client.put(f"/{record_id}", json={**record, "novel": novel}, **guard.send)
+
+
+def test_a_guarded_read_is_a_transport_result_and_its_path_is_not_body_data():
+    assert derive_body_arguments([_tool(_guarded_update)]) == {("synthetic", "novel")}

@@ -150,3 +150,49 @@ async def test_clients_multi_key_skips_claimed_host_and_labels_failures(
     assert [c.args[0] for c in multikey_registry.get_sites.await_args_list] == ["shared", "broken"]
     assert result["_skipped"][0]["keyLabel"] == "beta"
     assert result["_skipped"][0]["hostId"] == "broken"
+
+
+async def test_host_pairs_fetches_sites_concurrently_preserving_order_and_errors():
+    """Topic 11: _get_all_host_site_pairs runs per-host get_sites concurrently, keeping order."""
+    import asyncio
+    from unittest.mock import MagicMock
+
+    from unifi_fabric.families.site_manager.aggregation import _get_all_host_site_pairs
+
+    registry = MagicMock()
+    registry._client = MagicMock()
+    registry._client._settings = MagicMock()
+    registry._client._settings.max_concurrency = 4
+    registry.get_ea_sites = AsyncMock(
+        return_value=[
+            {"hostId": "host-1"},
+            {"hostId": "host-2"},
+            {"hostId": "host-3"},
+            {"hostId": "host-4"},
+        ]
+    )
+    registry.get_hosts = AsyncMock(return_value=[])
+
+    in_flight = 0
+    max_in_flight = 0
+
+    async def get_sites(host_id, *, key=None):
+        nonlocal in_flight, max_in_flight
+        in_flight += 1
+        max_in_flight = max(max_in_flight, in_flight)
+        try:
+            await asyncio.sleep(0)
+            if host_id == "host-2":
+                raise RuntimeError("host-2 unreachable")
+            idx = host_id.split("-")[1]
+            return [{"id": f"0000000{idx}-0000-4000-8000-00000000000{idx}", "name": f"site-{idx}"}]
+        finally:
+            in_flight -= 1
+
+    registry.get_sites = AsyncMock(side_effect=get_sites)
+    skipped: list[dict[str, str]] = []
+    pairs = await _get_all_host_site_pairs(registry, skipped=skipped)
+
+    assert max_in_flight >= 2, f"expected parallel site lookups, got max_in_flight={max_in_flight}"
+    assert [p["hostId"] for p in pairs] == ["host-1", "host-3", "host-4"]
+    assert [s["hostId"] for s in skipped] == ["host-2"]

@@ -39,8 +39,7 @@ Guard model (all enforced here, none optional):
 * **Mutation gating (read + write on by default).** Ordinary GET reads are always available.
   POST/PUT/PATCH/DELETE and known state-changing GETs are gated by the
   ``UNIFI_WRITE_EXCEPTIONS`` entry ``family:connector=deny``; writes are
-  ENABLED by default, and the ``confirm`` argument is accepted for compatibility and no longer
-  required. A mutation is refused only when that entry is set, or ``UNIFI_WRITE_POLICY=deny``,
+  ENABLED by default. A mutation is refused only when that entry is set, or ``UNIFI_WRITE_POLICY=deny``,
   for a read-only deployment. A refused mutation is rejected before any
   network call is made.
 * **Per-area opt-outs.** A mutation on a route class that belongs to an area with its
@@ -105,6 +104,7 @@ import base64
 import json
 import logging
 import re
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, overload
 
 from pydantic import WithJsonSchema
@@ -126,6 +126,7 @@ from ...client import (
     v2_error_envelope,
 )
 from ...config import APIKeyConfig
+from ...confirm_compat import confirmed
 from ...matching import same_id
 from ...protect_patch_provenance import record_protect_read
 from ...read_only import (
@@ -136,7 +137,7 @@ from ...read_only import (
     mark_write_denied,
     state_changing_get_route,
 )
-from ...registry import Registry
+from ...registry import Registry, resolve_host_target
 from ...relay_policy import (  # noqa: F401  (re-exported: moved verbatim, design review C1)
     _ALLOWED_PLACEHOLDERS,
     _ALLOWLIST,
@@ -951,7 +952,7 @@ async def connector_get(
     scope: str | None = None,
     raise_on_error: bool = False,
 ) -> dict[str, Any]:
-    """Relay a GET through the Fabric connector (no confirm).
+    """Relay a GET through the Fabric connector.
 
     Known state-changing GET routes obey the connector and area write opt-outs,
     read-only mode and dry-run, and are sent once. Ordinary GET reads remain available.
@@ -979,8 +980,7 @@ async def connector_get(
         _check_area_opt_out("GET", route_class)
         _check_unclassified_mutation("GET", route_class)
     _check_site_given(path.strip().strip("/"), site)
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     final_path = await _substitute_site(path, site, host_id, registry, key)
     _check_final_charset(final_path)
     url = _RELAY_BASE.format(host_id=host_id) + final_path
@@ -1004,7 +1004,7 @@ async def connector_get(
             site,
             "GET",
             path,
-            False,
+            confirmed(),
             "dry_run" if dry_run else _marker_outcome(marker, status),
             None if dry_run else status,
         )
@@ -1043,11 +1043,12 @@ async def connector_write(
     site: str | None = None,
     body: RelayBody = None,
     params: dict[str, Any] | None = None,
-    confirm: bool = False,
     scope: str | None = None,
     write_enabled: bool = True,
     expected_host_id: str | None = None,
     require_clear_tamper: bool = False,
+    before_send: Callable[[], Awaitable[None]] | None = None,
+    baseline_version: int | None = None,
 ) -> dict[str, Any]:
     """Relay a mutating method (POST/PUT/PATCH/DELETE) through the Fabric connector.
 
@@ -1057,9 +1058,7 @@ async def connector_write(
     ``family:connector=deny``), or when the route class belongs to an area whose own write opt-out is set (a ``protect-*``
     route under ``family:protect=deny``; see :data:`_AREA_OPT_OUTS`). The
     write itself is never auto-retried on a 429.
-    The ``confirm`` argument is accepted for backward compatibility and no longer
-    required. For PUT/PATCH/DELETE the resource is read before and after the
-    write with diff-based no-op detection. The upstream status/body (verbatim, a binary
+    For PUT/PATCH/DELETE the resource is read before and after the write with diff-based no-op detection. The upstream status/body (verbatim, a binary
     body base64-encoded as ``bodyBase64`` — see :func:`_relay_body`) and the resolved
     route class are returned; a 4xx/5xx is reported, not raised, so an
     invalid-ID probe surfaces its reachability status. ``params`` is sent as the query
@@ -1101,19 +1100,19 @@ async def connector_write(
                 body=body,
                 site=site,
                 params=params,
-                confirm=confirm,
                 scope=scope,
                 write_enabled=write_enabled,
                 expected_host_id=expected_host_id,
                 require_clear_tamper=require_clear_tamper,
+                before_send=before_send,
+                baseline_version=baseline_version,
             )
     # The site a path placeholder needs is checked here, before the host is resolved.
     _check_site_given(path.strip().strip("/"), site)
 
     require_unmasked_fields(body, f"{method_u} body")
 
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     if expected_host_id is not None and not same_id(expected_host_id, host_id):
         raise ValueError("Guard requires the resolved console ID")
     final_path = await _substitute_site(path, site, host_id, registry, key)
@@ -1169,19 +1168,21 @@ async def connector_write(
             # even on a path the typed tools treat as a read-POST (Classic stat/*): the
             # relay's caller chooses the path.
             always_write=True,
+            before_send=before_send,
+            baseline_version=baseline_version,
             # Sent once (the client never retries a non-GET): a retried physical action
             # (siren, relay output, Classic cmd) repeats it. A 429 raises RateLimitError.
         )
         status: int | None = resp.status_code
     except UniFiConnectionError as exc:
-        _audit_mutation(host, site, method_u, path, confirm, "error", None)
+        _audit_mutation(host, site, method_u, path, confirmed(), "error", None)
         raise UniFiConnectionError(
             f"Connector {method_u} relay failed: {exc}",
             request_sent=exc.request_sent,
             status=exc.status,
         ) from exc
     except RateLimitError as exc:
-        _audit_mutation(host, site, method_u, path, confirm, "rate_limited", 429)
+        _audit_mutation(host, site, method_u, path, confirmed(), "rate_limited", 429)
         raise RateLimitError(
             f"Connector {method_u} relay was rate limited and NOT retried (a relayed "
             f"mutation is sent once, since a retry can repeat a physical action): {exc}"
@@ -1197,7 +1198,7 @@ async def connector_write(
         nonlocal audited
         if not audited:
             audited = True
-            _audit_mutation(host, site, method_u, path, confirm, outcome, audit_status)
+            _audit_mutation(host, site, method_u, path, confirmed(), outcome, audit_status)
 
     redact = getattr(getattr(client, "_settings", None), "redact_secrets", False) is True
     base: dict[str, Any] = {

@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from .catalog import (
+from unifi_fabric.catalog import (
     HINT_KEYS,
     SEMVER_RE,
     Catalog,
@@ -30,24 +30,20 @@ from .catalog import (
     api_status_for,
     load_catalog,
 )
+
 from .registration import BoundHandler, CatalogChecks, ToolRegistrar, ToolSpec
 
 
 def registration_specs(catalog: Catalog | None = None) -> list[ToolSpec]:
     """The catalog's specs as ``ToolSpec`` records, in catalog (id) order."""
-    out: list[ToolSpec] = []
-    for spec in (catalog or load_catalog()).tools:
-        data = spec.to_dict()
-        data["fixtures"] = tuple(data["fixtures"])
-        out.append(ToolSpec(**data))
-    return out
+    return list((catalog or load_catalog()).tools)
 
 
 def baseline_sources(names: Sequence[str]) -> dict[str, str]:
     """``name -> primary app/source`` from the baseline table (meta: server/local)."""
-    from .api_sources import primary_pair
-    from .catalog import DISCOVERY_META_TOOLS
-    from .generated_api_facts._api_source_table import TOOL_API_SOURCES
+    from unifi_fabric.api_sources import primary_pair
+    from unifi_fabric.catalog import DISCOVERY_META_TOOLS
+    from unifi_fabric.generated_api_facts._api_source_table import TOOL_API_SOURCES
 
     out: dict[str, str] = {}
     for name in names:
@@ -91,7 +87,7 @@ def catalog_checks(
             shape = spec.annotations
             if not isinstance(shape, Mapping) or set(shape) != {*HINT_KEYS, "api_class"}:
                 return f"{spec.id}: annotations must be the four hints plus api_class"
-            problem = _annotation_problem(spec, derivation)  # type: ignore[arg-type]
+            problem = _annotation_problem(spec, derivation)
             if problem:
                 return problem
         return None
@@ -132,10 +128,10 @@ def validate_registration(
     for missing_handler and invalid_signature, including a HandlerRef symbol that is a
     valid name but not the spec's own adapter.
     """
-    from .shared_shapes._shared import require_dependencies
+    from unifi_fabric.shared_shapes._shared import require_dependencies
 
     if fixture_root is None:
-        checkout = Path(__file__).resolve().parents[2]
+        checkout = Path(__file__).resolve().parents[1]
         if (checkout / "pyproject.toml").is_file() and (checkout / "src" / "unifi_fabric").is_dir():
             fixture_root = checkout
 

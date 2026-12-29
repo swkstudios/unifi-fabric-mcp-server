@@ -380,7 +380,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         title: str,
         site_id: str,
         captures: list[dict[str, Any]],
-        confirm: bool = False,
     ) -> Any:
         """Import scan captures as a new InnerSpace project (POST .../api/project/import).
 
@@ -407,7 +406,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 Shape: {title?:string,files?:{topView?:string,'3d.gltf'?:string},
                 devices?:{id:string,sku:string}[]}[]; keys the server reads: none, each capture is
                 sent as given
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.import_innerspace_captures(
@@ -415,9 +413,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(name="create_innerspace_plan", annotations=WRITE)
-    async def _create_innerspace_plan(
-        host: str, plan: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def _create_innerspace_plan(host: str, plan: dict[str, Any]) -> Any:
         """Create an InnerSpace floor plan (POST /proxy/innerspace/api/project/plan).
 
         The plan object is free-form and sent as given; the web app sends type, url,
@@ -432,13 +428,12 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id from list_hosts, e.g. "my-console".
             plan: Plan fields, e.g. {"type": "image", "url": "/assets/plan.png",
                 "title": "Ground floor", "siteId": "default"}. Free-form object.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.create_innerspace_plan(client, registry, host, plan)
 
     @mcp.tool(name="delete_innerspace_plan", annotations=WRITE)
-    async def _delete_innerspace_plan(host: str, plan_id: str, confirm: bool = False) -> Any:
+    async def _delete_innerspace_plan(host: str, plan_id: str) -> Any:
         """Delete an InnerSpace floor plan (DELETE .../api/project/plan/{planId}).
 
         Consequence: the plan and its shapes are removed; there is no undo.
@@ -457,15 +452,12 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id from list_hosts, e.g. "my-console".
             plan_id: Plan id (UUID) from get_innerspace_project plans[].id, e.g.
                 "3fa85f64-5717-4562-b3fc-2c963f66afa6".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.delete_innerspace_plan(client, registry, host, plan_id)
 
     @mcp.tool(name="reorder_innerspace_plans", annotations=WRITE)
-    async def _reorder_innerspace_plans(
-        host: str, plans: list[dict[str, Any]], confirm: bool = False
-    ) -> Any:
+    async def _reorder_innerspace_plans(host: str, plans: list[dict[str, Any]]) -> Any:
         """Reorder InnerSpace floor plans (PATCH /proxy/innerspace/api/project/plan/order).
 
         Sends the array of plan objects as given; each carries its
@@ -483,15 +475,12 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
                 "3fa85f64-5717-4562-b3fc-2c963f66afa6", "ordering": 0}].
                 Shape: {id:string,ordering:integer}[]; keys the server reads: none, the array is
                 sent as given
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.reorder_innerspace_plans(client, registry, host, plans)
 
     @mcp.tool(name="update_innerspace_plan_map", annotations=WRITE)
-    async def _update_innerspace_plan_map(
-        host: str, plan_id: str, fields: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def _update_innerspace_plan_map(host: str, plan_id: str, fields: dict[str, Any]) -> Any:
         """Update a floor plan's map (PATCH .../api/project/plan/{planId}/map).
 
         The fields are free-form and sent as given. An empty update or a plan_id that is
@@ -509,7 +498,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             plan_id: Plan id (UUID) from get_innerspace_project plans[].id, e.g.
                 "3fa85f64-5717-4562-b3fc-2c963f66afa6".
             fields: Map fields to send, e.g. {"rotation": 90}. Free-form object.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.update_innerspace_plan_map(
@@ -521,7 +509,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         host: str,
         plan_id: str,
         fields: dict[str, Any],
-        confirm: bool = False,
     ) -> Any:
         """Update an InnerSpace floor plan (PATCH .../api/project/plan/{planId}). Reads current plan, merges fields recursively, writes the whole plan and reads back; documented integration route first, legacy route fallback. plan_id must be UUID and exist; empty fields fail before a request. A matching update skips writing and returns _noOp:true, _verified:true. Returns PATCH body verbatim (non-object under response) plus type-strict _verified; failed read-after gives _verified:null and _readAfterError. Redaction-mask values are not sent when UNIFI_REDACT_SECRETS is enabled and appear under _redactedFieldsNotSent. UNIFI_WRITE_POLICY=deny refuses before request; dry-run sends nothing and previews method/path/params/body. Sent once, never retried.
 
@@ -531,7 +518,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id from list_hosts, e.g. "my-console".
             plan_id: Plan id (UUID), e.g. "3fa85f64-5717-4562-b3fc-2c963f66afa6".
             fields: Plan fields to change, e.g. {"title": "First floor"}. Free-form object.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.update_innerspace_plan(
@@ -539,9 +525,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(name="update_innerspace_project", annotations=WRITE)
-    async def _update_innerspace_project(
-        host: str, fields: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def _update_innerspace_project(host: str, fields: dict[str, Any]) -> Any:
         """Update the InnerSpace project document (PATCH /proxy/innerspace/api/project).
 
         The fields are free-form and sent as given. An empty update fails before any
@@ -556,7 +540,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".
             fields: Project fields to send, e.g. {"title": "Main office"}. Free-form object.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.update_innerspace_project(client, registry, host, fields)
@@ -568,7 +551,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         content_base64: str,
         assets_dir: str,
         content_type: str | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Upload a floor-plan asset (multipart POST .../api/project/plan/upload).
 
@@ -591,7 +573,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             assets_dir: Target assets directory (assetsDir), e.g. "plans".
             content_type: Optional part media type, e.g. "image/png"; omitted lets the
                 HTTP library pick it from the file name.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.upload_innerspace_plan_asset(
@@ -599,9 +580,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(name="update_innerspace_wall_type", annotations=WRITE)
-    async def _update_innerspace_wall_type(
-        host: str, wall_type: dict[str, Any], confirm: bool = False
-    ) -> Any:
+    async def _update_innerspace_wall_type(host: str, wall_type: dict[str, Any]) -> Any:
         """Create or update an InnerSpace wall type (POST .../api/project/wall-type).
 
         Consequence: the wall type is stored on the console, and its attenuation applies
@@ -618,7 +597,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".
             wall_type: Wall type fields, e.g. {"id": "drywall", "attenuation": 3}. Free-form object.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.update_innerspace_wall_type(
@@ -627,7 +605,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(name="update_innerspace_attenuation_type", annotations=WRITE)
     async def _update_innerspace_attenuation_type(
-        host: str, attenuation_type: dict[str, Any], confirm: bool = False
+        host: str, attenuation_type: dict[str, Any]
     ) -> Any:
         """Create or update an attenuation object type (POST .../attenuation-object-type).
 
@@ -646,7 +624,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id from list_hosts, e.g. "my-console".
             attenuation_type: Type fields, e.g. {"id": "cabinet", "attenuation": 6}.
                 Free-form object.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.update_innerspace_attenuation_type(
@@ -655,7 +632,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
     @mcp.tool(name="import_innerspace_dc_shapes", annotations=WRITE)
     async def _import_innerspace_dc_shapes(
-        host: str, site_id: str, body: dict[str, Any] | None = None, confirm: bool = False
+        host: str, site_id: str, body: dict[str, Any] | None = None
     ) -> Any:
         """Import design-center shapes into InnerSpace (POST .../api/import/dc-shapes).
 
@@ -676,7 +653,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             site_id: UniFi site id (siteId query), e.g. "default".
             body: Optional free-form request body, e.g. {"shapes": []}; additive keys and
                 masked credential fields are removed before sending.
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.import_innerspace_dc_shapes(
@@ -684,7 +660,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(name="retry_innerspace_plan_maps", annotations=WRITE)
-    async def _retry_innerspace_plan_maps(host: str, site_id: str, confirm: bool = False) -> Any:
+    async def _retry_innerspace_plan_maps(host: str, site_id: str) -> Any:
         """Retry failed InnerSpace plan map imports (POST .../api/import/retry-maps).
 
         Consequence: the console re-runs the failed map imports of site_id, which may add
@@ -701,15 +677,12 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".
             site_id: UniFi site id (siteId query), e.g. "default".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.retry_innerspace_plan_maps(client, registry, host, site_id)
 
     @mcp.tool(name="import_innerspace_shared_project", annotations=WRITE)
-    async def _import_innerspace_shared_project(
-        host: str, token: str, site_id: str, confirm: bool = False
-    ) -> Any:
+    async def _import_innerspace_shared_project(host: str, token: str, site_id: str) -> Any:
         """Import a shared InnerSpace project (POST .../api/import/projects/{token}).
 
         Consequence: a copy of the shared project is added to the console under site_id;
@@ -727,7 +700,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             host: Console name or id from list_hosts, e.g. "my-console".
             token: Share token (UUID), e.g. "3fa85f64-5717-4562-b3fc-2c963f66afa6".
             site_id: UniFi site id (siteId query), e.g. "default".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.import_innerspace_shared_project(
@@ -740,7 +712,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         transform: dict[str, Any],
         mode: str | None = None,
         socket_id: str | None = None,
-        confirm: bool = False,
     ) -> Any:
         """Move, rotate or otherwise change InnerSpace shapes (POST .../api/shape/change).
 
@@ -763,7 +734,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
             mode: Optional mode added to the body (a 'mode' key also in transform fails before
                 any request), e.g. "3D".
             socket_id: Optional socketId query of the editor session, e.g. "abc123".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.transform_innerspace_shapes(
@@ -771,7 +741,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(name="export_innerspace_backup", annotations=WRITE)
-    async def _export_innerspace_backup(host: str, directory: str, confirm: bool = False) -> Any:
+    async def _export_innerspace_backup(host: str, directory: str) -> Any:
         """Export an InnerSpace backup on the console (POST .../api/ucore/backup/export).
 
         Consequence: the export is written as a file to directory on the console, using
@@ -789,13 +759,12 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".
             directory: Backup directory on the console (dir), e.g. "/data/backup".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.export_innerspace_backup(client, registry, host, directory)
 
     @mcp.tool(name="import_innerspace_backup", annotations=WRITE)
-    async def _import_innerspace_backup(host: str, directory: str, confirm: bool = False) -> Any:
+    async def _import_innerspace_backup(host: str, directory: str) -> Any:
         """Restore an InnerSpace backup on the console (POST .../api/ucore/backup/import).
 
         Consequence: the InnerSpace data is replaced by the backup. Sends {dir}. The route
@@ -810,15 +779,12 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".
             directory: Backup directory on the console (dir), e.g. "/data/backup".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.import_innerspace_backup(client, registry, host, directory)
 
     @mcp.tool(name="create_innerspace_support_dump", annotations=WRITE)
-    async def _create_innerspace_support_dump(
-        host: str, directory: str, confirm: bool = False
-    ) -> Any:
+    async def _create_innerspace_support_dump(host: str, directory: str) -> Any:
         """Write an InnerSpace support dump on the console (POST .../api/ucore/support-dump).
 
         Sends {dir}. Returns the upstream body verbatim. Write: sent once, never retried.
@@ -831,7 +797,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".
             directory: Output directory on the console (dir), e.g. "/data/support".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.create_innerspace_support_dump(
@@ -839,7 +804,7 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
         )
 
     @mcp.tool(name="clean_innerspace_storage", annotations=WRITE)
-    async def _clean_innerspace_storage(host: str, confirm: bool = False) -> Any:
+    async def _clean_innerspace_storage(host: str) -> Any:
         """Clean InnerSpace storage on the console (POST .../api/ucore/storage/clean).
 
         Consequence: the application removes stored files it no longer references. Sends
@@ -852,7 +817,6 @@ def register_3(mcp: FastMCP, deps_fn: Callable[..., Any]) -> None:
 
         Args:
             host: Console name or id from list_hosts, e.g. "my-console".
-            confirm: Ignored; accepted for compatibility. The call executes when made.
         """
         client, registry = deps_fn()
         return await innerspace_internal.clean_innerspace_storage(client, registry, host)

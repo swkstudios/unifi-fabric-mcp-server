@@ -1,4 +1,4 @@
-"""The deterministic catalog inventory: one :class:`ToolSpec` per registered tool.
+"""The deterministic catalog inventory: one :class:`RuntimeToolSpec` per registered tool.
 
 :func:`build_inventory` reads the registered server and returns an
 :class:`~unifi_fabric.catalog.models.Inventory`: every public tool once, in registration
@@ -48,8 +48,9 @@ from collections.abc import AsyncIterator, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from ..background_tasks import task_mode
-from . import DISCOVERY_META_TOOLS, META_FAMILY, Catalog, _thaw, load_catalog
+from unifi_fabric.background_tasks import task_mode
+from unifi_fabric.catalog import DISCOVERY_META_TOOLS, META_FAMILY, Catalog, _thaw, load_catalog
+
 from .models import (
     LISTED_KEYS,
     LISTED_OPTIONAL_KEYS,
@@ -57,7 +58,7 @@ from .models import (
     FamilySpec,
     Inventory,
     InventoryError,
-    ToolSpec,
+    RuntimeToolSpec,
 )
 
 #: The tools whose GET is a write only on a route the upstream acts on: the generic GET
@@ -107,7 +108,7 @@ def _tool_verbs(tool: Any) -> frozenset[str]:
     The discovery tools write only through ``call_write_tool``, as the catalog's
     derivation records (:func:`unifi_fabric.catalog_build.derivation`).
     """
-    from .._read_only_audit import write_verbs_for
+    from unifi_fabric._read_only_audit import write_verbs_for
 
     if tool.name in DISCOVERY_META_TOOLS:
         return frozenset({"POST"}) if tool.name == "call_write_tool" else frozenset()
@@ -118,8 +119,8 @@ def runtime_decision(tools: Mapping[str, Any]) -> RuntimeWrites:
     """The runtime write decision over ``tools``: does the request policy refuse a call as
     a write under ``UNIFI_WRITE_POLICY=deny``? Its step (6) path, unchanged
     (:func:`unifi_fabric.request_policy.decide` with the evaluator's ``is_write``)."""
-    from .. import policy as sp
-    from .. import request_policy as rp
+    from unifi_fabric import policy as sp
+    from unifi_fabric import request_policy as rp
 
     catalog = rp.catalog_from_tools(tools.values())
     deny = sp.operator_policy(
@@ -151,7 +152,7 @@ async def listing_session(mode: str) -> AsyncIterator[Any]:
     """
     from fastmcp import Client
 
-    from .. import server
+    from unifi_fabric import server
 
     saved = {name: value for name, value in os.environ.items() if name.startswith(_SETTINGS)}
     settings = server._settings  # noqa: SLF001 - the cached startup settings, restored below
@@ -187,9 +188,9 @@ async def client_listing() -> list[dict[str, Any]]:
 async def runtime_view() -> RuntimeView:
     """Read the registered server: full-mode ``tools/list``, then the discovery meta tools
     (discovery mode), each through a :func:`listing_session`."""
-    from ..confirm_compat import ConfirmIgnoredMiddleware
-    from ..server import mcp
-    from .deferred import load_all
+    from unifi_fabric.catalog.deferred import load_all
+    from unifi_fabric.confirm_compat import ConfirmIgnoredMiddleware
+    from unifi_fabric.server import mcp
 
     # Every step is loaded first: the view reads each tool's ``fn`` (public #41).
     load_all(mcp)
@@ -237,8 +238,8 @@ def derive_policy(
     confirm_stripped: bool,
 ) -> CallPolicy:
     """The call-sensitive policy of one tool, from source and runtime tables only."""
-    from ..request_policy import DISPATCH_TOOLS, TARGETED_META_TOOLS
-    from ..switches import governing_families
+    from unifi_fabric.request_policy import DISPATCH_TOOLS, TARGETED_META_TOOLS
+    from unifi_fabric.switches import governing_families
 
     write_verbs = tuple(sorted(verbs))
     rule: Any = None
@@ -271,18 +272,18 @@ def derive_policy(
 
 def _dependencies(family: str) -> tuple[str, ...]:
     """The family's declared dependencies (the loader map)."""
-    from .loaders import FAMILY_DEPENDENCIES
+    from unifi_fabric.catalog.loaders import FAMILY_DEPENDENCIES
 
     return tuple(FAMILY_DEPENDENCIES.get(family, ()))
 
 
 def _family_ids() -> list[str]:
-    from ..families import ALL_FAMILIES
+    from unifi_fabric.families import ALL_FAMILIES
 
     return [*ALL_FAMILIES, META_FAMILY]
 
 
-def _family_spec(family: str, specs: Sequence[ToolSpec]) -> FamilySpec:
+def _family_spec(family: str, specs: Sequence[RuntimeToolSpec]) -> FamilySpec:
     tools = tuple(spec.name for spec in specs if spec.family == family)
     loader = tuple(dict.fromkeys(spec.loader for spec in specs if spec.family == family))
     return FamilySpec(
@@ -297,7 +298,7 @@ def _family_spec(family: str, specs: Sequence[ToolSpec]) -> FamilySpec:
 def inventory_from(view: RuntimeView) -> Inventory:
     """The inventory of ``view``: deterministic for a given registration."""
     catalog = view.catalog.by_name()
-    specs: list[ToolSpec] = []
+    specs: list[RuntimeToolSpec] = []
     for listed in view.listed:
         name = listed["name"]
         row = catalog.get(name)
@@ -305,7 +306,7 @@ def inventory_from(view: RuntimeView) -> Inventory:
             raise InventoryError("missing_tool", f"{name}: registered but not in catalog.json")
         input_schema = listed.get("inputSchema") or {}
         specs.append(
-            ToolSpec.build(
+            RuntimeToolSpec.build(
                 name=name,
                 family=row.family,
                 title=listed.get("title"),
@@ -350,7 +351,7 @@ def sample_arguments(view: RuntimeView) -> tuple[Mapping[str, Any], ...]:
     and a ``dry_run``, a relay ``path`` that reads and one the upstream acts on, and a
     dispatcher ``name`` naming a read, a write and the GET relay on both routes.
     """
-    from .. import read_only
+    from unifi_fabric import read_only
 
     if not read_only.is_write_request("GET", STATE_CHANGING_GET_SAMPLE):
         raise RuntimeError("STATE_CHANGING_GET_SAMPLE is no longer a state-changing GET route")
@@ -398,36 +399,40 @@ def _check_membership(inventory: Inventory, view: RuntimeView) -> None:
             raise InventoryError("invalid_spec", f"{spec.name}: unknown family {spec.family!r}")
     duplicate = _first_duplicate(spec.name for spec in inventory.tools)
     if duplicate:
-        raise InventoryError("duplicate_tool", f"{duplicate}: has more than one ToolSpec")
+        raise InventoryError("duplicate_tool", f"{duplicate}: has more than one RuntimeToolSpec")
     names = [spec.name for spec in inventory.tools]
     have = set(names)
     listed = [entry["name"] for entry in view.listed]
     catalog_names = [row.name for row in view.catalog.tools]
     for name in listed:
         if name not in have:
-            raise InventoryError("missing_tool", f"{name}: registered but has no ToolSpec")
+            raise InventoryError("missing_tool", f"{name}: registered but has no RuntimeToolSpec")
     for name in catalog_names:
         if name not in have:
-            raise InventoryError("missing_tool", f"{name}: in catalog.json but has no ToolSpec")
+            raise InventoryError(
+                "missing_tool", f"{name}: in catalog.json but has no RuntimeToolSpec"
+            )
     for name in names:
         if name not in set(listed):
-            raise InventoryError("unknown_tool", f"{name}: has a ToolSpec but is not registered")
+            raise InventoryError(
+                "unknown_tool", f"{name}: has a RuntimeToolSpec but is not registered"
+            )
         if name not in set(catalog_names):
             raise InventoryError(
-                "unknown_tool", f"{name}: has a ToolSpec but is not in catalog.json"
+                "unknown_tool", f"{name}: has a RuntimeToolSpec but is not in catalog.json"
             )
     if not len(names) == len(listed) == len(catalog_names):
         raise InventoryError(
             "missing_tool",
-            f"{len(names)} ToolSpecs, {len(listed)} registered tools, "
+            f"{len(names)} RuntimeToolSpecs, {len(listed)} registered tools, "
             f"{len(catalog_names)} catalog tools",
         )
 
 
 def _check_fields(inventory: Inventory, view: RuntimeView) -> None:
     if [spec.name for spec in inventory.tools] != [entry["name"] for entry in view.listed]:
-        raise InventoryError("field_mismatch", "ToolSpecs are not in registration order")
-    from .loaders import refs
+        raise InventoryError("field_mismatch", "RuntimeToolSpecs are not in registration order")
+    from unifi_fabric.catalog.loaders import refs
 
     by_name = inventory.by_name()
     catalog = view.catalog.by_name()
@@ -438,7 +443,7 @@ def _check_fields(inventory: Inventory, view: RuntimeView) -> None:
         if unknown:
             raise InventoryError(
                 "field_mismatch",
-                f"{spec.name}: tools/list emits {', '.join(unknown)}, which a ToolSpec does "
+                f"{spec.name}: tools/list emits {', '.join(unknown)}, which a RuntimeToolSpec does "
                 "not carry",
             )
         listed = spec.listed()
@@ -534,7 +539,7 @@ def validate_inventory(inventory: Inventory, view: RuntimeView) -> None:
     """Raise :class:`InventoryError` with the first reason that applies, in order.
 
     invalid_spec; duplicate_tool, missing_tool and unknown_tool (every registered and
-    every catalog tool has exactly one ToolSpec, and the three counts agree);
+    every catalog tool has exactly one RuntimeToolSpec, and the three counts agree);
     field_mismatch (each spec equals ``tools/list``, the catalog's handler and its
     registration step, in registration order); family_mismatch (the catalog's family,
     and each FamilySpec equals its tools); policy_mismatch (the runtime write decision on
@@ -554,7 +559,8 @@ def summary(inventory: Inventory, view: RuntimeView) -> str:
     families = ", ".join(f"{family.id} {len(family.tools)}" for family in inventory.families)
     return "\n".join(
         [
-            f"inventory: {len(inventory.tools)} ToolSpecs, catalog.json {len(view.catalog.tools)}, "
+            f"inventory: {len(inventory.tools)} RuntimeToolSpecs, "
+            f"catalog.json {len(view.catalog.tools)}, "
             f"registered {len(view.listed)} (full-mode tools/list {full} + "
             f"{len(view.listed) - full} discovery meta tools); none missing, duplicate or unknown",
             f"families ({len(inventory.families)}): {families}",
@@ -572,7 +578,7 @@ def summary(inventory: Inventory, view: RuntimeView) -> str:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """``--check``: validate and print the summary (the default); ``--json``: print it."""
-    parser = argparse.ArgumentParser(prog="python -m unifi_fabric.catalog.inventory")
+    parser = argparse.ArgumentParser(prog="python -m tools.catalog.inventory")
     parser.add_argument("--check", action="store_true", help="validate and print a summary")
     parser.add_argument("--json", action="store_true", help="print the inventory as JSON")
     args = parser.parse_args(argv)

@@ -22,6 +22,7 @@ import re
 import threading
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -37,35 +38,68 @@ type _FunctionNode = ast.AsyncFunctionDef | ast.FunctionDef
 type _Defs = dict[str, _FunctionNode]
 type _Imports = dict[str, tuple[str, str | None]]
 
-_PKG = Path(__file__).parent
+_PKG = Path(__file__).resolve().parents[1] / "src" / "unifi_fabric"
 
-type _Parsed = tuple[ast.Module, _Defs, _Imports]
 
-# The parsed package (about a hundred megabytes of syntax trees) is shared within one
-# source derivation, where the call-graph walk asks for the same modules tens of thousands
-# of times, and released when the outermost derivation returns: a process that derived
-# the index once (the generator, a test) must not keep every tree for its lifetime.
+@dataclass(frozen=True, slots=True)
+class _FnIndex:
+    """Pre-indexed names, attribute references, symbols and route literals of one AST node."""
+
+    load_names: tuple[str, ...]
+    attr_refs: tuple[tuple[str, str], ...]
+    symbols: frozenset[str]
+    route_literals: frozenset[str]
+
+
+@dataclass(slots=True)
+class _Parsed:
+    """One parsed package module and its derivation-scoped lookup indexes."""
+
+    tree: ast.Module
+    defs: _Defs
+    imports: _Imports
+    by_firstlineno: dict[int, tuple[_FunctionNode, _Defs]]
+    fn_indexes: dict[int, _FnIndex] = field(default_factory=dict)
+
+
+# The parsed package (about a hundred megabytes of syntax trees) and all derived indexes are
+# shared within one source derivation, where the call-graph walk asks for the same modules
+# and helpers tens of thousands of times, and released when the outermost derivation returns:
+# a process that derived the index once (the generator, a test) must not keep every tree for
+# its lifetime.
 _parse_lock = threading.RLock()
 _parsed: dict[str, _Parsed] | None = None
+_defined_cache: dict[tuple[str, str], tuple[str, _FunctionNode] | None] | None = None
+_ref_cache: dict[tuple[str, int, int], tuple[tuple[str, _FunctionNode], ...]] | None = None
+_rel_cache: dict[str, str | None] | None = None
+_pkg_resolved: Path | None = None
 
 
 @contextmanager
 def source_derivation() -> Iterator[None]:
-    """Share parsed modules for the duration of the outermost derivation only.
+    """Share parsed modules and derived indexes for the duration of the outermost derivation only.
 
     Each ``derive_*`` call opens one; a caller that runs several derivations in a row
     (the index generator) wraps them in one to parse the package once.
     """
-    global _parsed
+    global _parsed, _defined_cache, _ref_cache, _rel_cache, _pkg_resolved
     with _parse_lock:
         if _parsed is not None:
             yield
             return
         _parsed = {}
+        _defined_cache = {}
+        _ref_cache = {}
+        _rel_cache = {}
+        _pkg_resolved = _PKG.resolve()
         try:
             yield
         finally:
             _parsed = None
+            _defined_cache = None
+            _ref_cache = None
+            _rel_cache = None
+            _pkg_resolved = None
 
 
 def _derivation[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
@@ -90,11 +124,12 @@ def _module_source(rel: str) -> _Parsed:
 
 
 def _parse_module(rel: str) -> _Parsed:
-    """Parse one package module: its tree, top-level functions and package imports.
+    """Parse one package module: its tree, top-level functions, imports, and firstlineno index.
 
     ``defs`` includes module-level aliases of a function (``_impl_x = x``). ``imports`` maps
     a local name to ``(module path, None)`` for an imported package module and to
-    ``(module path, function name)`` for an imported package function.
+    ``(module path, function name)`` for an imported package function. ``by_firstlineno`` maps
+    a function's first line (its first decorator, else ``def``) to ``(node, enclosing scope)``.
     """
     tree = ast.parse((_PKG / rel).read_text())
     defs: _Defs = {
@@ -128,25 +163,71 @@ def _parse_module(rel: str) -> _Parsed:
             module = base.joinpath(*parts).with_suffix(".py")
             if parts and (_PKG / module).exists():
                 imports[alias.asname or alias.name] = (module.as_posix(), alias.name)
-    return tree, defs, imports
+    by_firstlineno: dict[int, tuple[_FunctionNode, _Defs]] = {}
+    for top in tree.body:
+        if not isinstance(top, (ast.AsyncFunctionDef, ast.FunctionDef)):
+            continue
+        nested: _Defs = {
+            sub.name: sub
+            for sub in ast.walk(top)
+            if isinstance(sub, (ast.AsyncFunctionDef, ast.FunctionDef)) and sub is not top
+        }
+        for fn_node in (top, *nested.values()):
+            first = min([fn_node.lineno, *(d.lineno for d in fn_node.decorator_list)])
+            by_firstlineno.setdefault(first, (fn_node, nested if fn_node is not top else {}))
+    return _Parsed(tree=tree, defs=defs, imports=imports, by_firstlineno=by_firstlineno)
 
 
-def _route_literals(node: ast.AST) -> set[str]:
-    """String constants without whitespace in ``node``, docstrings excluded."""
+def _index_node(node: ast.AST) -> _FnIndex:
+    """Extract load names, attribute refs, symbols and route literals in one ``ast.walk``."""
+    load_names: dict[str, None] = {}
+    attr_refs: dict[tuple[str, str], None] = {}
+    symbols: set[str] = set()
     docstrings: set[int] = set()
+    str_constants: list[tuple[int, str]] = []
     for child in ast.walk(node):
         if isinstance(child, (ast.AsyncFunctionDef, ast.FunctionDef, ast.ClassDef)):
             first = child.body[0] if child.body else None
             if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
                 docstrings.add(id(first.value))
-    return {
-        child.value
-        for child in ast.walk(node)
-        if isinstance(child, ast.Constant)
-        and isinstance(child.value, str)
-        and id(child) not in docstrings
-        and not any(c.isspace() for c in child.value)
-    }
+        elif isinstance(child, ast.Name):
+            symbols.add(child.id)
+            if isinstance(child.ctx, ast.Load):
+                load_names[child.id] = None
+        elif isinstance(child, ast.Attribute):
+            symbols.add(child.attr)
+            if isinstance(child.value, ast.Name):
+                attr_refs[(child.value.id, child.attr)] = None
+        elif isinstance(child, ast.Constant) and isinstance(child.value, str):
+            str_constants.append((id(child), child.value))
+    route_literals = frozenset(
+        value
+        for node_id, value in str_constants
+        if node_id not in docstrings and not any(ch.isspace() for ch in value)
+    )
+    return _FnIndex(
+        load_names=tuple(load_names),
+        attr_refs=tuple(attr_refs),
+        symbols=frozenset(symbols),
+        route_literals=route_literals,
+    )
+
+
+def _fn_index(rel: str, node: _FunctionNode) -> _FnIndex:
+    """Cached per-function index within the active source derivation."""
+    if _parsed is None:
+        return _index_node(node)
+    parsed = _module_source(rel)
+    key = id(node)
+    found = parsed.fn_indexes.get(key)
+    if found is None:
+        found = parsed.fn_indexes[key] = _index_node(node)
+    return found
+
+
+def _route_literals(node: ast.AST) -> set[str]:
+    """String constants without whitespace in ``node``, docstrings excluded."""
+    return set(_index_node(node).route_literals)
 
 
 def _defined_in(module: str, name: str) -> tuple[str, _FunctionNode] | None:
@@ -155,46 +236,63 @@ def _defined_in(module: str, name: str) -> tuple[str, _FunctionNode] | None:
     A family module that imports a moved helper back (``from ...shared_shapes._x import
     _relay``) re-exports it: ``connector._relay`` is defined in the common module.
     """
+    cache_key = (module, name)
+    if _defined_cache is not None and cache_key in _defined_cache:
+        return _defined_cache[cache_key]
+    cur_mod, cur_name = module, name
+    result: tuple[str, _FunctionNode] | None = None
     for _ in range(8):  # a re-export chain is short; a cycle must not hang the walk
-        _, defs, imports = _module_source(module)
-        if name in defs:
-            return module, defs[name]
-        target = imports.get(name)
+        parsed = _module_source(cur_mod)
+        if cur_name in parsed.defs:
+            result = (cur_mod, parsed.defs[cur_name])
+            break
+        target = parsed.imports.get(cur_name)
         if target is None or target[1] is None:
-            return None
-        module, name = target[0], str(target[1])
-    return None
+            break
+        cur_mod, cur_name = target[0], str(target[1])
+    if _defined_cache is not None:
+        _defined_cache[cache_key] = result
+    return result
 
 
-def _referenced(rel: str, node: _FunctionNode, scope: _Defs) -> list[tuple[str, _FunctionNode]]:
+def _referenced(
+    rel: str, node: _FunctionNode, scope: _Defs
+) -> tuple[tuple[str, _FunctionNode], ...]:
     """Package functions ``node`` references: by name in its module or scope, or imported."""
-    _, defs, imports = _module_source(rel)
+    use_cache = _ref_cache is not None and not scope
+    cache_key = (rel, node.lineno, node.col_offset)
+    if use_cache and _ref_cache is not None and cache_key in _ref_cache:
+        return _ref_cache[cache_key]
+    parsed = _module_source(rel)
+    defs, imports = parsed.defs, parsed.imports
+    index = _fn_index(rel, node)
     out: list[tuple[str, _FunctionNode]] = []
-    for child in ast.walk(node):
-        if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load):
-            target = scope.get(child.id) or defs.get(child.id)
-            if target is not None and target is not node:
-                out.append((rel, target))
-            elif child.id in imports and imports[child.id][1] is not None:
-                module, name = imports[child.id]
-                found = _defined_in(module, str(name))
-                if found is not None:
-                    out.append(found)
-        elif (
-            isinstance(child, ast.Attribute)
-            and isinstance(child.value, ast.Name)
-            and child.value.id in imports
-            and imports[child.value.id][1] is None
-        ):
-            found = _defined_in(imports[child.value.id][0], child.attr)
+    for name in index.load_names:
+        target = scope.get(name) or defs.get(name)
+        if target is not None and target is not node:
+            out.append((rel, target))
+        elif name in imports and imports[name][1] is not None:
+            module, target_name = imports[name]
+            found = _defined_in(module, str(target_name))
             if found is not None:
                 out.append(found)
-    return out
+    for mod_name, attr_name in index.attr_refs:
+        imp = imports.get(mod_name)
+        if imp is not None and imp[1] is None:
+            found = _defined_in(imp[0], attr_name)
+            if found is not None:
+                out.append(found)
+    result = tuple(out)
+    if use_cache and _ref_cache is not None:
+        _ref_cache[cache_key] = result
+    return result
 
 
-def _call_graph(rel: str, node: _FunctionNode, scope: _Defs | None = None) -> list[_FunctionNode]:
-    """Every package function reachable from a tool function, the tool itself first."""
-    reached: list[_FunctionNode] = []
+def _call_graph_nodes(
+    rel: str, node: _FunctionNode, scope: _Defs | None = None
+) -> list[tuple[str, _FunctionNode]]:
+    """Every ``(module, function node)`` reachable from a tool function, the tool itself first."""
+    reached: list[tuple[str, _FunctionNode]] = []
     seen: set[tuple[str, int]] = set()
     stack: list[tuple[str, _FunctionNode, _Defs]] = [(rel, node, scope or {})]
     while stack:
@@ -203,22 +301,42 @@ def _call_graph(rel: str, node: _FunctionNode, scope: _Defs | None = None) -> li
         if key in seen:
             continue
         seen.add(key)
-        reached.append(fn)
+        reached.append((module, fn))
         stack.extend(
             (m, f, names if m == module else {}) for m, f in _referenced(module, fn, names)
         )
     return reached
 
 
+def _call_graph(rel: str, node: _FunctionNode, scope: _Defs | None = None) -> list[_FunctionNode]:
+    """Every package function reachable from a tool function, the tool itself first."""
+    return [fn for _, fn in _call_graph_nodes(rel, node, scope)]
+
+
 @_derivation
 def tool_route_literals(rel: str, node: _FunctionNode, scope: _Defs | None = None) -> set[str]:
     """Route literals reachable from a tool function through the package call graph."""
-    return set().union(*(_route_literals(fn) for fn in _call_graph(rel, node, scope)))
+    return set().union(
+        *(_fn_index(mod, fn).route_literals for mod, fn in _call_graph_nodes(rel, node, scope))
+    )
 
 
 def is_firewall_route(literal: str) -> bool:
     """Whether a route literal names a firewall-family route (:data:`FIREWALL_ROUTE_RE`)."""
     return FIREWALL_ROUTE_RE.search(literal) is not None
+
+
+def _rel_path(co_filename: str) -> str | None:
+    if _rel_cache is not None and co_filename in _rel_cache:
+        return _rel_cache[co_filename]
+    pkg_root = _pkg_resolved if _pkg_resolved is not None else _PKG.resolve()
+    try:
+        rel: str | None = Path(co_filename).resolve().relative_to(pkg_root).as_posix()
+    except ValueError:
+        rel = None
+    if _rel_cache is not None:
+        _rel_cache[co_filename] = rel
+    return rel
 
 
 def _tool_node(fn: Any) -> tuple[str, _FunctionNode, _Defs] | None:
@@ -231,31 +349,21 @@ def _tool_node(fn: Any) -> tuple[str, _FunctionNode, _Defs] | None:
     code = getattr(inspect.unwrap(fn), "__code__", None)
     if code is None:
         return None
-    try:
-        rel = Path(code.co_filename).resolve().relative_to(_PKG.resolve()).as_posix()
-    except ValueError:
+    rel = _rel_path(code.co_filename)
+    if rel is None:
         return None
-    tree = _module_source(rel)[0]
-    for top in tree.body:
-        if not isinstance(top, (ast.AsyncFunctionDef, ast.FunctionDef)):
-            continue
-        nested: _Defs = {
-            sub.name: sub
-            for sub in ast.walk(top)
-            if isinstance(sub, (ast.AsyncFunctionDef, ast.FunctionDef)) and sub is not top
-        }
-        for node in (top, *nested.values()):
-            first = min([node.lineno, *(d.lineno for d in node.decorator_list)])
-            if first == code.co_firstlineno:
-                return rel, node, (nested if node is not top else {})
-    return None
+    hit = _module_source(rel).by_firstlineno.get(code.co_firstlineno)
+    if hit is None:
+        return None
+    node, scope = hit
+    return rel, node, scope
 
 
 def registered_tool_functions() -> dict[str, Any]:
     """Every tool the loader map registers, by name: its function (generation time)."""
     from fastmcp import FastMCP
 
-    from .catalog import loaders
+    from unifi_fabric.catalog import loaders
 
     app = FastMCP("call-graph-audit")
     loaders.load(app, late=lambda: None, bound=lambda: None)
@@ -283,12 +391,8 @@ def tools_referencing(symbol: str, tools: Mapping[str, Any] | None = None) -> fr
                 "package); it would be left out of the derived set"
             )
         rel, node, scope = located
-        for graph_fn in _call_graph(rel, node, scope):
-            if any(
-                (isinstance(child, ast.Name) and child.id == symbol)
-                or (isinstance(child, ast.Attribute) and child.attr == symbol)
-                for child in ast.walk(graph_fn)
-            ):
+        for mod, graph_fn in _call_graph_nodes(rel, node, scope):
+            if symbol in _fn_index(mod, graph_fn).symbols:
                 found.add(name)
                 break
     return frozenset(found)

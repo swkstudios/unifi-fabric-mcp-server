@@ -44,7 +44,7 @@ REFUSED_SELECTORS = {
 }
 
 
-LOCAL_ONLY_TOOLS = frozenset({"list_configured_api_keys", "get_event_stream_status"})
+LOCAL_ONLY_TOOLS = frozenset({"list_configured_api_keys"})
 
 
 def generate():

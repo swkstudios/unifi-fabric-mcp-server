@@ -28,6 +28,7 @@ from ...registry import Registry
 from ...shared_shapes._classic_objects import classic_rest, resolve_site_slug
 from ...shared_shapes._keys import with_context
 from ...shared_shapes._results import leaf_equal
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...shared_shapes._switch_port_precondition import REFUSAL
 from ...switches import connector_writes_enabled
 from ..connector.connector import CONNECTOR_WRITE_ENV, connector_write_refusal
@@ -48,19 +49,42 @@ def _radio_rows(record: dict[str, Any], field: str) -> list[dict[str, Any]]:
     return object_records(record[field], f"/stat/device {field}")
 
 
+def _ambiguous(band: Any) -> ValueError:
+    return ValueError(
+        f"Ambiguous radio band {upstream_error_text(band)}: several radios share the band "
+        "and their interface names do not tell them apart"
+    )
+
+
 def _radios_by_band(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    bands: dict[str, dict[str, Any]] = {}
-    for row in rows:
-        band = row.get("radio")
+    """Each radio under its band, or under its interface name when radios share a band."""
+    bands = [row.get("radio") for row in rows]
+    radios: dict[str, dict[str, Any]] = {}
+    for band, row in zip(bands, rows, strict=True):
         if not isinstance(band, str):
             raise UniFiConnectionError("Unexpected /stat/device radio row without a radio band")
-        if band in bands:
-            raise ValueError(
-                f"Ambiguous radio band "
-                f"{upstream_error_text(band)}: multiple radio_table entries for band"
-            )
-        bands[band] = row
-    return bands
+        key = band if bands.count(band) == 1 else row.get("name")
+        if not isinstance(key, str) or not key or key in radios:
+            raise _ambiguous(band)
+        radios[key] = row
+    return radios
+
+
+def _stats_by_key(
+    radios: dict[str, dict[str, Any]], stats: list[dict[str, Any]]
+) -> dict[str, list[dict[str, Any]]]:
+    """The radio_table_stats rows of each radio: by interface name, else by an unshared band."""
+    names = [row.get("name") for row in radios.values()]
+    joined: dict[str, list[dict[str, Any]]] = {key: [] for key in radios}
+    for stat in stats:
+        name, band = stat.get("name"), stat.get("radio")
+        if name and names.count(name) == 1:
+            joined[list(radios)[names.index(name)]].append(stat)
+        elif isinstance(band, str) and band in joined:
+            joined[band].append(stat)
+        elif any(row["radio"] == band for row in radios.values()):
+            raise _ambiguous(band)
+    return joined
 
 
 async def _read_device(
@@ -182,10 +206,10 @@ def _diff(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> dict[str
     old = _radios_by_band(before)
     new = _radios_by_band(after)
     changed: dict[str, Any] = {}
-    for band in dict.fromkeys([*old, *new]):
-        fields = _field_diff(old.get(band, {}), new.get(band, {}))
+    for key in dict.fromkeys([*old, *new]):
+        fields = _field_diff(old.get(key, {}), new.get(key, {}))
         if fields:
-            changed[band] = fields
+            changed[key] = fields
     return changed
 
 
@@ -201,6 +225,8 @@ async def _get_device_radios(
     )
     table = _radio_rows(record, "radio_table")
     stats = _radio_rows(record, "radio_table_stats")
+    radios = _radios_by_band(table)
+    joined = _stats_by_key(radios, stats)
     # Keep the entire upstream device and envelope; projections are additive only, and a
     # colliding upstream key keeps its value (the projection goes in _wrapperFields).
     return with_context(
@@ -210,11 +236,8 @@ async def _get_device_radios(
             "_radio_table": table,
             "_radio_table_stats": stats,
             "_radios": {
-                band: {
-                    "radio_table": row,
-                    "radio_table_stats": [s for s in stats if s.get("radio") == band],
-                }
-                for band, row in _radios_by_band(table).items()
+                key: {"radio_table": row, "radio_table_stats": joined[key]}
+                for key, row in radios.items()
             },
         },
     )
@@ -267,7 +290,13 @@ class _WritableDevice:
 
 
 async def _writable_device(
-    client: UniFiClient, registry: Registry, host: str, site: str, device: str
+    client: UniFiClient,
+    registry: Registry,
+    host: str,
+    site: str,
+    device: str,
+    guard: RmwGuard | None = None,
+    field: str = "",
 ) -> _WritableDevice:
     key, host_id, site_slug = await resolve_site_slug(registry, host, site)
     lookup = await client.get(_classic_stat(host_id, site_slug, "/device"), key=key)
@@ -284,7 +313,19 @@ async def _writable_device(
     # Even when selecting a Classic id, capture the full current record from the MAC
     # item route immediately before constructing the write (rest/device has no GET).
     validate_id(classic_id, "Classic device _id")
-    before_response, record = await _read_device(client, host_id, site_slug, mac, key)
+
+    async def read() -> tuple[dict[str, Any], dict[str, Any]]:
+        return await _read_device(client, host_id, site_slug, mac, key)
+
+    before_response, record = await (
+        read()
+        if guard is None
+        else guard.read(
+            classic_rest(host_id, site_slug, f"/device/{classic_id}"),
+            read,
+            lambda item: (item[1].get("_id"), item[1].get(field)),
+        )
+    )
     if record.get("_id") != classic_id:
         raise ValueError(
             f"Device identity changed during resolution; read back before retrying "
@@ -321,39 +362,49 @@ async def _update_device_radio(
         _validate_channel(band, change.model_dump(exclude_unset=True))
     if not any(change.model_fields_set for change in parsed.values()):
         raise ValueError("No fields provided in radios: supply at least one radio field to update")
-    target = await _writable_device(client, registry, host, site, device)
-    before = _radio_rows(target.record, "radio_table")
-    bands = _radios_by_band(before)
-    desired = deepcopy(before)
-    desired_bands = _radios_by_band(desired)
-    for band, change in parsed.items():
-        if band not in ("ng", "na", "6e") or band not in bands:
-            raise ValueError(
-                f"Unknown radio band {band!r}; valid device bands: "
-                f"{[upstream_error_value(b, client) for b in bands]}"
+    async with RmwGuard(client) as guard:
+        target = await _writable_device(client, registry, host, site, device, guard, "radio_table")
+        before = _radio_rows(target.record, "radio_table")
+        bands = _radios_by_band(before)
+        desired = deepcopy(before)
+        desired_bands = _radios_by_band(desired)
+        for band, change in parsed.items():
+            sharing = [row.get("name") for row in before if row["radio"] == band]
+            if len(sharing) > 1:
+                raise ValueError(
+                    f"Ambiguous radio band {band}: this device has several radios on it "
+                    f"({upstream_error_text(sharing, client)}); change them in the UniFi "
+                    "Network application"
+                )
+            if band not in ("ng", "na", "6e") or band not in bands:
+                valid = dict.fromkeys(row["radio"] for row in before if row.get("radio"))
+                raise ValueError(
+                    f"Unknown radio band {band!r}; valid device bands: "
+                    f"{[upstream_error_value(b, client) for b in valid]}"
+                )
+            desired_bands[band].update(_validated_changes(band, bands[band], change))
+        body = {"radio_table": desired}
+
+        async def read_after() -> tuple[dict[str, Any], Any, dict[str, Any]]:
+            response, record = await target.read_after()
+            return (
+                response,
+                _radio_rows(record, "radio_table"),
+                {"radio_table_stats": _radio_rows(record, "radio_table_stats")},
             )
-        desired_bands[band].update(_validated_changes(band, bands[band], change))
-    body = {"radio_table": desired}
 
-    async def read_after() -> tuple[dict[str, Any], Any, dict[str, Any]]:
-        response, record = await target.read_after()
-        return (
-            response,
-            _radio_rows(record, "radio_table"),
-            {"radio_table_stats": _radio_rows(record, "radio_table_stats")},
+        result = await update_device_config(
+            client,
+            target.path,
+            before,
+            desired,
+            body,
+            read_after,
+            _diff,
+            key=target.key,
+            dry_run=dry_run,
+            **guard.send,
         )
-
-    result = await update_device_config(
-        client,
-        target.path,
-        before,
-        desired,
-        body,
-        read_after,
-        _diff,
-        key=target.key,
-        dry_run=dry_run,
-    )
     return target.with_reads(result)
 
 
@@ -426,26 +477,30 @@ async def _update_device_ip_settings(
         if isinstance(config_network, DeviceNetworkConfig)
         else DeviceNetworkConfig.model_validate(config_network)
     )
-    target = await _writable_device(client, registry, host, site, device)
-    before = _network_config(target.record)
-    # config_network is replaced whole by the controller: send every stored key.
-    desired = {**deepcopy(before), **change.model_dump(exclude_unset=True)}
+    async with RmwGuard(client) as guard:
+        target = await _writable_device(
+            client, registry, host, site, device, guard, "config_network"
+        )
+        before = _network_config(target.record)
+        # config_network is replaced whole by the controller: send every stored key.
+        desired = {**deepcopy(before), **change.model_dump(exclude_unset=True)}
 
-    async def read_after() -> tuple[dict[str, Any], Any, dict[str, Any]]:
-        response, record = await target.read_after()
-        return response, _network_config(record), {}
+        async def read_after() -> tuple[dict[str, Any], Any, dict[str, Any]]:
+            response, record = await target.read_after()
+            return response, _network_config(record), {}
 
-    result = await update_device_config(
-        client,
-        target.path,
-        before,
-        desired,
-        {"config_network": desired},
-        read_after,
-        _field_diff,
-        key=target.key,
-        dry_run=dry_run,
-    )
+        result = await update_device_config(
+            client,
+            target.path,
+            before,
+            desired,
+            {"config_network": desired},
+            read_after,
+            _field_diff,
+            key=target.key,
+            dry_run=dry_run,
+            **guard.send,
+        )
     return target.with_reads(result)
 
 

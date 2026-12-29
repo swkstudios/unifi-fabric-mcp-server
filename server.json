@@ -54,7 +54,7 @@
       "theme": "light"
     }
   ],
-  "version": "0.8.0",
+  "version": "0.8.1",
   "repository": {
     "url": "https://github.com/swkstudios/unifi-fabric-mcp-server",
     "source": "github"
@@ -63,7 +63,7 @@
     {
       "registryType": "pypi",
       "identifier": "unifi-fabric-mcp-server",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "transport": {
         "type": "stdio"
       },
@@ -76,10 +76,11 @@
         },
         {
           "name": "UNIFI_WRITE_POLICY",
-          "description": "Write control: allow (default) sends writes, dry-run previews every write without sending it, deny refuses every write.",
+          "description": "Write control: allow (default) sends writes, confirm previews a write until it is repeated with confirm=true, dry-run previews every write without sending it, deny refuses every write.",
           "default": "allow",
           "choices": [
             "allow",
+            "confirm",
             "dry-run",
             "deny"
           ],
@@ -87,18 +88,17 @@
         },
         {
           "name": "UNIFI_TOOL_MODE",
-          "description": "Discovery meta-tools by default; full retains the complete catalog (recommended for gateways); codemode is experimental and read-only.",
+          "description": "Discovery meta-tools by default; full retains the complete catalog (recommended for gateways).",
           "default": "discovery",
           "choices": [
             "discovery",
-            "full",
-            "codemode"
+            "full"
           ],
           "isRequired": false
         },
         {
           "name": "UNIFI_AUDIT_HMAC_KEY",
-          "description": "Per-installation audit key, canonical unpadded base64url of exactly 32 bytes. Required only when UNIFI_TOOL_MODE is codemode; leave unset otherwise.",
+          "description": "Per-installation audit key, canonical unpadded base64url of exactly 32 bytes. Required when UNIFI_AUDIT_HMAC_IDENTIFIERS is true; leave unset otherwise.",
           "isRequired": false,
           "isSecret": true
         },
@@ -117,7 +117,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.0",
+      "identifier": "ghcr.io/swkstudios/unifi-fabric-mcp-server:0.8.1",
       "transport": {
         "type": "streamable-http",
         "url": "http://localhost:3000/mcp",
@@ -163,10 +163,11 @@
         },
         {
           "name": "UNIFI_WRITE_POLICY",
-          "description": "Write control: allow (default) sends writes, dry-run previews every write without sending it, deny refuses every write.",
+          "description": "Write control: allow (default) sends writes, confirm previews a write until it is repeated with confirm=true, dry-run previews every write without sending it, deny refuses every write.",
           "default": "allow",
           "choices": [
             "allow",
+            "confirm",
             "dry-run",
             "deny"
           ],
@@ -174,18 +175,17 @@
         },
         {
           "name": "UNIFI_TOOL_MODE",
-          "description": "Discovery meta-tools by default; full retains the complete catalog (recommended for gateways); codemode is experimental and read-only.",
+          "description": "Discovery meta-tools by default; full retains the complete catalog (recommended for gateways).",
           "default": "discovery",
           "choices": [
             "discovery",
-            "full",
-            "codemode"
+            "full"
           ],
           "isRequired": false
         },
         {
           "name": "UNIFI_AUDIT_HMAC_KEY",
-          "description": "Per-installation audit key, canonical unpadded base64url of exactly 32 bytes. Required only when UNIFI_TOOL_MODE is codemode; leave unset otherwise.",
+          "description": "Per-installation audit key, canonical unpadded base64url of exactly 32 bytes. Required when UNIFI_AUDIT_HMAC_IDENTIFIERS is true; leave unset otherwise.",
           "isRequired": false,
           "isSecret": true
         },

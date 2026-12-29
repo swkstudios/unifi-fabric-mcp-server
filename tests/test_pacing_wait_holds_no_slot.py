@@ -25,8 +25,9 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
-from unifi_fabric import _stagel, pacing
+from tools.harness import _stagel
 from unifi_fabric import client as sdk
+from unifi_fabric import pacing
 from unifi_fabric.client import RateLimitError, UniFiClient, UniFiConnectionError, WriteNotSentError
 from unifi_fabric.config import Settings
 from unifi_fabric.families.clients.client_records import _set_client_fixed_ip
@@ -833,7 +834,9 @@ async def test_stagel_async_handoff_waits_between_pending_response_probes(
 ) -> None:
     state = tmp_path / "state.json"
     _stagel.provision_stagel_state(state)
-    boundary = sdk._StageLSendBoundary(state, "pending-response", "GET", "/fixture", reserved=True)
+    boundary = _stagel._StageLSendBoundary(
+        state, "pending-response", "GET", "/fixture", reserved=True
+    )
     fence = _stagel._stagel_response_fence(state, boundary.run_id)
     pending_response = _stagel._stagel_pending_response
     yield_to_loop = asyncio.sleep
@@ -889,11 +892,11 @@ async def test_stagel_validation_wait_releases_global_slot(
 
         monkeypatch.setattr(_stagel, "acquire_stagel_send_slot", pause_first_reservation)
     else:
-        enter = sdk._StageLSendBoundary.enter
+        enter = _stagel._StageLSendBoundary.enter
         yield_to_loop = asyncio.sleep
 
         def defer_validation_handoff(
-            boundary: sdk._StageLSendBoundary, *, blocking: bool = True
+            boundary: _stagel._StageLSendBoundary, *, blocking: bool = True
         ) -> float | None:
             if boundary.path == CONSOLE_A and not waiting.is_set():
                 assert not blocking
@@ -906,7 +909,7 @@ async def test_stagel_validation_wait_releases_global_slot(
             else:
                 await pause()
 
-        monkeypatch.setattr(sdk._StageLSendBoundary, "enter", defer_validation_handoff)
+        monkeypatch.setattr(_stagel._StageLSendBoundary, "enter", defer_validation_handoff)
         monkeypatch.setattr(pacing, "sleep", pause_at_handoff)
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -1254,7 +1257,7 @@ def test_stagel_checkpoint_preserves_live_state(
     )
     pre_stop = state.read_bytes()
     first_stop = _stagel.trip_stagel_event(state, "residue")
-    boundary = sdk._StageLSendBoundary(state, "preserved-receipt")
+    boundary = _stagel._StageLSendBoundary(state, "preserved-receipt")
     settled_fence = _stagel._stagel_response_fence(state, boundary.run_id)
     _stagel._stagel_settle_response_fence(state, settled_fence)
     fence = _stagel._stagel_response_fence(
@@ -1287,14 +1290,14 @@ def test_stagel_checkpoint_preserves_live_state(
     assert _stagel._stagel_pending_response(state, boundary.run_id)
     _stagel._stagel_settle_response_fence(state, fence)
     assert not _stagel._stagel_pending_response(state, boundary.run_id)
-    with pytest.raises(sdk.StageLIdentityError, match="lost or already settled"):
+    with pytest.raises(_stagel.StageLIdentityError, match="lost or already settled"):
         _stagel._stagel_settle_response_fence(state, settled_fence)
     _publish_stagel_mutations(state, (c, pending_c, "settled"))
     with _stagel._stagel_state(state) as authority:
         assert _stagel._stagel_mutation_evidence(state, authority, c) == (10, False, False)
 
     state.write_bytes(pre_stop)
-    with pytest.raises(sdk.StageLProgressError) as rollback:
+    with pytest.raises(_stagel.StageLProgressError) as rollback:
         _stagel.stagel_authority_evidence(state)
     assert rollback.value.stop == first_stop
 
@@ -1355,7 +1358,7 @@ def test_stagel_checkpoint_missing_commitment_fails_closed(
     commitment.unlink()
     if remove_journal:
         journal.unlink()
-    with pytest.raises(sdk.StageLProgressError, match="authority journal commitment missing"):
+    with pytest.raises(_stagel.StageLProgressError, match="authority journal commitment missing"):
         _stagel.stagel_authority_evidence(state, remember=False)
     assert not commitment.exists()
 
@@ -1409,11 +1412,11 @@ def test_stagel_checkpoint_recovers_after_rename_before_final_commitment(
 
 def _cold_stagel_send(state, result):
     with result:
-        boundary = sdk._StageLSendBoundary(state, "cold-checkpoint-reader", "GET", CONSOLE_B)
+        boundary = _stagel._StageLSendBoundary(state, "cold-checkpoint-reader", "GET", CONSOLE_B)
         reason = ""
         try:
             boundary.enter()
-        except sdk.StageLProgressError as error:
+        except _stagel.StageLProgressError as error:
             reason = str(error)
         finally:
             boundary.close()
@@ -1490,7 +1493,7 @@ def test_stagel_guard_versions_remain_monotonic_across_checkpoints(
     journal = _force_stagel_checkpoint(monkeypatch, state)
 
     def guarded(observation, expected):
-        return sdk._StageLSendBoundary(
+        return _stagel._StageLSendBoundary(
             state,
             observation,
             "PUT",
@@ -1526,7 +1529,7 @@ def test_stagel_guard_versions_remain_monotonic_across_checkpoints(
     journal.write_bytes(prior_checkpoint)
     # A coarse filesystem clock can leave size and times unchanged; force the re-read.
     os.utime(journal, ns=(info.st_atime_ns, info.st_mtime_ns + 1_000_000_000))
-    with pytest.raises(sdk.StageLProgressError, match="history rollback"):
+    with pytest.raises(_stagel.StageLProgressError, match="history rollback"):
         _stagel.stagel_authority_evidence(state)
 
 
@@ -1554,7 +1557,7 @@ async def test_stagel_earlier_validation_read_cannot_be_superseded_between_reads
         if target == "original":
             # Use the other participant's authority directly so it shares the
             # durable fence, without notifying the SDK's process-local limiter.
-            peer = sdk._StageLSendBoundary(state, "peer", "POST", CONSOLE_A, mutation=True)
+            peer = _stagel._StageLSendBoundary(state, "peer", "POST", CONSOLE_A, mutation=True)
             peer.enter()
             target = "changed"
             peer.finish_send()
@@ -1624,7 +1627,7 @@ async def test_stagel_busy_authority_clears_at_preflight_and_handoff(
     monkeypatch.setenv("UNIFI_STAGEL_SEND_STATE", str(state))
     lock_path = tmp_path / "state.json.lock"
     probe = _stagel._try_stagel_send_slot
-    enter = sdk._StageLSendBoundary.enter
+    enter = _stagel._StageLSendBoundary.enter
     sends: list[str] = []
     busy_at: list[str] = []
     now = [1000.0]
@@ -1662,7 +1665,7 @@ async def test_stagel_busy_authority_clears_at_preflight_and_handoff(
     pacing.set_time_source(clock=lambda: now[0], sleep=sleep)
     client = _client(httpx.MockTransport(handler), max_concurrency=1, connector_max_rpm=1)
     monkeypatch.setattr(_stagel, "_try_stagel_send_slot", busy_preflight)
-    monkeypatch.setattr(sdk._StageLSendBoundary, "enter", busy_handoff)
+    monkeypatch.setattr(_stagel._StageLSendBoundary, "enter", busy_handoff)
     try:
         await client.put(CONSOLE_A, json={}, before_send=validate)
         assert busy_at == ["preflight", "handoff"] and sends == ["GET", "PUT"]
@@ -1742,16 +1745,12 @@ async def test_two_clients_sequence_only_the_origin_mutation_headers(mode: str) 
             task_a.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await task_a
-        if mode == "cancel-after":
-            with pytest.raises(WriteNotSentError, match="requires reconciliation"):
-                await task_b
-            assert validations == 1 and limiter.mutation_version == 1
-            assert sends == []
-        else:
-            await task_b
-            assert validations == (2 if mode == "complete" else 1)
-            assert limiter.mutation_version == (2 if mode == "complete" else 1)
-            assert sends == (["first", "second"] if mode == "complete" else ["second"])
+        await task_b
+        # Headers that may have left supersede the evidence, so the second write reads again.
+        superseded = mode in ("complete", "cancel-after")
+        assert validations == (2 if superseded else 1)
+        assert limiter.mutation_version == (2 if superseded else 1)
+        assert sends == (["first", "second"] if mode == "complete" else ["second"])
         assert limiter.counters.write_sends == len(sends) and limiter._pending == 0
     finally:
         tasks = [task for task in (task_a, task_b) if task is not None]
@@ -1760,6 +1759,134 @@ async def test_two_clients_sequence_only_the_origin_mutation_headers(mode: str) 
         await asyncio.gather(*tasks, return_exceptions=True)
         await first.close()
         await second.close()
+
+
+@pytest.mark.usefixtures("_allow_guarded_write")
+@pytest.mark.parametrize("outcome", [202, 408, 502, 503, 504, "mid-send", "no-response"])
+async def test_uncertain_write_is_logged_and_leaves_the_console_usable(
+    outcome: int | str, caplog: pytest.LogCaptureFixture
+) -> None:
+    now = [1000.0]
+    _fake_time(now)
+    limiter = pacing.limiter_for("AABBCCDDEEFF:1")
+    sends: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        sends.append(request.method)
+        if len(sends) > 1:
+            return httpx.Response(200, json={})
+        if isinstance(outcome, int):
+            return httpx.Response(outcome, json={})
+        trace = request.extensions["trace"]
+        await trace("http11.send_request_headers.started", {"request": request})
+        if outcome == "mid-send":
+            error = httpx.WriteError("connection lost")
+            await trace("http11.send_request_headers.failed", {"exception": error})
+            raise error
+        await trace("http11.send_request_headers.complete", {})
+        raise httpx.ReadError("connection lost")
+
+    client = _client(httpx.MockTransport(handler))
+
+    async def validate() -> None:
+        await client.get(CONSOLE_A)
+
+    try:
+        write = client.put(f"{CONSOLE_A}?q=query-value", json={"name": "body-value"})
+        if outcome == 202:
+            await write
+        else:
+            with pytest.raises((UniFiConnectionError, sdk.UniFiHTTPError)):
+                await write
+        assert limiter.mutation_version == 1
+
+        await client.put(CONSOLE_A, json={}, before_send=validate)
+        assert sends == ["PUT", "GET", "PUT"]
+        assert limiter.mutation_version == 2
+        now[0] += pacing.WINDOW_SECONDS
+        assert limiter._idle(now[0])
+
+        [message] = [
+            record.getMessage()
+            for record in caplog.records
+            if "write outcome unknown" in record.getMessage()
+        ]
+        reason = f"HTTP {outcome}" if isinstance(outcome, int) else "no response"
+        assert "console=AABBCCDDEEFF:1 method=PUT" in message
+        assert f"path={CONSOLE_A} reason={reason};" in message
+        assert "query-value" not in message and "body-value" not in message
+    finally:
+        await client.close()
+
+
+@pytest.mark.usefixtures("_allow_guarded_write")
+@pytest.mark.parametrize("audit", [False, True])
+async def test_uncertain_write_log_needs_logging_or_audit_and_hides_secrets(
+    audit: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    # A logger no handler serves would reach stderr through logging.lastResort.
+    monkeypatch.setattr(sdk._logger, "propagate", False)
+    settings = {"audit_log": str(tmp_path / "audit.log")} if audit else {}
+    client = _client(httpx.MockTransport(lambda _request: httpx.Response(202, json={})), **settings)
+    secret = client._settings.api_key
+    try:
+        await client.put(f"{CONSOLE_A}/{secret}?token={secret}", json={"password": secret})
+    finally:
+        await client.close()
+    err = capfd.readouterr().err
+    assert ("write outcome unknown" in err) is audit
+    assert str(secret) not in err and "token" not in err and "password" not in err
+
+
+@pytest.mark.usefixtures("_allow_guarded_write")
+@pytest.mark.parametrize("secret", ["123456?tail-of-the-secret", "123456?tail of the secret"])
+async def test_uncertain_write_log_hides_a_secret_spanning_the_query(
+    secret: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    client = _client(httpx.MockTransport(lambda _request: httpx.Response(202, json={})))
+    client._settings.api_key = secret
+    try:
+        # The part before the "?" looks like an id, so only the whole-secret check hides it.
+        await client.put(f"{CONSOLE_A}/{secret}", json={})
+    finally:
+        await client.close()
+    [message] = [m for m in caplog.messages if "write outcome unknown" in m]
+    assert "path=*** " in message
+    assert "123456" not in message and "tail" not in message
+
+
+@pytest.mark.usefixtures("_allow_guarded_write")
+async def test_stagel_uncertain_write_still_requires_reconciliation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    state = tmp_path / "state.json"
+    _stagel.provision_stagel_state(state)
+    monkeypatch.setenv("UNIFI_STAGEL_SEND_STATE", str(state))
+    _fake_time([1000.0])
+    sends: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sends.append(request.method)
+        return httpx.Response(202 if request.method == "PUT" else 200, json={})
+
+    client = _client(httpx.MockTransport(handler))
+
+    async def validate() -> None:
+        await client.get(CONSOLE_A)
+
+    try:
+        await client.put(CONSOLE_A, json={})
+        # The second pass drops the process-local latch, so the durable journal refuses.
+        for _ in range(2):
+            with pytest.raises(WriteNotSentError, match="requires reconciliation") as refused:
+                await client.put(CONSOLE_A, json={}, before_send=validate)
+            assert refused.value.reason == "mutation-unreconciled"
+            for step in ("Confirm", "stop every participant", "fresh", "UNIFI_STAGEL_SEND_STATE"):
+                assert step in str(refused.value)
+            pacing.reset_registry()
+        assert sends == ["PUT", "GET", "GET"]
+    finally:
+        await client.close()
 
 
 @pytest.mark.usefixtures("_allow_guarded_write")

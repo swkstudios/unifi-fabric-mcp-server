@@ -5,11 +5,17 @@
 already-returned or misplaced page ends the drain.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+Identity = tuple[str, str | int]
+IdentityFn = Callable[[Any], Identity | None]
 
-def record_identity(record: Any) -> tuple[str, str | int] | None:
+_ROW_HASH_MAX_DEPTH = 8
+
+
+def record_identity(record: Any) -> Identity | None:
     """Read the first usable upstream identity without changing the record.
 
     Only ``id``, ``_id`` and ``uuid`` name one record. A ``mac`` names the device a record
@@ -27,24 +33,103 @@ def record_identity(record: Any) -> tuple[str, str | int] | None:
     return None
 
 
-def identified_page(rows: list[Any]) -> bool:
+def site_record_identity(record: Any) -> Identity | None:
+    """Route-scoped identity for Site Manager ``/v1/sites`` (``siteId`` then standard IDs)."""
+    if isinstance(record, dict):
+        value = record.get("siteId")
+        if (isinstance(value, str) and value) or (
+            isinstance(value, int) and not isinstance(value, bool)
+        ):
+            return "siteId", value
+    return record_identity(record)
+
+
+def _row_hash(value: Any, depth: int = 0) -> int | None:
+    """Bounded-depth structural hash preserving Python equality (``1 == 1.0 == True``).
+
+    Returns ``None`` when any nested value is unhashable; callers fall back to exact equality.
+    """
+    if isinstance(value, (type(None), bool, int, float, complex, str, bytes)):
+        return hash(value)
+    if isinstance(value, dict):
+        if depth >= _ROW_HASH_MAX_DEPTH:
+            return hash(("dict", len(value)))
+        pairs: list[tuple[int, int]] = []
+        for k, v in value.items():
+            kh = _row_hash(k, depth + 1)
+            vh = _row_hash(v, depth + 1)
+            if kh is None or vh is None:
+                return None
+            pairs.append((kh, vh))
+        pairs.sort()
+        return hash(("dict", tuple(pairs)))
+    if isinstance(value, (list, tuple)):
+        tag = "list" if isinstance(value, list) else "tuple"
+        if depth >= _ROW_HASH_MAX_DEPTH:
+            return hash((tag, len(value)))
+        items: list[int] = []
+        for item in value:
+            ih = _row_hash(item, depth + 1)
+            if ih is None:
+                return None
+            items.append(ih)
+        return hash((tag, tuple(items)))
+    if isinstance(value, (set, frozenset)):
+        if depth >= _ROW_HASH_MAX_DEPTH:
+            return hash(("set", len(value)))
+        items = []
+        for item in value:
+            ih = _row_hash(item, depth + 1)
+            if ih is None:
+                return None
+            items.append(ih)
+        items.sort()
+        return hash(("set", tuple(items)))
+    try:
+        return hash(value)
+    except TypeError:
+        return None
+
+
+def _page_identities(
+    rows: list[Any], identity_fn: IdentityFn = record_identity
+) -> list[Identity] | None:
+    if not rows:
+        return None
+    identities: list[Identity] = []
+    for row in rows:
+        identity = identity_fn(row)
+        if identity is None:
+            return None
+        identities.append(identity)
+    return identities
+
+
+def identified_page(rows: list[Any], identity_fn: IdentityFn = record_identity) -> bool:
     """Whether every row has a usable identity."""
-    return bool(rows) and all(record_identity(row) is not None for row in rows)
+    return bool(rows) and all(identity_fn(row) is not None for row in rows)
 
 
-def page_is_repeat(rows: list[Any], previous: list[Any]) -> bool:
+def page_is_repeat(
+    rows: list[Any], previous: list[Any], identity_fn: IdentityFn = record_identity
+) -> bool:
     """Recognize equal and prefix pages, even when live fields have changed."""
     if not rows or len(rows) > len(previous):
         return False
-    if identified_page(rows) and identified_page(previous):
-        return [record_identity(row) for row in rows] == [
-            record_identity(row) for row in previous[: len(rows)]
-        ]
+    row_ids = _page_identities(rows, identity_fn)
+    if row_ids is not None:
+        prev_ids = _page_identities(previous, identity_fn)
+        if prev_ids is not None:
+            return row_ids == prev_ids[: len(rows)]
     return rows == previous[: len(rows)]
 
 
 def unique_page_rows(
-    rows: list[Any], gathered: list[Any], seen: set[tuple[str, str | int] | None] | None = None
+    rows: list[Any],
+    gathered: list[Any],
+    seen: set[Identity | None] | None = None,
+    *,
+    identity_fn: IdentityFn = record_identity,
 ) -> list[Any]:
     """Drop the rows of an identified page that an EARLIER page already returned.
 
@@ -53,44 +138,75 @@ def unique_page_rows(
     duplicates of each other: the upstream page passes through verbatim.
     """
     if seen is None:
-        seen = {record_identity(row) for row in gathered}
-    identities = [record_identity(row) for row in rows]
+        seen = {identity_fn(row) for row in gathered}
+    identities = [identity_fn(row) for row in rows]
     result = (
         [row for row, identity in zip(rows, identities, strict=True) if identity not in seen]
-        if identified_page(rows)
+        if bool(rows) and all(identity is not None for identity in identities)
         else rows
     )
     seen.update(identities)
     return result
 
 
-def nothing_new(rows: list[Any], seen: set[tuple[str, str | int] | None]) -> bool:
+def nothing_new(
+    rows: list[Any],
+    seen: set[Identity | None],
+    *,
+    identity_fn: IdentityFn = record_identity,
+) -> bool:
     """Whether an identified, nonempty page holds only identities earlier pages returned."""
-    return identified_page(rows) and all(record_identity(row) in seen for row in rows)
+    ids = _page_identities(rows, identity_fn)
+    return ids is not None and all(identity in seen for identity in ids)
 
 
 class PageHistory:
-    """Index identified candidates; preserve exact equality for unidentified pages."""
+    """Index identified and hashed unidentified candidates while preserving exact equality."""
 
-    def __init__(self) -> None:
+    def __init__(self, identity_fn: IdentityFn = record_identity) -> None:
+        self.identity_fn = identity_fn
         self.pages: list[list[Any]] = []
         self.offsets: list[int | None] = []
-        self._identified: dict[tuple[str, str | int] | None, list[int]] = {}
-        self._unidentified: list[int] = []
+        self._page_ids: list[list[Identity] | None] = []
+        self._identified: dict[Identity, list[int]] = {}
+        self._by_first_hash: dict[int, list[int]] = {}
+        self._unidentified_by_hash: dict[int, list[int]] = {}
+        self._unhashable: list[int] = []
+        self._unidentified_unhashable: list[int] = []
 
     def match(self, rows: list[Any]) -> int | None:
         """Index of the earliest gathered page that ``rows`` equals or prefixes."""
         if not rows:
             return None
-        if not identified_page(rows):
-            candidates: list[int] = list(range(len(self.pages)))
-        else:
-            candidates = sorted(
-                self._identified.get(record_identity(rows[0]), []) + self._unidentified
+        row_ids = _page_identities(rows, self.identity_fn)
+        first_hash = _row_hash(rows[0])
+        if row_ids is not None:
+            unid = (
+                self._unidentified_by_hash.get(first_hash, []) + self._unidentified_unhashable
+                if first_hash is not None
+                else [i for i, ids in enumerate(self._page_ids) if ids is None]
             )
-        return next(
-            (index for index in candidates if page_is_repeat(rows, self.pages[index])), None
-        )
+            candidates = sorted(self._identified.get(row_ids[0], []) + unid)
+            for index in candidates:
+                prev = self.pages[index]
+                if len(rows) > len(prev):
+                    continue
+                prev_ids = self._page_ids[index]
+                if prev_ids is not None:
+                    if row_ids == prev_ids[: len(rows)]:
+                        return index
+                elif rows == prev[: len(rows)]:
+                    return index
+            return None
+        if first_hash is not None:
+            candidates = sorted(self._by_first_hash.get(first_hash, []) + self._unhashable)
+        else:
+            candidates = list(range(len(self.pages)))
+        for index in candidates:
+            prev = self.pages[index]
+            if len(rows) <= len(prev) and rows == prev[: len(rows)]:
+                return index
+        return None
 
     def repeated(self, rows: list[Any]) -> bool:
         """Compare only possible identities, or exact body equality without IDs."""
@@ -101,10 +217,20 @@ class PageHistory:
         index = len(self.pages)
         self.pages.append(rows)
         self.offsets.append(offset)
-        if identified_page(rows):
-            self._identified.setdefault(record_identity(rows[0]), []).append(index)
-        else:
-            self._unidentified.append(index)
+        ids = _page_identities(rows, self.identity_fn)
+        self._page_ids.append(ids)
+        if ids is not None:
+            self._identified.setdefault(ids[0], []).append(index)
+        if rows:
+            first_hash = _row_hash(rows[0])
+            if first_hash is not None:
+                self._by_first_hash.setdefault(first_hash, []).append(index)
+                if ids is None:
+                    self._unidentified_by_hash.setdefault(first_hash, []).append(index)
+            else:
+                self._unhashable.append(index)
+                if ids is None:
+                    self._unidentified_unhashable.append(index)
 
 
 def repeat_paging_evidence(
@@ -160,16 +286,17 @@ def page_stop(
     *,
     family: str,
     history: PageHistory,
-    seen: set[tuple[str, str | int] | None],
+    seen: set[Identity | None],
     page: int,
     position: int,
-    sent: int | None,
+    sent: Any,
     total: int | None,
     supplied: int,
     kept: int,
     first_oversized: bool,
     record_offset: int | None = None,
     requested: int | None = None,
+    identity_fn: IdentityFn | None = None,
 ) -> PageStop | None:
     """Decide whether one fetched page ends the drain, before any of it is appended.
 
@@ -181,11 +308,17 @@ def page_stop(
     when the page is appended. A repeated page, or an identified page that returns only
     records earlier pages returned, is complete only when it exceeded the sent size and
     nothing shows more records exist (the endpoint is unpaged); otherwise it aborts with a
-    reason naming the evidence. Only the offset and number families can stop on a page
-    of already-returned records or on a second oversized page without identities.
+    reason naming the evidence. Only the offset and number families can stop on a second
+    oversized page without identities.
     """
+    id_fn = history.identity_fn if identity_fn is None else identity_fn
+    sent_int = sent if isinstance(sent, int) and not isinstance(sent, bool) else None
     matched = history.match(rows)
-    stale = matched is None and family in {"offset", "number"} and nothing_new(rows, seen)
+    stale = (
+        matched is None
+        and family in {"offset", "number", "cursor", "carrier", "links"}
+        and nothing_new(rows, seen, identity_fn=id_fn)
+    )
     if matched is not None or stale:
         evidence = repeat_paging_evidence(
             response,
@@ -193,7 +326,7 @@ def page_stop(
             gathered=supplied,
             answered_page=position if family == "number" else page - 1,
         )
-        oversized = (sent is not None and len(rows) > sent) or (
+        oversized = (sent_int is not None and len(rows) > sent_int) or (
             family == "number" and first_oversized
         )
         if oversized and evidence is None:
@@ -211,6 +344,17 @@ def page_stop(
                 "on earlier pages: the upstream ignores offset, so records past the first "
                 "page cannot be reached by paging"
             )
+        elif family in {"cursor", "carrier"} and matched is not None:
+            earlier = history.offsets[matched]
+            reason = (
+                f"repeated page {earlier if earlier is not None else matched + 1}: "
+                f"the upstream answered the same page again on page {page} under a new cursor"
+            )
+        elif family in {"cursor", "carrier"}:
+            reason = (
+                f"page {page} returned only records earlier pages already returned "
+                "under a new cursor"
+            )
         elif matched is not None:
             # Name the page this one repeats (its sent pageNumber), not the page before it.
             earlier = history.offsets[matched]
@@ -218,6 +362,11 @@ def page_stop(
                 f"repeated page {earlier if earlier is not None else position - 1}: the "
                 "upstream answered the same page again; the controller returned the same "
                 f"entries again on page {position}"
+            )
+        elif family == "links":
+            reason = (
+                f"page {position} returned only entries earlier pages already returned: "
+                "the controller did not page by page"
             )
         else:
             reason = (
@@ -238,9 +387,9 @@ def page_stop(
         and len(history.pages) == 1
         and family in {"offset", "number"}
         and first_oversized
-        and sent is not None
-        and len(rows) > sent
-        and (not identified_page(history.pages[0]) or not identified_page(rows))
+        and sent_int is not None
+        and len(rows) > sent_int
+        and (not identified_page(history.pages[0], id_fn) or not identified_page(rows, id_fn))
     ):
         # The number family sends pageNumber and pageSize: name the page number, the record
         # offset it starts at and the size control actually sent.
@@ -252,7 +401,7 @@ def page_stop(
         control = "limit" if family == "offset" else "pageSize"
         return PageStop(
             f"page {page} {where} returned {len(rows)} rows for a sent {control} "
-            f"of {sent}, after page 1 also exceeded its sent {control}; "
+            f"of {sent_int}, after page 1 also exceeded its sent {control}; "
             "these records carry no id, _id or uuid field, so a server that ignores "
             "offset cannot be told apart from new records; "
             f"returned page 1 ({kept} records) only"

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests import test_spec_drift_review as review
-from unifi_fabric._spec_drift import SUPPORTED_KEYWORDS, schema_keywords, spec_schema_keywords
+from tools._spec_drift import SUPPORTED_KEYWORDS, schema_keywords, spec_schema_keywords
 
 BASELINE = Path(__file__).parent / "fixtures/spec_drift/baseline_snapshot.json"
 

@@ -47,7 +47,7 @@ from ...config import APIKeyConfig
 from ...macs import colon_mac, is_mac, record_mac
 from ...read_post_routes import post_read
 from ...redaction import drop_and_note_masked_fields
-from ...registry import Registry
+from ...registry import Registry, resolve_host_target
 from ...selector_args import check_selector
 from ...shared_shapes._classic_cmd import (
     ClassicCommandError,
@@ -64,6 +64,7 @@ from ...shared_shapes._classic_objects import (
 from ...shared_shapes._keys import context_value, update_context, with_context
 from ...shared_shapes._payload import with_upstream_hint
 from ...shared_shapes._results import deletion_result, requested_leaves_verdict, safe_read_after
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...write_body import IDENTITY_FIELDS, require_unmasked_fields, require_update_fields
 from ..devices import device_mgmt
 from ..site_manager import site_manager
@@ -110,8 +111,7 @@ async def _site(registry: Registry, host: str, site: str) -> tuple[APIKeyConfig 
 
 async def _host(registry: Registry, host: str) -> tuple[APIKeyConfig | None, str]:
     check_selector("host", host)
-    key = await registry.resolve_key_for_host(host)
-    return key, await registry.resolve_host_id(host, key=key)
+    return await resolve_host_target(registry, host)
 
 
 async def _command(
@@ -597,9 +597,12 @@ async def update_my_admin_profile(
             )
         return rows[0]
 
-    current = await read()
-    sent = {name: _merge(current.get(name), value) for name, value in changes.items()}
-    response = await client.put(path, key=key, json=sent)
+    async with RmwGuard(client) as guard:
+        current = await guard.read(
+            path, read, lambda admin: {name: admin.get(name) for name in changes}
+        )
+        sent = {name: _merge(current.get(name), value) for name, value in changes.items()}
+        response = await client.put(path, key=key, json=sent, **guard.send)
     if is_dry_run_preview(response):
         return response
     after, error = await safe_read_after(read)

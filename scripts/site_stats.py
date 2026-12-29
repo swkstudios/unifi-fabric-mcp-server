@@ -22,7 +22,8 @@ The website reads ``docs/site-stats.json`` from inside each release tag. Its con
 ``scripts/gen_catalog_figures.py`` writes the file from the running server's catalog together
 with the README figures, and its ``--check`` (run in CI's docs job) fails when the file is
 stale. This script's own ``--check`` needs no running server: it validates the file against
-the contract, the release version, the ``docs/TOOLS.md`` tool count and the coverage marker.
+the contract, the release version, the tool reference's count and the coverage marker. It
+loads ``tool_reference.py`` from its own directory; copy the two together.
 
 Usage:
     python3 scripts/site_stats.py           # rewrite docs/site-stats.json from docs/TOOLS.md
@@ -32,11 +33,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import re
 import sys
 import tomllib
 from pathlib import Path
+from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE_STATS = Path("docs") / "site-stats.json"
@@ -48,7 +51,6 @@ _LIVE_EVIDENCE_RE = re.compile(
     r"<!-- live-evidence: passed=(\d+) writes=(\d+) total=(\d+) "
     r"build=([0-9a-f]+) date=(\d{4}-\d{2}-\d{2}) -->"
 )
-_TOOL_HEADING_RE = re.compile(r"^### `([a-z][a-z0-9_]*)`\s*$", re.MULTILINE)
 
 
 def _live_evidence(coverage_text: str) -> re.Match[str]:
@@ -115,8 +117,19 @@ def validate(data: object, version: str | None = None) -> list[str]:
     return problems
 
 
-def tools_doc_count(tools_doc: str) -> int:
-    return len(set(_TOOL_HEADING_RE.findall(tools_doc)))
+def _tool_reference() -> ModuleType:
+    path = Path(__file__).resolve().with_name("tool_reference.py")
+    spec = importlib.util.spec_from_file_location("tool_reference", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def documented_tools(root: Path) -> int:
+    """How many tools the reference under ``root`` documents (docs/TOOLS.md, docs/tools/)."""
+    return len(_tool_reference().tool_names(root / "docs" / "TOOLS.md"))
 
 
 def check(root: Path) -> list[str]:
@@ -135,7 +148,7 @@ def check(root: Path) -> list[str]:
     try:
         expected = render(
             version,
-            tools_doc_count((root / "docs" / "TOOLS.md").read_text()),
+            documented_tools(root),
             (root / "docs" / "COVERAGE.md").read_text(),
         )
     except (OSError, ValueError) as exc:
@@ -160,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     version = tomllib.loads((args.root / "pyproject.toml").read_text())["project"]["version"]
     text = render(
         version,
-        tools_doc_count((args.root / "docs" / "TOOLS.md").read_text()),
+        documented_tools(args.root),
         (args.root / "docs" / "COVERAGE.md").read_text(),
     )
     (args.root / SITE_STATS).write_text(text)

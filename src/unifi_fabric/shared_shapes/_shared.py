@@ -25,6 +25,7 @@ from mcp.types import ImageContent, TextContent
 from pydantic.fields import FieldInfo
 
 from ..contracts import Dependencies
+from ..registry import resolve_host_target
 
 if TYPE_CHECKING:
     from ..config import Settings
@@ -66,8 +67,7 @@ def _nullable_default(value: Any, unset: Any) -> Any:
 async def _validate_optional_site(registry: Registry, host: str, site: str | None) -> None:
     """Reject a site that does not exist on the console (fail fast, valid sites listed)."""
     if site is not None:
-        key = await registry.resolve_key_for_host(host)
-        host_id = await registry.resolve_host_id(host, key=key)
+        key, host_id = await resolve_host_target(registry, host)
         await registry.resolve_site_id(site, host_id, key=key)
 
 

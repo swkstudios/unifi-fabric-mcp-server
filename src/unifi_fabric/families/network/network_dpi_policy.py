@@ -37,9 +37,9 @@ from ...client import (
     validate_id,
     validate_selector,
 )
-from ...matching import find_by_id, id_key
+from ...matching import find_by_id, id_key, require_matching_id, require_record_ids
 from ...read_only import guard_request
-from ...registry import Registry
+from ...registry import Registry, resolve_host_target
 from ...shared_shapes._classic_objects import (
     _object_rows,
     listed_record_id,
@@ -55,6 +55,7 @@ from ...shared_shapes._results import (
     safe_read_after,
     with_read_after_error,
 )
+from ...shared_shapes._rmw_guard import RmwGuard
 from ...write_body import require_update_fields
 from . import firewall_proxy as _fw
 from .network import _proxy
@@ -181,23 +182,24 @@ async def _verified_put(
 ) -> Any:
     """Read-merge-write, then compare requested leaves without hiding write errors."""
     guard_request("PUT", url)
-    current = await read()
-    if not official:
-        requested = dict(requested)
-        # Identity keys address the selected object; they never change its identity.
-        for field in ("id", "_id"):
-            if field in requested and field in current:
-                requested[field] = current[field]
-        requested_id = url.rsplit("/", 1)[1]
-        for field in ("id", "_id"):
-            native_id = current.get(field)
-            if isinstance(native_id, str) and id_key(native_id) == id_key(requested_id):
-                url = url.rsplit("/", 1)[0] + "/" + native_id
-                break
-    merged = _merge(current, requested)
-    if official:
-        merged = integration_update_body("update_firewall_policy", merged)
-    response = await client.put(url, key=key, json=merged)
+    async with RmwGuard(client) as guard:
+        current = await guard.read(url, read)
+        if not official:
+            requested_id = url.rsplit("/", 1)[1]
+            # Identity keys address the selected object; they never change its identity.
+            requested = dict(require_record_ids(requested, current, requested_id, kind="record"))
+            for field in ("id", "_id"):
+                if field in requested and field in current:
+                    requested[field] = current[field]
+            for field in ("id", "_id"):
+                native_id = current.get(field)
+                if isinstance(native_id, str) and id_key(native_id) == id_key(requested_id):
+                    url = url.rsplit("/", 1)[0] + "/" + native_id
+                    break
+        merged = _merge(current, requested)
+        if official:
+            merged = integration_update_body("update_firewall_policy", merged)
+        response = await client.put(url, key=key, json=merged, **guard.send)
     if is_dry_run_preview(response):
         return response
     actual, error = await safe_read_after(read)
@@ -550,8 +552,8 @@ async def update_predefined_firewall_policy(
     validate_selector(host, "host")
     validate_selector(site, "site")
     validate_id(policy_id, "policy_id")
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    require_matching_id(policy, "id", policy_id, kind="firewall policy")
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     url = _proxy(host_id, f"/sites/{site_id}/firewall/policies/{policy_id}")
     try:
@@ -714,8 +716,7 @@ async def _batch_delete_firewall_policies(
         return {**deletion_result(message, []), "deleted": False}
     # Bind the exact readback route before any write. Only a 404 from this
     # resource GET proves absence; a registry host/site-resolution 404 does not.
-    key = await registry.resolve_key_for_host(host)
-    host_id = await registry.resolve_host_id(host, key=key)
+    key, host_id = await resolve_host_target(registry, host)
     site_id = await registry.resolve_site_id(site, host_id, key=key)
     _fw._assert_uuid(site_id)
     policies = _fw._proxy(host_id, f"/sites/{site_id}/firewall/policies")

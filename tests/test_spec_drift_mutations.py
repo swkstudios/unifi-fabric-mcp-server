@@ -130,7 +130,7 @@ def _case(name):
     ("name", "anchor", "replacement"), _MUTATIONS, ids=[m[0] for m in _MUTATIONS]
 )
 def test_source_mutation_is_killed_and_reverted(name, anchor, replacement, monkeypatch):
-    source = Path(__file__).resolve().parents[1] / "src/unifi_fabric/_spec_drift.py"
+    source = Path(__file__).resolve().parents[1] / "tools/_spec_drift.py"
     original = source.read_text()
     assert original.count(anchor) == 1, "Update the mutation anchor after a source refactor."
     old, new, breaks = _case(name)

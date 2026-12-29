@@ -1463,7 +1463,7 @@ class TestAllowNetworkOnPortProfile:
         put_body = {"meta": {"rc": "ok"}, "data": [_profile([_NET_IOT["_id"]])]}
         client.put.return_value = put_body
         result = await allow_network_on_port_profile(
-            client, registry, "h", "s", _PROFILE_ID, _NET_GUEST["external_id"], confirm=True
+            client, registry, "h", "s", _PROFILE_ID, _NET_GUEST["external_id"]
         )
         put_json = client.put.call_args.kwargs["json"]
         assert put_json["excluded_networkconf_ids"] == [_NET_IOT["_id"]]
@@ -1522,9 +1522,7 @@ class TestAllowNetworkOnPortProfile:
 
     async def test_rejects_path_injection_network_id(self, client, registry):
         with pytest.raises(ValueError, match="network_id"):
-            await allow_network_on_port_profile(
-                client, registry, "h", "s", _PROFILE_ID, "../etc", confirm=True
-            )
+            await allow_network_on_port_profile(client, registry, "h", "s", _PROFILE_ID, "../etc")
         client.get.assert_not_called()
 
     async def test_unknown_profile_lists_valid_profiles(self, client, registry):
@@ -1540,7 +1538,7 @@ class TestAllowNetworkOnPortProfile:
             ValueError, match="not found; valid: 'Uplinks' \\(_id=65f1c0ffee0000000000bbbb\\)"
         ):
             await allow_network_on_port_profile(
-                client, registry, "h", "s", _PROFILE_ID, _NET_GUEST["_id"], confirm=True
+                client, registry, "h", "s", _PROFILE_ID, _NET_GUEST["_id"]
             )
         client.put.assert_not_called()
 
@@ -1586,7 +1584,7 @@ class TestExcludeNetworkOnPortProfile:
             "data": [_profile([_NET_IOT["_id"], _NET_GUEST["_id"]])],
         }
         await exclude_network_on_port_profile(
-            client, registry, "h", "s", _PROFILE_ID, _NET_GUEST["external_id"], confirm=True
+            client, registry, "h", "s", _PROFILE_ID, _NET_GUEST["external_id"]
         )
         put_json = client.put.call_args.kwargs["json"]
         assert put_json["excluded_networkconf_ids"] == [_NET_IOT["_id"], _NET_GUEST["_id"]]
@@ -1595,7 +1593,7 @@ class TestExcludeNetworkOnPortProfile:
         client.get.side_effect = _router_for(_profile([_NET_GUEST["_id"]]))
         client.put.return_value = {"meta": {"rc": "ok"}, "data": [_profile([_NET_GUEST["_id"]])]}
         await exclude_network_on_port_profile(
-            client, registry, "h", "s", _PROFILE_ID, _NET_GUEST["external_id"], confirm=True
+            client, registry, "h", "s", _PROFILE_ID, _NET_GUEST["external_id"]
         )
         put_json = client.put.call_args.kwargs["json"]
         assert put_json["excluded_networkconf_ids"] == [_NET_GUEST["_id"]]

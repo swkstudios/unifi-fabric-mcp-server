@@ -31,6 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import _install_probe
+import tool_reference
 from extract_install_cases import (
     DOCKER_DEFERRED_REASON,
     PLATFORM_ONLY,
@@ -324,7 +325,7 @@ def validate_key_wiring(server: dict) -> dict[str, str]:
         value = env["UNIFI_WRITE_POLICY"]
         if value == "${user_config.write_policy}":
             value = "deny"
-        if value not in {"allow", "dry-run", "deny"}:
+        if value not in {"allow", "confirm", "dry-run", "deny"}:
             raise ValueError("invalid client write policy setting")
         out["UNIFI_WRITE_POLICY"] = value
     return out
@@ -1002,7 +1003,7 @@ def main() -> int:
         raise ValueError("both locally built artifacts are required")
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     published = published_version()
-    expected_names = set(re.findall(r"^### `([^`]+)`", (ROOT / "docs/TOOLS.md").read_text(), re.M))
+    expected_names = tool_reference.tool_names(ROOT / "docs/TOOLS.md")
     expect = len(expected_names)
     cases = extract_cases()
     # Both client plugin formats are parsed even if CLI installation is a manual case.

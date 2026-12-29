@@ -175,11 +175,11 @@ private predicate consoleIdentity(DataFlow::Node node) {
     DataFlow::CallCfgNode digest, Function method, Alias binding, Name pacing |
     node = normalized and
     method = normalized.getScope() and
-    normalized.getLocation().getFile().getRelativePath() = "src/unifi_fabric/_stagel.py" and
+    normalized.getLocation().getFile().getRelativePath() = "tools/harness/_stagel.py" and
     method.getName() = "_mutation_console_identity" and
     method.getScope() instanceof Module and
     method.getPositionalParameterCount() = 1 and
-    // `from . import pacing` is the single binding of the module alias used for the call.
+    // `from unifi_fabric import pacing` is the single binding of the module alias used for the call.
     binding.getValue().(ImportMember).getImportedModuleName() = "unifi_fabric.pacing" and
     pacing = normalized.getFunction().asExpr().(Attribute).getObject() and
     normalized.getFunction().asExpr().(Attribute).getName() = "normalize_console_id" and

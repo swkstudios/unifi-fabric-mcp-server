@@ -7,7 +7,7 @@ code and import paths stay.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Hashable
+from collections.abc import Awaitable, Callable, Hashable, Sequence
 from typing import Any
 
 from ..argument_errors import echoed_input
@@ -17,9 +17,12 @@ from ..client import (
     gather_or_cancel,
     nullable_object_records,
     object_records,
+    validate_host_id,
 )
 from ..config import APIKeyConfig
-from ..registry import Registry, incomplete_reason
+from ..console_keys import ConsoleKeys, HostOwner
+from ..matching import id_key
+from ..registry import Registry, incomplete_reason, resolve_host_target
 from ..shared_shapes._device_wrappers import wrapper_devices
 from ..shared_shapes._keys import (
     key_error,
@@ -40,6 +43,39 @@ from ..shared_shapes._pagination import (
 )
 
 
+def remember_console_owners(
+    client: Any,
+    per_key: Sequence[tuple[APIKeyConfig, Sequence[Any]]],
+    host_id_of: Callable[[Any], str | None],
+) -> None:
+    """Record multi-key console owners from already-fetched per-key records."""
+    console_keys = getattr(client, "console_keys", None)
+    if not isinstance(console_keys, ConsoleKeys):
+        return
+    configs = client._key_configs()
+    by_console: dict[str, tuple[str, list[HostOwner], set[str]]] = {}
+    for key, items in per_key:
+        for item in items:
+            host_id = host_id_of(item)
+            if not host_id:
+                continue
+            try:
+                validate_host_id(host_id, "host_id")
+            except ValueError:
+                continue
+            canonical = id_key(host_id)
+            entry = by_console.get(canonical)
+            if entry is None:
+                entry = (host_id, [], set())
+                by_console[canonical] = entry
+            if key.label not in entry[2]:
+                entry[2].add(key.label)
+                entry[1].append(HostOwner(key, item if isinstance(item, dict) else {"id": host_id}))
+    for host_id, owners, _seen in by_console.values():
+        if len(owners) > 1:
+            console_keys.remember_owners(host_id, owners, configs)
+
+
 async def _aggregate_lists_over_keys(
     client: UniFiClient,
     labels: list[str],
@@ -50,6 +86,7 @@ async def _aggregate_lists_over_keys(
     transform: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     by_key: dict[str, Any] | None = None,
     nullable_items: bool = False,
+    host_id_of: Callable[[Any], str | None] | None = None,
 ) -> tuple[list[Any], list[str], list[str], list[str]]:
     """Fan a per-key list fetch across all configured API keys (MSP aggregation).
 
@@ -137,6 +174,16 @@ async def _aggregate_lists_over_keys(
             incomplete.append(f"{label}: {reason}")
         per_key.append((label, items))
         answering.append(label)
+    if host_id_of is not None and len(per_key) > 1:
+        remember_console_owners(
+            client,
+            [
+                (client.get_key_by_label(label), items)
+                for label, items in per_key
+                if label is not None
+            ],
+            host_id_of,
+        )
     # One multi-key rule: an object (or console) several keys see is returned once, under
     # the first key in configuration order (records are already tagged above).
     aggregated: list[Any] = merge_first_key(per_key, identity, multi=False)
@@ -235,14 +282,13 @@ async def list_devices(
             # An unknown label fails listing the valid labels whatever the number of keys:
             # a single-key server resolves no key for the host below.
             client.get_key_by_label(key_label)
-        key = await registry.resolve_key_for_host(host)
+        key, host_id = await resolve_host_target(registry, host)
         if key_label is not None and key is not None and key.label != key_label:
             raise ValueError(
                 f"list_devices: console {echoed_input(host)} belongs to API key {key.label!r}, not "
                 f"{key_label!r}; omit key_label (the console selects its key) or pass "
                 f"{key.label!r}"
             )
-        host_id = await registry.resolve_host_id(host, key=key)
         params["hostIds[]"] = [host_id]
         # The console's key answers: a multi-key result names it like any one-key listing.
         label = key.label if key is not None else None

@@ -13,7 +13,7 @@ import pytest
 from fastmcp import FastMCP
 
 from tests import upstream_harness as uh
-from unifi_fabric import refusals
+from tools import refusals
 from unifi_fabric.client import DRY_RUN_MESSAGE, UniFiConnectionError
 from unifi_fabric.families.network import network_switching_power as power
 from unifi_fabric.families.network import registrar as network_registrar
@@ -104,10 +104,13 @@ class Client:
             }
         return {"echo": body, "path": path}
 
-    async def post(self, path: str, *, key: None, json: Any) -> Any:
+    def mutation_version(self, _path: str, _lease: Any) -> int:
+        return 0
+
+    async def post(self, path: str, *, key: None, json: Any, **_guard: Any) -> Any:
         return self._write("POST", path, json)
 
-    async def put(self, path: str, *, key: None, json: Any) -> Any:
+    async def put(self, path: str, *, key: None, json: Any, **_guard: Any) -> Any:
         return self._write("PUT", path, json)
 
     async def delete(self, path: str, *, key: None) -> Any:
